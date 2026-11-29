@@ -316,6 +316,13 @@
       "when": 1795601597365,
       "tag": "0044_municipal_and_mandates_index",
       "breakpoints": true
+    },
+    {
+      "idx": 45,
+      "version": "7",
+      "when": 1795984762353,
+      "tag": "0045_committee_role",
+      "breakpoints": true
     }
   ]
 }

@@ -14,6 +14,7 @@ function makeActeurJson(
     dateDebut: string;
     dateFin?: string | null;
     organeRef?: string;
+    qualite?: string;
   }[],
 ) {
   return {
@@ -29,6 +30,9 @@ function makeActeurJson(
           typeOrgane: mandat.typeOrgane,
           dateDebut: mandat.dateDebut,
           dateFin: mandat.dateFin ?? null,
+          infosQualite: mandat.qualite
+            ? { libQualite: mandat.qualite }
+            : undefined,
           organes: mandat.organeRef ? { organeRef: mandat.organeRef } : null,
         })),
       },
@@ -179,6 +183,57 @@ describe('AN commissions client', () => {
       'friendship_group',
     ]);
     expect(result[0].committees[4].end_date).toBe('2024-06-30');
+  });
+
+  it("maps missions d'information and commissions d'enquête", async () => {
+    const organes = [
+      makeOrganeJson('PO1', 'MISINFO', "Mission d'information sur les JO"),
+      makeOrganeJson('PO2', 'MISINFOPRE', "Mission d'information commune"),
+      makeOrganeJson('PO3', 'CE', "Commission d'enquête sur les pesticides"),
+    ];
+    const acteur = makeActeurJson('PA100001', [
+      { typeOrgane: 'MISINFO', dateDebut: '2024-01-01', organeRef: 'PO1' },
+      { typeOrgane: 'MISINFOPRE', dateDebut: '2024-02-01', organeRef: 'PO2' },
+      { typeOrgane: 'CE', dateDebut: '2024-03-01', organeRef: 'PO3' },
+    ]);
+    const zipBuffer = buildZipBuffer(
+      [{ uid: 'PA100001', data: acteur }],
+      organes.map((o) => ({ uid: o.organe.uid, data: o })),
+    );
+
+    const result = await fetchCommittees(mockFetch(zipBuffer));
+
+    expect(result[0].committees.map((c) => c.type)).toEqual([
+      'information_mission',
+      'information_mission',
+      'inquiry_committee',
+    ]);
+  });
+
+  it('keeps the quality within the organe as role', async () => {
+    const organes = [
+      makeOrganeJson('PO1', 'CE', "Commission d'enquête sur les pesticides"),
+      makeOrganeJson('PO2', 'COMPER', 'Commission des finances'),
+    ];
+    const acteur = makeActeurJson('PA100001', [
+      {
+        typeOrgane: 'CE',
+        dateDebut: '2024-03-01',
+        organeRef: 'PO1',
+        qualite: 'Rapporteur',
+      },
+      // Mandat sans qualité publiée : role laissé vide.
+      { typeOrgane: 'COMPER', dateDebut: '2024-03-01', organeRef: 'PO2' },
+    ]);
+    const zipBuffer = buildZipBuffer(
+      [{ uid: 'PA100001', data: acteur }],
+      organes.map((o) => ({ uid: o.organe.uid, data: o })),
+    );
+
+    const result = await fetchCommittees(mockFetch(zipBuffer));
+
+    expect(result[0].committees[0].role).toBe('Rapporteur');
+    expect(result[0].committees[1].role).toBeUndefined();
   });
 
   it('ignores non-committee organes (GP, ASSEMBLEE)', async () => {

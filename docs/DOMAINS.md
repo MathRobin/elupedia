@@ -151,10 +151,13 @@ Cartographie des domaines couverts par Elupedia, avec les tables DB et sources a
 ## Commissions
 
 - **Tables** : `committees`
-- **Source** : data.assemblee-nationale.fr (ZIP/JSON)
-- **Client** : `an-commissions.ts` → `upsert/committees.ts`
-- **Description** : Composition des commissions permanentes/spéciales, délégations, groupes d'études et d'amitié.
-- **Pages** : fiche élu (section commissions & groupes)
+- **Source** : data.assemblee-nationale.fr (ZIP/JSON) ; data.senat.fr (`ODSEN_COMS.json`, `ODSEN_OFFDEL.json`)
+- **Client** : `an-commissions.ts` → `upsert/committees.ts` ; `senat-commissions.ts` → `upsert/senat-committees.ts`
+- **Description** : Composition des commissions permanentes/spéciales, missions d'information, commissions d'enquête, délégations, groupes d'études et d'amitié.
+- **Types** (`committees.type`, vocabulaire commun aux deux chambres) : `standing_committee`, `special_committee`, `information_mission`, `inquiry_committee`, `delegation`, `study_group`, `friendship_group`. Côté AN la projection se fait sur le `codeType` de l'organe (`MISINFO` et `MISINFOPRE` tombent tous deux en `information_mission`, `CE` en `inquiry_committee`) ; côté Sénat sur le libellé `Type_commission`, tout libellé inconnu tombant en `delegation`.
+- **Rôle** (`committees.role`) : qualité au sein de l'organe telle que publiée — `infosQualite.libQualite` du mandat AN, colonne `Fonction` du Sénat (« Membre », « Président », « Vice-Président », « Rapporteur »…). `null` quand la source ne publie rien et sur les lignes ingérées avant la migration `0045_committee_role`, qui a par ailleurs réétiqueté les missions et commissions d'enquête du Sénat jusque-là classées `special_committee` (le type entre dans la clé d'upsert : sans ce rattrapage, l'ingestion suivante aurait créé des doublons).
+- **Non couvert** : les contributions externes aux travaux (auditions, contributions écrites annexées aux rapports) ne sont publiées que dans le corps des rapports, sans données structurées ni identifiant d'élu — hors périmètre. Le caractère volontaire ou subi d'une désignation n'est publié par aucune source : `role` en est la seule approximation.
+- **Pages** : fiche élu (section commissions & groupes, colonne « Rôle »), `/commissions/{slug}`
 
 ## Mentions presse
 

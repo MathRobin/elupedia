@@ -102,12 +102,17 @@ export const CommitteeItemSchema = z.object({
   type: z.enum([
     'standing_committee',
     'special_committee',
+    'information_mission',
+    'inquiry_committee',
     'delegation',
     'study_group',
     'friendship_group',
   ]),
   start_date: z.string(),
   end_date: z.string().optional(),
+  // Qualité au sein de l'organe telle que publiée par la source
+  // (« Membre », « Président », « Rapporteur »…), absente si non publiée.
+  role: z.string().optional(),
   // uid de l'organe AN (ex. PO854288), absent pour les commissions du Sénat
   an_uid: z.string().optional(),
 });

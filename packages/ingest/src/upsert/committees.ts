@@ -7,9 +7,9 @@
  * député peut siéger plusieurs fois dans la même commission à des périodes
  * différentes, d'où la date de début dans la clé. L'official est retrouvé
  * par `officials.an_id`.
- * Idempotent : une ligne existante n'est mise à jour que si `end_date` a
- * changé ou si la source apporte un `an_uid` différent. Un `an_uid` déjà en
- * base n'est jamais effacé par une source qui ne le fournit plus.
+ * Idempotent : une ligne existante n'est mise à jour que si `end_date`,
+ * `role` ou `an_uid` a changé. Un `an_uid` ou un `role` déjà en base n'est
+ * jamais effacé par une source qui ne le fournit plus.
  * Les anciens libellés doublonnés (« nom » / « nom (abrégé) ») sont traités
  * à part par `dedupe:committees`, pas ici.
  */
@@ -94,6 +94,7 @@ export async function upsertCommittees(
             officialId,
             name: item.name,
             type: item.type,
+            role: item.role ?? null,
             anUid: item.an_uid ?? null,
             startDate: item.start_date,
             endDate: item.end_date ?? null,
@@ -101,12 +102,14 @@ export async function upsertCommittees(
           summary.created++;
         } else if (
           existing.endDate !== (item.end_date ?? null) ||
-          (item.an_uid && existing.anUid !== item.an_uid)
+          (item.an_uid && existing.anUid !== item.an_uid) ||
+          (item.role && existing.role !== item.role)
         ) {
           await db
             .update(committees)
             .set({
               endDate: item.end_date ?? null,
+              role: item.role ?? existing.role,
               anUid: item.an_uid ?? existing.anUid,
               updatedAt: new Date(),
             })

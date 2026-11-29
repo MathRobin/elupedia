@@ -6,8 +6,9 @@
  * Clé de rapprochement : official (via `senat_id` = matricule, trimé car la
  * source a des espaces parasites) + nom + type + date de début.
  *
- * Idempotent : seule `end_date` est réécrite sur une ligne connue. Les
- * sénateurs sans fiche `officials` sont comptés en `skipped`.
+ * Idempotent : seules `end_date` et `role` sont réécrites sur une ligne
+ * connue, et `role` n'est jamais effacé par une source qui ne le fournit
+ * plus. Les sénateurs sans fiche `officials` sont comptés en `skipped`.
  */
 import { type NeonHttpDatabase } from 'drizzle-orm/neon-http';
 import { officials, committees } from '@elupedia/shared';
@@ -78,14 +79,22 @@ export async function upsertSenatCommittees(
           officialId,
           name: item.name,
           type: item.type,
+          role: item.role ?? null,
           startDate: item.start_date,
           endDate: item.end_date ?? null,
         });
         summary.created++;
-      } else if (existing.endDate !== (item.end_date ?? null)) {
+      } else if (
+        existing.endDate !== (item.end_date ?? null) ||
+        (item.role && existing.role !== item.role)
+      ) {
         await db
           .update(committees)
-          .set({ endDate: item.end_date ?? null, updatedAt: new Date() })
+          .set({
+            endDate: item.end_date ?? null,
+            role: item.role ?? existing.role,
+            updatedAt: new Date(),
+          })
           .where(eq(committees.id, existing.id));
         summary.updated++;
       }

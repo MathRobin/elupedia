@@ -114,6 +114,65 @@ describe('fetchSenatCommissions', () => {
     expect(result[0].committees).toHaveLength(2);
   });
 
+  it("maps missions d'information and commissions d'enquête to their own types", async () => {
+    const coms = [
+      {
+        Matricule: '11072N',
+        Nom_commission: "Commission d'enquête sur la gestion de l'eau",
+        Type_commission: "Commission d'enquête",
+        Debut_d_appartenance: '2024/01/10 00:00:00',
+        Fin_d_appartenance: '',
+      },
+    ];
+    const offdel = [
+      {
+        Matricule: '11072N',
+        Nom_organisme: "Mission d'information sur l'illectronisme",
+        Type_commission: "Mission d'information",
+        Debut_d_appartenance: '2024/02/20 00:00:00',
+        Fin_d_appartenance: '',
+      },
+    ];
+
+    const result = await fetchSenatCommissions(
+      mockFetch(
+        coms as Record<string, string>[],
+        offdel as Record<string, string>[],
+      ),
+    );
+
+    const types = result[0].committees.map((c) => c.type).sort();
+    expect(types).toEqual(['information_mission', 'inquiry_committee']);
+  });
+
+  it('keeps the Fonction column as role, blank values dropped', async () => {
+    const rows = [
+      {
+        Matricule: '11072N',
+        Nom_commission: 'commission des lois',
+        Type_commission: 'Commission permanente',
+        Debut_d_appartenance: '2020/10/01 00:00:00',
+        Fin_d_appartenance: '',
+        Fonction: 'Président',
+      },
+      {
+        Matricule: '11072N',
+        Nom_commission: 'commission des finances',
+        Type_commission: 'Commission permanente',
+        Debut_d_appartenance: '2020/10/01 00:00:00',
+        Fin_d_appartenance: '',
+        Fonction: ' ',
+      },
+    ];
+
+    const result = await fetchSenatCommissions(
+      mockFetch(rows as Record<string, string>[], []),
+    );
+
+    expect(result[0].committees[0].role).toBe('Président');
+    expect(result[0].committees[1].role).toBeUndefined();
+  });
+
   it('throws on HTTP error', async () => {
     const failFetch = vi.fn().mockResolvedValue({
       ok: false,

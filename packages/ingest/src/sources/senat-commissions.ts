@@ -15,6 +15,13 @@
  *
  * Le `Type_commission` du Sénat est projeté sur le vocabulaire commun AN/Sénat
  * (CommitteeItem.type) via TYPE_MAP ; tout type inconnu tombe en « delegation ».
+ * La colonne `Fonction` (« Président », « Rapporteur », « Membre »…) alimente
+ * `role`.
+ *
+ * Piège : les missions d'information et commissions d'enquête étaient
+ * projetées sur « special_committee » jusqu'à la migration
+ * 0045_committee_role ; comme le type entre dans la clé d'upsert, cette
+ * migration réétiquette les lignes déjà en base pour éviter des doublons.
  *
  * Appelé par run-senat.ts, consommé par upsert/senat-committees.ts.
  */
@@ -52,8 +59,8 @@ const TYPE_MAP: Record<string, CommitteeItem['type']> = {
   'Office parlementaire': 'delegation',
   'Comité de suivi': 'delegation',
   'Comité de contrôle': 'delegation',
-  "Commission d'enquête": 'special_committee',
-  "Mission d'information": 'special_committee',
+  "Commission d'enquête": 'inquiry_committee',
+  "Mission d'information": 'information_mission',
 };
 
 /** « AAAA/MM/JJ HH:MM:SS » (format Sénat) → « AAAA-MM-JJ », undefined si vide ou illisible. */
@@ -66,6 +73,12 @@ function parseSenatDate(raw: string): string | undefined {
 
 function mapType(raw: string): CommitteeItem['type'] {
   return TYPE_MAP[raw] ?? 'delegation';
+}
+
+/** Colonne `Fonction` nettoyée ; undefined si vide. */
+function cleanRole(raw: string | undefined): string | undefined {
+  const role = (raw ?? '').trim();
+  return role === '' ? undefined : role;
 }
 
 /**
@@ -133,6 +146,7 @@ async function loadSource(
       type: mapType(row.Type_commission),
       start_date: startDate,
       end_date: endDate,
+      role: cleanRole(row.Fonction),
     };
 
     let list = byMatricule.get(row.Matricule);
