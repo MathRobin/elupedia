@@ -39,6 +39,32 @@ Même remarque, à plus petite échelle, pour « Autres organismes » (668 ligne
 « Commission européenne » (312), « Commission du Sénat de la Communauté » (132)
 et « Commission en charge de l'application des lois » (61).
 
+## Appartenances en double dans `committees` côté Sénat
+
+712 couples (élu, nom d'organe, date de début) portent plus d'une ligne dans
+`committees`, soit 768 lignes excédentaires au 30/11/2026, toutes sans
+`an_uid`. La fiche d'élu ne dédoublonne pas (`packages/site/src/pages/elus/[slug]/index.astro`,
+requête `deputyCommittees`) : l'appartenance s'affiche deux fois.
+
+Deux causes distinctes :
+
+- 529 couples portent deux lignes de **même type**. `ODSEN_COMS.json` publie
+  une ligne par `Id_d_appartenance` et par `Id_de_fonction` : une appartenance
+  doublée d'une prise de fonction sur la même période donne deux lignes que
+  l'upsert compte comme une seule clé, mais que deux ingestions successives ont
+  pu insérer séparément. À confirmer sur un cas avant de nettoyer.
+- 183 couples portent deux lignes de **types différents**. Séquelle de
+  l'ancienne clé d'upsert, qui incluait le type : un réétiquetage créait une
+  ligne au lieu d'en corriger une. La clé ne contient plus le type
+  (`packages/ingest/src/upsert/senat-committees.ts`), donc le stock n'augmente
+  plus, mais `existingByKey` ne retient qu'une ligne par clé : les doublons
+  déjà en base ne sont jamais revus et gardent leur ancien type.
+
+Le nettoyage demande une suppression en base (garder la ligne la plus récemment
+mise à jour, ou celle qui porte un `role`), hors de ce que fait une ingestion.
+Côté AN, 23 couples (élu, nom, type, date de début) sont aussi en double, à
+traiter avec eux.
+
 ## Variables optionnelles absentes du `.env` de la machine d'ingestion
 
 Quatre variables présentes dans `.env.example` manquent au `.env` de la machine
