@@ -22,6 +22,23 @@ reste manuelle, paire par paire (`--slug <slug>`). À trancher avant de
 l'automatiser : d'où viennent ces doublons, et la règle de conservation est-elle
 la bonne pour eux.
 
+## Les commissions mixtes paritaires du Sénat sont classées en délégation
+
+`TYPE_MAP` (`packages/ingest/src/sources/senat-commissions.ts`) ne connaît pas
+le libellé « Commission mixte paritaire », de loin le plus fréquent dans
+`ODSEN_COMS.json` (8 468 lignes sur 21 328 au 30/11/2026) : ces appartenances
+tombent donc dans le fourre-tout `delegation`. Une CMP n'est ni une délégation
+ni une commission permanente, elle n'a pas d'équivalent dans la nomenclature
+AN et ne vit que le temps d'un texte. Deux sorties possibles : un type dédié
+`joint_committee` dans `committeeTypeEnum`, ou leur exclusion de la table si on
+juge qu'elles n'ont pas leur place dans une section « Commissions & groupes ».
+Le réétiquetage se fera tout seul au passage suivant d'`ingest:senat`, le type
+n'étant pas dans la clé d'upsert.
+
+Même remarque, à plus petite échelle, pour « Autres organismes » (668 lignes),
+« Commission européenne » (312), « Commission du Sénat de la Communauté » (132)
+et « Commission en charge de l'application des lois » (61).
+
 ## Variables optionnelles absentes du `.env` de la machine d'ingestion
 
 Quatre variables présentes dans `.env.example` manquent au `.env` de la machine

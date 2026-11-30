@@ -4,11 +4,16 @@
  *
  * Table écrite : `committees`.
  * Clé de rapprochement : official (via `senat_id` = matricule, trimé car la
- * source a des espaces parasites) + nom + type + date de début.
+ * source a des espaces parasites) + nom + date de début. Le type est
+ * volontairement hors clé : les libellés `Type_commission` du Sénat sont
+ * instables et leur projection a déjà été corrigée (voir TYPE_MAP dans
+ * sources/senat-commissions.ts), donc une ligne connue doit être réétiquetée
+ * plutôt que dupliquée sous un nouveau type.
  *
- * Idempotent : seules `end_date` et `role` sont réécrites sur une ligne
- * connue, et `role` n'est jamais effacé par une source qui ne le fournit
- * plus. Les sénateurs sans fiche `officials` sont comptés en `skipped`.
+ * Idempotent : seules `end_date`, `type` et `role` sont réécrites sur une
+ * ligne connue, et `role` n'est jamais effacé par une source qui ne le
+ * fournit plus. Les sénateurs sans fiche `officials` sont comptés en
+ * `skipped`.
  */
 import { type NeonHttpDatabase } from 'drizzle-orm/neon-http';
 import { officials, committees } from '@elupedia/shared';
@@ -56,7 +61,7 @@ export async function upsertSenatCommittees(
   const existingByKey = new Map<string, typeof committees.$inferSelect>();
   for (const committee of allCommittees) {
     existingByKey.set(
-      `${committee.officialId}|${committee.name}|${committee.type}|${committee.startDate}`,
+      `${committee.officialId}|${committee.name}|${committee.startDate}`,
       committee,
     );
   }
@@ -71,7 +76,7 @@ export async function upsertSenatCommittees(
     }
 
     for (const item of senateur.committees) {
-      const key = `${officialId}|${item.name}|${item.type}|${item.start_date}`;
+      const key = `${officialId}|${item.name}|${item.start_date}`;
       const existing = existingByKey.get(key);
 
       if (!existing) {
@@ -86,12 +91,14 @@ export async function upsertSenatCommittees(
         summary.created++;
       } else if (
         existing.endDate !== (item.end_date ?? null) ||
+        existing.type !== item.type ||
         (item.role && existing.role !== item.role)
       ) {
         await db
           .update(committees)
           .set({
             endDate: item.end_date ?? null,
+            type: item.type,
             role: item.role ?? existing.role,
             updatedAt: new Date(),
           })
