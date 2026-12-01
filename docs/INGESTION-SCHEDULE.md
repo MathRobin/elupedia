@@ -206,10 +206,13 @@ generate` (voix off ElevenLabs des shorts draft sans voix, `ELEVENLABS_API_KEY`
 
 ## Créneau horaire — publication des shorts
 
-- `yarn --cwd packages/shorts publish --max all` (DAG `publish-shorts.yaml`) —
-  met en ligne sur YouTube tous les shorts au statut `approved` (revue humaine
-  faite), les plus anciens d'abord : un short approuvé dans l'admin part dans
-  l'heure. Ne lit que `video_shorts` : aucune contention avec les ingestions.
+- `yarn --cwd packages/shorts publish --max 1` (DAG `publish-shorts.yaml`) —
+  met en ligne sur YouTube un short au statut `approved` (revue humaine faite),
+  le plus ancien d'abord : un short approuvé dans l'admin part dans l'heure.
+  Un seul par exécution, même quand plusieurs attendent : deux shorts approuvés
+  le même jour sortent à une heure d'intervalle plutôt que coup sur coup, ce qui
+  étale la publication sur la chaîne et laisse le temps d'annuler le second.
+  Ne lit que `video_shorts` : aucune contention avec les ingestions.
   Sans short approuvé, le job ne fait rien (quelques secondes, `git pull` et
   `yarn install --immutable` compris). Dagu n'empile pas deux exécutions du
   même DAG : une publication longue décale simplement le tick suivant.

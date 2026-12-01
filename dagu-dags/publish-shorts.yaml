@@ -1,11 +1,12 @@
-# Publication YouTube de tous les shorts approuvés lors de la revue
-# (packages/shorts), les plus anciens d'abord, toutes les heures. Cron en UTC —
-# voir docs/INGESTION-SCHEDULE.md. Aucun accès aux tables d'ingestion.
+# Publication YouTube des shorts approuvés lors de la revue (packages/shorts),
+# le plus ancien d'abord, un seul par exécution — soit un short par heure quand
+# plusieurs attendent, pour ne pas en mettre deux en ligne coup sur coup. Cron en
+# UTC — voir docs/INGESTION-SCHEDULE.md. Aucun accès aux tables d'ingestion.
 # YOUTUBE_PRIVACY_STATUS et SHORTS_OUTPUT_DIR (optionnelles) ne sont pas déclarées
 # ici : Dagu laisse « ${VAR} » littéral quand la variable est absente, et le
 # script échouait sur « --privacy invalide ». Il lit lui-même le .env de la racine.
 name: publish-shorts
-description: Publish — Shorts YouTube approuvés, toutes les heures
+description: Publish — un short YouTube approuvé, toutes les heures
 schedule: '0 * * * *'
 env:
   - DATABASE_URL: ${DATABASE_URL}
@@ -24,6 +25,6 @@ steps:
     depends:
       - enable-corepack
   - name: publish-shorts
-    command: yarn --cwd packages/shorts publish --max all
+    command: yarn --cwd packages/shorts publish --max 1
     depends:
       - install-dependencies
