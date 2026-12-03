@@ -188,7 +188,9 @@ Cartographie des domaines couverts par Elupedia, avec les tables DB et sources a
 - **Sources** :
   - AN : `datagouv-elections.ts` → `upsert/electoral-results.ts` (⏸ prévu, source à câbler)
   - Sénat : `senat-elections.ts` (API JSON) → `upsert/senat-electoral-results.ts`
+  - Européennes 2024 : `sources/europeennes-2024.ts` → `upsert/europe-electoral-results.ts`, étape `europeennes-resultats` de `run-europe.ts`
 - **Description** : Résultats des élections par circonscription : pourcentage, tour, nombre d'opposants.
+- **Européennes 2024 (option « score de liste »)** : une élection de liste n'a pas de score individuel. Chaque tête de liste reçoit une ligne `electoral_results` (`election_type = 'européennes'`, 2024-06-09, tour 1) dont le score est celui de sa liste : voix de la liste / total national des exprimés (24 753 773, circonscriptions législatives dont « Français établis hors de France »). `opponent_count` = 37 (autres listes), ce qui s'affiche sous « Candidats » dans la table de la fiche : pour ces lignes, il faut lire « listes adverses ». Une tête de liste sans fiche élu, ou dont le nom correspond à plusieurs fiches, n'est pas rattachée : elle est journalisée et ignorée. Les têtes de liste viennent de l'annexe 1 de l'arrêté du 17 mai 2024 (NOR IOMA2413000A, modifié le 23 mai 2024), recopiée dans `TETES_DE_LISTE`. Le CSV « par région » ne convient pas : il omet les Français de l'étranger et donne 31,64 % pour le RN au lieu de 31,37 %. Pas de données pour 2019.
 - **Pages** : fiche élu (section historique électoral)
 
 ## Parrainages présidentiels et signataires RIP
