@@ -3,10 +3,12 @@
  * driver HTTP Neon). Utilisé par run-helpers.ts (autour de chaque étape
  * entière) et directement par les run-*.ts autour des fetchs.
  *
- * Délai = base × 2^(tentative − 1) ; la base est plus longue quand l'erreur
- * ressemble à un 429 (message contenant « 429 »), seul indice disponible
- * puisque les sources lèvent des Error génériques. Les messages de log sont
- * testés par sous-chaîne (« retrying in Nms », « failed after N attempts »).
+ * Délai = base × 2^(tentative − 1). La base vient, par ordre de priorité :
+ * du `retryAfterMs` porté par l'erreur (une source qui a lu l'en-tête
+ * Retry-After sait mieux que nous), puis de rateLimitBaseDelayMs si l'erreur
+ * ressemble à un 429 (message contenant « 429 »), sinon de baseDelayMs. Les
+ * messages de log sont testés par sous-chaîne (« retrying in Nms »,
+ * « failed after N attempts »).
  */
 import { logger } from '../logger.js';
 
@@ -23,6 +25,40 @@ export interface RetryOptions {
 
 function isRateLimitError(error: unknown): boolean {
   return error instanceof Error && /\b429\b/.test(error.message);
+}
+
+/**
+ * Erreur qui porte le délai réclamé par la source (en-tête Retry-After).
+ * Une source qui le lit évite à l'appelant de deviner son propre backoff.
+ */
+export interface RetryAfterError extends Error {
+  retryAfterMs: number;
+}
+
+/** Délai demandé par l'erreur, ou null si elle n'en porte pas de valide. */
+export function readRetryAfterMs(error: unknown): number | null {
+  if (!(error instanceof Error)) return null;
+  const value = (error as Partial<RetryAfterError>).retryAfterMs;
+  if (typeof value !== 'number' || !Number.isFinite(value) || value <= 0) {
+    return null;
+  }
+  return value;
+}
+
+/**
+ * Délai avant la tentative suivante (`attempt` = celle qui vient d'échouer).
+ * Pure, pour être testée sans attendre.
+ */
+export function nextDelayMs(
+  error: unknown,
+  attempt: number,
+  baseDelayMs: number,
+  rateLimitBaseDelayMs: number,
+): number {
+  const base =
+    readRetryAfterMs(error) ??
+    (isRateLimitError(error) ? rateLimitBaseDelayMs : baseDelayMs);
+  return base * 2 ** (attempt - 1);
 }
 
 // drizzle-orm enveloppe les erreurs de requête dans un message générique
@@ -69,12 +105,17 @@ export async function withRetry<T>(
         throw error;
       }
 
-      const delayBase = isRateLimitError(error)
-        ? rateLimitBaseDelayMs
-        : baseDelayMs;
-      const delay = delayBase * 2 ** (attempt - 1);
+      const delay = nextDelayMs(
+        error,
+        attempt,
+        baseDelayMs,
+        rateLimitBaseDelayMs,
+      );
+      // La raison figure aussi sur les tentatives intermédiaires : sans elle,
+      // un log de run ne dit pas si on a affaire à un 429, à une panne réseau
+      // ou à une réponse inattendue (constaté le 03/12/2026 sur Wikidata).
       logger.warn(
-        `${source}: attempt ${attempt}/${maxAttempts} failed — retrying in ${delay}ms`,
+        `${source}: attempt ${attempt}/${maxAttempts} failed — retrying in ${delay}ms — ${reason}`,
       );
       await sleep(delay);
     }

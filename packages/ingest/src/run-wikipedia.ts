@@ -29,7 +29,9 @@ import { type StepResult, runStep, printSummary } from './run-helpers.js';
 import { withRetry } from './utils/retry.js';
 import { findWikipediaUrl } from './sources/wikipedia.js';
 
-// Pause entre deux appels à l'API Wikipédia (politesse, pas de quota strict).
+// Pause entre deux élus. Le plancher entre deux requêtes HTTP est tenu par
+// sources/wikipedia.ts (MIN_REQUEST_INTERVAL_MS) : cette pause-ci ne suffisait
+// pas, un élu déclenchant jusqu'à deux appels d'affilée.
 const DELAY_BETWEEN_QUERIES_MS = 500;
 // Fréquence (en nombre d'élus traités) des lignes de progression.
 const PROGRESS_LOG_EVERY = 100;
@@ -84,9 +86,12 @@ export async function runWikipedia(): Promise<StepResult[]> {
 
       for (const official of candidates) {
         try {
+          // Trois tentatives : Wikimedia limite le débit par rafales, et un
+          // 429 attend le délai de son en-tête Retry-After (relayé par
+          // WikidataRateLimitError), pas le backoff deviné ici.
           const url = await withRetry(
             () => findWikipediaUrl(official.firstName, official.lastName),
-            { source: 'wikipedia', maxAttempts: 2, baseDelayMs: 2000 },
+            { source: 'wikipedia', maxAttempts: 3, baseDelayMs: 2000 },
           );
 
           if (url) {
