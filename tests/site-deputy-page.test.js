@@ -392,6 +392,15 @@ describe('Fiche élu — commissions & groupes (#63)', () => {
     expect(content).toContain('Délégation');
     expect(content).toContain("Groupe d'études");
     expect(content).toContain("Groupe d'amitié");
+    expect(content).toContain("Mission d'information");
+    expect(content).toContain("Commission d'enquête");
+  });
+
+  it('displays the role within the organe', () => {
+    const content = readFileSync(pagePath, 'utf-8');
+    expect(content).toContain('role: committees.role');
+    expect(content).toContain('<th class="py-2 pr-4">Rôle</th>');
+    expect(content).toContain('c.role');
   });
 
   it('displays committee name and type badge', () => {

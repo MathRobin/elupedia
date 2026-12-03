@@ -43,8 +43,19 @@ import { fetchSenatSocialLinks } from './sources/senat-reseaux-sociaux.js';
 import { upsertSenatSocialLinks } from './upsert/senat-social-links.js';
 
 // Sessions parlementaires dont on ingère les scrutins (une archive par
-// session côté Sénat). À étendre chaque année.
-const SENAT_VOTE_SESSIONS = ['2020', '2021', '2022', '2023', '2024', '2025'];
+// session côté Sénat, « 2026 » = session 2026-2027, d'octobre à septembre).
+// À étendre chaque automne : un oubli ne lève aucune erreur, l'étape continue
+// de réingérer les sessions closes et les scrutins de l'année en cours
+// n'arrivent jamais en base (constaté le 30/11/2026, rien depuis le 21/07).
+const SENAT_VOTE_SESSIONS = [
+  '2020',
+  '2021',
+  '2022',
+  '2023',
+  '2024',
+  '2025',
+  '2026',
+];
 
 // Dernier renouvellement sénatorial dont les résultats sont publiés en open
 // data (série 1, septembre 2023). Le renouvellement 2026 passe par

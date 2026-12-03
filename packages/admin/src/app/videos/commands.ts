@@ -157,7 +157,7 @@ export function videoCommands(id: string, s: VideoState): VideoCommandGroup[] {
         {
           command: `${P} review approve ${id}`,
           title: 'Approuver',
-          what: 'Passe le short en approuvé : il sera publié dans l’heure par le DAG publish-shorts (ou tout de suite par la commande ci-dessous). Refusé sans vidéo rendue.',
+          what: 'Passe le short en approuvé : le DAG publish-shorts en publie un par heure, le plus ancien d’abord, donc celui-ci part dans l’heure s’il est seul en attente (ou tout de suite par la commande ci-dessous). Refusé sans vidéo rendue.',
           relevant: needsReview,
         },
         {

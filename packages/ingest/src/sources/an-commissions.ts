@@ -1,5 +1,6 @@
 /**
- * Appartenances des députés aux commissions, délégations et groupes
+ * Appartenances des députés aux commissions, délégations, missions
+ * d'information, commissions d'enquête et groupes
  * (open data AN, jeu AMO30 — le même ZIP que assemblee-nationale.ts).
  *
  * Source : dossier `json/organe/` (un fichier par organe : commission,
@@ -7,7 +8,8 @@
  * ses mandats, y compris les mandats « membre de l'organe X »).
  *
  * Extrait : pour chaque député, la liste de ses appartenances aux organes
- * dont le `codeType` figure dans CODE_TYPE_MAP, avec dates de début/fin.
+ * dont le `codeType` figure dans CODE_TYPE_MAP, avec dates de début/fin et
+ * qualité au sein de l'organe (`infosQualite.libQualite`).
  *
  * Pièges :
  * - `mandats.mandat` et `organes.organeRef` peuvent être un objet/une chaîne
@@ -15,6 +17,10 @@
  *   organeRef.
  * - Les organes sont chargés d'abord pour résoudre les libellés ; un mandat
  *   dont l'organe est inconnu ou hors périmètre est ignoré.
+ * - MISINFO (mission d'information de la Conférence des présidents) et
+ *   MISINFOPRE (mission d'information commune) sont projetés sur le même
+ *   type Elupedia `information_mission` : la distinction interne à l'AN
+ *   n'apporte rien à la lecture d'une fiche.
  *
  * Appelé par run-an.ts via upsert/committees.ts.
  */
@@ -43,10 +49,19 @@ export interface DeputeCommittees {
 const CODE_TYPE_MAP: Record<string, CommitteeItem['type']> = {
   COMPER: 'standing_committee',
   COMSPST: 'special_committee',
+  MISINFO: 'information_mission',
+  MISINFOPRE: 'information_mission',
+  CE: 'inquiry_committee',
   DELEG: 'delegation',
   GE: 'study_group',
   GA: 'friendship_group',
 };
+
+/** Qualité au sein de l'organe, nettoyée ; undefined si la source ne publie rien. */
+function cleanRole(libQualite: string | null | undefined): string | undefined {
+  const role = (libQualite ?? '').trim();
+  return role === '' ? undefined : role;
+}
 
 interface OrganeInfo {
   uid: string;
@@ -169,6 +184,7 @@ async function loadMemberships(
         type: organe.type,
         start_date: mandat.dateDebut,
         end_date: mandat.dateFin ?? undefined,
+        role: cleanRole(mandat.infosQualite?.libQualite),
         an_uid: organe.uid,
       });
     }

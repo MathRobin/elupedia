@@ -114,6 +114,138 @@ describe('fetchSenatCommissions', () => {
     expect(result[0].committees).toHaveLength(2);
   });
 
+  it("maps missions d'information and commissions d'enquête to their own types", async () => {
+    const coms = [
+      {
+        Matricule: '11072N',
+        Nom_commission: "Commission d'enquête sur la gestion de l'eau",
+        Type_commission: "Commission d'enquête",
+        Debut_d_appartenance: '2024/01/10 00:00:00',
+        Fin_d_appartenance: '',
+      },
+    ];
+    const offdel = [
+      {
+        Matricule: '11072N',
+        Nom_organisme: "Mission d'information sur l'illectronisme",
+        Type_commission: "Mission d'information",
+        Debut_d_appartenance: '2024/02/20 00:00:00',
+        Fin_d_appartenance: '',
+      },
+    ];
+
+    const result = await fetchSenatCommissions(
+      mockFetch(
+        coms as Record<string, string>[],
+        offdel as Record<string, string>[],
+      ),
+    );
+
+    const types = result[0].committees.map((c) => c.type).sort();
+    expect(types).toEqual(['information_mission', 'inquiry_committee']);
+  });
+
+  it('maps the real Sénat labels, trailing space and curly apostrophe included', async () => {
+    // Libellés tels qu'ils sortent réellement de l'open data : « Mission
+    // commune d'information » est suffixé d'une espace dans ODSEN_COMS.
+    const coms = [
+      {
+        Matricule: '11072N',
+        Nom_commission: 'Mission commune d\u2019information "Outre-mer"',
+        Type_commission: "Mission commune d'information ",
+        Debut_d_appartenance: '2024/01/10 00:00:00',
+        Fin_d_appartenance: '',
+      },
+      {
+        Matricule: '11072N',
+        Nom_commission: 'Mission temporaire collectivités territoriales',
+        Type_commission: 'Mission commune',
+        Debut_d_appartenance: '2024/01/11 00:00:00',
+        Fin_d_appartenance: '',
+      },
+      {
+        Matricule: '11072N',
+        Nom_commission:
+          'Commission spéciale chargée du contrôle des comptes et de l\u2019évaluation interne',
+        Type_commission:
+          'Commission spéciale chargée du contrôle des comptes et de l\u2019évaluation interne',
+        Debut_d_appartenance: '2024/01/12 00:00:00',
+        Fin_d_appartenance: '',
+      },
+    ];
+    const offdel = [
+      {
+        Matricule: '11072N',
+        Nom_organisme:
+          'Mission d\u2019évaluation et de contrôle de la sécurité sociale',
+        Type_commission:
+          'Mission d\u2019évaluation et de contrôle de la sécurité sociale',
+        Debut_d_appartenance: '2024/02/20 00:00:00',
+        Fin_d_appartenance: '',
+      },
+    ];
+
+    const result = await fetchSenatCommissions(
+      mockFetch(
+        coms as Record<string, string>[],
+        offdel as Record<string, string>[],
+      ),
+    );
+
+    expect(result[0].committees.map((c) => c.type)).toEqual([
+      'information_mission',
+      'information_mission',
+      'special_committee',
+      'information_mission',
+    ]);
+  });
+
+  it('falls back to delegation on an unknown type', async () => {
+    const rows = [
+      {
+        Matricule: '11072N',
+        Nom_commission: 'URGSAN',
+        Type_commission: 'Commission mixte paritaire',
+        Debut_d_appartenance: '2024/01/10 00:00:00',
+        Fin_d_appartenance: '',
+      },
+    ];
+
+    const result = await fetchSenatCommissions(
+      mockFetch(rows as Record<string, string>[], []),
+    );
+
+    expect(result[0].committees[0].type).toBe('delegation');
+  });
+
+  it('keeps the Fonction column as role, blank values dropped', async () => {
+    const rows = [
+      {
+        Matricule: '11072N',
+        Nom_commission: 'commission des lois',
+        Type_commission: 'Commission permanente',
+        Debut_d_appartenance: '2020/10/01 00:00:00',
+        Fin_d_appartenance: '',
+        Fonction: 'Président',
+      },
+      {
+        Matricule: '11072N',
+        Nom_commission: 'commission des finances',
+        Type_commission: 'Commission permanente',
+        Debut_d_appartenance: '2020/10/01 00:00:00',
+        Fin_d_appartenance: '',
+        Fonction: ' ',
+      },
+    ];
+
+    const result = await fetchSenatCommissions(
+      mockFetch(rows as Record<string, string>[], []),
+    );
+
+    expect(result[0].committees[0].role).toBe('Président');
+    expect(result[0].committees[1].role).toBeUndefined();
+  });
+
   it('throws on HTTP error', async () => {
     const failFetch = vi.fn().mockResolvedValue({
       ok: false,

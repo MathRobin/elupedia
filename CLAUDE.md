@@ -87,7 +87,7 @@ yarn --cwd packages/shorts make <id>   # un short de bout en bout : script (si a
 yarn --cwd packages/shorts voiceover generate   # voix ElevenLabs des shorts draft sans voix (ELEVENLABS_API_KEY, ELEVENLABS_VOICE_ID) : prises synthétisées puis importées ; --id, --force, --dry-run
 yarn --cwd packages/shorts voiceover sheet   # fiche de lecture des shorts draft sans voix (voix enregistrée par l'équipe, une prise par scène)
 yarn --cwd packages/shorts voiceover import --id <uuid>   # recadre, normalise et horodate les prises recordings/scene-<id>.wav
-yarn --cwd packages/shorts render --draft   # rendu Remotion (1080×1920) des shorts draft avec voix importée, dans packages/shorts/out/<id>/ ; --id, --force, --silent, --out, --dry-run
+yarn --cwd packages/shorts render   # rendu Remotion (1080×1920, CRF 18) des shorts au statut draft qui ont une voix importée, dans packages/shorts/out/<id>/ ; --id, --force (réécrit une vidéo déjà rendue), --draft (aperçu rapide, échelle 0.5 et CRF 32 : à ne pas publier), --silent, --out, --dry-run
 yarn --cwd packages/shorts preview   # Remotion Studio pour retoucher la composition (src/remotion/)
 yarn --cwd packages/shorts review   # revue humaine : liste les draft ; review approve <id> / review reject <id> --note "…"
 yarn --cwd packages/shorts youtube-auth   # autorisation OAuth YouTube, affiche YOUTUBE_REFRESH_TOKEN ; à relancer après le 24/11/2026 (scope youtube.force-ssl ajouté pour commenter)

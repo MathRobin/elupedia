@@ -15,6 +15,20 @@
  *
  * Le `Type_commission` du Sénat est projeté sur le vocabulaire commun AN/Sénat
  * (CommitteeItem.type) via TYPE_MAP ; tout type inconnu tombe en « delegation ».
+ * La colonne `Fonction` (« Président », « Rapporteur », « Membre »…) alimente
+ * `role`.
+ *
+ * Pièges :
+ * - Les libellés `Type_commission` sont parfois suffixés d'une espace
+ *   (« Mission commune d'information ») : la valeur est trimée avant le
+ *   lookup, sinon la clé ne matche pas et le type tombe en « delegation ».
+ * - Les libellés ci-dessous sont ceux réellement présents dans les deux
+ *   fichiers ; « Mission d'information » n'y figure pas (c'est « Mission
+ *   commune d'information »), il n'est gardé que par tolérance. L'apostrophe
+ *   typographique est normalisée en apostrophe droite avant le lookup.
+ * - Le type n'entre pas dans la clé d'upsert (voir
+ *   upsert/senat-committees.ts) : une correction de TYPE_MAP réétiquette les
+ *   lignes existantes au passage suivant au lieu de créer des doublons.
  *
  * Appelé par run-senat.ts, consommé par upsert/senat-committees.ts.
  */
@@ -46,14 +60,20 @@ interface RawRow {
 const TYPE_MAP: Record<string, CommitteeItem['type']> = {
   'Commission permanente': 'standing_committee',
   'Commission spéciale': 'special_committee',
+  "Commission spéciale chargée du contrôle des comptes et de l'évaluation interne":
+    'special_committee',
   Délégation: 'delegation',
   'Groupe de travail': 'study_group',
   "Groupe d'amitié": 'friendship_group',
   'Office parlementaire': 'delegation',
   'Comité de suivi': 'delegation',
   'Comité de contrôle': 'delegation',
-  "Commission d'enquête": 'special_committee',
-  "Mission d'information": 'special_committee',
+  "Commission d'enquête": 'inquiry_committee',
+  "Mission commune d'information": 'information_mission',
+  'Mission commune': 'information_mission',
+  "Mission d'évaluation et de contrôle de la sécurité sociale":
+    'information_mission',
+  "Mission d'information": 'information_mission',
 };
 
 /** « AAAA/MM/JJ HH:MM:SS » (format Sénat) → « AAAA-MM-JJ », undefined si vide ou illisible. */
@@ -65,7 +85,16 @@ function parseSenatDate(raw: string): string | undefined {
 }
 
 function mapType(raw: string): CommitteeItem['type'] {
-  return TYPE_MAP[raw] ?? 'delegation';
+  // Espaces parasites et apostrophe typographique normalisés avant le lookup :
+  // les clés de TYPE_MAP n'existent qu'en apostrophe droite.
+  const key = (raw ?? '').trim().replace(/\u2019/g, "'");
+  return TYPE_MAP[key] ?? 'delegation';
+}
+
+/** Colonne `Fonction` nettoyée ; undefined si vide. */
+function cleanRole(raw: string | undefined): string | undefined {
+  const role = (raw ?? '').trim();
+  return role === '' ? undefined : role;
 }
 
 /**
@@ -133,6 +162,7 @@ async function loadSource(
       type: mapType(row.Type_commission),
       start_date: startDate,
       end_date: endDate,
+      role: cleanRole(row.Fonction),
     };
 
     let list = byMatricule.get(row.Matricule);

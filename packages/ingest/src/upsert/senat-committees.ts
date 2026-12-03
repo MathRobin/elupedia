@@ -4,15 +4,34 @@
  *
  * Table écrite : `committees`.
  * Clé de rapprochement : official (via `senat_id` = matricule, trimé car la
- * source a des espaces parasites) + nom + type + date de début.
+ * source a des espaces parasites) + nom + date de début. Le type est
+ * volontairement hors clé : les libellés `Type_commission` du Sénat sont
+ * instables et leur projection a déjà été corrigée (voir TYPE_MAP dans
+ * sources/senat-commissions.ts), donc une ligne connue doit être réétiquetée
+ * plutôt que dupliquée sous un nouveau type.
  *
- * Idempotent : seule `end_date` est réécrite sur une ligne connue. Les
- * sénateurs sans fiche `officials` sont comptés en `skipped`.
+ * Les lignes de la source sont d'abord consolidées par clé (`committee-role.ts`),
+ * puis comparées une seule fois à la base : la source publie une ligne par
+ * fonction, et sans cette étape une même appartenance produisait plusieurs
+ * INSERT, ou plusieurs UPDATE successifs sur la même ligne au rôle arbitraire.
+ *
+ * Idempotent : seules `end_date`, `type` et `role` sont réécrites sur une
+ * ligne connue, et `role` n'est jamais effacé par une source qui ne le
+ * fournit plus. Les sénateurs sans fiche `officials` sont comptés en
+ * `skipped`.
+ *
+ * Pièges :
+ * - Les doublons déjà en base (même clé, deux lignes) ne sont pas résorbés
+ *   ici : la map ne retient qu'une ligne par clé, l'autre n'est jamais revue.
+ *   Ils ont été supprimés une fois à la main, voir docs/KNOWN-ISSUES.md.
+ * - Aucune clé n'a deux types différents dans la source (vérifié au
+ *   30/11/2026), d'où le premier type rencontré conservé à la consolidation.
  */
 import { type NeonHttpDatabase } from 'drizzle-orm/neon-http';
 import { officials, committees } from '@elupedia/shared';
 import { eq } from 'drizzle-orm';
 import type { SenateurCommittees } from '../sources/senat-commissions.js';
+import { pickRole, pickEndDate } from './committee-role.js';
 import { logger } from '../logger.js';
 
 /** Taille des INSERT groupés (limite de paramètres Postgres). */
@@ -24,6 +43,16 @@ function chunk<T>(items: T[], size: number): T[][] {
     chunks.push(items.slice(i, i + size));
   }
   return chunks;
+}
+
+/** Appartenance consolidée : une par (élu, organe, date de début). */
+interface DesiredCommittee {
+  officialId: string;
+  name: string;
+  type: string;
+  role: string | null;
+  startDate: string;
+  endDate: string | null;
 }
 
 /**
@@ -51,16 +80,8 @@ export async function upsertSenatCommittees(
     `  Officials cache: ${officialByMatricule.size} sénateurs mappés`,
   );
 
-  const allCommittees = await db.select().from(committees);
-  const existingByKey = new Map<string, typeof committees.$inferSelect>();
-  for (const committee of allCommittees) {
-    existingByKey.set(
-      `${committee.officialId}|${committee.name}|${committee.type}|${committee.startDate}`,
-      committee,
-    );
-  }
-
-  const newRows: (typeof committees.$inferInsert)[] = [];
+  // Consolidation de la source : une appartenance par clé, rôle le plus élevé.
+  const desiredByKey = new Map<string, DesiredCommittee>();
 
   for (const senateur of senateurCommittees) {
     const officialId = officialByMatricule.get(senateur.matricule.trim());
@@ -70,25 +91,65 @@ export async function upsertSenatCommittees(
     }
 
     for (const item of senateur.committees) {
-      const key = `${officialId}|${item.name}|${item.type}|${item.start_date}`;
-      const existing = existingByKey.get(key);
+      const key = `${officialId}|${item.name}|${item.start_date}`;
+      const current = desiredByKey.get(key);
 
-      if (!existing) {
-        newRows.push({
+      if (!current) {
+        desiredByKey.set(key, {
           officialId,
           name: item.name,
           type: item.type,
+          role: item.role ?? null,
           startDate: item.start_date,
           endDate: item.end_date ?? null,
         });
-        summary.created++;
-      } else if (existing.endDate !== (item.end_date ?? null)) {
-        await db
-          .update(committees)
-          .set({ endDate: item.end_date ?? null, updatedAt: new Date() })
-          .where(eq(committees.id, existing.id));
-        summary.updated++;
+        continue;
       }
+
+      current.role = pickRole(current.role, item.role ?? null);
+      current.endDate = pickEndDate(current.endDate, item.end_date ?? null);
+    }
+  }
+
+  const allCommittees = await db.select().from(committees);
+  const existingByKey = new Map<string, typeof committees.$inferSelect>();
+  for (const committee of allCommittees) {
+    existingByKey.set(
+      `${committee.officialId}|${committee.name}|${committee.startDate}`,
+      committee,
+    );
+  }
+
+  const newRows: (typeof committees.$inferInsert)[] = [];
+
+  for (const [key, desired] of desiredByKey) {
+    const existing = existingByKey.get(key);
+
+    if (!existing) {
+      newRows.push({
+        officialId: desired.officialId,
+        name: desired.name,
+        type: desired.type,
+        role: desired.role,
+        startDate: desired.startDate,
+        endDate: desired.endDate,
+      });
+      summary.created++;
+    } else if (
+      existing.endDate !== desired.endDate ||
+      existing.type !== desired.type ||
+      (desired.role && existing.role !== desired.role)
+    ) {
+      await db
+        .update(committees)
+        .set({
+          endDate: desired.endDate,
+          type: desired.type,
+          role: desired.role ?? existing.role,
+          updatedAt: new Date(),
+        })
+        .where(eq(committees.id, existing.id));
+      summary.updated++;
     }
   }
 

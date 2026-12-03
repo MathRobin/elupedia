@@ -281,7 +281,7 @@ const deputyActivities = await db
   .limit(RECENT_ITEMS_LIMIT);
 
 const deputyCommittees = await db
-  .select({ officialId: committees.officialId, name: committees.name, type: committees.type, startDate: committees.startDate, endDate: committees.endDate, updatedAt: committees.updatedAt })
+  .select({ officialId: committees.officialId, name: committees.name, type: committees.type, role: committees.role, startDate: committees.startDate, endDate: committees.endDate, updatedAt: committees.updatedAt })
   .from(committees)
   .where(eq(committees.officialId, officialId))
   .orderBy(desc(committees.startDate));
@@ -596,6 +596,8 @@ function formatEuros(amount: number | null): string {
 const committeeTypeLabels: Record<string, string> = {
   standing_committee: 'Commission permanente',
   special_committee: 'Commission spéciale',
+  information_mission: "Mission d'information",
+  inquiry_committee: "Commission d'enquête",
   delegation: 'Délégation',
   study_group: "Groupe d'études",
   friendship_group: "Groupe d'amitié",
@@ -756,7 +758,7 @@ if (deputy.politicalGroup) {
   });
 }
 // Groupes d'études et d'amitié exclus du memberOf : trop nombreux et peu signifiants.
-const jsonLdCommitteeTypes = new Set(['standing_committee', 'special_committee', 'delegation']);
+const jsonLdCommitteeTypes = new Set(['standing_committee', 'special_committee', 'information_mission', 'inquiry_committee', 'delegation']);
 for (const c of deputyCommittees.filter((c) => !c.endDate && jsonLdCommitteeTypes.has(c.type))) {
   memberOfEntries.push({
     '@type': 'Organization',
@@ -1846,6 +1848,7 @@ for (const sp of deputySponsorships) {
                 <tr class="border-b border-slate-200 text-left text-xs font-semibold uppercase tracking-wide text-slate-400 dark:border-slate-700">
                   <th class="py-2 pr-4">Nom</th>
                   <th class="py-2 pr-4">Type</th>
+                  <th class="py-2 pr-4">Rôle</th>
                   <th class="py-2 pr-4">Début</th>
                   <th class="py-2">Fin</th>
                 </tr>
@@ -1859,6 +1862,7 @@ for (const sp of deputySponsorships) {
                         {committeeTypeLabels[c.type] ?? c.type}
                       </span>
                     </td>
+                    <td class="py-2 pr-4">{c.role ?? <span class="text-slate-400">—</span>}</td>
                     <td class="py-2 pr-4 whitespace-nowrap">{new Date(c.startDate).toLocaleDateString('fr-FR')}</td>
                     <td class="py-2 whitespace-nowrap">
                       {c.endDate ? new Date(c.endDate).toLocaleDateString('fr-FR') : (
