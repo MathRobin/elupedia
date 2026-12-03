@@ -51,6 +51,14 @@ Corrigé côté client le 3 décembre 2026 : User-Agent identifiant le projet, c
 
 Reste à faire : vérifier depuis une autre adresse (un téléphone en données mobiles suffit) si le blocage vise notre IP ou tout le monde ; selon le cas, demander le déblocage à la Grande Chancellerie ou changer de source. Deux pistes de repli, non évaluées : la base Léonore des Archives nationales (`leonore.archives-nationales.culture.gouv.fr`), dont la couverture est historique et non celle des décrets récents, et les décrets au Journal officiel via Légifrance.
 
+## `ingest:wikipedia` : ~160 000 requêtes par run pour un rendement proche de zéro
+
+Constaté le 3 décembre 2026, run manuel : 6 700 élus traités en 1 h 53, aucun lien trouvé, soit ~22 h et ~160 000 requêtes Wikidata pour les 79 289 élus sans lien. Le « 0 trouvé » n'est pas une panne : 10 187 liens `wikipedia_fr` sont déjà en base, et ce qui reste est surtout composé de maires de petites communes et de conseillers communautaires, qui n'ont pas de page. Le script interroge donc l'API nom par nom pour des pages qui n'existent pas, à chaque run.
+
+Les symptômes ont été corrigés côté client le 3 décembre 2026 (lecture de `Retry-After` sur les 429, plancher de 500 ms entre deux requêtes, erreur explicite sur une réponse 200 mal formée, raison de l'échec dans chaque log de rejeu). Le volume, lui, est inhérent à l'approche.
+
+Piste non évaluée : une requête SPARQL unique sur le Wikidata Query Service (humains de nationalité française ayant une page frwiki et une fonction politique), puis rapprochement en local sur nom + prénom. Un appel au lieu de 160 000, au prix d'un rapprochement moins précis que la recherche par libellé.
+
 ## Variables optionnelles absentes du `.env` de la machine d'ingestion
 
 Quatre variables présentes dans `.env.example` manquent au `.env` de la machine
