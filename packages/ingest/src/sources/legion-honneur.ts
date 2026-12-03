@@ -18,6 +18,13 @@
  * - Pagination par `from` (PAGE_SIZE), plafonnée à MAX_RESULTS résultats.
  * - Retry avec attente croissante sur erreur réseau ou 5xx (fetchWithRetry).
  * - Utilise le `fetch` global ; les dates sont au format JJ/MM/AAAA.
+ * - Un refus d'accès (403, 429…) vise le client et non la fiche demandée :
+ *   il lève SourceAccessDeniedError, que l'appelant doit traiter comme la
+ *   fin du run et non comme l'échec d'un nom. Le 03/12/2026 tout l'hôte
+ *   répondait « 403 nginx », y compris dans un navigateur ; voir
+ *   docs/KNOWN-ISSUES.md.
+ * - Toutes les requêtes portent un User-Agent identifiant le projet : un
+ *   client anonyme est la première chose que filtre un service public.
  *
  * Appelé par main-decorations.ts via upsert/decorations.ts.
  */
@@ -28,9 +35,40 @@ const MOTEUR_REF = 'arko_default_684af021cfb1c';
 const MODE_RESTIT = 'arko_default_684af11bcc698';
 const SEARCH_FIELD = 'arko_default_684af0837f315';
 
+/** Identifie le projet auprès du service, comme les autres sources. */
+const USER_AGENT = 'Elupedia/1.0 (https://www.elupedia.fr)';
+
 const DEFAULT_RETRIES = 3;
 /** Attente de base entre deux tentatives, multipliée par le numéro d'essai. */
 const RETRY_BASE_DELAY_MS = 2000;
+
+/**
+ * Le service refuse l'accès au client lui-même (403 de blocage, 429 de
+ * quota) : le nom cherché n'y est pour rien et toutes les requêtes
+ * suivantes échoueront pareil. L'appelant doit arrêter son run au lieu de
+ * dérouler sa liste, sinon il martèle un service qui vient de lui fermer la
+ * porte — ce qui transforme un blocage temporaire en blocage durable.
+ */
+export class SourceAccessDeniedError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'SourceAccessDeniedError';
+  }
+}
+
+/** Statuts par lesquels le service refuse l'accès au client. */
+const ACCESS_DENIED_STATUSES = [401, 403, 429];
+
+/**
+ * Lève SourceAccessDeniedError si la réponse est un refus d'accès. À
+ * appeler avant toute autre lecture d'une réponse non 2xx.
+ */
+function throwIfAccessDenied(response: Response, url: string): void {
+  if (!ACCESS_DENIED_STATUSES.includes(response.status)) return;
+  throw new SourceAccessDeniedError(
+    `Access denied by Léonore (HTTP ${response.status}): ${url.slice(0, 120)}`,
+  );
+}
 
 /**
  * `fetch` avec nouvelles tentatives sur erreur réseau ou réponse 5xx. Une
@@ -43,7 +81,10 @@ async function fetchWithRetry(
 ): Promise<Response> {
   for (let attempt = 0; attempt < retries; attempt++) {
     try {
-      const response = await fetch(url, init);
+      const response = await fetch(url, {
+        ...init,
+        headers: { 'User-Agent': USER_AGENT, ...init.headers },
+      });
       if (response.ok || response.status < 500) return response;
     } catch {
       if (attempt === retries - 1)
@@ -117,6 +158,7 @@ export async function searchDecorations(name: string): Promise<{
         'X-Requested-With': 'XMLHttpRequest',
       },
     });
+    throwIfAccessDenied(response, url);
     if (!response.ok) throw new Error(`Search failed: ${response.status}`);
 
     const page = (await response.json()) as {
@@ -171,6 +213,7 @@ export async function fetchFicheDetail(
   const response = await fetchWithRetry(url, {
     headers: { Accept: 'application/json' },
   });
+  throwIfAccessDenied(response, url);
   if (!response.ok) return null;
   const payload = (await response.json()) as { html: string };
   const html = payload.html;

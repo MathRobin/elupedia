@@ -39,6 +39,18 @@ Même remarque, à plus petite échelle, pour « Autres organismes » (668 ligne
 « Commission européenne » (312), « Commission du Sénat de la Communauté » (132)
 et « Commission en charge de l'application des lois » (61).
 
+## `ingest:decorations` : Léonore nous refuse l'accès (403) depuis le 1er décembre 2026
+
+Constaté le 3 décembre 2026 : tout `archives.legiondhonneur.fr` répond `403 Forbidden / nginx` — la racine, la page de recherche, l'API Arkothèque — y compris dans un vrai navigateur avec un User-Agent normal. `www.legiondhonneur.fr` répond normalement, donc c'est bien l'hôte des archives qui refuse. Le même 403 est servi depuis un réseau sans rapport, ce qui n'exclut ni un blocage par plage d'adresses ni un durcissement général côté site.
+
+Dernière écriture réussie dans `decorations` : 30 novembre 2026, 11 h 08 (78 046 lignes, dont 694 rattachées à un élu). Le blocage est donc postérieur.
+
+Cause probable, non confirmée : le script tirait ~20 requêtes par seconde (`DELAY_BETWEEN_SEARCHES_MS = 50`) sur 46 325 patronymes, plus une requête de fiche par résultat, sans User-Agent — un profil qui déclenche un blocage sur un service d'archives public. Le run ne s'arrêtait pas pour autant : chaque 403 était attrapé nom par nom et la boucle continuait, donc le script martelait un service qui venait de lui fermer la porte.
+
+Corrigé côté client le 3 décembre 2026 : User-Agent identifiant le projet, cadence divisée par cinq (`250 ms` entre deux recherches, `200 ms` entre deux fiches), `SourceAccessDeniedError` levée sur 401/403/429, abandon du run après cinq refus consécutifs, et reprise des noms déjà cherchés (`utils/decorations-progress.ts`). Cela ne rouvre pas l'accès : tant que l'hôte répond 403, le DAG `ingest-decorations` échoue vite au lieu de s'acharner.
+
+Reste à faire : vérifier depuis une autre adresse (un téléphone en données mobiles suffit) si le blocage vise notre IP ou tout le monde ; selon le cas, demander le déblocage à la Grande Chancellerie ou changer de source. Deux pistes de repli, non évaluées : la base Léonore des Archives nationales (`leonore.archives-nationales.culture.gouv.fr`), dont la couverture est historique et non celle des décrets récents, et les décrets au Journal officiel via Légifrance.
+
 ## Variables optionnelles absentes du `.env` de la machine d'ingestion
 
 Quatre variables présentes dans `.env.example` manquent au `.env` de la machine
@@ -133,7 +145,7 @@ Relevé lors de la vérification des chiffres du guide (`docs/livre-guide/02-chi
 ## Sources
 
 - `sources/madada.ts` : la classe de caractères `['']` contient deux apostrophes ASCII identiques, l'apostrophe typographique U+2019 n'est pas convertie ; la branche 301/302 est morte avec `fetch` (redirect: follow).
-- `sources/legion-honneur.ts` : après épuisement des tentatives 5xx, lève `Error('unreachable')`.
+- `sources/legion-honneur.ts` : après épuisement des tentatives 5xx, lève `Error('unreachable')`. L'hôte répond 403 depuis le 1er décembre 2026 (section dédiée plus haut).
 - `sources/cnccfp.ts` : les montants « retenus » ne testent que l'intitulé sans accent.
 - `sources/datagouv-elections.ts` : URL `https://www.data.gouv.fr/api/elections/resultats/json` qui ne ressemble à aucun endpoint réel (placeholder ?).
 - `sources/assemblee-nationale.ts` : `groupe_sigle` (groupe actuel) est recopié sur tous les mandats historiques. Même défaut côté `sources/senat.ts` pour la circonscription.
