@@ -51,13 +51,18 @@ Corrigé côté client le 3 décembre 2026 : User-Agent identifiant le projet, c
 
 Reste à faire : vérifier depuis une autre adresse (un téléphone en données mobiles suffit) si le blocage vise notre IP ou tout le monde ; selon le cas, demander le déblocage à la Grande Chancellerie ou changer de source. Deux pistes de repli, non évaluées : la base Léonore des Archives nationales (`leonore.archives-nationales.culture.gouv.fr`), dont la couverture est historique et non celle des décrets récents, et les décrets au Journal officiel via Légifrance.
 
-## `ingest:wikipedia` : ~160 000 requêtes par run pour un rendement proche de zéro
+## Le Wikidata Query Service sert des corps tronqués en HTTP 200
 
-Constaté le 3 décembre 2026, run manuel : 6 700 élus traités en 1 h 53, aucun lien trouvé, soit ~22 h et ~160 000 requêtes Wikidata pour les 79 289 élus sans lien. Le « 0 trouvé » n'est pas une panne : 10 187 liens `wikipedia_fr` sont déjà en base, et ce qui reste est surtout composé de maires de petites communes et de conseillers communautaires, qui n'ont pas de page. Le script interroge donc l'API nom par nom pour des pages qui n'existent pas, à chaque run.
+Constaté le 3 décembre 2026 en interrogeant `query.wikidata.org` : une réponse peut être coupée en cours de flux tout en portant un code 200. Parfois au milieu d'une chaîne JSON, parfois en y collant une trace Java de Jetty (`org.eclipse.jetty.util.thread.QueuedThreadPool.runJob…`) — c'est donc bien le serveur qui lâche, pas le réseau de la machine d'ingestion. Aucun code HTTP ne distingue ces réponses d'une réponse complète.
 
-Les symptômes ont été corrigés côté client le 3 décembre 2026 (lecture de `Retry-After` sur les 429, plancher de 500 ms entre deux requêtes, erreur explicite sur une réponse 200 mal formée, raison de l'échec dans chaque log de rejeu). Le volume, lui, est inhérent à l'approche.
+Deux régimes, qui demandent deux réponses différentes :
 
-Piste non évaluée : une requête SPARQL unique sur le Wikidata Query Service (humains de nationalité française ayant une page frwiki et une fonction politique), puis rapprochement en local sur nom + prénom. Un appel au lieu de 160 000, au prix d'un rapprochement moins précis que la recherche par libellé.
+- **Coupure transitoire.** La même requête passe au second essai. Fréquence observée : une à deux tranches par run. `withRetry` suffit.
+- **Coupure déterministe.** La tranche des naissances 1930-1939 a été coupée au même octet (767 133) sur trois tentatives d'affilée. Rejouer n'y change rien ; réduire le volume, oui. `fetchSlice` coupe donc en deux toute tranche qui échoue encore après son rejeu, jusqu'à l'année.
+
+Dans les deux cas, `sources/wikidata-fr-articles.ts` refuse de parser un corps tronqué (ce n'est pas du JSON valide) et lève une erreur qui le nomme. Des logs `wikidata-sparql: attempt 1/2 failed … unreadable body (truncated?)` et `1930-1939 keeps failing, splitting it in two` sont donc attendus, pas inquiétants. Ce qu'il ne faut surtout pas faire, c'est accepter la liste partielle : elle ferait passer un index incomplet pour un index complet, et des liens manquants pour des pages inexistantes.
+
+Non déterminé : la cause côté Wikimedia (vraisemblablement un timeout de requête Blazegraph sérialisé en cours de flux). Aucune piste de contournement autre que le découpage.
 
 ## Variables optionnelles absentes du `.env` de la machine d'ingestion
 
