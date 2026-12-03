@@ -6,7 +6,7 @@ Elupedia suit un pipeline linéaire : les données publiques sont collectées p�
 
 ```mermaid
 flowchart LR
-    A["Sources ouvertes\n(AN, HATVP, data.gouv)"] -->|cron GitHub Actions| B["packages/ingest\n(Node.js)"]
+    A["Sources ouvertes\n(AN, HATVP, data.gouv)"] -->|DAGs Dagu| B["packages/ingest\n(Node.js)"]
     B -->|upsert| C["PostgreSQL\n(Neon)"]
     C -->|query au build| D["packages/site\n(Astro)"]
     D -->|build statique| E["Vercel\n(CDN)"]
@@ -18,7 +18,7 @@ flowchart LR
 
 Scripts Node.js (tsx) lancés par des DAGs **Dagu** (`dagu-dags/`, calendrier dans `docs/INGESTION-SCHEDULE.md`). Les anciens workflows cron GitHub Actions d'ingestion ont été retirés ; GitHub Actions ne sert plus qu'à la CI. Chaque script lit une ou plusieurs sources ouvertes (ZIP/JSON, CSV, API, scraping) et écrit en base par upsert.
 
-- Exécution : un DAG Dagu par domaine (`ingest-an`, `ingest-senat`, `ingest-maires`, `ingest-conseillers-*`, `ingest-interests`, `ingest-press`, `ingest-press-maires`, `ingest-photos`, `ingest-maps`, `ingest-geocode`, `ingest-europe`, `ingest-factchecks`, `ingest-wikipedia`, `ingest-madada`, `ingest-hatvp-status`, `ingest-decorations`, `ingest-reconcile`, `ingest-social-links`, `ingest-membres-assemblee`)
+- Exécution : un DAG Dagu par domaine (`ingest-an`, `ingest-senat`, `ingest-maires`, `ingest-conseillers-*`, `ingest-interests`, `ingest-press`, `ingest-press-maires`, `ingest-photos`, `ingest-maps`, `ingest-geocode`, `ingest-europe`, `ingest-factchecks`, `ingest-wikipedia`, `ingest-madada`, `ingest-hatvp-status`, `ingest-decorations`, `ingest-reconcile`, `ingest-social-links`, `ingest-membres-assemblee`, `ingest-group-directories`, `ingest-votes`)
 - Déclenchement manuel : `yarn --cwd packages/ingest <script>` (liste complète dans `docs/INGEST.md`)
 - Stratégie : upsert idempotent (insert on conflict update, ou select préalable + insert/update) ; un rejeu complet ne crée pas de doublons
 - Résilience : `runStep` (voir `run-helpers.ts`) rejoue fetch + upsert jusqu'à 3 fois avec backoff (`utils/retry.ts`), isole les erreurs par étape et produit un résumé ; les sources qui tolèrent l'absence de données renvoient `[]`/`null` au lieu de lever (google-news, madada, hatvp-status, scraping) pour ne pas faire échouer un DAG entier
@@ -196,11 +196,12 @@ Site Astro avec composants React et Tailwind CSS. Mode hybrid : pages statiques 
 
 ### 4. Déploiement (Vercel)
 
-Le site est déployé sur Vercel. Chaque push sur `main` déclenche un rebuild. Les pages SSR sont servies via Vercel Functions.
+Le site est déployé sur Vercel. Chaque push sur `main` déclenche le job `deploy` de la CI, qui construit et déploie via le CLI Vercel (`vercel build --prod` puis `vercel deploy --prebuilt --prod`) : les déploiements de production portent `source: "cli"`, pas `git`. Un déploiement qui échoue se diagnostique donc dans GitHub Actions, pas dans les déploiements Git du tableau de bord Vercel. Les pages SSR sont servies via Vercel Functions.
 
 - Hébergement : Vercel (CDN mondial + serverless functions pour SSR)
 - Mode : hybrid (statique par défaut, SSR pour les pages dynamiques via `@astrojs/vercel`)
-- Configuration : `vercel.json` — `installCommand` active corepack pour Yarn 4, `buildCommand` lance `drizzle-kit migrate` puis `astro build` depuis `packages/site`, output dans `packages/site/dist`
+- Configuration : `vercel.json` à la racine — `installCommand` appelle la release Yarn 4 épinglée (`node .yarn/releases/yarn-4.18.0.cjs install`, pas corepack), `buildCommand` lance `node scripts/check-migrations.mjs --db`, puis `yarn db:migrate`, puis `astro build` depuis `packages/site`, output dans `packages/site/dist`
+- Migrations : le job `deploy` de la CI lance `yarn db:check` puis `yarn db:migrate` **avant** le build, parce que le build Vercel du site ne lit pas ce `vercel.json` racine (Root Directory = `packages/site`). Les deux chemins sont idempotents, mais c'est celui de la CI qui applique les migrations en pratique
 - Domaine : `elupedia.fr` (DNS configuré vers Vercel)
 - Variables d'environnement : `DATABASE_URL` configurée sur Vercel pour le build
 - Analytics : Vercel Web Analytics (`@vercel/analytics`, cookieless, injecté dans le layout)
@@ -312,9 +313,12 @@ Contient le client DB (Drizzle + Neon), le schéma complet, les types TypeScript
 
 ## CI / CD
 
-- **GitHub Actions CI** (`.github/workflows/ci.yml`) : lint, format, typecheck et tests sur chaque PR et push sur `main`
+- **GitHub Actions CI** (`.github/workflows/ci.yml`), seul workflow du dépôt, sur chaque PR et chaque push sur `main` — trois jobs :
+  - `ci` : lint, format, typecheck et tests
+  - `Régression visuelle (Playwright)` : captures comparées aux baselines de `packages/e2e/tests/*-snapshots/`, dans l'image `mcr.microsoft.com/playwright` pour un rendu de police identique ; rapport en artefact et commentaire unique sur la PR. Une étape `npx playwright install chromium` télécharge le navigateur quand le tag de l'image retarde sur `@playwright/test` (sans elle, un bump de Playwright fait échouer la suite sur « Executable doesn't exist », ce qui ressemble à tort à une régression visuelle)
+  - `Déploiement Vercel` : uniquement sur push vers `main` — `yarn db:check`, `yarn db:migrate`, puis build et déploiement via le CLI Vercel
 - **Ingestion** : DAGs Dagu (`dagu-dags/`), plus de cron GitHub Actions d'ingestion ; calendrier dans `docs/INGESTION-SCHEDULE.md`
-- **Dependabot** (`.github/dependabot.yml`) : surveillance hebdomadaire des dépendances npm
+- **Dependabot** (`.github/dependabot.yml`) : surveillance hebdomadaire des dépendances npm. GitHub n'expose pas les secrets Actions aux runs déclenchés par `dependabot[bot]` : chaque secret nécessaire à la CI doit être enregistré une seconde fois côté Dependabot (`gh secret set <NOM> --app dependabot`), sinon le job de régression visuelle échoue faute de `DATABASE_URL` — c'est ce qui a gelé les PR Dependabot du 24/10 au 03/12/2026
 
 ## Dépendance externe : Bursae (fiche budgétaire communale)
 
