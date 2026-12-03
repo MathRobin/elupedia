@@ -82,10 +82,19 @@ function slugify(prenom: string, nom: string): string {
     .replace(/^-|-$/g, '');
 }
 
-/** Photo officielle « carrée » du député pour une législature donnée. */
+/** Législatures dont l'AN sert la photo « carrée » (`photos/carre/`). */
+const LEGISLATURES_WITH_SQUARE_PHOTOS: ReadonlySet<number> = new Set([16, 17]);
+
+/**
+ * Photo officielle du député pour une législature donnée. Pour les anciens
+ * députés (législatures 13 à 15), l'AN ne sert que `photos/{id}.jpg` : le
+ * chemin `carre/` renvoie 404.
+ */
 function photoUrl(anId: string, legislature: number | string): string {
   const numericId = anId.replace(/^PA/, '');
-  return `https://www.assemblee-nationale.fr/dyn/static/tribun/${legislature}/photos/carre/${numericId}.jpg`;
+  const leg = Number(legislature);
+  const folder = LEGISLATURES_WITH_SQUARE_PHOTOS.has(leg) ? 'carre/' : '';
+  return `https://www.assemblee-nationale.fr/dyn/static/tribun/${legislature}/photos/${folder}${numericId}.jpg`;
 }
 
 /**
