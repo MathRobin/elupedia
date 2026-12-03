@@ -1,8 +1,9 @@
 /**
  * Orchestration de l'ingestion du Parlement européen : eurodéputés français
- * de la législature en cours (fiche + parti national), votes par appel
- * nominal en plénière, questions parlementaires, registre de présence des
- * séances plénières.
+ * de la législature en cours (fiche + parti national), résultats des
+ * européennes 2024 rattachés aux têtes de liste, votes par appel nominal en
+ * plénière, questions parlementaires, registre de présence des séances
+ * plénières.
  *
  * Convention du package : les `run-*.ts` portent la logique testable — pas
  * de parsing d'arguments, pas de process.exit() — et sont lancés par le
@@ -41,6 +42,15 @@ import {
   loadOfficialIdsByEuroparlId,
 } from './upsert/europe-votes.js';
 import { upsertEuropePresence } from './upsert/europe-presence.js';
+import {
+  fetchNationalResults2024,
+  TETES_DE_LISTE,
+} from './sources/europeennes-2024.js';
+import {
+  planEuropeanResults,
+  upsertEuropeanResults,
+  loadOfficialIndexForLists,
+} from './upsert/europe-electoral-results.js';
 import { upsertEuropeQuestions } from './upsert/europe-questions.js';
 import {
   loadMepGapInputs,
@@ -166,6 +176,38 @@ export async function runEurope(
           updated: upsert.linked,
           durationMs: 0,
           error: upsert.errors > 0 ? `${upsert.errors} erreur(s)` : undefined,
+        };
+      }),
+    );
+  }
+
+  if (enabled('europeennes-resultats')) {
+    logger.info('[1/1] Résultats européennes 2024 (têtes de liste)...');
+    results.push(
+      await runStep('europeennes-resultats', async () => {
+        const national = await withRetry(
+          () => fetchNationalResults2024(fetch),
+          { source: 'europeennes-2024-resultats' },
+        );
+        const index = await loadOfficialIndexForLists(db);
+        const plan = planEuropeanResults(national, TETES_DE_LISTE, index);
+        logger.info(
+          `  ${plan.rows.length} têtes de liste rattachées, ${plan.unresolved.length} non rattachée(s)`,
+        );
+        for (const item of plan.unresolved) {
+          logger.warn(
+            `  panneau ${item.panneau} (${item.teteDeListe}) : ${item.reason}`,
+          );
+        }
+        // Les têtes sans fiche (la plupart des listes ne portent aucun élu
+        // déjà ingéré) sont attendues : elles sont journalisées, pas
+        // comptées comme erreur d'étape.
+        const upsert = await upsertEuropeanResults(db, plan.rows);
+        return {
+          source: 'europeennes-resultats',
+          created: upsert.created,
+          updated: upsert.updated,
+          durationMs: 0,
         };
       }),
     );

@@ -89,6 +89,7 @@ export type MembresAfeStepName = (typeof MEMBRES_AFE_STEP_NAMES)[number];
 
 export const EUROPE_STEP_NAMES = [
   'eurodeputes',
+  'europeennes-resultats',
   'eurodeputes-votes',
   'eurodeputes-questions',
   'eurodeputes-presence',
