@@ -60,6 +60,18 @@ export interface EuropeanResultPlan {
 }
 
 /**
+ * Têtes de liste à homonymes, désignées à la main (validé par le
+ * mainteneur) : panneau → id de la fiche. Le nom ne départage pas ces fiches.
+ * Une désignation court-circuite le rapprochement par nom.
+ */
+export const OFFICIAL_OVERRIDES: Readonly<Record<number, string>> = {
+  // LASSALLE Jean : deux fiches « Jean Lassalle » / « LASSALLE » (homonymes).
+  29: '6b0eb7a2-8b1c-431a-967d-c5093467c5f0',
+  // LACROIX Guillaume : deux fiches « LACROIX » (homonymes, même région).
+  31: '6af520a2-c19c-49f2-a669-6ac8db6561cf',
+};
+
+/**
  * Associe chaque tête de liste à sa fiche et calcule le score de sa liste.
  * Fonction pure : l'index des fiches est fourni par l'appelant.
  */
@@ -81,6 +93,20 @@ export function planEuropeanResults(
         panneau: tete.panneau,
         teteDeListe: tete.teteDeListe,
         reason: 'panneau absent du CSV',
+      });
+      continue;
+    }
+
+    const overriddenId: string | undefined = OFFICIAL_OVERRIDES[tete.panneau];
+    if (overriddenId !== undefined) {
+      plan.rows.push({
+        officialId: overriddenId,
+        panneau: tete.panneau,
+        listName: tete.nomOfficiel,
+        teteDeListe: tete.teteDeListe,
+        voix,
+        scorePercent: (voix / national.exprimes) * 100,
+        opponentCount,
       });
       continue;
     }

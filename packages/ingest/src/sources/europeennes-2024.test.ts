@@ -109,6 +109,40 @@ describe('planEuropeanResults', () => {
     ]);
   });
 
+  it('applique la désignation manuelle des homonymes (panneaux 29 et 31)', () => {
+    const plan = planEuropeanResults(
+      {
+        exprimes: 1000,
+        lists: [
+          { panneau: 29, voix: 40 },
+          { panneau: 31, voix: 20 },
+        ],
+      },
+      [
+        {
+          panneau: 29,
+          nomOfficiel: 'RÉSISTONS!',
+          teteDeListe: 'LASSALLE Jean',
+        },
+        { panneau: 31, nomOfficiel: 'LISTE', teteDeListe: 'LACROIX Guillaume' },
+      ],
+      buildOfficialIndex(
+        [
+          { id: 'j1', firstName: 'Jean', lastName: 'Lassalle' },
+          { id: 'j2', firstName: 'Jean', lastName: 'LASSALLE' },
+          { id: 'g1', firstName: 'Guillaume', lastName: 'LACROIX' },
+          { id: 'g2', firstName: 'Guillaume', lastName: 'Lacroix' },
+        ],
+        [],
+      ),
+    );
+    expect(plan.unresolved).toEqual([]);
+    expect(plan.rows.map((r) => r.officialId)).toEqual([
+      '6b0eb7a2-8b1c-431a-967d-c5093467c5f0',
+      '6af520a2-c19c-49f2-a669-6ac8db6561cf',
+    ]);
+  });
+
   it('signale les têtes sans fiche, à homonymes ou au nom illisible', () => {
     const plan = planEuropeanResults(
       national,
