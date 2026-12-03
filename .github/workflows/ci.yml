@@ -46,7 +46,7 @@ jobs:
     # Image officielle Playwright : même rendu de police que les baselines
     # committées (générées via cette même image, voir packages/e2e/README.md).
     container:
-      image: mcr.microsoft.com/playwright:v1.64.0-noble
+      image: mcr.microsoft.com/playwright:v1.65.1-noble
     permissions:
       pull-requests: write
     env:
@@ -55,11 +55,15 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Enable Corepack
-        run: corepack enable
-
+      # L'image Playwright 1.65 tourne sur un Node qui ne fournit plus corepack
+      # (retiré de la distribution à partir de Node 25) : `corepack enable`
+      # sortait en 127. La release Yarn épinglée est committée dans
+      # `.yarn/releases/`, donc on l'appelle directement — même approche que le
+      # `buildCommand` de `vercel.json`. Le chemin est lu dans `.yarnrc.yml`
+      # pour ne pas dupliquer le numéro de version ici.
       - name: Install dependencies
-        run: yarn install --immutable
+        run: |
+          node "$(sed -n 's/^yarnPath: //p' .yarnrc.yml)" install --immutable
 
       # Les secrets Actions ne sont pas exposés aux runs déclenchés par
       # Dependabot : sans DATABASE_URL le serveur Astro ne démarre pas et
