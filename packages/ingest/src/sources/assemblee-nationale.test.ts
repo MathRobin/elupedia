@@ -431,6 +431,23 @@ describe('Assemblée nationale client', () => {
     );
   });
 
+  it('uses the square photo only for the 16th and 17th legislatures', async () => {
+    // Législature 14 (ex-député) : l'AN ne sert pas de photo carrée.
+    const acteur = makeActeurJson('PA100020', 'Louis', 'Ancien', {
+      legislature: '14',
+    });
+    const organe = makeOrganeJson('PO800002', 'NI');
+    const zipBuffer = buildZipBuffer(
+      [{ uid: 'PA100020', data: acteur }],
+      [{ uid: 'PO800002', data: organe }],
+    );
+
+    const deputes = await fetchDeputes(mockFetch(zipBuffer));
+    expect(deputes[0].photo_url).toBe(
+      'https://www.assemblee-nationale.fr/dyn/static/tribun/14/photos/100020.jpg',
+    );
+  });
+
   it('generates correct slug with accented characters', async () => {
     const acteur = makeActeurJson('PA100010', 'Hélène', 'Lévy-Müller');
     const organe = makeOrganeJson('PO800001', 'RE');

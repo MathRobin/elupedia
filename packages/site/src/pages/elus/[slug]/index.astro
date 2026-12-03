@@ -1080,7 +1080,10 @@ for (const sp of deputySponsorships) {
     </a>
 
     <div class="mt-6 grid grid-cols-1 md:grid-cols-[auto_1fr_auto] gap-6 items-center rounded-2xl bg-white p-6 shadow-sm ring-1 ring-slate-900/5 dark:bg-slate-800 dark:ring-slate-700">
-      {photo ? (
+      {/* Si la photo ne charge pas (404 côté source), l'image est masquée et
+          les initiales prennent sa place. Sans photo, seules les initiales
+          sont rendues. */}
+      {photo && (
         <img
           src={photo}
           alt={fullName}
@@ -1089,12 +1092,12 @@ for (const sp of deputySponsorships) {
           decoding="async"
           width="112"
           height="112"
+          onerror="this.classList.add('hidden');this.nextElementSibling.classList.replace('hidden','flex')"
         />
-      ) : (
-        <div class="flex h-28 w-28 shrink-0 items-center justify-center rounded-2xl bg-indigo-50 text-3xl font-semibold text-indigo-600 ring-2 ring-offset-2 ring-indigo-400 shadow-lg dark:bg-indigo-900/30 dark:text-indigo-400 dark:ring-offset-slate-800">
-          {deputy.firstName[0]}{deputy.lastName[0]}
-        </div>
       )}
+      <div class={`h-28 w-28 shrink-0 items-center justify-center rounded-2xl bg-indigo-50 text-3xl font-semibold text-indigo-600 ring-2 ring-offset-2 ring-indigo-400 shadow-lg dark:bg-indigo-900/30 dark:text-indigo-400 dark:ring-offset-slate-800 ${photo ? 'hidden' : 'flex'}`}>
+        {deputy.firstName[0]}{deputy.lastName[0]}
+      </div>
 
       <div>
         <h1 class="text-2xl font-bold tracking-tight dark:text-white">{fullName}</h1>
