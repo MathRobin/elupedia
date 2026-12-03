@@ -168,6 +168,8 @@ yarn --cwd packages/ingest ingest:madada        # demandes CADA par commune via 
 yarn --cwd packages/ingest ingest:wikipedia     # lien Wikipédia via Wikidata
 ```
 
+`ingest:decorations` fait une recherche Léonore par nom de famille distinct (~46 000) plus une requête par fiche candidate. La cadence est volontairement lente — 250 ms entre deux recherches, 200 ms entre deux fiches — donc un run complet dure plusieurs heures. Un refus d'accès du service (401, 403, 429) n'est pas traité comme l'échec d'un nom : après cinq refus consécutifs le run s'arrête, écrit les noms déjà cherchés dans `.decorations-progress.json` (ignoré par git) et le run suivant reprend là. L'état est abandonné au bout de 7 jours, pour qu'un run interrompu une fois ne fasse pas sauter ces noms indéfiniment. Léonore refuse l'accès depuis le 1er décembre 2026 : voir `KNOWN-ISSUES.md`.
+
 ### Outils de maintenance
 
 ```bash

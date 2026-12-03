@@ -17,6 +17,7 @@ ingest-report*.json
 packages/ingest/.rebuild-site-state.json
 packages/site/public/maps/
 packages/ingest/madada-cache.json
+packages/ingest/.decorations-progress.json
 .claude/settings.local.json
 packages/e2e/test-results/
 packages/e2e/playwright-report/
