@@ -52,6 +52,9 @@ type Filters = {
   membreAssembleeStatutParticulier: boolean;
   conseillerFrancaisEtranger: boolean;
   membreAfe: boolean;
+  conseillerCommunautaire: boolean;
+  /** Ministre, secrétaire d'État et premier ministre (`GOVERNMENT_TYPES`). */
+  gouvernement: boolean;
   /** Ne montrer que les mandats en cours. */
   mandatActif: boolean;
   /** Filtre masqué dans l'UI (`hidden`) mais encore lisible via `?photo=`. */
@@ -63,11 +66,12 @@ type Filters = {
 
 /** Nombre de cartes par page. */
 const PAGE_SIZE = 30;
-/**
- * Nombre de types de mandat filtrables (autant que de booléens dans
- * `Filters`) : quand tous sont cochés, `?type=` n'est pas écrit dans l'URL.
- */
-const MANDATE_TYPE_COUNT = 10;
+/** Types regroupés sous « Membres du gouvernement » (un seul booléen). */
+const GOVERNMENT_TYPES: readonly string[] = [
+  'ministre',
+  'secretaire_etat',
+  'premier_ministre',
+];
 
 const DEFAULT_FILTERS: Filters = {
   search: '',
@@ -81,6 +85,8 @@ const DEFAULT_FILTERS: Filters = {
   membreAssembleeStatutParticulier: true,
   conseillerFrancaisEtranger: true,
   membreAfe: true,
+  conseillerCommunautaire: true,
+  gouvernement: true,
   mandatActif: true,
   photoFilter: '',
   department: '',
@@ -122,6 +128,8 @@ export function readFiltersFromUrl(): {
       'conseiller_francais_etranger',
     );
     filters.membreAfe = types.has('membre_afe');
+    filters.conseillerCommunautaire = types.has('conseiller_communautaire');
+    filters.gouvernement = GOVERNMENT_TYPES.some((t) => types.has(t));
   }
   if (params.has('actif')) filters.mandatActif = params.get('actif') !== '0';
   if (params.has('photo')) {
@@ -157,10 +165,12 @@ function writeFiltersToUrl(filters: Filters, page: number) {
       'membre_assemblee_statut_particulier',
     filters.conseillerFrancaisEtranger && 'conseiller_francais_etranger',
     filters.membreAfe && 'membre_afe',
+    filters.conseillerCommunautaire && 'conseiller_communautaire',
+    ...(filters.gouvernement ? GOVERNMENT_TYPES : []),
   ].filter(Boolean) as string[];
   // Tous cochés = état par défaut, rien à écrire ; aucun coché non plus
   // (l'URL ne sait pas représenter « aucun type »).
-  if (activeTypes.length > 0 && activeTypes.length < MANDATE_TYPE_COUNT) {
+  if (activeTypes.length > 0 && isAnyMandateTypeUnchecked(filters)) {
     params.set('type', activeTypes.join(','));
   }
   if (!filters.mandatActif) params.set('actif', '0');
@@ -188,7 +198,9 @@ function isAnyMandateTypeUnchecked(filters: Filters): boolean {
     !filters.conseillerArrondissement ||
     !filters.membreAssembleeStatutParticulier ||
     !filters.conseillerFrancaisEtranger ||
-    !filters.membreAfe
+    !filters.membreAfe ||
+    !filters.conseillerCommunautaire ||
+    !filters.gouvernement
   );
 }
 
@@ -309,6 +321,8 @@ function FilterPanel({
     membreAssembleeStatutParticulier: number;
     conseillerFrancaisEtranger: number;
     membreAfe: number;
+    conseillerCommunautaire: number;
+    gouvernement: number;
   };
   groups: string[];
   departments: string[];
@@ -497,6 +511,39 @@ function FilterPanel({
             <span className="text-sm text-slate-700 dark:text-slate-300">
               Membres de l'AFE{' '}
               <span className="text-slate-400">({counts.membreAfe})</span>
+            </span>
+          </label>
+          <label className="flex items-center gap-3 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={filters.conseillerCommunautaire}
+              onChange={(e) =>
+                onChange({
+                  ...filters,
+                  conseillerCommunautaire: e.target.checked,
+                })
+              }
+              className="h-4 w-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
+            />
+            <span className="text-sm text-slate-700 dark:text-slate-300">
+              Conseillers·ères communautaires{' '}
+              <span className="text-slate-400">
+                ({counts.conseillerCommunautaire})
+              </span>
+            </span>
+          </label>
+          <label className="flex items-center gap-3 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={filters.gouvernement}
+              onChange={(e) =>
+                onChange({ ...filters, gouvernement: e.target.checked })
+              }
+              className="h-4 w-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
+            />
+            <span className="text-sm text-slate-700 dark:text-slate-300">
+              Membres du gouvernement{' '}
+              <span className="text-slate-400">({counts.gouvernement})</span>
             </span>
           </label>
         </div>
@@ -690,6 +737,12 @@ export default function OfficialsList({ officials }: Props) {
         (o) => o.mandateType === 'conseiller_francais_etranger',
       ).length,
       membreAfe: officials.filter((o) => o.mandateType === 'membre_afe').length,
+      conseillerCommunautaire: officials.filter(
+        (o) => o.mandateType === 'conseiller_communautaire',
+      ).length,
+      gouvernement: officials.filter((o) =>
+        GOVERNMENT_TYPES.includes(o.mandateType),
+      ).length,
     }),
     [officials],
   );
@@ -744,6 +797,13 @@ export default function OfficialsList({ officials }: Props) {
       )
         return false;
       if (o.mandateType === 'membre_afe' && !filters.membreAfe) return false;
+      if (
+        o.mandateType === 'conseiller_communautaire' &&
+        !filters.conseillerCommunautaire
+      )
+        return false;
+      if (GOVERNMENT_TYPES.includes(o.mandateType) && !filters.gouvernement)
+        return false;
       if (filters.photoFilter === 'with' && !o.photoUrl) return false;
       if (filters.photoFilter === 'without' && o.photoUrl) return false;
       if (filters.department && o.department !== filters.department)
