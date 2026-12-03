@@ -45,6 +45,15 @@ La version de l'image Docker (`v1.64.0-noble`) doit rester synchronisée avec
 la version de `@playwright/test` dans `package.json` — sinon les navigateurs
 utilisés en local et en CI peuvent diverger.
 
+En CI, le job de régression visuelle lance `npx playwright install chromium`
+avant les tests : si le tag de l'image retarde sur `@playwright/test` (cas
+d'un bump Dependabot), le build de Chromium manquant est téléchargé au lieu
+de faire échouer la suite sur « Executable doesn't exist ». Les polices
+viennent du système de l'image, donc le rendu reste comparable aux baselines
+— mais un changement de version de Chromium peut quand même déplacer
+quelques pixels : régénérer les baselines dans l'image correspondant à la
+nouvelle version.
+
 ### Ajouter un nouveau test visuel
 
 Masquer (`mask: [...]`) toute zone dont le contenu change au fil de

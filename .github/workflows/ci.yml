@@ -73,6 +73,18 @@ jobs:
             exit 1
           fi
 
+      # L'image embarque les navigateurs d'une version précise de Playwright.
+      # Quand @playwright/test est bumpé sans le tag de l'image (bump
+      # Dependabot du 03/12/2026), le build de Chromium attendu manque et les
+      # tests visuels échouent sur « Executable doesn't exist », ce qui
+      # ressemble à tort à une régression visuelle. Cette étape télécharge le
+      # build manquant ; elle ne fait rien quand l'image est à jour. Les
+      # polices viennent du système de l'image, donc le rendu reste comparable
+      # aux baselines.
+      - name: Installer le navigateur attendu par Playwright
+        working-directory: packages/e2e
+        run: npx playwright install chromium
+
       - name: Run visual regression tests
         id: visual
         working-directory: packages/e2e

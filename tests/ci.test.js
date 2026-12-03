@@ -35,6 +35,19 @@ describe('CI GitHub Actions (#21)', () => {
     const content = readFileSync(ciPath, 'utf-8');
     expect(content).toContain('node-version: 26');
   });
+
+  // L'image Playwright n'embarque les navigateurs que d'une version précise.
+  // Sans cette étape, un bump de @playwright/test sans bump du tag de l'image
+  // (bump Dependabot du 03/12/2026) fait échouer les tests visuels sur
+  // « Executable doesn't exist », ce qui ressemble à tort à une régression.
+  it('installs the browser expected by Playwright before the visual tests', () => {
+    const content = readFileSync(ciPath, 'utf-8');
+    expect(content).toContain('npx playwright install chromium');
+
+    const install = content.indexOf('npx playwright install chromium');
+    const run = content.indexOf('npx playwright test visual');
+    expect(install).toBeLessThan(run);
+  });
 });
 
 describe('Dependabot (#22)', () => {
