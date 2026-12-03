@@ -25,6 +25,30 @@ describe('readFiltersFromUrl', () => {
     expect(filters.maire).toBe(false);
   });
 
+  it('reads the communautaire and government types', () => {
+    vi.stubGlobal('window', {
+      location: {
+        search: '?type=eurodepute,ministre,conseiller_communautaire',
+      },
+    });
+
+    const { filters } = readFiltersFromUrl();
+
+    expect(filters.eurodepute).toBe(true);
+    expect(filters.conseillerCommunautaire).toBe(true);
+    expect(filters.gouvernement).toBe(true);
+    expect(filters.maire).toBe(false);
+  });
+
+  it('marks the government group off when none of its types is listed', () => {
+    vi.stubGlobal('window', { location: { search: '?type=eurodepute' } });
+
+    const { filters } = readFiltersFromUrl();
+
+    expect(filters.gouvernement).toBe(false);
+    expect(filters.conseillerCommunautaire).toBe(false);
+  });
+
   it('parses search, department, group, sort and page together', () => {
     vi.stubGlobal('window', {
       location: {
