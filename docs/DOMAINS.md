@@ -348,7 +348,7 @@ Next.js 16 (webpack), Auth.js (comptes dans `users`, rôles `admin`/`moderator`)
 - **Champ** : `officials.s3_photo_url`
 - **Source** : photos originales (AN, Sénat, Wikidata) téléchargées et uploadées sur S3
 - **Client** : `upsert/upload-photos.ts`
-- **Workflow** : `.github/workflows/ingest-photos.yml` (dimanche 01:30 UTC, voir `docs/INGESTION-SCHEDULE.md`)
+- **DAG** : `dagu-dags/ingest-photos.yaml` (dimanche 01:30 UTC, voir `docs/INGESTION-SCHEDULE.md`)
 - **Bucket** : `elus/pp/{officialId}.jpg`
 - **Description** : Les photos des élus sont sauvegardées sur S3 pour éviter la dépendance aux URLs sources. Le site utilise `s3_photo_url` en priorité, avec fallback sur `photo_url`.
 

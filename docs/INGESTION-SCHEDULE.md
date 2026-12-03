@@ -233,6 +233,16 @@ generate` (voix off ElevenLabs des shorts draft sans voix, `ELEVENLABS_API_KEY`
   part pour des données déjà publiées. Sans conséquence autre qu'un build de
   plus, borné à un déclenchement par 20 min.
 
+## Créneau mensuel — 1er du mois, 03:00 UTC
+
+- `ingest:group-directories` (annuaires de groupes parlementaires, tickets #279
+  et #276-#278) — écrit des liens sociaux au statut `pending`, validés ensuite
+  dans l'admin. Les annuaires de groupes bougent au rythme des changements de
+  composition : un passage mensuel suffit. Pas d'étape `rebuild-site`, puisque
+  rien n'est publié avant modération. Placé à 03:00, après le tick
+  `press:maires` de 00:00 et avant le job secondaire de 03:30.
+- Cron `0 3 1 * *`.
+
 ## Créneau mensuel — 1er du mois, 06:30 UTC
 
 - `ingest --only maps` — génère et téléverse les cartes statiques de juridictions
@@ -244,10 +254,12 @@ generate` (voix off ElevenLabs des shorts draft sans voix, `ELEVENLABS_API_KEY`
 
 Chaque DAG lit `DATABASE_URL` et `VERCEL_DEPLOY_HOOK_URL` (rebuild du site en fin
 de DAG) dans le `.env` de la racine via `base.yaml` ; `ingest-votes` y lit aussi
-`ANTHROPIC_API_KEY` et `ELEVENLABS_API_KEY` / `ELEVENLABS_VOICE_ID` (short du jour). Les workflows touchant S3 (`ingest-photos.yml`, `ingest-maps.yml`)
+`ANTHROPIC_API_KEY` et `ELEVENLABS_API_KEY` / `ELEVENLABS_VOICE_ID` (short du jour). Les DAGs touchant S3 (`ingest-photos.yaml`, `ingest-maps.yaml`)
 attendent en plus `MAPS_S3_BUCKET`, `MAPS_S3_REGION`, `AWS_ACCESS_KEY_ID`,
-`AWS_SECRET_ACCESS_KEY` (et `MAPS_BASE_URL` pour les cartes) — tous déjà présents
-dans les secrets du dépôt.
+`AWS_SECRET_ACCESS_KEY` (et `MAPS_BASE_URL` pour les cartes). Tout est lu dans le
+`.env` de la racine du checkout d'ingestion, pas dans les secrets du dépôt
+GitHub : ceux-ci ne servent plus qu'à la CI et au déploiement. Les variables
+manquantes sur la machine d'ingestion sont listées dans `docs/KNOWN-ISSUES.md`.
 
 Chaque DAG déclare ses variables sous la forme `- NOM: ${NOM}`. Quand la
 variable manque au `.env`, Dagu n'exporte pas une valeur vide mais la chaîne
