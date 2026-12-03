@@ -28,6 +28,17 @@ const API_BASE = 'https://data.europarl.europa.eu/api/v2';
 const ROLLCALL_METHOD = 'def/ep-decision-methods/VOTE_ELECTRONIC_ROLLCALL';
 const UNTITLED_LABEL = '(sans titre)';
 
+/**
+ * Vrai si la décision est un scrutin nominatif. `decision_method` est une
+ * chaîne, ou un tableau quand l'API cite plusieurs méthodes (ex. scrutin
+ * électronique nominatif + vote électronique, séance MTG-PL-2026-11-23).
+ */
+function isRollcallMethod(method: string | string[] | undefined): boolean {
+  if (method === undefined) return false;
+  const methods = Array.isArray(method) ? method : [method];
+  return methods.includes(ROLLCALL_METHOD);
+}
+
 function jsonLdUrl(path: string): string {
   return `${API_BASE}${path}${path.includes('?') ? '&' : '?'}format=application%2Fld%2Bjson`;
 }
@@ -75,7 +86,7 @@ const DecisionSchema = z.object({
   activity_id: z.string(),
   activity_date: z.string(),
   activity_label: LabelSchema,
-  decision_method: z.string().optional(),
+  decision_method: z.union([z.string(), z.array(z.string())]).optional(),
   had_voter_for: z.array(z.string()).optional(),
   had_voter_against: z.array(z.string()).optional(),
   had_voter_abstention: z.array(z.string()).optional(),
@@ -133,7 +144,7 @@ export async function fetchRollcallDecisions(
   const parsed = DecisionListSchema.parse(json);
 
   return parsed.data
-    .filter((decision) => decision.decision_method === ROLLCALL_METHOD)
+    .filter((decision) => isRollcallMethod(decision.decision_method))
     .map((decision) => {
       const votersByPersonId = new Map<string, VotePosition>();
       for (const uri of decision.had_voter_for ?? []) {
