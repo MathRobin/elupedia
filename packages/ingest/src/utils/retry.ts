@@ -9,6 +9,12 @@
  * ressemble à un 429 (message contenant « 429 »), sinon de baseDelayMs. Les
  * messages de log sont testés par sous-chaîne (« retrying in Nms »,
  * « failed after N attempts »).
+ *
+ * Y vivent aussi RateLimitedError et parseRetryAfterMs, la lecture de
+ * l'en-tête Retry-After : c'est la seule chose qu'une source ait besoin de
+ * faire pour que le backoff ci-dessous cesse de deviner. Les deux étaient
+ * dans sources/wikipedia.ts jusqu'au 03/12/2026, où ce fichier a été remplacé
+ * par sources/wikidata-fr-articles.ts.
  */
 import { logger } from '../logger.js';
 
@@ -43,6 +49,45 @@ export function readRetryAfterMs(error: unknown): number | null {
     return null;
   }
   return value;
+}
+
+/**
+ * Refus de débit d'une source HTTP (429), portant le délai qu'elle réclame.
+ * `source` sert au message : « Wikidata », « Wikidata SPARQL »…
+ */
+export class RateLimitedError extends Error implements RetryAfterError {
+  readonly retryAfterMs: number;
+
+  constructor(source: string, status: number, retryAfterMs: number) {
+    super(
+      `${source} rate limited (HTTP ${status}), retry after ${Math.round(retryAfterMs / 1000)}s`,
+    );
+    this.name = 'RateLimitedError';
+    this.retryAfterMs = retryAfterMs;
+  }
+}
+
+/**
+ * Lit l'en-tête Retry-After (secondes ou date HTTP). Retombe sur `fallbackMs`
+ * quand il est absent ou illisible ; jamais de valeur négative.
+ */
+export function parseRetryAfterMs(
+  header: string | null,
+  fallbackMs: number,
+  now = Date.now(),
+): number {
+  if (!header) return fallbackMs;
+  const trimmed = header.trim();
+
+  const seconds = Number(trimmed);
+  if (trimmed !== '' && Number.isFinite(seconds) && seconds >= 0) {
+    return seconds * 1000;
+  }
+
+  const date = Date.parse(trimmed);
+  if (!Number.isNaN(date)) return Math.max(0, date - now);
+
+  return fallbackMs;
 }
 
 /**

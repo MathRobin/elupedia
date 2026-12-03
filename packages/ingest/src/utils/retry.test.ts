@@ -1,7 +1,9 @@
 /**
- * Tests de withRetry (utils/retry.ts) : succès, rejeu, échec final, délais
- * de backoff (lus dans les messages de log mockés), cas 429, et délai dicté
- * par l'erreur (retryAfterMs, ajouté le 03/12/2026 pour Wikidata).
+ * Tests de utils/retry.ts : withRetry (succès, rejeu, échec final, délais de
+ * backoff lus dans les messages de log mockés, cas 429, délai dicté par
+ * l'erreur) puis parseRetryAfterMs et RateLimitedError, venus de
+ * sources/wikipedia.ts le 03/12/2026 quand ce fichier a été remplacé par
+ * sources/wikidata-fr-articles.ts.
  */
 import { describe, it, expect, vi } from 'vitest';
 
@@ -13,7 +15,13 @@ vi.mock('../logger.js', () => ({
   },
 }));
 
-import { withRetry, nextDelayMs, readRetryAfterMs } from './retry.js';
+import {
+  withRetry,
+  nextDelayMs,
+  readRetryAfterMs,
+  parseRetryAfterMs,
+  RateLimitedError,
+} from './retry.js';
 import { logger } from '../logger.js';
 
 describe('withRetry', () => {
@@ -215,5 +223,39 @@ describe('nextDelayMs', () => {
       retryAfterMs: 7000,
     });
     expect(nextDelayMs(error, 1, 100, 1000)).toBe(7000);
+  });
+});
+
+describe('parseRetryAfterMs', () => {
+  it('reads a delay in seconds', () => {
+    expect(parseRetryAfterMs('11', 9999)).toBe(11_000);
+  });
+
+  it('reads an HTTP date', () => {
+    const now = Date.parse('2026-12-03T10:00:00Z');
+    const header = new Date(now + 30_000).toUTCString();
+    expect(parseRetryAfterMs(header, 9999, now)).toBe(30_000);
+  });
+
+  it('never returns a negative delay for a past date', () => {
+    const now = Date.parse('2026-12-03T10:00:00Z');
+    const header = new Date(now - 60_000).toUTCString();
+    expect(parseRetryAfterMs(header, 9999, now)).toBe(0);
+  });
+
+  it('falls back when the header is absent or unreadable', () => {
+    expect(parseRetryAfterMs(null, 7000)).toBe(7000);
+    expect(parseRetryAfterMs('soon', 7000)).toBe(7000);
+    expect(parseRetryAfterMs('   ', 7000)).toBe(7000);
+  });
+});
+
+describe('RateLimitedError', () => {
+  it('carries the delay withRetry will use, and names the source', () => {
+    const error = new RateLimitedError('Wikidata SPARQL', 429, 11_000);
+    expect(readRetryAfterMs(error)).toBe(11_000);
+    expect(error.message).toContain('Wikidata SPARQL');
+    expect(error.message).toContain('429');
+    expect(error.message).toContain('11s');
   });
 });

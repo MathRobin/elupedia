@@ -7,7 +7,7 @@
  * run — runStep attrape l'erreur et la range dans `StepResult.error`, le
  * main décide ensuite du code de sortie (ou pas) à partir des résultats.
  */
-import { withRetry } from './utils/retry.js';
+import { withRetry, type RetryOptions } from './utils/retry.js';
 
 /**
  * Bilan d'une étape d'ingestion. `created` / `updated` sont des compteurs
@@ -43,14 +43,19 @@ export function humanDuration(ms: number): string {
  * Conséquence : `fn` peut être exécutée plusieurs fois — ses écritures en
  * base doivent être idempotentes (upserts). `durationMs` renvoyé par `fn`
  * est ignoré et remplacé par la durée mesurée ici.
+ *
+ * `retry` permet à une étape de refuser ce rejeu global : utile quand `fn`
+ * rejoue déjà en interne et coûte des minutes, auquel cas la relancer en
+ * entier duplique tout le travail sans rien régler (cf. run-wikipedia.ts).
  */
 export async function runStep(
   source: string,
   fn: () => Promise<StepResult>,
+  retry: RetryOptions = {},
 ): Promise<StepResult> {
   const start = performance.now();
   try {
-    const result = await withRetry(fn, { source });
+    const result = await withRetry(fn, { source, ...retry });
     result.durationMs = Math.round(performance.now() - start);
     return result;
   } catch (error) {

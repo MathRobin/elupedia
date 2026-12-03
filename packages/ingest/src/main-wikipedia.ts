@@ -2,7 +2,11 @@
  * Point d'entrée CLI de la recherche de pages Wikipédia (fr) pour les élus
  * qui n'ont pas encore de lien externe `wikipedia_fr`.
  *
- * Commande : `yarn --cwd packages/ingest ingest:wikipedia` (aucune option)
+ * Commande : `yarn --cwd packages/ingest ingest:wikipedia [--dry-run]`
+ *
+ * --dry-run interroge Wikidata et affiche les correspondances sans rien
+ * écrire — ni liens en base, ni rapport de changements (un rapport à zéro
+ * ferait croire à l'admin qu'un vrai run n'a rien trouvé).
  *
  * Convention du package : un `main-*.ts` est un point d'entrée CLI, et rien
  * d'autre — il parse les arguments, lance l'orchestrateur `run-*.ts` du même
@@ -17,9 +21,13 @@ import { runWikipedia } from './run-wikipedia.js';
 import { detectChanges, writeChangeReport } from './utils/change-detector.js';
 import { logger } from './logger.js';
 
-runWikipedia()
+const dryRun = process.argv.includes('--dry-run');
+
+runWikipedia({ dryRun })
   .then((results) => {
-    writeChangeReport(detectChanges(results), 'ingest-report-wikipedia.json');
+    if (!dryRun) {
+      writeChangeReport(detectChanges(results), 'ingest-report-wikipedia.json');
+    }
     process.exit(0);
   })
   .catch((error) => {
