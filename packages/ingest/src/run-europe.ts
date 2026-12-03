@@ -1,6 +1,7 @@
 /**
  * Orchestration de l'ingestion du Parlement européen : eurodéputés français
- * de la législature en cours (fiche + parti national), résultats des
+ * de la législature en cours (fiche, parti national, bureaux à Bruxelles et
+ * Strasbourg), résultats des
  * européennes 2024 rattachés aux têtes de liste, votes par appel nominal en
  * plénière, questions parlementaires, registre de présence des séances
  * plénières.
@@ -42,6 +43,10 @@ import {
   loadOfficialIdsByEuroparlId,
 } from './upsert/europe-votes.js';
 import { upsertEuropePresence } from './upsert/europe-presence.js';
+import {
+  upsertEuOffices,
+  type OfficeWriteItem,
+} from './upsert/europe-offices.js';
 import {
   fetchNationalResults2024,
   TETES_DE_LISTE,
@@ -168,6 +173,22 @@ export async function runEurope(
         }
 
         const upsert = await upsertMeps(db, inputs);
+
+        // Bureaux de Bruxelles et de Strasbourg, rattachés aux fiches créées
+        // ou liées par l'étape ci-dessus.
+        const officialIds = await loadOfficialIdsByEuroparlId(db);
+        const officeItems: OfficeWriteItem[] = [];
+        for (const input of inputs) {
+          const officialId = officialIds.get(input.mep.id);
+          if (officialId) {
+            officeItems.push({ officialId, offices: input.detail.offices });
+          }
+        }
+        const offices = await upsertEuOffices(db, officeItems);
+        logger.info(
+          `  bureaux : ${offices.created} créés, ${offices.updated} mis à jour, ${offices.deleted} supprimés`,
+        );
+
         // updated = fiches existantes rattachées à un eurodéputé. Des erreurs
         // unitaires (fiche en échec) sont remontées comme erreur d'étape.
         return {
