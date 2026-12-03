@@ -1,0 +1,96 @@
+/**
+ * Tests des bureaux de Bruxelles et de Strasbourg lus dans le détail d'un
+ * eurodéputé (`contactPoint` du mandat en cours), réponse JSON-LD simulée.
+ */
+import { describe, it, expect, vi } from 'vitest';
+import { fetchMepDetail } from './parlement-europeen.js';
+
+const SITE_BRUSSELS =
+  'http://publications.europa.eu/resource/authority/site/ASP';
+const SITE_STRASBOURG =
+  'http://publications.europa.eu/resource/authority/site/LOW';
+
+function jsonResponse(data: unknown): Response {
+  return {
+    ok: true,
+    status: 200,
+    json: () => Promise.resolve(data),
+  } as unknown as Response;
+}
+
+function mockMep(hasMembership: unknown[]) {
+  return vi.fn().mockResolvedValue(
+    jsonResponse({
+      data: [{ identifier: '72779', bday: '1963-11-06', hasMembership }],
+    }),
+  ) as unknown as typeof fetch;
+}
+
+describe('fetchMepDetail : bureaux', () => {
+  it('lit les bureaux de Bruxelles et de Strasbourg du mandat en cours', async () => {
+    const fetchFn = mockMep([
+      {
+        id: 'membership/72779-m-16947',
+        organization: 'org/ep-10',
+        role: 'def/ep-roles/MEMBER_PARLIAMENT',
+        memberDuring: { startDate: '2024-07-16' },
+        contactPoint: [
+          {
+            officeAddress: '09E217',
+            hasSite: SITE_BRUSSELS,
+            hasTelephone: { hasValue: 'tel:+3222845446' },
+          },
+          {
+            officeAddress: 'T09028',
+            hasSite: SITE_STRASBOURG,
+            hasTelephone: { hasValue: 'tel:+33388175446' },
+          },
+        ],
+      },
+    ]);
+
+    const detail = await fetchMepDetail(fetchFn, '72779');
+
+    expect(detail.offices).toEqual([
+      { type: 'eu_brussels_office', room: '09E217', phone: '+3222845446' },
+      { type: 'eu_strasbourg_office', room: 'T09028', phone: '+33388175446' },
+    ]);
+  });
+
+  it('ignore les bureaux des mandats passés (autre législature)', async () => {
+    const fetchFn = mockMep([
+      {
+        id: 'membership/72779-m-15078',
+        organization: 'org/ep-8',
+        role: 'def/ep-roles/MEMBER_PARLIAMENT',
+        memberDuring: { startDate: '2014-07-01', endDate: '2019-07-01' },
+        contactPoint: [{ officeAddress: '09E217', hasSite: SITE_BRUSSELS }],
+      },
+    ]);
+
+    const detail = await fetchMepDetail(fetchFn, '72779');
+
+    expect(detail.offices).toEqual([]);
+  });
+
+  it('garde un bureau sans téléphone et ignore les sites inconnus', async () => {
+    const fetchFn = mockMep([
+      {
+        id: 'membership/1-m-16947',
+        organization: 'org/ep-10',
+        role: 'def/ep-roles/MEMBER_PARLIAMENT',
+        memberDuring: { startDate: '2024-07-16' },
+        contactPoint: [
+          { officeAddress: 'X1', hasSite: 'http://example.org/site/ZZZ' },
+          { officeAddress: '09E217', hasSite: SITE_BRUSSELS },
+        ],
+      },
+    ]);
+
+    const detail = await fetchMepDetail(fetchFn, '1');
+
+    expect(detail.offices).toEqual([
+      { type: 'eu_brussels_office', room: '09E217', phone: null },
+    ]);
+  });
+});

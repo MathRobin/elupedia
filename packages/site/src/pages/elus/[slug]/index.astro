@@ -530,6 +530,8 @@ const addressTypeLabels: Record<string, string> = {
   constituency_office: 'Permanence',
   assembly_office: 'Bureau AN/Sénat',
   town_hall: 'Mairie',
+  eu_brussels_office: 'Bureau à Bruxelles',
+  eu_strasbourg_office: 'Bureau à Strasbourg',
 };
 
 // Illustration de chaque type d'adresse (Wikimedia Commons, crédit affiché).
@@ -554,6 +556,18 @@ const addressImages: Record<string, { src: string; alt: string; credit: string }
     src: 'https://upload.wikimedia.org/wikipedia/commons/thumb/5/50/Circle-icons-gps.svg/960px-Circle-icons-gps.svg.png',
     alt: 'Mairie',
     credit: 'Albrecht Voß / CC BY-SA 4.0',
+  },
+  // Bâtiments du Parlement européen (Wikimedia Commons, licences vérifiées
+  // sur les pages de fichier).
+  eu_brussels_office: {
+    src: 'https://upload.wikimedia.org/wikipedia/commons/thumb/e/e1/20180907_Paul-Henri_Spaak_building.jpg/960px-20180907_Paul-Henri_Spaak_building.jpg',
+    alt: 'Bâtiment Paul-Henri Spaak, Parlement européen à Bruxelles',
+    credit: 'Flocci Nivis / CC BY 4.0',
+  },
+  eu_strasbourg_office: {
+    src: 'https://upload.wikimedia.org/wikipedia/commons/thumb/2/2e/Louise_Weiss_building_EP_Strasbourg_09.jpg/960px-Louise_Weiss_building_EP_Strasbourg_09.jpg',
+    alt: 'Bâtiment Louise Weiss, Parlement européen à Strasbourg',
+    credit: 'FrDr / CC BY-SA 4.0',
   },
 };
 
@@ -1516,7 +1530,8 @@ for (const sp of deputySponsorships) {
         <div class="mt-4 grid grid-cols-1 gap-6 sm:grid-cols-2">
           {deputyAddresses.map((addr) => {
             const fallbackImg = addressImages[addr.type];
-            const hasMap = !!addr.mapUrl && addr.type !== 'assembly_office';
+            // Les bureaux du PE gardent leur photo du bâtiment, même géocodés.
+            const hasMap = !!addr.mapUrl && addr.type !== 'assembly_office' && !addr.type.startsWith('eu_');
             const imgSrc = hasMap ? addr.mapUrl! : fallbackImg?.src;
             const imgAlt = hasMap
               ? `Carte OpenStreetMap — ${[addr.street, addr.city].filter(Boolean).join(', ')}`

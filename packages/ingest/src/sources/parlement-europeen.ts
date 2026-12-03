@@ -11,8 +11,8 @@
  * Les réponses sont validées par des schémas Zod locaux.
  *
  * Extrait : `FrenchMep` (identité + groupe politique européen), `MepDetail`
- * (mandat de la législature courante, parti national actif), libellés
- * d'organisations.
+ * (mandat de la législature courante, parti national actif, bureaux de
+ * Bruxelles et de Strasbourg), libellés d'organisations.
  *
  * Pièges :
  * - La législature est figée par CURRENT_LEGISLATURE (10 = 2024-2029).
@@ -92,11 +92,22 @@ const PeriodSchema = z.object({
   endDate: z.string().optional(),
 });
 
+// Bureau rattaché à un mandat : numéro de bureau (officeAddress), site (URI
+// publications.europa.eu, ASP = Bruxelles, LOW = Strasbourg), téléphone.
+const ContactPointSchema = z.object({
+  officeAddress: z.string().optional(),
+  hasSite: z.string().optional(),
+  hasTelephone: z.object({ hasValue: z.string().optional() }).optional(),
+});
+
+type ContactPoint = z.infer<typeof ContactPointSchema>;
+
 const MembershipSchema = z.object({
   organization: z.string().optional(),
   role: z.string().optional(),
   membershipClassification: z.string().optional(),
   memberDuring: PeriodSchema.optional(),
+  contactPoint: z.array(ContactPointSchema).optional(),
 });
 
 const MepDetailSchema = z.object({
@@ -109,6 +120,15 @@ const MepDetailResponseSchema = z.object({
   data: z.array(MepDetailSchema).min(1),
 });
 
+/** Bureau d'un eurodéputé à Bruxelles ou à Strasbourg (contactPoint de l'API). */
+export interface EuOffice {
+  type: 'eu_brussels_office' | 'eu_strasbourg_office';
+  /** Numéro de bureau tel que publié par le PE (ex. 09E217, T09028). */
+  room: string;
+  /** Téléphone au format international (ex. +3222845446), null si absent. */
+  phone: string | null;
+}
+
 export interface MepDetail {
   id: string;
   birthDate: string | null;
@@ -120,6 +140,36 @@ export interface MepDetail {
   /** Organisation du parti national actuellement actif (membershipClassification NATIONAL_POLITICAL_GROUP), à résoudre via fetchOrganizationLabel. */
   currentNationalPartyOrgId: string | null;
   currentNationalPartyStartDate: string | null;
+  /** Bureaux de Bruxelles et de Strasbourg du mandat en cours (vide si absents). */
+  offices: EuOffice[];
+}
+
+/** Sites du PE reconnus dans `contactPoint.hasSite` (suffixe de l'URI). */
+const OFFICE_SITE_TYPES: Readonly<Record<string, EuOffice['type']>> = {
+  'http://publications.europa.eu/resource/authority/site/ASP':
+    'eu_brussels_office',
+  'http://publications.europa.eu/resource/authority/site/LOW':
+    'eu_strasbourg_office',
+};
+
+/**
+ * Bureaux du mandat : un par site (Bruxelles, Strasbourg). Ignore les sites
+ * inconnus, les points sans numéro de bureau et les doublons.
+ */
+function parseOffices(points: ContactPoint[] | undefined): EuOffice[] {
+  const offices: EuOffice[] = [];
+  for (const point of points ?? []) {
+    const type = point.hasSite ? OFFICE_SITE_TYPES[point.hasSite] : undefined;
+    if (!type || !point.officeAddress) continue;
+    if (offices.some((office) => office.type === type)) continue;
+    const tel = point.hasTelephone?.hasValue ?? '';
+    offices.push({
+      type,
+      room: point.officeAddress,
+      phone: tel.startsWith('tel:') ? tel.slice('tel:'.length) : null,
+    });
+  }
+  return offices;
 }
 
 /**
@@ -152,6 +202,7 @@ export async function fetchMepDetail(
   );
 
   return {
+    offices: parseOffices(parliamentaryMandate?.contactPoint),
     id: mep.identifier,
     // L'API renvoie parfois "" plutôt que d'omettre le champ : normalisé en
     // null dès la source pour ne jamais insérer une chaîne vide dans une
