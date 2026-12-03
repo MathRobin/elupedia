@@ -76,6 +76,44 @@ describe('fetchRollcallDecisions', () => {
     expect(result[0].votersByPersonId.get('4')).toBe('abstain');
   });
 
+  it('accepts decision_method as an array and keeps it when it includes a roll-call', async () => {
+    const fetchFn = vi.fn().mockResolvedValue(
+      jsonResponse({
+        data: [
+          {
+            activity_id: 'MTG-PL-2026-11-23-DEC-201109',
+            activity_date: '2026-11-23',
+            activity_label: { fr: 'Amendements' },
+            decision_method: [
+              'def/ep-decision-methods/VOTE_ELECTRONIC_ROLLCALL',
+              'def/ep-decision-methods/VOTE_ELECTRONIC',
+            ],
+            had_voter_for: ['person/1'],
+          },
+          {
+            activity_id: 'MTG-PL-2026-11-23-DEC-201110',
+            activity_date: '2026-11-23',
+            activity_label: { fr: 'Main levée' },
+            decision_method: 'def/ep-decision-methods/VOTE_HAND',
+            had_voter_for: ['person/2'],
+          },
+          {
+            activity_id: 'MTG-PL-2026-11-23-DEC-201111',
+            activity_date: '2026-11-23',
+            activity_label: { fr: 'Tableau sans nominatif' },
+            decision_method: ['def/ep-decision-methods/VOTE_ELECTRONIC'],
+            had_voter_for: ['person/3'],
+          },
+        ],
+      }),
+    ) as unknown as typeof fetch;
+
+    const result = await fetchRollcallDecisions(fetchFn, 'MTG-PL-2026-11-23');
+
+    expect(result.map((d) => d.id)).toEqual(['MTG-PL-2026-11-23-DEC-201109']);
+    expect(result[0].votersByPersonId.get('1')).toBe('for');
+  });
+
   it('returns an empty array for a sitting without a decisions endpoint (404)', async () => {
     const fetchFn = vi
       .fn()
