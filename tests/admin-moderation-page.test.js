@@ -68,4 +68,33 @@ describe('Moderation queue page (#144)', () => {
   it('handles empty queue', () => {
     expect(page).toContain('Aucun lien en attente');
   });
+
+  it('row click opens a drawer', () => {
+    expect(page).toContain('Drawer');
+    expect(page).toContain('useDisclosure');
+    expect(page).toContain('openDrawer(link)');
+  });
+
+  it('drawer loads the public profile in an iframe', () => {
+    expect(page).toContain('<iframe');
+    expect(page).toContain('publicProfileUrl(selected)');
+  });
+
+  // Les trois décisions sont rendues par un seul composant, utilisé dans la
+  // ligne et en haut du tiroir : la répétition demandée ne doit pas devenir
+  // deux listes de boutons à maintenir séparément.
+  it('repeats the three actions at the top of the drawer', () => {
+    expect(page).toContain('function ActionButtons');
+    expect(page).toContain('<ActionButtons link={link}');
+    expect(page).toContain('<ActionButtons link={selected}');
+  });
+
+  // L'URL était reconstruite depuis prénom-nom en minuscules, fausse pour les
+  // noms accentués ou composés : la fiche se résout par le slug, avec repli
+  // sur l'UUID que le site accepte aussi.
+  it('resolves the profile by slug, not by first and last name', () => {
+    expect(actions).toContain('officialSlug: officials.slug');
+    expect(page).toContain('link.officialSlug ?? link.officialId');
+    expect(page).not.toContain('officialFirstName.toLowerCase()');
+  });
 });
