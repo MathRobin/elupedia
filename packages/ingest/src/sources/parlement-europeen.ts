@@ -18,6 +18,7 @@
  * - La législature est figée par CURRENT_LEGISLATURE (10 = 2024-2029).
  * - Les clés JSON-LD portent parfois un préfixe (`api:political-group`).
  * - `bday` peut valoir "" : normalisé en null.
+ * - Un élu sans contactPoint dans l'API reçoit les bureaux de MANUAL_OFFICES.
  * - Ordre des paramètres : `fetchFn` d'abord, puis l'identifiant.
  *
  * Appelé par run-europe.ts via upsert/meps.ts.
@@ -172,6 +173,28 @@ const OFFICE_SITE_TYPES: Readonly<Record<string, EuOfficeType>> = {
 };
 
 /**
+ * Bureaux saisis à la main pour les eurodéputés dont l'API ne publie aucun
+ * contactPoint (Rima Hassan, 256912). Source : fiche officielle
+ * https://www.europarl.europa.eu/meps/fr/256912/RIMA_HASSAN/home, consultée le
+ * 2026-12-04 (pas de téléphone publié sur cette fiche). Complète l'API par
+ * type de bâtiment : un bureau publié par l'API l'emporte sur la saisie.
+ */
+const MANUAL_OFFICES: Readonly<Record<string, readonly EuOffice[]>> = {
+  '256912': [
+    { type: 'eu_spinelli_office', room: '07H246', phone: null },
+    { type: 'eu_madariaga_office', room: 'G01047', phone: null },
+  ],
+};
+
+function withManualOffices(id: string, offices: EuOffice[]): EuOffice[] {
+  const apiTypes = new Set(offices.map((office) => office.type));
+  const manual = (MANUAL_OFFICES[id] ?? []).filter(
+    (office) => !apiTypes.has(office.type),
+  );
+  return [...offices, ...manual];
+}
+
+/**
  * Bureaux du mandat : un par bâtiment. Ignore les sites inconnus, les points
  * sans numéro de bureau et les doublons (même bâtiment).
  */
@@ -221,7 +244,10 @@ export async function fetchMepDetail(
   );
 
   return {
-    offices: parseOffices(parliamentaryMandate?.contactPoint),
+    offices: withManualOffices(
+      id,
+      parseOffices(parliamentaryMandate?.contactPoint),
+    ),
     id: mep.identifier,
     // L'API renvoie parfois "" plutôt que d'omettre le champ : normalisé en
     // null dès la source pour ne jamais insérer une chaîne vide dans une

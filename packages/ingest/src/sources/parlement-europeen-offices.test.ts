@@ -126,4 +126,48 @@ describe('fetchMepDetail : bureaux', () => {
       'eu_sophie_scholl_office',
     ]);
   });
+
+  it("complète par la saisie manuelle un élu sans contactPoint dans l'API", async () => {
+    const fetchFn = mockMep([
+      {
+        id: 'membership/256912-m-17031',
+        organization: 'org/ep-10',
+        role: 'def/ep-roles/MEMBER_PARLIAMENT',
+        memberDuring: { startDate: '2024-07-16' },
+        contactPoint: [],
+      },
+    ]);
+
+    const detail = await fetchMepDetail(fetchFn, '256912');
+
+    expect(detail.offices).toEqual([
+      { type: 'eu_spinelli_office', room: '07H246', phone: null },
+      { type: 'eu_madariaga_office', room: 'G01047', phone: null },
+    ]);
+  });
+
+  it("un bureau publié par l'API l'emporte sur la saisie du même bâtiment", async () => {
+    const fetchFn = mockMep([
+      {
+        id: 'membership/256912-m-17031',
+        organization: 'org/ep-10',
+        role: 'def/ep-roles/MEMBER_PARLIAMENT',
+        memberDuring: { startDate: '2024-07-16' },
+        contactPoint: [
+          {
+            officeAddress: '09X999',
+            hasSite: SITE_BRUSSELS,
+            hasTelephone: { hasValue: 'tel:+3222845000' },
+          },
+        ],
+      },
+    ]);
+
+    const detail = await fetchMepDetail(fetchFn, '256912');
+
+    expect(detail.offices).toEqual([
+      { type: 'eu_spinelli_office', room: '09X999', phone: '+3222845000' },
+      { type: 'eu_madariaga_office', room: 'G01047', phone: null },
+    ]);
+  });
 });
