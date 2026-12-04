@@ -74,6 +74,7 @@ export { factChecks } from './fact-checks.js';
 export {
   videoShorts,
   videoShortBallots,
+  videoShortStats,
   videoShortStatusEnum,
   type VideoShortStatus,
 } from './video-shorts.js';

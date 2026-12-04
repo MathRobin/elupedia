@@ -26,7 +26,7 @@ catchup_window: '' # sinon tout cron manqué dans les 6 h est rejoué au redéma
 ```
 
 Puis `sudo systemctl restart dagu`, et vérifier avec `DAGU_HOME=/var/lib/dagu dagu ls`
-(les 26 DAGs doivent apparaître). Lancement manuel : `scripts/trigger-dag.sh ingest-photos` (met un run en file via
+(les 27 DAGs doivent apparaître). Lancement manuel : `scripts/trigger-dag.sh ingest-photos` (met un run en file via
 `dagu enqueue`, exécuté par le scheduler avec le même environnement que les runs planifiés ;
 `--list` liste les DAGs) — c'est aussi ce que fait le bouton « Lancer » de `/ingestions` dans
 l'admin (admins, machine d'ingestion) — ou `DAGU_HOME=/var/lib/dagu dagu start
@@ -217,6 +217,19 @@ generate` (voix off ElevenLabs des shorts draft sans voix, `ELEVENLABS_API_KEY`
   `yarn install --immutable` compris). Dagu n'empile pas deux exécutions du
   même DAG : une publication longue décale simplement le tick suivant.
 - Cron `0 * * * *`.
+
+## Créneau quotidien — 05:30 UTC, audience des shorts
+
+- `yarn --cwd packages/shorts stats` (DAG `collect-shorts-stats.yaml`) — relève
+  sur YouTube les vues, likes et commentaires de chaque short en ligne et les
+  écrit dans `video_short_stats`, un relevé par jour et par short. Une requête
+  `videos.list` par lot de 50 identifiants (1 unité de quota chacune) et une
+  insertion : quelques secondes, aucune contention avec les ingestions, d'où un
+  créneau par ailleurs vide. Un short déjà relevé le même jour UTC est ignoré,
+  si bien qu'un run rejoué ne double pas les points de la série.
+- Les mêmes clés `YOUTUBE_*` que la publication, sans scope supplémentaire.
+  Sans short en ligne, le job ne fait rien.
+- Cron `30 5 * * *`.
 
 ## Sans cron — short sur les votes à la demande
 
