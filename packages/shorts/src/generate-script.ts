@@ -65,12 +65,7 @@ Les genres « division » et le visuel « group_focus » ne sont plus utilisés.
 
 lowerThird : renseigné uniquement quand une scène met un groupe ou une personne à l'image (name = libellé exact fourni, sinon rejeté). Pour l'auteur du texte (proposers), sur la scène qui le cite : name = son nom exact, role = « Auteur·rice du texte · » suivi de son groupe ; sa photo s'affiche alors automatiquement. Pour un groupe : role = « Groupe à l'Assemblée nationale » ou « Groupe au Sénat ». Sinon null.
 onScreenText : très court (un chiffre, un mot-clé), vide si rien d'utile.
-title : titre YouTube factuel, 70 caractères maximum (viser 60), pas de point d'exclamation. Il dit de quoi le vote décide, pas sous quelle référence il a été enregistré.
-- Nomme l'objet concret du texte, tel que son intitulé le donne (la partie « visant à… », « tendant à… », « pour… ») : « indemnisation des victimes des essais nucléaires », « fichier national des interdictions de détenir un animal », « diagnostic préimplantatoire ». Un thème en deux mots (« Logement », « Cybersécurité », « Essais nucléaires ») est un classement, pas une information : s'il tient seul à gauche des deux-points, le reste du titre doit dire ce qui était en jeu.
-- Jamais de référence chiffrée : ni numéro d'amendement, ni numéro d'article, ni numéro de scrutin. « l'amendement n° 347 » ne dit rien à personne et occupe un quart du titre. Quand le vote ne porte pas sur l'ensemble du texte, dis-le en mots : « un amendement du Gouvernement », « la motion de rejet », « l'article premier », « la première partie ».
-- N'affirme rien du contenu d'un amendement : les faits ne le donnent pas. Le titre dit sur quel texte il portait et ce qu'il est devenu.
-- Les 40 premiers caractères sont les seuls visibles dans le fil des Shorts : l'objet du texte y est. Le nom de la chambre n'est pas nécessaire (il est déjà à l'écran, dans la description et dans les hashtags) : ne l'ajoute que s'il reste de la place, jamais en tête du titre.
-- Le résultat (adopté, rejeté) figure dans le titre quand les faits le donnent.
+title : titre YouTube factuel, 70 caractères maximum, pas de point d'exclamation.
 description : 2 à 3 phrases factuelles résumant le scrutin (ce qui était voté, où, quand, le résultat), mêmes règles que la voix (faits fournis seulement, aucun jugement, noms de groupes prononçables). Rien d'autre : les chiffres détaillés, le lien Elupedia, les sources officielles et les mentions de licence sont ajoutés automatiquement à la suite.
 hashtags : 3 à 6, sans espace, dont #Elupedia.`;
 

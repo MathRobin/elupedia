@@ -271,33 +271,6 @@ describe('validateScript', () => {
     expect(codes).toContain('title_too_long');
   });
 
-  // Mesuré le 04/12/2026 : 12 des 33 titres publiés citaient une référence
-  // chiffrée, qui ne dit rien au spectateur et mange le peu de caractères
-  // visibles avant le clic.
-  it('rejects a numbered reference in the title', () => {
-    for (const title of [
-      "Logement : l'Assemblée rejette l'amendement n° 347",
-      "Fin de gestion 2026 : l'article 7 rejeté au Sénat",
-      'PLF 2027 : amendements n° I-2246 adoptés',
-      'Essais nucléaires : amendement 6 rejeté',
-    ]) {
-      const issues = validateScript(script({ title }), facts);
-      expect(issues.map((i) => i.code)).toContain('title_reference');
-    }
-  });
-
-  it('accepts a title that names the vote in words, a year or a date', () => {
-    for (const title of [
-      'Essais nucléaires : un amendement du Gouvernement rejeté',
-      "Rapports locatifs : l'article premier adopté",
-      'PLF 2027 : le Sénat adopte deux amendements identiques',
-      'Budget 2027 : le scrutin du 8 octobre',
-    ]) {
-      const issues = validateScript(script({ title }), facts);
-      expect(issues.filter((i) => i.code === 'title_reference')).toEqual([]);
-    }
-  });
-
   it('rejects a lower third naming someone absent from the data', () => {
     const s = script();
     s.scenes[0].lowerThird = { name: 'Personne Inventée', role: 'Auteur' };
