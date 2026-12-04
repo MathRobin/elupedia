@@ -323,6 +323,13 @@
       "when": 1795984762353,
       "tag": "0045_committee_role",
       "breakpoints": true
+    },
+    {
+      "idx": 46,
+      "version": "7",
+      "when": 1796382470883,
+      "tag": "0046_video_short_stats",
+      "breakpoints": true
     }
   ]
 }

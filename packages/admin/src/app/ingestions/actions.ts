@@ -133,7 +133,7 @@ function reportKeysFromCommand(command: string): string[] {
   );
   if (tool) keys.push(tool[1].replace(/:/g, '-'));
   const shorts = command.match(
-    /yarn --cwd packages\/shorts (select|script|voiceover generate|render|publish)\b/,
+    /yarn --cwd packages\/shorts (select|script|voiceover generate|render|publish|stats)\b/,
   );
   if (shorts) keys.push(`shorts-${shorts[1].split(' ')[0]}`);
   return keys;

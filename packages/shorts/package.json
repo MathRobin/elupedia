@@ -12,6 +12,7 @@
     "preview": "remotion studio src/remotion/index.ts",
     "review": "tsx --env-file-if-exists=../../.env src/main-review.ts",
     "publish": "tsx --env-file-if-exists=../../.env src/main-publish.ts",
+    "stats": "tsx --env-file-if-exists=../../.env src/main-stats.ts",
     "youtube-auth": "tsx --env-file-if-exists=../../.env src/main-youtube-auth.ts",
     "test": "vitest run"
   },

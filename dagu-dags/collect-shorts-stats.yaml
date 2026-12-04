@@ -1,0 +1,33 @@
+# Relevé d'audience des shorts en ligne (packages/shorts/src/stats.ts) : vues,
+# likes et commentaires de chaque vidéo YouTube, un relevé par jour et par
+# short dans video_short_stats. Lecture seule côté YouTube, une seule requête
+# videos.list par lot de 50 identifiants : aucune contention avec les
+# ingestions, d'où un créneau libre à 05:30 UTC — voir
+# docs/INGESTION-SCHEDULE.md. Aucun accès aux tables d'ingestion.
+# Le scope youtube.force-ssl déjà porté par YOUTUBE_REFRESH_TOKEN suffit : rien
+# à réautoriser. SHORTS_OUTPUT_DIR n'est pas utilisée ici (pas de fichier).
+# Comme publish-shorts.yaml, les variables optionnelles ne sont pas déclarées :
+# Dagu laisse « ${VAR} » littéral quand elles manquent au .env.
+name: collect-shorts-stats
+description: Stats — audience YouTube des shorts publiés, chaque jour
+schedule: '30 5 * * *'
+env:
+  - DATABASE_URL: ${DATABASE_URL}
+  - YOUTUBE_CLIENT_ID: ${YOUTUBE_CLIENT_ID}
+  - YOUTUBE_CLIENT_SECRET: ${YOUTUBE_CLIENT_SECRET}
+  - YOUTUBE_REFRESH_TOKEN: ${YOUTUBE_REFRESH_TOKEN}
+steps:
+  - name: git-pull
+    command: flock /tmp/elupedia-git-pull.lock sh -c 'git fetch --no-write-fetch-head origin main && git merge --ff-only origin/main'
+  - name: enable-corepack
+    command: corepack enable
+    depends:
+      - git-pull
+  - name: install-dependencies
+    command: yarn install --immutable
+    depends:
+      - enable-corepack
+  - name: collect-shorts-stats
+    command: yarn --cwd packages/shorts stats
+    depends:
+      - install-dependencies
