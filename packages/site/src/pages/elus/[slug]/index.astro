@@ -632,6 +632,7 @@ const platformLabels: Record<string, string> = {
   official_page: 'Fiche officielle',
   personal_website: 'Site personnel',
   madada: 'MaDada.fr',
+  linkedin: 'LinkedIn',
 };
 
 const roundLabels: Record<number, string> = {
@@ -2425,7 +2426,7 @@ for (const sp of deputySponsorships) {
       </h2>
 
       {(() => {
-        const cardPlatforms = new Set(['facebook', 'twitter', 'personal_website']);
+        const cardPlatforms = new Set(['facebook', 'twitter', 'linkedin', 'personal_website']);
         const maireOfficialLink = isMaire ? deputyLinks.find((l) => l.platform === 'official_page') : null;
         const cardLinks = deputyLinks.filter((l) => cardPlatforms.has(l.platform));
         const pillLinks = deputyLinks.filter((l) => !cardPlatforms.has(l.platform) && !(maireOfficialLink && l.platform === 'official_page'));
@@ -2446,6 +2447,12 @@ for (const sp of deputySponsorships) {
             color: 'text-slate-900',
             hoverColor: 'group-hover:text-slate-700',
             label: 'X (Twitter)',
+          },
+          linkedin: {
+            icon: '<i class="fa-brands fa-linkedin-in h-5 w-5" aria-hidden="true"></i>',
+            color: 'text-[#0A66C2]',
+            hoverColor: 'group-hover:text-[#004182]',
+            label: 'LinkedIn',
           },
           personal_website: {
             icon: '<i class="fa-solid fa-globe h-5 w-5" aria-hidden="true"></i>',

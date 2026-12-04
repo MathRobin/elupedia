@@ -21,6 +21,7 @@ export const platformEnum = [
   'instagram',
   'youtube',
   'tiktok',
+  'linkedin',
   'wikipedia_fr',
   'official_page',
   'personal_website',

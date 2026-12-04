@@ -29,6 +29,7 @@ const platformLabels: Record<string, string> = {
   youtube: 'YouTube',
   twitter: 'X (Twitter)',
   facebook: 'Facebook',
+  linkedin: 'LinkedIn',
 };
 
 export default function ModerationPage() {
