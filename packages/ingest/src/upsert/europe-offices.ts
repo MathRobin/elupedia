@@ -37,6 +37,7 @@ export const EU_OFFICE_TYPES: readonly string[] = [
   'eu_madariaga_office',
   'eu_havel_office',
   'eu_churchill_office',
+  'eu_sophie_scholl_office',
   'eu_brussels_office',
   'eu_strasbourg_office',
 ];
@@ -87,13 +88,17 @@ const EU_BUILDINGS: Readonly<
     postalCode: 'F-67070',
     city: 'Strasbourg',
   },
-  // Adresse de la rue non publiée dans les sources consultées : seuls le nom
-  // du bâtiment, le bureau et la ville sont écrits.
   eu_churchill_office: {
     name: 'Winston Churchill',
-    streetLine: '',
-    postalCode: '',
-    city: 'Strasbourg',
+    streetLine: '1, avenue du Président Robert Schuman, CS 91024',
+    postalCode: 'F-67070',
+    city: 'Strasbourg Cedex',
+  },
+  eu_sophie_scholl_office: {
+    name: 'Sophie Scholl',
+    streetLine: '60, rue Wiertz / Wiertzstraat 60',
+    postalCode: 'B-1047',
+    city: 'Bruxelles',
   },
 };
 

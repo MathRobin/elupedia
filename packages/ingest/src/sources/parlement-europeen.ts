@@ -128,7 +128,8 @@ export type EuOfficeType =
   | 'eu_louise_weiss_office'
   | 'eu_madariaga_office'
   | 'eu_havel_office'
-  | 'eu_churchill_office';
+  | 'eu_churchill_office'
+  | 'eu_sophie_scholl_office';
 
 /** Bureau d'un eurodéputé à Bruxelles ou à Strasbourg (contactPoint de l'API). */
 export interface EuOffice {
@@ -157,8 +158,7 @@ export interface MepDetail {
 const SITE_PREFIX = 'http://publications.europa.eu/resource/authority/site/';
 
 /**
- * Bâtiments reconnus dans `contactPoint.hasSite`. WIE n'est pas listé : son
- * bâtiment n'est pas identifié, ses bureaux sont ignorés.
+ * Bâtiments reconnus dans `contactPoint.hasSite`. Un site non listé est ignoré.
  */
 const OFFICE_SITE_TYPES: Readonly<Record<string, EuOfficeType>> = {
   [`${SITE_PREFIX}ASP`]: 'eu_spinelli_office',
@@ -168,6 +168,7 @@ const OFFICE_SITE_TYPES: Readonly<Record<string, EuOfficeType>> = {
   [`${SITE_PREFIX}SDM`]: 'eu_madariaga_office',
   [`${SITE_PREFIX}HAV`]: 'eu_havel_office',
   [`${SITE_PREFIX}WIC`]: 'eu_churchill_office',
+  [`${SITE_PREFIX}WIE`]: 'eu_sophie_scholl_office',
 };
 
 /**
