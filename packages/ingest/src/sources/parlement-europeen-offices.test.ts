@@ -73,7 +73,7 @@ describe('fetchMepDetail : bureaux', () => {
     expect(detail.offices).toEqual([]);
   });
 
-  it('garde un bureau sans téléphone et ignore les sites inconnus (WIC, WIE)', async () => {
+  it('garde un bureau sans téléphone et ignore les sites inconnus (WIE)', async () => {
     const fetchFn = mockMep([
       {
         id: 'membership/1-m-16947',
@@ -94,7 +94,7 @@ describe('fetchMepDetail : bureaux', () => {
     ]);
   });
 
-  it('associe chaque bâtiment à son type, et ignore WIC', async () => {
+  it('associe chaque bâtiment à son type (WIC inclus)', async () => {
     const site = (code: string) =>
       `http://publications.europa.eu/resource/authority/site/${code}`;
     const fetchFn = mockMep([
@@ -109,6 +109,7 @@ describe('fetchMepDetail : bureaux', () => {
           { officeAddress: 'H1', hasSite: site('HAV') },
           { officeAddress: 'P1', hasSite: site('PHS') },
           { officeAddress: 'C1', hasSite: site('WIC') },
+          { officeAddress: 'E1', hasSite: site('WIE') },
         ],
       },
     ]);
@@ -120,6 +121,7 @@ describe('fetchMepDetail : bureaux', () => {
       'eu_madariaga_office',
       'eu_havel_office',
       'eu_spaak_office',
+      'eu_churchill_office',
     ]);
   });
 });
