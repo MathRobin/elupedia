@@ -36,13 +36,14 @@ export const EU_OFFICE_TYPES: readonly string[] = [
   'eu_louise_weiss_office',
   'eu_madariaga_office',
   'eu_havel_office',
+  'eu_churchill_office',
   'eu_brussels_office',
   'eu_strasbourg_office',
 ];
 
 /**
  * Bâtiment du PE par type : nom, rue et code postal tels que publiés par le PE.
- * Code postal vide quand la source ne le donne pas de façon sûre (WB, Bruxelles).
+ * Code postal et rue vides quand la source ne les donne pas de façon sûre (WB, WIC).
  */
 const EU_BUILDINGS: Readonly<
   Record<
@@ -86,6 +87,14 @@ const EU_BUILDINGS: Readonly<
     postalCode: 'F-67070',
     city: 'Strasbourg',
   },
+  // Adresse de la rue non publiée dans les sources consultées : seuls le nom
+  // du bâtiment, le bureau et la ville sont écrits.
+  eu_churchill_office: {
+    name: 'Winston Churchill',
+    streetLine: '',
+    postalCode: '',
+    city: 'Strasbourg',
+  },
 };
 
 export interface OfficeValues {
@@ -99,7 +108,13 @@ export interface OfficeValues {
 export function officeValues(office: EuOffice): OfficeValues {
   const building = EU_BUILDINGS[office.type];
   return {
-    street: `Bât. ${building.name}, bureau ${office.room}, ${building.streetLine}`,
+    street: [
+      `Bât. ${building.name}`,
+      `bureau ${office.room}`,
+      building.streetLine,
+    ]
+      .filter(Boolean)
+      .join(', '),
     postalCode: building.postalCode,
     city: building.city,
     phone: office.phone,
