@@ -1,5 +1,11 @@
 import { describe, it, expect } from 'vitest';
-import { dayKey, planCollect, formatStats, type StatsRow } from './stats.js';
+import {
+  dayKey,
+  planCollect,
+  formatStats,
+  viewsPerDay,
+  type StatsRow,
+} from './stats.js';
 import { parseStatsResponse } from './youtube-stats.js';
 
 const target = (id: string) => ({ id, youtubeVideoId: `yt-${id}` });
@@ -107,16 +113,41 @@ describe('formatStats', () => {
     );
   });
 
-  it('breaks the median views down by score band', () => {
+  it('breaks views down by score band', () => {
     const out = formatStats([
       row({ id: '1', score: 17, views: 40 }),
       row({ id: '2', score: 35, views: 100 }),
       row({ id: '3', score: 45, views: 200 }),
       row({ id: '4', score: 88, views: 500 }),
     ]);
-    expect(out).toContain('score < 30  : 40 vues médianes sur 1 short(s)');
-    expect(out).toContain('score 30–49 : 150 vues médianes sur 2 short(s)');
-    expect(out).toContain('score ≥ 50  : 500 vues médianes sur 1 short(s)');
+    expect(out).toContain('score < 30  : 40 vues · 14 vues/jour · 1 short(s)');
+    expect(out).toContain('score 30–49 : 150 vues · 54 vues/jour · 2 short(s)');
+    expect(out).toContain(
+      'score ≥ 50  : 500 vues · 178 vues/jour · 1 short(s)',
+    );
+  });
+
+  it('normalises views by the days since publication, with a one-day floor', () => {
+    expect(
+      viewsPerDay(
+        row({
+          views: 300,
+          publishedAt: new Date('2026-12-01T05:00:00Z'),
+          capturedAt: new Date('2026-12-04T05:00:00Z'),
+        }),
+      ),
+    ).toBe(100);
+    expect(
+      viewsPerDay(
+        row({
+          views: 50,
+          publishedAt: new Date('2026-12-04T01:00:00Z'),
+          capturedAt: new Date('2026-12-04T05:00:00Z'),
+        }),
+      ),
+    ).toBe(50);
+    expect(viewsPerDay(row({ views: null }))).toBeNull();
+    expect(viewsPerDay(row({ publishedAt: null }))).toBeNull();
   });
 
   it('marks a short that has never been captured', () => {

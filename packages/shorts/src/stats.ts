@@ -151,7 +151,7 @@ export async function collectStats(
   if (options.dryRun) {
     for (const row of rows) {
       logger.info(
-        `[dry-run] short ${row.videoShortId} : ${row.views} vues, ${row.likes ?? '–'} likes, ${row.comments ?? '–'} commentaires`,
+        `[dry-run] short ${row.videoShortId} : ${row.views} vues, ${plural(row.likes, 'like')}, ${plural(row.comments, 'commentaire')}`,
       );
     }
     return { captured: rows.map((r) => r.videoShortId), skipped, missing };
@@ -222,6 +222,12 @@ export async function listStats(db: NeonHttpDatabase): Promise<StatsRow[]> {
     .sort((a, b) => (b.views ?? -1) - (a.views ?? -1));
 }
 
+/** « 1 commentaire », « 2 commentaires », « – » quand YouTube n'a rien renvoyé. */
+function plural(count: number | null, word: string): string {
+  if (count === null) return `– ${word}`;
+  return `${count} ${word}${count > 1 ? 's' : ''}`;
+}
+
 function median(values: number[]): number {
   const sorted = [...values].sort((a, b) => a - b);
   const mid = Math.floor(sorted.length / 2);
@@ -237,10 +243,28 @@ const SCORE_BANDS = [
   { label: 'score ≥ 50 ', min: 50, max: Number.MAX_SAFE_INTEGER },
 ];
 
+/**
+ * Vues par jour depuis la publication : sans ça, comparer deux shorts revient
+ * à comparer leurs âges. Plancher à un jour (un short du jour n'est pas
+ * divisé par 0,2) ; null si la date de publication manque.
+ */
+export function viewsPerDay(row: StatsRow): number | null {
+  if (row.views === null || !row.publishedAt || !row.capturedAt) return null;
+  const days = Math.max(
+    1,
+    (row.capturedAt.getTime() - row.publishedAt.getTime()) / 86_400_000,
+  );
+  return Math.round(row.views / days);
+}
+
 export function formatStats(rows: StatsRow[]): string {
   if (rows.length === 0) return 'Aucun short publié.';
   const lines = rows.map((r) => {
-    const views = r.views === null ? 'jamais relevé' : `${r.views} vues`;
+    const perDay = viewsPerDay(r);
+    const views =
+      r.views === null
+        ? 'jamais relevé'
+        : `${r.views} vues${perDay === null ? '' : ` (${perDay}/jour)`}`;
     const delta =
       r.views !== null && r.previousViews !== null
         ? ` (+${r.views - r.previousViews} depuis le relevé précédent)`
@@ -248,7 +272,7 @@ export function formatStats(rows: StatsRow[]): string {
     const engagement =
       r.views === null
         ? ''
-        : ` · ${r.likes ?? '–'} likes · ${r.comments ?? '–'} commentaires`;
+        : ` · ${plural(r.likes, 'like')} · ${plural(r.comments, 'commentaire')}`;
     return [
       `score ${String(r.score).padStart(3)}  ${views}${delta}${engagement}`,
       `  titre   : ${r.title ?? '(pas de script)'}`,
@@ -259,17 +283,27 @@ export function formatStats(rows: StatsRow[]): string {
 
   const measured = rows.filter((r) => r.views !== null);
   if (measured.length > 0) {
-    lines.push('Vues médianes par tranche de score :');
+    const summary = [
+      'Par tranche de score (vues médianes, puis vues/jour médianes depuis la publication) :',
+    ];
     for (const band of SCORE_BANDS) {
       const inBand = measured.filter(
         (r) => r.score >= band.min && r.score <= band.max,
       );
-      lines.push(
-        inBand.length === 0
-          ? `  ${band.label} : aucun short relevé`
-          : `  ${band.label} : ${median(inBand.map((r) => r.views!))} vues médianes sur ${inBand.length} short(s)`,
+      if (inBand.length === 0) {
+        summary.push(`  ${band.label} : aucun short relevé`);
+        continue;
+      }
+      const perDay = inBand
+        .map(viewsPerDay)
+        .filter((v): v is number => v !== null);
+      summary.push(
+        `  ${band.label} : ${median(inBand.map((r) => r.views!))} vues` +
+          (perDay.length > 0 ? ` · ${median(perDay)} vues/jour` : '') +
+          ` · ${inBand.length} short(s)`,
       );
     }
+    lines.push(summary.join('\n'));
   }
   return lines.join('\n\n');
 }
