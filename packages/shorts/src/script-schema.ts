@@ -62,7 +62,11 @@ export const sceneSchema = z.object({
 });
 
 export const shortScriptSchema = z.object({
-  title: z.string().describe('Titre YouTube, factuel, 60 caractères max'),
+  title: z
+    .string()
+    .describe(
+      "Titre YouTube factuel, 70 caractères max : l'objet concret du texte dans les 40 premiers, aucune référence chiffrée (voir SYSTEM_PROMPT)",
+    ),
   scenes: z.array(sceneSchema).min(4).max(8),
   description: z
     .string()
