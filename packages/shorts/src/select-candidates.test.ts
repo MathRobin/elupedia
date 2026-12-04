@@ -3,9 +3,12 @@ import {
   type BallotForScoring,
   chamberOf,
   chooseCandidates,
+  dedupeByParentText,
   freshnessFloorDate,
   maxAgeHours,
+  parentTextKey,
   rankBallots,
+  REPEAT_TEXT_PENALTY,
   scoreBallot,
   scoreBonuses,
   scoreSubject,
@@ -24,6 +27,7 @@ function ballot(over: Partial<BallotForScoring> = {}): BallotForScoring {
     date: '2026-10-08',
     type: 'scrutin public solennel',
     result: 'adopted',
+    dossierRef: null,
     counts: { for: 280, against: 260, abstain: 10, absent: 27 },
     groups: [],
     ...over,
@@ -333,6 +337,131 @@ describe('rankBallots', () => {
   });
 });
 
+describe('parentTextKey', () => {
+  it('uses the legislative dossier when the source gives one', () => {
+    expect(
+      parentTextKey({
+        dossierRef: 'DLR5L17N53276',
+        title: "l'amendement n° 6",
+      }),
+    ).toBe('dossier:DLR5L17N53276');
+  });
+
+  it('reads the text from the title when there is no dossier (Sénat)', () => {
+    // Deux amendements du Sénat au même texte : le Sénat ne publie aucun
+    // dossier législatif (0 des 217 scrutins de septembre à novembre 2026).
+    const a = parentTextKey({
+      dossierRef: null,
+      title:
+        "sur l'amendement n° II-423 rectifié, présenté par Mme Audrey Linkenheld, sur les crédits de la mission « Sécurités » figurant à l'état B du projet de loi de finances pour 2027",
+    });
+    const b = parentTextKey({
+      dossierRef: null,
+      title:
+        "sur l'amendement n° II-929 rectifié, présenté par Mme Marie-Carole Ciuntu, sur les crédits de la mission « Conseil et contrôle de l'État » figurant à l'état B du projet de loi de finances pour 2027",
+    });
+    expect(a).toBe('texte:projet de loi de finances pour 2027');
+    expect(b).toBe(a);
+  });
+
+  it('separates two different texts', () => {
+    expect(
+      parentTextKey({
+        dossierRef: null,
+        title: "l'ensemble de la proposition de loi sur les essais nucléaires",
+      }),
+    ).not.toBe(
+      parentTextKey({
+        dossierRef: null,
+        title: "l'ensemble de la proposition de loi sur les rapports locatifs",
+      }),
+    );
+  });
+
+  it('gives no key when the title names no text', () => {
+    expect(
+      parentTextKey({
+        dossierRef: null,
+        title: 'la motion de censure déposée par Mme Mathilde Panot',
+      }),
+    ).toBeNull();
+  });
+});
+
+describe('dedupeByParentText', () => {
+  it('keeps the best-scored ballot of a text and drops its twins', () => {
+    // Le cas du 01/12/2026 : amendements n° 6 (57 points) et n° 7 (55) au même
+    // article 2 du même texte, deux shorts le même jour.
+    const ranked = rankBallots(
+      [
+        ballot({ id: 'amdt6', dossierRef: 'DLR5L17N53276' }),
+        ballot({ id: 'amdt7', dossierRef: 'DLR5L17N53276' }),
+        ballot({ id: 'autre', dossierRef: 'DLR5L17N55071' }),
+      ],
+      new Set(),
+    );
+    expect(dedupeByParentText(ranked).map((r) => r.ballot.id)).toEqual([
+      'amdt6',
+      'autre',
+    ]);
+  });
+
+  it('never drops a ballot that names no text', () => {
+    const sansTexte = ballot({
+      id: 'censure',
+      title: 'la motion de censure déposée par Mme Mathilde Panot',
+    });
+    const ranked = rankBallots(
+      [sansTexte, { ...sansTexte, id: 'censure2' }],
+      new Set(),
+    );
+    expect(dedupeByParentText(ranked)).toHaveLength(2);
+  });
+});
+
+describe('rankBallots et texte déjà traité', () => {
+  const usedTexts = new Map([['dossier:DLR5L17N53276', '2026-12-01']]);
+  // Le scrutin de référence porte déjà le critère « ensemble d'un texte
+  // budgétaire » : c'est la pénalité seule qu'on cherche.
+  const penalites = (r: { details: { bonuses: { label: string }[] } }) =>
+    r.details.bonuses.filter((b) => b.label.startsWith('texte déjà traité'));
+
+  it('deducts the penalty and records it in the score details', () => {
+    const [sans] = rankBallots(
+      [ballot({ dossierRef: 'DLR5L17N53276' })],
+      new Set(),
+    );
+    const [avec] = rankBallots(
+      [ballot({ dossierRef: 'DLR5L17N53276' })],
+      new Set(),
+      usedTexts,
+    );
+    expect(avec.details.total).toBe(sans.details.total - REPEAT_TEXT_PENALTY);
+    expect(avec.details.bonuses.at(-1)).toEqual({
+      label: 'texte déjà traité le 2026-12-01',
+      points: -REPEAT_TEXT_PENALTY,
+    });
+  });
+
+  it('leaves another text alone', () => {
+    const [autre] = rankBallots(
+      [ballot({ dossierRef: 'DLR5L17N55071' })],
+      new Set(),
+      usedTexts,
+    );
+    expect(penalites(autre)).toEqual([]);
+  });
+
+  it('does not penalise a ballot that already has its own short', () => {
+    const [deja] = rankBallots(
+      [ballot({ id: 'deja', dossierRef: 'DLR5L17N53276' })],
+      new Set(['deja']),
+      usedTexts,
+    );
+    expect(penalites(deja)).toEqual([]);
+  });
+});
+
 describe('thresholdLadder', () => {
   it('descends by steps of ten down to the floor', () => {
     expect(thresholdLadder(50, 0)).toEqual([50, 40, 30, 20, 10, 0]);
@@ -365,8 +494,14 @@ describe('chooseCandidates', () => {
   };
 
   it('takes up to maxShorts at the requested threshold', () => {
+    // Trois textes différents : trois scrutins d'un même texte seraient
+    // ramenés à un seul (dedupeByParentText).
     const ranked = rankBallots(
-      [ballot({ id: 'a' }), ballot({ id: 'b' }), ballot({ id: 'c' })],
+      [
+        ballot({ id: 'a', dossierRef: 'A' }),
+        ballot({ id: 'b', dossierRef: 'B' }),
+        ballot({ id: 'c', dossierRef: 'C' }),
+      ],
       new Set(),
     );
     const { chosen, applied } = chooseCandidates(ranked, options);

@@ -1,5 +1,5 @@
 import { type NeonHttpDatabase } from 'drizzle-orm/neon-http';
-import { and, gte, inArray, ne, sql } from 'drizzle-orm';
+import { and, eq, gte, inArray, ne, sql } from 'drizzle-orm';
 import {
   ballots,
   votes,
@@ -45,6 +45,22 @@ import { logger } from './logger.js';
  * palier retenu est consigné dans `score_details.selection`, pour qu'un short
  * faible se reconnaisse à la relecture. Égaliser `minScoreFloor` et
  * `minScore` rétablit l'ancien comportement, tout ou rien.
+ *
+ * Dédoublonnage éditorial (04/12/2026) : le dédoublonnage ne portait que sur
+ * le scrutin (`video_short_ballots`), jamais sur le texte dont il relève. Deux
+ * amendements au même article du même texte faisaient donc deux shorts le même
+ * jour, avec la même accroche — constaté les 09 et 10/11, le 25/11 et le
+ * 01/12/2026 (amendements n° 6 et n° 7 à l'article 2 de la proposition de loi
+ * sur les essais nucléaires), et un short rejeté à la relecture porte la note
+ * « doublon ». `parentTextKey` donne la clé du texte parent, et elle agit deux
+ * fois : dans une même exécution, `dedupeByParentText` ne garde que le mieux
+ * noté des scrutins d'un même texte ; d'une exécution à l'autre, un texte déjà
+ * traité dans les REPEAT_TEXT_WINDOW_DAYS derniers jours coûte
+ * REPEAT_TEXT_PENALTY points. Pénalité et non exclusion, parce que la suite
+ * d'un texte se raconte quand elle est plus grosse que ce qui a déjà été
+ * publié : un vote sur l'ensemble à 80 points reste candidat après un short
+ * sur l'un de ses amendements, un amendement jumeau à 55 points tombe sous le
+ * seuil.
  *
  * Un palier dégradé exige en plus un scrutin encore d'actualité, mais la
  * limite dépend du score : DEGRADED_AGE_LADDER (voir `maxAgeHours`). Un
@@ -154,6 +170,8 @@ export interface BallotForScoring {
   id: string;
   anId: string | null;
   title: string;
+  /** Dossier législatif du texte ; null au Sénat, qui ne le publie pas. */
+  dossierRef: string | null;
   date: string;
   type: string;
   result: string | null;
@@ -189,6 +207,55 @@ export interface ScoreDetails {
 
 export function chamberOf(anId: string | null): 'an' | 'senat' {
   return anId?.startsWith('senat-') ? 'senat' : 'an';
+}
+
+/** Points retirés à un scrutin dont le texte a déjà fait l'objet d'un short. */
+export const REPEAT_TEXT_PENALTY = 25;
+
+/** Fenêtre, en jours, où un texte déjà traité pénalise ses autres scrutins. */
+export const REPEAT_TEXT_WINDOW_DAYS = 14;
+
+/**
+ * Texte soumis à l'assemblée, lu dans l'intitulé du scrutin à défaut de
+ * dossier législatif. Le premier des libellés rencontrés gagne : l'intitulé
+ * cite d'abord ce qui est voté (amendement, article, motion) puis le texte
+ * auquel il s'applique, jamais l'inverse.
+ */
+const PARENT_TEXT_PATTERN =
+  /(projets? de loi|propositions? de loi|propositions? de résolution|projets? de révision)\b[\s\S]*/i;
+
+/**
+ * Clé du texte dont relève un scrutin, pour ne pas raconter deux fois le même
+ * texte (voir l'en-tête). Le dossier législatif quand la source le donne —
+ * l'AN pour les 1 196 scrutins de septembre à novembre 2026 —, sinon le
+ * libellé du texte normalisé, seule prise au Sénat, qui ne publie aucun
+ * dossier (217 scrutins sur la même période) mais nomme le texte en fin
+ * d'intitulé (« … figurant à l'état B du projet de loi de finances pour
+ * 2027 »).
+ *
+ * `null` quand l'intitulé ne nomme aucun texte (motion de censure,
+ * déclaration du Gouvernement) : sans texte parent, rien à dédoublonner, et un
+ * scrutin ne doit jamais être écarté faute de clé.
+ *
+ * Piège : la clé est tronquée, donc deux lectures d'un même texte au Sénat
+ * (« première lecture », « nouvelle lecture ») peuvent rester distinctes. Côté
+ * AN le dossier les réunit, et la pénalité — non l'exclusion — laisse de
+ * toute façon passer la lecture suivante si elle pèse plus lourd.
+ */
+export function parentTextKey(
+  ballot: Pick<BallotForScoring, 'dossierRef' | 'title'>,
+): string | null {
+  if (ballot.dossierRef) return `dossier:${ballot.dossierRef}`;
+  const match = ballot.title.match(PARENT_TEXT_PATTERN);
+  if (!match) return null;
+  const normalised = match[0]
+    .normalize('NFD')
+    .replace(/\p{Diacritic}/gu, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim()
+    .slice(0, 120);
+  return normalised === '' ? null : `texte:${normalised}`;
 }
 
 interface SubjectRule {
@@ -396,6 +463,8 @@ export interface SelectionTrace {
 export interface RankedBallot {
   ballot: BallotForScoring;
   details: ScoreDetails;
+  /** Clé du texte parent (`parentTextKey`), null si l'intitulé n'en nomme aucun. */
+  parentTextKey: string | null;
   alreadyUsed: boolean;
 }
 
@@ -411,6 +480,7 @@ export async function loadRecentBallots(
       date: ballots.date,
       type: ballots.type,
       result: ballots.result,
+      dossierRef: ballots.dossierRef,
     })
     .from(ballots)
     .where(and(gte(ballots.date, since), ne(ballots.type, 'europarl')));
@@ -462,16 +532,71 @@ export async function loadRecentBallots(
   return [...byId.values()];
 }
 
+/**
+ * Textes déjà traités par un short, et la date du scrutin le plus récent de
+ * chacun. Fenêtre : REPEAT_TEXT_WINDOW_DAYS jours avant `now`, comptés sur
+ * `ballots.date` (le scrutin, pas la mise en ligne).
+ *
+ * Les shorts rejetés à la relecture sont écartés : leur texte n'a jamais été
+ * publié, il n'y a rien à ne pas répéter. Les candidats et brouillons
+ * comptent, eux : ils sont en route vers la publication.
+ */
+export async function loadUsedTexts(
+  db: NeonHttpDatabase,
+  now: Date,
+): Promise<Map<string, string>> {
+  const since = freshnessFloorDate(now, REPEAT_TEXT_WINDOW_DAYS * 24);
+  const rows = await db
+    .select({
+      dossierRef: ballots.dossierRef,
+      title: ballots.title,
+      date: ballots.date,
+    })
+    .from(videoShortBallots)
+    .innerJoin(ballots, eq(ballots.id, videoShortBallots.ballotId))
+    .innerJoin(videoShorts, eq(videoShorts.id, videoShortBallots.videoShortId))
+    .where(and(gte(ballots.date, since), ne(videoShorts.status, 'rejected')));
+
+  const used = new Map<string, string>();
+  for (const row of rows) {
+    const key = parentTextKey(row);
+    if (key === null) continue;
+    const previous = used.get(key);
+    if (previous === undefined || row.date > previous) used.set(key, row.date);
+  }
+  return used;
+}
+
+/**
+ * Classement décroissant, pénalité de texte déjà traité comprise.
+ *
+ * `usedTexts` donne, par clé de texte parent, la date du scrutin le plus
+ * récent déjà porté par un short (voir `loadUsedTexts`). Elle retire
+ * REPEAT_TEXT_PENALTY points et se lit dans `score_details.bonuses`, comme
+ * les autres critères : un short faible doit pouvoir s'expliquer à la
+ * relecture. Un scrutin déjà utilisé n'est pas pénalisé — c'est son propre
+ * short que la pénalité compterait.
+ */
 export function rankBallots(
   candidates: BallotForScoring[],
   usedBallotIds: Set<string>,
+  usedTexts: Map<string, string> = new Map(),
 ): RankedBallot[] {
   return candidates
-    .map((ballot) => ({
-      ballot,
-      details: scoreBallot(ballot),
-      alreadyUsed: usedBallotIds.has(ballot.id),
-    }))
+    .map((ballot) => {
+      const details = scoreBallot(ballot);
+      const key = parentTextKey(ballot);
+      const alreadyUsed = usedBallotIds.has(ballot.id);
+      const previous = key === null ? undefined : usedTexts.get(key);
+      if (previous !== undefined && !alreadyUsed) {
+        details.bonuses.push({
+          label: `texte déjà traité le ${previous}`,
+          points: -REPEAT_TEXT_PENALTY,
+        });
+        details.total -= REPEAT_TEXT_PENALTY;
+      }
+      return { ballot, details, parentTextKey: key, alreadyUsed };
+    })
     .sort(
       (a, b) =>
         b.details.total - a.details.total ||
@@ -480,10 +605,26 @@ export function rankBallots(
 }
 
 /**
+ * Un scrutin au plus par texte parent, le mieux noté. Attend une liste déjà
+ * classée (`rankBallots`) : c'est le premier de chaque texte qui est gardé.
+ * Un scrutin sans clé passe toujours.
+ */
+export function dedupeByParentText(ranked: RankedBallot[]): RankedBallot[] {
+  const seen = new Set<string>();
+  return ranked.filter((r) => {
+    if (r.parentTextKey === null) return true;
+    if (seen.has(r.parentTextKey)) return false;
+    seen.add(r.parentTextKey);
+    return true;
+  });
+}
+
+/**
  * Scrutins retenus et seuil qui les a retenus. Au seuil demandé, jusqu'à
  * `maxShorts` ; en dessous, un seul (le mieux noté), parce qu'un jour creux
  * n'a pas à remplir la file de scrutins secondaires, et seulement s'il tient
- * dans la limite d'âge de son score (`maxAgeHours`).
+ * dans la limite d'âge de son score (`maxAgeHours`). Jamais deux scrutins du
+ * même texte dans la même exécution (`dedupeByParentText`).
  */
 export function chooseCandidates(
   ranked: RankedBallot[],
@@ -492,7 +633,7 @@ export function chooseCandidates(
     'minScore' | 'minScoreFloor' | 'maxShorts' | 'now'
   >,
 ): { chosen: RankedBallot[]; applied: number } {
-  const available = ranked.filter((r) => !r.alreadyUsed);
+  const available = dedupeByParentText(ranked.filter((r) => !r.alreadyUsed));
   const now = options.now ?? new Date();
   const ladder = thresholdLadder(options.minScore, options.minScoreFloor);
   for (const [index, threshold] of ladder.entries()) {
@@ -544,7 +685,9 @@ export async function selectShortCandidates(
     for (const r of usedRows) used.add(r.ballotId);
   }
 
-  const ranked = rankBallots(recent, used);
+  const usedTexts: Map<string, string> =
+    recent.length > 0 ? await loadUsedTexts(db, now) : new Map();
+  const ranked = rankBallots(recent, used, usedTexts);
   const { chosen, applied } = chooseCandidates(ranked, { ...options, now });
   if (applied < options.minScore) {
     logger.warn(
@@ -607,7 +750,7 @@ export function formatRanking(ranked: RankedBallot[], limit = 15): string {
         : r.ballot.title;
     return [
       `${String(i + 1).padStart(2)}. ${d.total.toString().padStart(3)}  ${r.ballot.date}  ${chamberOf(r.ballot.anId).toUpperCase().padEnd(5)} ${title}${flag}`,
-      `      objet ${d.subject.points} (${d.subject.label}) · type ${d.ballotType.points} · participation ${d.participation.points} (${Math.round(d.participation.ratio * 100)} %) · écart ${d.closeness.points}${d.closeness.margin === null ? '' : ` (marge ${Math.round(d.closeness.margin * 100)} %)`} · division ${d.division.points}${d.division.group ? ` (${d.division.group}, ${Math.round(d.division.minorityShare * 100)} %)` : ''}${(d.bonuses ?? []).map((b) => ` · +${b.points} ${b.label}`).join('')} · résultat ${r.ballot.result ?? '?'}`,
+      `      objet ${d.subject.points} (${d.subject.label}) · type ${d.ballotType.points} · participation ${d.participation.points} (${Math.round(d.participation.ratio * 100)} %) · écart ${d.closeness.points}${d.closeness.margin === null ? '' : ` (marge ${Math.round(d.closeness.margin * 100)} %)`} · division ${d.division.points}${d.division.group ? ` (${d.division.group}, ${Math.round(d.division.minorityShare * 100)} %)` : ''}${(d.bonuses ?? []).map((b) => ` · ${b.points >= 0 ? '+' : ''}${b.points} ${b.label}`).join('')} · résultat ${r.ballot.result ?? '?'}`,
     ].join('\n');
   });
   return lines.join('\n');

@@ -13,7 +13,11 @@ auto     auto     manuel       auto     manuel        auto
 ```
 
 1. **Sélection** (DAG `ingest-votes`, quotidien) : les scrutins récents les plus
-   parlants deviennent des candidats.
+   parlants deviennent des candidats. Un texte ne fait qu'un short à la fois :
+   deux scrutins du même texte ne sont jamais retenus ensemble, et un texte
+   déjà traité dans les quinze derniers jours coûte 25 points à ses autres
+   scrutins — assez pour écarter un amendement jumeau, pas assez pour empêcher
+   le vote sur l'ensemble du texte.
 2. **Script** (DAG) : le modèle écrit le script à partir des seuls faits de la
    base ; un validateur le contrôle (chiffres, ton, durée, noms, résultat).
 3. **Voix** (à la main) : tu lis le script et enregistres une prise par scène.
