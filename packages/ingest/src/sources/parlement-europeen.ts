@@ -120,9 +120,18 @@ const MepDetailResponseSchema = z.object({
   data: z.array(MepDetailSchema).min(1),
 });
 
+/** Type d'un bureau : un type par bâtiment du PE (contactPoint de l'API). */
+export type EuOfficeType =
+  | 'eu_spinelli_office'
+  | 'eu_spaak_office'
+  | 'eu_willy_brandt_office'
+  | 'eu_louise_weiss_office'
+  | 'eu_madariaga_office'
+  | 'eu_havel_office';
+
 /** Bureau d'un eurodéputé à Bruxelles ou à Strasbourg (contactPoint de l'API). */
 export interface EuOffice {
-  type: 'eu_brussels_office' | 'eu_strasbourg_office';
+  type: EuOfficeType;
   /** Numéro de bureau tel que publié par le PE (ex. 09E217, T09028). */
   room: string;
   /** Téléphone au format international (ex. +3222845446), null si absent. */
@@ -144,17 +153,24 @@ export interface MepDetail {
   offices: EuOffice[];
 }
 
-/** Sites du PE reconnus dans `contactPoint.hasSite` (suffixe de l'URI). */
-const OFFICE_SITE_TYPES: Readonly<Record<string, EuOffice['type']>> = {
-  'http://publications.europa.eu/resource/authority/site/ASP':
-    'eu_brussels_office',
-  'http://publications.europa.eu/resource/authority/site/LOW':
-    'eu_strasbourg_office',
+const SITE_PREFIX = 'http://publications.europa.eu/resource/authority/site/';
+
+/**
+ * Bâtiments reconnus dans `contactPoint.hasSite`. WIC et WIE ne sont pas
+ * listés : leur bâtiment n'est pas identifié, leurs bureaux sont ignorés.
+ */
+const OFFICE_SITE_TYPES: Readonly<Record<string, EuOfficeType>> = {
+  [`${SITE_PREFIX}ASP`]: 'eu_spinelli_office',
+  [`${SITE_PREFIX}PHS`]: 'eu_spaak_office',
+  [`${SITE_PREFIX}WIB`]: 'eu_willy_brandt_office',
+  [`${SITE_PREFIX}LOW`]: 'eu_louise_weiss_office',
+  [`${SITE_PREFIX}SDM`]: 'eu_madariaga_office',
+  [`${SITE_PREFIX}HAV`]: 'eu_havel_office',
 };
 
 /**
- * Bureaux du mandat : un par site (Bruxelles, Strasbourg). Ignore les sites
- * inconnus, les points sans numéro de bureau et les doublons.
+ * Bureaux du mandat : un par bâtiment. Ignore les sites inconnus, les points
+ * sans numéro de bureau et les doublons (même bâtiment).
  */
 function parseOffices(points: ContactPoint[] | undefined): EuOffice[] {
   const offices: EuOffice[] = [];

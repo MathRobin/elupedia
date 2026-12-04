@@ -10,7 +10,7 @@ import {
 } from './europe-offices.js';
 
 const brussels = {
-  type: 'eu_brussels_office' as const,
+  type: 'eu_spinelli_office' as const,
   room: '09E217',
   phone: '+3222845446',
 };
@@ -28,7 +28,7 @@ describe('officeValues', () => {
 
   it('utilise le bâtiment Louise Weiss pour Strasbourg', () => {
     const values = officeValues({
-      type: 'eu_strasbourg_office',
+      type: 'eu_louise_weiss_office',
       room: 'T09028',
       phone: null,
     });
@@ -49,7 +49,7 @@ describe('planOfficeWrites', () => {
       [{ officialId: 'a', offices: [brussels] }],
     );
     expect(plan.inserts).toEqual([
-      { officialId: 'a', type: 'eu_brussels_office', values },
+      { officialId: 'a', type: 'eu_spinelli_office', values },
     ]);
     expect(plan.updates).toEqual([]);
     expect(plan.deletes).toEqual([]);
@@ -57,7 +57,7 @@ describe('planOfficeWrites', () => {
 
   it('ne touche pas une ligne identique', () => {
     const existing: ExistingOfficeRow[] = [
-      { id: 'r1', officialId: 'a', type: 'eu_brussels_office', ...values },
+      { id: 'r1', officialId: 'a', type: 'eu_spinelli_office', ...values },
     ];
     const plan = planOfficeWrites(existing, [
       { officialId: 'a', offices: [brussels] },
@@ -70,7 +70,7 @@ describe('planOfficeWrites', () => {
       {
         id: 'r1',
         officialId: 'a',
-        type: 'eu_brussels_office',
+        type: 'eu_spinelli_office',
         ...values,
         phone: null,
       },
@@ -84,13 +84,13 @@ describe('planOfficeWrites', () => {
 
   it("supprime un bureau qui n'est plus publié pour un élu du run", () => {
     const existing: ExistingOfficeRow[] = [
-      { id: 'r1', officialId: 'a', type: 'eu_brussels_office', ...values },
+      { id: 'r1', officialId: 'a', type: 'eu_spinelli_office', ...values },
       {
         id: 'r2',
         officialId: 'a',
-        type: 'eu_strasbourg_office',
+        type: 'eu_louise_weiss_office',
         ...officeValues({
-          type: 'eu_strasbourg_office',
+          type: 'eu_louise_weiss_office',
           room: 'T09028',
           phone: null,
         }),
@@ -104,7 +104,7 @@ describe('planOfficeWrites', () => {
 
   it('ne touche pas aux élus absents du run', () => {
     const existing: ExistingOfficeRow[] = [
-      { id: 'r9', officialId: 'autre', type: 'eu_brussels_office', ...values },
+      { id: 'r9', officialId: 'autre', type: 'eu_spinelli_office', ...values },
     ];
     const plan = planOfficeWrites(existing, [{ officialId: 'a', offices: [] }]);
     expect(plan.deletes).toEqual([]);

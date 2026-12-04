@@ -52,8 +52,8 @@ describe('fetchMepDetail : bureaux', () => {
     const detail = await fetchMepDetail(fetchFn, '72779');
 
     expect(detail.offices).toEqual([
-      { type: 'eu_brussels_office', room: '09E217', phone: '+3222845446' },
-      { type: 'eu_strasbourg_office', room: 'T09028', phone: '+33388175446' },
+      { type: 'eu_spinelli_office', room: '09E217', phone: '+3222845446' },
+      { type: 'eu_louise_weiss_office', room: 'T09028', phone: '+33388175446' },
     ]);
   });
 
@@ -73,7 +73,7 @@ describe('fetchMepDetail : bureaux', () => {
     expect(detail.offices).toEqual([]);
   });
 
-  it('garde un bureau sans téléphone et ignore les sites inconnus', async () => {
+  it('garde un bureau sans téléphone et ignore les sites inconnus (WIC, WIE)', async () => {
     const fetchFn = mockMep([
       {
         id: 'membership/1-m-16947',
@@ -90,7 +90,36 @@ describe('fetchMepDetail : bureaux', () => {
     const detail = await fetchMepDetail(fetchFn, '1');
 
     expect(detail.offices).toEqual([
-      { type: 'eu_brussels_office', room: '09E217', phone: null },
+      { type: 'eu_spinelli_office', room: '09E217', phone: null },
+    ]);
+  });
+
+  it('associe chaque bâtiment à son type, et ignore WIC', async () => {
+    const site = (code: string) =>
+      `http://publications.europa.eu/resource/authority/site/${code}`;
+    const fetchFn = mockMep([
+      {
+        id: 'membership/1-m-16947',
+        organization: 'org/ep-10',
+        role: 'def/ep-roles/MEMBER_PARLIAMENT',
+        memberDuring: { startDate: '2024-07-16' },
+        contactPoint: [
+          { officeAddress: 'WB1', hasSite: site('WIB') },
+          { officeAddress: 'S1', hasSite: site('SDM') },
+          { officeAddress: 'H1', hasSite: site('HAV') },
+          { officeAddress: 'P1', hasSite: site('PHS') },
+          { officeAddress: 'C1', hasSite: site('WIC') },
+        ],
+      },
+    ]);
+
+    const detail = await fetchMepDetail(fetchFn, '1');
+
+    expect(detail.offices.map((office) => office.type)).toEqual([
+      'eu_willy_brandt_office',
+      'eu_madariaga_office',
+      'eu_havel_office',
+      'eu_spaak_office',
     ]);
   });
 });

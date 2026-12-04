@@ -4,9 +4,10 @@
  *
  * Alimentée par `an-adresses.ts` (ZIP AMO10 de l'AN), `senat-adresses.ts`
  * (API JSON Sénat), `dila-mairies.ts` (Annuaire de l'administration, pour
- * les maires) et `upsert/europe-offices.ts` (bureaux des eurodéputés à
- * Bruxelles et Strasbourg, types `eu_brussels_office` / `eu_strasbourg_office`). Les coordonnées GPS viennent de la source quand elle les
- * fournit (DILA) ou d'un géocodage a posteriori (`geocode-addresses.ts`).
+ * les maires) et `upsert/europe-offices.ts` (bureaux des eurodéputés, un
+ * type `eu_*_office` par bâtiment du PE). Les coordonnées GPS viennent de la
+ * source quand elle les fournit (DILA) ou d'un géocodage a posteriori
+ * (`geocode-addresses.ts`).
  */
 import {
   pgTable,

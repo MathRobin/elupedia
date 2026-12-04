@@ -1,50 +1,90 @@
 /**
  * Bureaux des eurodéputés à Bruxelles et à Strasbourg, écrits dans
- * `addresses` (types `eu_brussels_office` et `eu_strasbourg_office`).
+ * `addresses`, un type par bâtiment (`eu_spinelli_office`, `eu_spaak_office`,
+ * `eu_willy_brandt_office`, `eu_louise_weiss_office`, `eu_madariaga_office`,
+ * `eu_havel_office`).
  *
  * Source : `contactPoint` du mandat en cours dans l'API du Parlement européen
  * (lu par `sources/parlement-europeen.ts`, déjà appelé par l'étape
  * `eurodeputes` de `run-europe.ts`). L'API ne donne que le numéro de bureau
- * et le téléphone : l'adresse postale du bâtiment vient de EU_BUILDING_ADDRESSES,
- * recopiée des fiches du PE (bâtiments Altiero Spinelli à Bruxelles, Louise
- * Weiss à Strasbourg).
+ * et le téléphone : l'adresse postale du bâtiment vient de EU_BUILDINGS,
+ * recopiée des fiches du PE (adresse du bâtiment WB sans code postal, faute
+ * de source sûre).
  *
- * Clé de rapprochement : (official, type) : une seule adresse par type et par
- * élu. Idempotent : un UPDATE n'est fait que si une valeur a changé.
+ * Clé de rapprochement : (official, type) : une seule adresse par bâtiment et
+ * par élu. Idempotent : un UPDATE n'est fait que si une valeur a changé.
  * Les lignes `eu_*` d'un élu présent dans le run mais sans bureau dans l'API
- * sont supprimées ; les élus absents du run ne sont pas touchés.
+ * sont supprimées ; les élus absents du run ne sont pas touchés. Les anciens
+ * types `eu_brussels_office` / `eu_strasbourg_office` sont supprimés ainsi.
  *
  * Table écrite : `addresses`. Appelé par run-europe.ts (étape `eurodeputes`).
  */
 import { type NeonHttpDatabase } from 'drizzle-orm/neon-http';
 import { addresses } from '@elupedia/shared';
 import { eq, inArray } from 'drizzle-orm';
-import type { EuOffice } from '../sources/parlement-europeen.js';
+import type { EuOffice, EuOfficeType } from '../sources/parlement-europeen.js';
 
-/** Types d'adresse écrits par ce module (jamais les autres types). */
-export const EU_OFFICE_TYPES: readonly EuOffice['type'][] = [
+/**
+ * Types d'adresse écrits par ce module. Les deux types `eu_brussels_office` et
+ * `eu_strasbourg_office` (ancien découpage par ville) sont gardés pour que
+ * leurs lignes soient supprimées au premier passage.
+ */
+export const EU_OFFICE_TYPES: readonly string[] = [
+  'eu_spinelli_office',
+  'eu_spaak_office',
+  'eu_willy_brandt_office',
+  'eu_louise_weiss_office',
+  'eu_madariaga_office',
+  'eu_havel_office',
   'eu_brussels_office',
   'eu_strasbourg_office',
 ];
 
-/** Bâtiment du PE : nom, rue et code postal tels que publiés par le PE. */
+/**
+ * Bâtiment du PE par type : nom, rue et code postal tels que publiés par le PE.
+ * Code postal vide quand la source ne le donne pas de façon sûre (WB, Bruxelles).
+ */
 const EU_BUILDINGS: Readonly<
   Record<
-    EuOffice['type'],
+    EuOfficeType,
     { name: string; streetLine: string; postalCode: string; city: string }
   >
 > = {
-  eu_brussels_office: {
+  eu_spinelli_office: {
     name: 'Altiero Spinelli',
     streetLine: '60, rue Wiertz / Wiertzstraat 60',
     postalCode: 'B-1047',
     city: 'Bruxelles',
   },
-  eu_strasbourg_office: {
+  eu_spaak_office: {
+    name: 'Paul-Henri Spaak',
+    streetLine: '60, rue Wiertz / Wiertzstraat 60',
+    postalCode: 'B-1047',
+    city: 'Bruxelles',
+  },
+  eu_willy_brandt_office: {
+    name: 'Willy Brandt',
+    streetLine: '5, rue de Trèves / Trierstraat 5',
+    postalCode: '',
+    city: 'Bruxelles',
+  },
+  eu_louise_weiss_office: {
     name: 'Louise Weiss',
     streetLine: '1, avenue du Président Robert Schuman, CS 91024',
     postalCode: 'F-67070',
     city: 'Strasbourg Cedex',
+  },
+  eu_madariaga_office: {
+    name: 'Salvador de Madariaga',
+    streetLine: '1, avenue du Président Robert Schuman',
+    postalCode: 'F-67000',
+    city: 'Strasbourg',
+  },
+  eu_havel_office: {
+    name: 'Václav Havel',
+    streetLine: 'Allée Spach',
+    postalCode: 'F-67070',
+    city: 'Strasbourg',
   },
 };
 
@@ -80,7 +120,7 @@ export interface OfficeWriteItem {
 export interface OfficeWritePlan {
   inserts: {
     officialId: string;
-    type: EuOffice['type'];
+    type: EuOfficeType;
     values: OfficeValues;
   }[];
   updates: { id: string; values: OfficeValues }[];
@@ -129,7 +169,7 @@ export function planOfficeWrites(
     for (const row of existing) {
       if (
         row.officialId === item.officialId &&
-        EU_OFFICE_TYPES.includes(row.type as EuOffice['type']) &&
+        EU_OFFICE_TYPES.includes(row.type) &&
         !wantedTypes.has(row.type)
       ) {
         plan.deletes.push(row.id);
