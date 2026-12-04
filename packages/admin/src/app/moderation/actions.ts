@@ -7,6 +7,10 @@
  * deleted : le lien n'est jamais supprimé physiquement) puis revalide
  * /moderation. Ouvert aux rôles admin et moderator
  * (`requireAuthenticatedUser`, vérifié à chaque appel).
+ *
+ * `officialSlug` est renvoyé pour que la page construise l'URL de la fiche
+ * publique (`/elus/{slug}`) chargée dans son tiroir : il est nullable, la
+ * page retombe alors sur l'UUID, que le site accepte aussi.
  */
 import { eq } from 'drizzle-orm';
 import { createDb, externalLinks, officials } from '@elupedia/shared';
@@ -29,6 +33,7 @@ export async function listPendingLinks() {
     .select({
       id: externalLinks.id,
       officialId: externalLinks.officialId,
+      officialSlug: officials.slug,
       platform: externalLinks.platform,
       url: externalLinks.url,
       source: externalLinks.source,
