@@ -5,6 +5,9 @@ on:
     branches: [main]
   push:
     branches: [main]
+  # Relance manuelle (gh workflow run ci.yml --ref main). Le job deploy ne
+  # tourne que sur main : une relance hors main ne déploie pas.
+  workflow_dispatch:
 
 concurrency:
   group: ci-${{ github.ref }}
