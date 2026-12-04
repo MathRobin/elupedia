@@ -69,29 +69,25 @@ describe('Moderation queue page (#144)', () => {
     expect(page).toContain('Aucun lien en attente');
   });
 
-  it('row click opens a drawer', () => {
-    expect(page).toContain('Drawer');
-    expect(page).toContain('useDisclosure');
-    expect(page).toContain('openDrawer(link)');
+  // Décision du 04/12/2026 : pas de tiroir de prévisualisation. La seule page
+  // utile à voir est celle du réseau social, et elle n'est pas cadrable
+  // (Instagram DENY, YouTube SAMEORIGIN, LinkedIn frame-ancestors 'self' ;
+  // seul TikTok passe, 8 % de la file). Un tiroir montrerait un cadre vide
+  // neuf fois sur dix — voir l'en-tête de la page et docs/KNOWN-ISSUES.md.
+  it('does not preview the moderated target in a drawer', () => {
+    expect(page).not.toContain('Drawer');
+    expect(page).not.toContain('<iframe');
   });
 
-  it('drawer loads the public profile in an iframe', () => {
-    expect(page).toContain('<iframe');
-    expect(page).toContain('publicProfileUrl(selected)');
+  it('keeps the moderated URL as an outgoing link', () => {
+    expect(page).toContain('href={link.url}');
+    expect(page).toContain('target="_blank"');
   });
 
-  // Les trois décisions sont rendues par un seul composant, utilisé dans la
-  // ligne et en haut du tiroir : la répétition demandée ne doit pas devenir
-  // deux listes de boutons à maintenir séparément.
-  it('repeats the three actions at the top of the drawer', () => {
-    expect(page).toContain('function ActionButtons');
-    expect(page).toContain('<ActionButtons link={link}');
-    expect(page).toContain('<ActionButtons link={selected}');
-  });
-
-  // L'URL était reconstruite depuis prénom-nom en minuscules, fausse pour les
-  // noms accentués ou composés : la fiche se résout par le slug, avec repli
-  // sur l'UUID que le site accepte aussi.
+  // L'URL de la fiche était reconstruite depuis prénom-nom en minuscules,
+  // fausse pour les noms accentués ou composés : 377 des 595 liens en attente
+  // pointaient vers une page inexistante. Elle se résout par le slug, avec
+  // repli sur l'UUID que le site accepte aussi.
   it('resolves the profile by slug, not by first and last name', () => {
     expect(actions).toContain('officialSlug: officials.slug');
     expect(page).toContain('link.officialSlug ?? link.officialId');

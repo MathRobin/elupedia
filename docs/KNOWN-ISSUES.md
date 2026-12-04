@@ -2,6 +2,35 @@
 
 Points relevés à la lecture du code lors de la passe de lisibilité d'octobre 2026. Aucun n'a été corrigé à cette occasion : chaque ligne est une piste à vérifier, pas un diagnostic confirmé. Retirer une entrée quand elle est traitée.
 
+## La queue de modération ne peut pas montrer la cible du lien
+
+Pour décider d'un lien détecté par l'ingestion, un modérateur a besoin de voir
+la page du réseau social : c'est elle qui dit si le compte est bien celui de
+l'élu. Elle n'est pas affichable en iframe. Mesuré le 04/12/2026 sur les
+plateformes réellement présentes dans la file (595 liens en attente) :
+
+| Plateforme | Part de la file | En-tête de cadrage                                                                  |
+| ---------- | --------------- | ----------------------------------------------------------------------------------- |
+| Instagram  | 45 % (264)      | `X-Frame-Options: DENY`, y compris sur `/<compte>/embed`                            |
+| YouTube    | 35 % (208)      | `X-Frame-Options: SAMEORIGIN` sur les URL `@handle`, jusqu'au bout des redirections |
+| LinkedIn   | 11 % (67)       | `frame-ancestors 'self' *.www.linkedin.com:*`                                       |
+| TikTok     | 8 % (48)        | aucun en-tête sur `tiktok.com/embed/@compte` : le seul cas affichable               |
+
+Un tiroir de prévisualisation a donc été retiré de `/moderation` : ajouté par la
+PR #409, puis retiré le même jour, parce qu'il aurait montré un cadre vide pour
+92 % des lignes. L'URL reste un lien sortant.
+
+Deux pistes, aucune évaluée :
+
+- **oEmbed avec jetons** — TikTok et YouTube exposent un oEmbed public, mais sur
+  des URL de contenu, pas de profil ; Instagram exige une application Meta avec
+  la permission oEmbed Read, et LinkedIn n'offre rien. Couverture partielle au
+  prix de secrets supplémentaires sur l'admin.
+- **Capture d'écran côté serveur** — un Chromium sans affichage rend la page et
+  l'admin affiche l'image. Marche pour les quatre plateformes et sans clé, mais
+  demande un service de rendu ; sur Vercel, la limite de paquet à 5 Go le permet
+  désormais. À arbitrer selon le temps réellement passé sur la file.
+
 ## `merge:duplicate-officials` ne fusionne plus la population qu'il décrit
 
 L'en-tête de `packages/ingest/src/merge-duplicate-officials.ts` décrit des
