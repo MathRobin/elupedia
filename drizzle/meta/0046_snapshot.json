@@ -83,12 +83,8 @@
           "name": "addresses_official_id_officials_id_fk",
           "tableFrom": "addresses",
           "tableTo": "officials",
-          "columnsFrom": [
-            "official_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["official_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -155,12 +151,8 @@
           "name": "affiliations_official_id_officials_id_fk",
           "tableFrom": "affiliations",
           "tableTo": "officials",
-          "columnsFrom": [
-            "official_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["official_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -276,12 +268,8 @@
           "name": "ballot_group_positions_ballot_id_ballots_id_fk",
           "tableFrom": "ballot_group_positions",
           "tableTo": "ballots",
-          "columnsFrom": [
-            "ballot_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["ballot_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -366,9 +354,7 @@
         "ballots_an_id_unique": {
           "name": "ballots_an_id_unique",
           "nullsNotDistinct": false,
-          "columns": [
-            "an_id"
-          ]
+          "columns": ["an_id"]
         }
       },
       "policies": {},
@@ -526,12 +512,8 @@
           "name": "campaign_accounts_official_id_officials_id_fk",
           "tableFrom": "campaign_accounts",
           "tableTo": "officials",
-          "columnsFrom": [
-            "official_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["official_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -541,9 +523,7 @@
         "campaign_accounts_cnccfp_id_unique": {
           "name": "campaign_accounts_cnccfp_id_unique",
           "nullsNotDistinct": false,
-          "columns": [
-            "cnccfp_id"
-          ]
+          "columns": ["cnccfp_id"]
         }
       },
       "policies": {},
@@ -617,12 +597,8 @@
           "name": "committees_official_id_officials_id_fk",
           "tableFrom": "committees",
           "tableTo": "officials",
-          "columnsFrom": [
-            "official_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["official_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -820,12 +796,8 @@
           "name": "declaration_snapshots_official_id_officials_id_fk",
           "tableFrom": "declaration_snapshots",
           "tableTo": "officials",
-          "columnsFrom": [
-            "official_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["official_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -974,12 +946,8 @@
           "name": "decorations_official_id_officials_id_fk",
           "tableFrom": "decorations",
           "tableTo": "officials",
-          "columnsFrom": [
-            "official_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["official_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -1051,12 +1019,8 @@
           "name": "electoral_results_official_id_officials_id_fk",
           "tableFrom": "electoral_results",
           "tableTo": "officials",
-          "columnsFrom": [
-            "official_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["official_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -1154,12 +1118,8 @@
           "name": "europarl_attendance_official_id_officials_id_fk",
           "tableFrom": "europarl_attendance",
           "tableTo": "officials",
-          "columnsFrom": [
-            "official_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["official_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -1233,12 +1193,8 @@
           "name": "external_links_official_id_officials_id_fk",
           "tableFrom": "external_links",
           "tableTo": "officials",
-          "columnsFrom": [
-            "official_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["official_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -1323,12 +1279,8 @@
           "name": "fact_checks_official_id_officials_id_fk",
           "tableFrom": "fact_checks",
           "tableTo": "officials",
-          "columnsFrom": [
-            "official_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["official_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -1416,12 +1368,8 @@
           "name": "accounts_user_id_users_id_fk",
           "tableFrom": "accounts",
           "tableTo": "users",
-          "columnsFrom": [
-            "user_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["user_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -1429,10 +1377,7 @@
       "compositePrimaryKeys": {
         "accounts_provider_provider_account_id_pk": {
           "name": "accounts_provider_provider_account_id_pk",
-          "columns": [
-            "provider",
-            "provider_account_id"
-          ]
+          "columns": ["provider", "provider_account_id"]
         }
       },
       "uniqueConstraints": {},
@@ -1555,12 +1500,8 @@
           "name": "interests_official_id_officials_id_fk",
           "tableFrom": "interests",
           "tableTo": "officials",
-          "columnsFrom": [
-            "official_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["official_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -1678,12 +1619,8 @@
           "name": "legislative_candidates_election_id_legislative_elections_id_fk",
           "tableFrom": "legislative_candidates",
           "tableTo": "legislative_elections",
-          "columnsFrom": [
-            "election_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["election_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -2005,12 +1942,8 @@
           "name": "mandates_official_id_officials_id_fk",
           "tableFrom": "mandates",
           "tableTo": "officials",
-          "columnsFrom": [
-            "official_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["official_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -2134,12 +2067,8 @@
           "name": "municipal_candidates_election_id_municipal_elections_id_fk",
           "tableFrom": "municipal_candidates",
           "tableTo": "municipal_elections",
-          "columnsFrom": [
-            "election_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["election_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -2348,12 +2277,8 @@
           "name": "official_aliases_official_id_officials_id_fk",
           "tableFrom": "official_aliases",
           "tableTo": "officials",
-          "columnsFrom": [
-            "official_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["official_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -2363,9 +2288,7 @@
         "official_aliases_alias_key_unique": {
           "name": "official_aliases_alias_key_unique",
           "nullsNotDistinct": false,
-          "columns": [
-            "alias_key"
-          ]
+          "columns": ["alias_key"]
         }
       },
       "policies": {},
@@ -2482,30 +2405,22 @@
         "officials_an_id_unique": {
           "name": "officials_an_id_unique",
           "nullsNotDistinct": false,
-          "columns": [
-            "an_id"
-          ]
+          "columns": ["an_id"]
         },
         "officials_senat_id_unique": {
           "name": "officials_senat_id_unique",
           "nullsNotDistinct": false,
-          "columns": [
-            "senat_id"
-          ]
+          "columns": ["senat_id"]
         },
         "officials_europarl_id_unique": {
           "name": "officials_europarl_id_unique",
           "nullsNotDistinct": false,
-          "columns": [
-            "europarl_id"
-          ]
+          "columns": ["europarl_id"]
         },
         "officials_slug_unique": {
           "name": "officials_slug_unique",
           "nullsNotDistinct": false,
-          "columns": [
-            "slug"
-          ]
+          "columns": ["slug"]
         }
       },
       "policies": {},
@@ -2621,12 +2536,8 @@
           "name": "parliamentary_activity_official_id_officials_id_fk",
           "tableFrom": "parliamentary_activity",
           "tableTo": "officials",
-          "columnsFrom": [
-            "official_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["official_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -2720,12 +2631,8 @@
           "name": "press_mentions_official_id_officials_id_fk",
           "tableFrom": "press_mentions",
           "tableTo": "officials",
-          "columnsFrom": [
-            "official_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["official_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -2862,12 +2769,8 @@
           "name": "senatorial_candidates_election_id_senatorial_elections_id_fk",
           "tableFrom": "senatorial_candidates",
           "tableTo": "senatorial_elections",
-          "columnsFrom": [
-            "election_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["election_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -3109,12 +3012,8 @@
           "name": "sponsorships_official_id_officials_id_fk",
           "tableFrom": "sponsorships",
           "tableTo": "officials",
-          "columnsFrom": [
-            "official_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["official_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -3196,12 +3095,8 @@
           "name": "staffers_official_id_officials_id_fk",
           "tableFrom": "staffers",
           "tableTo": "officials",
-          "columnsFrom": [
-            "official_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["official_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -3274,9 +3169,7 @@
         "users_email_unique": {
           "name": "users_email_unique",
           "nullsNotDistinct": false,
-          "columns": [
-            "email"
-          ]
+          "columns": ["email"]
         }
       },
       "policies": {},
@@ -3311,10 +3204,7 @@
       "compositePrimaryKeys": {
         "verification_tokens_identifier_token_pk": {
           "name": "verification_tokens_identifier_token_pk",
-          "columns": [
-            "identifier",
-            "token"
-          ]
+          "columns": ["identifier", "token"]
         }
       },
       "uniqueConstraints": {},
@@ -3381,12 +3271,8 @@
           "name": "video_short_ballots_video_short_id_video_shorts_id_fk",
           "tableFrom": "video_short_ballots",
           "tableTo": "video_shorts",
-          "columnsFrom": [
-            "video_short_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["video_short_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
@@ -3394,12 +3280,8 @@
           "name": "video_short_ballots_ballot_id_ballots_id_fk",
           "tableFrom": "video_short_ballots",
           "tableTo": "ballots",
-          "columnsFrom": [
-            "ballot_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["ballot_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -3487,12 +3369,8 @@
           "name": "video_short_stats_video_short_id_video_shorts_id_fk",
           "tableFrom": "video_short_stats",
           "tableTo": "video_shorts",
-          "columnsFrom": [
-            "video_short_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["video_short_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -3647,12 +3525,8 @@
           "name": "votes_ballot_id_ballots_id_fk",
           "tableFrom": "votes",
           "tableTo": "ballots",
-          "columnsFrom": [
-            "ballot_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["ballot_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -3660,12 +3534,8 @@
           "name": "votes_official_id_officials_id_fk",
           "tableFrom": "votes",
           "tableTo": "officials",
-          "columnsFrom": [
-            "official_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["official_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         }

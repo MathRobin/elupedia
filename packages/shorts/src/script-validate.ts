@@ -29,6 +29,22 @@ export const MAX_WORDS_PER_SEC = 2.6;
 export const MAX_TITLE_LENGTH = 70;
 
 /**
+ * Référence chiffrée dans le titre : numéro d'amendement, d'article ou de
+ * scrutin. Mesuré le 04/12/2026 : 12 des 33 titres publiés citaient une
+ * référence (« l'amendement n° 347 », « l'article 7 »), qui ne dit rien à un
+ * spectateur et mange un quart des 70 caractères — le seul texte lu avant le
+ * clic. Le vote se nomme en mots (« un amendement du Gouvernement »,
+ * « l'article premier »), et les caractères vont à l'objet du texte.
+ *
+ * Volontairement étroit : seules les formes « n° 12 », « numéro 12 »,
+ * « article 2 », « amendement 347 » (lettres et tirets admis entre les deux,
+ * pour « n° I-2246 »). Une année ou une date reste permise (« PLF 2027 »,
+ * « le scrutin du 8 octobre »), « l'article premier » aussi.
+ */
+export const TITLE_REFERENCE =
+  /\b(?:n[°º]\s*|num[ée]ro\s+|articles?\s+|amendements?\s+)[\p{L}-]*\d/iu;
+
+/**
  * Vocabulaire évaluatif proscrit. Volontairement court et explicable : on ne
  * cherche pas l'exhaustivité, seulement à bloquer les dérapages les plus nets.
  * Comparaison sans accents ni casse, sur le mot entier.
@@ -194,6 +210,7 @@ export interface ValidationIssue {
     | 'too_long'
     | 'too_fast'
     | 'title_too_long'
+    | 'title_reference'
     | 'duplicate_scene_id'
     | 'unknown_person'
     | 'missing_result'
@@ -333,6 +350,14 @@ export function validateScript(
     issues.push({
       code: 'title_too_long',
       message: `Titre de ${script.title.length} caractères, maximum ${MAX_TITLE_LENGTH}`,
+    });
+  }
+
+  const reference = script.title.match(TITLE_REFERENCE);
+  if (reference) {
+    issues.push({
+      code: 'title_reference',
+      message: `Titre : référence chiffrée « ${reference[0].trim()} » — nommer le vote en mots (« un amendement du Gouvernement », « l'article premier ») et garder les caractères pour l'objet du texte`,
     });
   }
 
