@@ -5,6 +5,7 @@ import { and, eq, isNull } from 'drizzle-orm';
 import { videoShorts } from '@elupedia/shared';
 import { logger } from './logger.js';
 import { loadShortFacts, type ShortFacts } from './script-facts.js';
+import { canonicalHashtags } from './hashtags.js';
 import { shortScriptSchema, type ShortScript } from './script-schema.js';
 import { validateScript, type ValidationIssue } from './script-validate.js';
 
@@ -15,7 +16,8 @@ import { validateScript, type ValidationIssue } from './script-validate.js';
  * conservé tel quel, ajout en fin seulement). Au-delà, le short est laissé en
  * `candidate` avec les problèmes dans `notes` pour relecture humaine. Une
  * sortie JSON illisible (tronquée au plafond de tokens) fait échouer le short
- * concerné seulement ; une erreur d'API arrête le lot.
+ * concerné seulement ; une erreur d'API arrête le lot. Les hashtags du script
+ * retenu passent par `hashtags.ts` : forme canonique, marque en dernier.
  */
 
 export const DEFAULT_MODEL = 'claude-opus-5-5';
@@ -72,7 +74,7 @@ title : titre YouTube factuel, 70 caractères maximum (viser 60), pas de point d
 - Les 40 premiers caractères sont les seuls visibles dans le fil des Shorts : l'objet du texte y est. Le nom de la chambre n'est pas nécessaire (il est déjà à l'écran, dans la description et dans les hashtags) : ne l'ajoute que s'il reste de la place, jamais en tête du titre.
 - Le résultat (adopté, rejeté) figure dans le titre quand les faits le donnent.
 description : 2 à 3 phrases factuelles résumant le scrutin (ce qui était voté, où, quand, le résultat), mêmes règles que la voix (faits fournis seulement, aucun jugement, noms de groupes prononçables). Rien d'autre : les chiffres détaillés, le lien Elupedia, les sources officielles et les mentions de licence sont ajoutés automatiquement à la suite.
-hashtags : 3 à 6, sans espace, dont #Elupedia.`;
+hashtags : 3 à 6, sans espace et sans accent — « AssembleeNationale », pas « AssembléeNationale » : deux graphies du même mot-clé font deux pages YouTube et divisent l'audience. Du plus précis au plus général : le sujet du texte voté d'abord, l'institution ensuite. #Elupedia est ajouté automatiquement en dernier, ne le mets pas toi-même : YouTube n'affiche que les trois premiers hashtags au-dessus du titre, et ils doivent dire de quoi parle la vidéo.`;
 
 export interface GenerationResult {
   script: ShortScript;
@@ -200,9 +202,15 @@ export async function generateScript(
 
     lastIssues = validateScript(response.script, facts);
     if (lastIssues.length === 0) {
+      // Les hashtags sont une clé, pas une phrase : leur forme est arrêtée
+      // ici, pas renvoyée au modèle (voir hashtags.ts).
+      const script: ShortScript = {
+        ...response.script,
+        hashtags: canonicalHashtags(response.script.hashtags),
+      };
       return {
         ok: true,
-        result: { script: response.script, attempts: attempt, model, usage },
+        result: { script, attempts: attempt, model, usage },
       };
     }
     logger.warn(
