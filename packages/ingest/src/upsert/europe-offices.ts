@@ -78,9 +78,9 @@ const EU_BUILDINGS: Readonly<
   },
   eu_madariaga_office: {
     name: 'Salvador de Madariaga',
-    streetLine: '1, avenue du Président Robert Schuman',
-    postalCode: 'F-67000',
-    city: 'Strasbourg',
+    streetLine: '1, avenue du Président Robert Schuman, CS 91024',
+    postalCode: 'F-67070',
+    city: 'Strasbourg Cedex',
   },
   eu_havel_office: {
     name: 'Václav Havel',
