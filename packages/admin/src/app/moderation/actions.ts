@@ -8,9 +8,10 @@
  * /moderation. Ouvert aux rôles admin et moderator
  * (`requireAuthenticatedUser`, vérifié à chaque appel).
  *
- * `officialSlug` est renvoyé pour que la page construise l'URL de la fiche
- * publique (`/elus/{slug}`) chargée dans son tiroir : il est nullable, la
- * page retombe alors sur l'UUID, que le site accepte aussi.
+ * `officialSlug` est renvoyé pour que la page construise le lien vers la fiche
+ * publique (`/elus/{slug}`) : il est nullable, la page retombe alors sur
+ * l'UUID, que le site accepte aussi. Ne pas reconstruire cette URL depuis
+ * prénom-nom : fausse pour les noms accentués ou composés.
  */
 import { eq } from 'drizzle-orm';
 import { createDb, externalLinks, officials } from '@elupedia/shared';
