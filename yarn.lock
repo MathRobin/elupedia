@@ -283,6 +283,22 @@ __metadata:
   languageName: node
   linkType: hard
 
+"@astrojs/internal-helpers@npm:^0.13.3":
+  version: 0.13.3
+  resolution: "@astrojs/internal-helpers@npm:0.13.3"
+  dependencies:
+    "@types/hast": "npm:^3.0.5"
+    "@types/mdast": "npm:^4.0.4"
+    picomatch: "npm:^4.0.7"
+    retext-smartypants: "npm:^6.2.0"
+    shiki: "npm:^4.6.0"
+    smol-toml: "npm:^1.9.1"
+    unified: "npm:^11.0.5"
+    yaml: "npm:^2.9.1"
+  checksum: 10c0/bacd3f74553c654a930dd386b26eddbdfcbb68374582c37d22c2e759bc277e0bbe561d2962f342470a1652d3d35aba74c1a093b5d4000ad9044d09a523d350f2
+  languageName: node
+  linkType: hard
+
 "@astrojs/markdown-satteri@npm:^0.4.10":
   version: 0.4.10
   resolution: "@astrojs/markdown-satteri@npm:0.4.10"
@@ -373,20 +389,20 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@astrojs/vercel@npm:^11.0.22":
-  version: 11.0.22
-  resolution: "@astrojs/vercel@npm:11.0.22"
+"@astrojs/vercel@npm:^12.0.0":
+  version: 12.0.0
+  resolution: "@astrojs/vercel@npm:12.0.0"
   dependencies:
-    "@astrojs/internal-helpers": "npm:^0.13.2"
+    "@astrojs/internal-helpers": "npm:^0.13.3"
     "@vercel/analytics": "npm:^2.0.1"
-    "@vercel/functions": "npm:^3.11.0"
-    "@vercel/nft": "npm:^1.11.1"
+    "@vercel/functions": "npm:^3.11.4"
+    "@vercel/nft": "npm:^1.11.15"
     "@vercel/routing-utils": "npm:^6.6.1"
-    rolldown: "npm:~1.2.16"
+    rolldown: "npm:~1.3.4"
     tinyglobby: "npm:^0.2.17"
   peerDependencies:
     astro: ^7.0.0
-  checksum: 10c0/b2f3b05e45ce7365aa0d8753361cd0f4b9e1bb29b1cd901b91a3ed8716219482aa2ca72f7d996b0f09175fddaacabba9c6efc6ade88807883c1128342e4eac10
+  checksum: 10c0/0d371186580035627ce7e1765441e5ced7f7a14302fdfa082fbdb57491590ade8821f080e48fc310f473ebabd46aacf9c1c8179bc41d5d645374931f17dd7693
   languageName: node
   linkType: hard
 
@@ -1437,7 +1453,7 @@ __metadata:
   dependencies:
     "@astrojs/react": "npm:^7.1.9"
     "@astrojs/sitemap": "npm:^3.7.6"
-    "@astrojs/vercel": "npm:^11.0.22"
+    "@astrojs/vercel": "npm:^12.0.0"
     "@elupedia/shared": "npm:*"
     "@resvg/resvg-js": "npm:^2.6.2"
     "@tailwindcss/typography": "npm:^0.5.20"
@@ -5491,7 +5507,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@vercel/functions@npm:^3.11.0":
+"@vercel/functions@npm:^3.11.4":
   version: 3.12.0
   resolution: "@vercel/functions@npm:3.12.0"
   dependencies:
@@ -5508,9 +5524,9 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@vercel/nft@npm:^1.11.1":
-  version: 1.11.16
-  resolution: "@vercel/nft@npm:1.11.16"
+"@vercel/nft@npm:^1.11.15":
+  version: 1.11.18
+  resolution: "@vercel/nft@npm:1.11.18"
   dependencies:
     "@mapbox/node-pre-gyp": "npm:^2.0.0"
     "@rollup/pluginutils": "npm:^5.1.3"
@@ -5526,7 +5542,7 @@ __metadata:
     resolve-from: "npm:^5.0.0"
   bin:
     nft: out/cli.js
-  checksum: 10c0/428b7447aecbd15e742e5dc911000fc5cc5acbb8dddb4377f9b7b1654996b7d8d06d2b1e55049cb86cd7df1116edd0114b5cd61ee9d09e91e00e0a3a673c0e85
+  checksum: 10c0/60c6498812f9af1a7e94388ed0845a841cb70eabbf10b71edc27e7d24e49b09cb31111c1815c50908f35ac92effd80bf03b4bb8aec4eb2aa4f46776ec7a80ac4
   languageName: node
   linkType: hard
 
@@ -10951,7 +10967,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"rolldown@npm:~1.3.2":
+"rolldown@npm:~1.3.2, rolldown@npm:~1.3.4":
   version: 1.3.4
   resolution: "rolldown@npm:1.3.4"
   dependencies:
