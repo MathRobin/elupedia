@@ -87,6 +87,9 @@ const DecisionSchema = z.object({
   activity_date: z.string(),
   activity_label: LabelSchema,
   decision_method: z.union([z.string(), z.array(z.string())]).optional(),
+  // L'API publie les votes « pour » sous `had_voter_favor` (vérifié sur
+  // MTG-PL-2025-03-31) ; `had_voter_for` est gardé en repli.
+  had_voter_favor: z.array(z.string()).optional(),
   had_voter_for: z.array(z.string()).optional(),
   had_voter_against: z.array(z.string()).optional(),
   had_voter_abstention: z.array(z.string()).optional(),
@@ -147,7 +150,10 @@ export async function fetchRollcallDecisions(
     .filter((decision) => isRollcallMethod(decision.decision_method))
     .map((decision) => {
       const votersByPersonId = new Map<string, VotePosition>();
-      for (const uri of decision.had_voter_for ?? []) {
+      for (const uri of [
+        ...(decision.had_voter_favor ?? []),
+        ...(decision.had_voter_for ?? []),
+      ]) {
         votersByPersonId.set(personIdFromUri(uri), 'for');
       }
       for (const uri of decision.had_voter_against ?? []) {

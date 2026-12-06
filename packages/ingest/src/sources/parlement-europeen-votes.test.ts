@@ -76,6 +76,29 @@ describe('fetchRollcallDecisions', () => {
     expect(result[0].votersByPersonId.get('4')).toBe('abstain');
   });
 
+  it('reads votes for under had_voter_favor, as published by the API', async () => {
+    const fetchFn = vi.fn().mockResolvedValue(
+      jsonResponse({
+        data: [
+          {
+            activity_id: 'MTG-PL-2025-03-31-DEC-174285',
+            activity_date: '2025-03-31',
+            decision_method: 'def/ep-decision-methods/VOTE_ELECTRONIC_ROLLCALL',
+            had_voter_favor: ['person/10'],
+            had_voter_against: ['person/11'],
+            had_voter_abstention: ['person/12'],
+          },
+        ],
+      }),
+    ) as unknown as typeof fetch;
+
+    const result = await fetchRollcallDecisions(fetchFn, 'MTG-PL-2025-03-31');
+
+    expect(result[0].votersByPersonId.get('10')).toBe('for');
+    expect(result[0].votersByPersonId.get('11')).toBe('against');
+    expect(result[0].votersByPersonId.get('12')).toBe('abstain');
+  });
+
   it('accepts decision_method as an array and keeps it when it includes a roll-call', async () => {
     const fetchFn = vi.fn().mockResolvedValue(
       jsonResponse({
