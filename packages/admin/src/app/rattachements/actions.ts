@@ -97,15 +97,40 @@ export interface UnresolvedRow {
   context: string;
 }
 
+export interface UnresolvedPage {
+  rows: UnresolvedRow[];
+  /** Total de la sélection courante (type, année, filtre), pas de la table. */
+  total: number;
+}
+
+/**
+ * Une page de la file, et le total de la sélection pour que l'appelant sache
+ * combien de pages existent. Les deux requêtes partagent le même `where`.
+ *
+ * Le tri se termine toujours par l'identifiant : un `OFFSET` posé sur un tri
+ * qui laisse des ex æquo (deux sources écrivant le même nom, homonymes) rend
+ * un ordre instable d'une page à l'autre, qui ferait sauter des lignes.
+ */
 export async function listUnresolved(
   kind: UnresolvedRow['kind'],
   year: string,
   query: string,
-  limit = 50,
-): Promise<UnresolvedRow[]> {
+  page = 1,
+  pageSize = 50,
+): Promise<UnresolvedPage> {
   await requireAuthenticatedUser();
   const q = query.trim();
+  const offset = (Math.max(1, page) - 1) * pageSize;
   if (kind === 'sponsorship') {
+    const where = and(
+      sponsorshipPending,
+      eq(sponsorships.electionYear, Number(year)),
+      q ? ilike(sponsorships.rawElectedName, `%${q}%`) : undefined,
+    );
+    const [count] = await db
+      .select({ total: sql<number>`count(*)::int` })
+      .from(sponsorships)
+      .where(where);
     const rows = await db
       .select({
         id: sponsorships.id,
@@ -117,26 +142,42 @@ export async function listUnresolved(
         type: sponsorships.type,
       })
       .from(sponsorships)
-      .where(
-        and(
-          sponsorshipPending,
-          eq(sponsorships.electionYear, Number(year)),
-          q ? ilike(sponsorships.rawElectedName, `%${q}%`) : undefined,
-        ),
-      )
-      .orderBy(asc(sponsorships.rawElectedName))
-      .limit(limit);
-    return rows.map((r) => ({
-      kind: 'sponsorship' as const,
-      id: r.id,
-      name: r.name,
-      detail: [r.fn, r.circ, r.dep].filter(Boolean).join(' · '),
-      context:
-        r.type === 'rip_signature'
-          ? `Signature RIP ${year}`
-          : `Parrainage ${year} → ${r.candidate ?? '?'}`,
-    }));
+      .where(where)
+      .orderBy(asc(sponsorships.rawElectedName), asc(sponsorships.id))
+      .limit(pageSize)
+      .offset(offset);
+    return {
+      total: count?.total ?? 0,
+      rows: rows.map((r) => ({
+        kind: 'sponsorship' as const,
+        id: r.id,
+        name: r.name,
+        detail: [r.fn, r.circ, r.dep].filter(Boolean).join(' · '),
+        context:
+          r.type === 'rip_signature'
+            ? `Signature RIP ${year}`
+            : `Parrainage ${year} → ${r.candidate ?? '?'}`,
+      })),
+    };
   }
+  const where = and(
+    senatorialPending,
+    eq(senatorialElections.electionYear, year),
+    q
+      ? or(
+          ilike(senatorialCandidates.nom, `%${q}%`),
+          ilike(senatorialCandidates.prenom, `%${q}%`),
+        )
+      : undefined,
+  );
+  const [count] = await db
+    .select({ total: sql<number>`count(*)::int` })
+    .from(senatorialCandidates)
+    .innerJoin(
+      senatorialElections,
+      eq(senatorialElections.id, senatorialCandidates.electionId),
+    )
+    .where(where);
   const rows = await db
     .select({
       id: senatorialCandidates.id,
@@ -150,29 +191,26 @@ export async function listUnresolved(
       senatorialElections,
       eq(senatorialElections.id, senatorialCandidates.electionId),
     )
-    .where(
-      and(
-        senatorialPending,
-        eq(senatorialElections.electionYear, year),
-        q
-          ? or(
-              ilike(senatorialCandidates.nom, `%${q}%`),
-              ilike(senatorialCandidates.prenom, `%${q}%`),
-            )
-          : undefined,
-      ),
+    .where(where)
+    .orderBy(
+      asc(senatorialCandidates.nom),
+      asc(senatorialCandidates.prenom),
+      asc(senatorialCandidates.id),
     )
-    .orderBy(asc(senatorialCandidates.nom))
-    .limit(limit);
-  return rows.map((r) => ({
-    kind: 'senatorial_candidate' as const,
-    id: r.id,
-    name: `${r.prenom} ${r.nom}`,
-    detail: [r.nuance, r.dep ? `dép. ${r.dep}` : null]
-      .filter(Boolean)
-      .join(' · '),
-    context: `Sénatoriales ${year}`,
-  }));
+    .limit(pageSize)
+    .offset(offset);
+  return {
+    total: count?.total ?? 0,
+    rows: rows.map((r) => ({
+      kind: 'senatorial_candidate' as const,
+      id: r.id,
+      name: `${r.prenom} ${r.nom}`,
+      detail: [r.nuance, r.dep ? `dép. ${r.dep}` : null]
+        .filter(Boolean)
+        .join(' · '),
+      context: `Sénatoriales ${year}`,
+    })),
+  };
 }
 
 export interface OfficialHit {
