@@ -2425,7 +2425,7 @@ for (const sp of deputySponsorships) {
       </h2>
 
       {(() => {
-        const cardPlatforms = new Set(['facebook', 'twitter', 'personal_website']);
+        const cardPlatforms = new Set(['facebook', 'twitter', 'personal_website', 'wikipedia_fr']);
         const maireOfficialLink = isMaire ? deputyLinks.find((l) => l.platform === 'official_page') : null;
         const cardLinks = deputyLinks.filter((l) => cardPlatforms.has(l.platform));
         const pillLinks = deputyLinks.filter((l) => !cardPlatforms.has(l.platform) && !(maireOfficialLink && l.platform === 'official_page'));
@@ -2452,6 +2452,12 @@ for (const sp of deputySponsorships) {
             color: 'text-emerald-600',
             hoverColor: 'group-hover:text-emerald-700',
             label: 'Site personnel',
+          },
+          wikipedia_fr: {
+            icon: '<i class="fa-brands fa-wikipedia-w h-5 w-5" aria-hidden="true"></i>',
+            color: 'text-slate-900',
+            hoverColor: 'group-hover:text-slate-700',
+            label: 'Wikipédia',
           },
         };
 
