@@ -1,6 +1,16 @@
 'use client';
 
-/** Rattachement manuel des parrainages et candidats sans fiche élu. */
+/**
+ * Rattachement manuel des parrainages et candidats sans fiche élu.
+ *
+ * La file est paginée côté serveur (`listUnresolved` rend une page et le
+ * total) : elle compte plus de 500 lignes pour les parrainages de 2017, et
+ * l'ancien plafond de 50 lignes rendait le reste inatteignable autrement
+ * qu'en devinant un nom dans le filtre.
+ *
+ * Le numéro de page revient à 1 dès que la sélection change (type, année,
+ * filtre), sinon on afficherait une page vide d'une sélection plus courte.
+ */
 import { useEffect, useState } from 'react';
 import {
   Badge,
@@ -8,6 +18,7 @@ import {
   Group,
   Loader,
   Modal,
+  Pagination,
   Paper,
   SegmentedControl,
   Stack,
@@ -41,12 +52,20 @@ function firstWordOfName(name: string): string {
   );
 }
 
+/** Lignes par page. Inchangé par rapport à l'ancien plafond d'affichage. */
+const PAGE_SIZE = 50;
+
 export default function RattachementsPage() {
   const [summary, setSummary] = useState<UnresolvedSummary | null>(null);
   const [kind, setKind] = useState<UnresolvedRow['kind']>('sponsorship');
   const [year, setYear] = useState<string>('');
   const [query, setQuery] = useState('');
   const [rows, setRows] = useState<UnresolvedRow[] | null>(null);
+  const [total, setTotal] = useState(0);
+  const [page, setPage] = useState(1);
+  // Incrémenté après un rattachement pour relire la page courante, qui a
+  // perdu une ligne et doit se recompléter depuis la suivante.
+  const [reloadToken, setReloadToken] = useState(0);
   const [target, setTarget] = useState<UnresolvedRow | null>(null);
   const [search, setSearch] = useState('');
   const [hits, setHits] = useState<OfficialHit[]>([]);
@@ -68,10 +87,32 @@ export default function RattachementsPage() {
   }, []);
 
   useEffect(() => {
-    if (!year) return;
+    // Aucune année : l'onglet est vide (plus aucun candidat sénatorial à
+    // rattacher, par exemple). Vider le tableau, sinon il garde les lignes
+    // de l'onglet précédent.
+    if (!year) {
+      setRows([]);
+      setTotal(0);
+      return;
+    }
+    // `cancelled` écarte la réponse d'une sélection abandonnée : en tapant
+    // dans le filtre, une requête lente peut revenir après une plus récente.
+    let cancelled = false;
     setRows(null);
-    listUnresolved(kind, year, query).then(setRows);
-  }, [kind, year, query]);
+    listUnresolved(kind, year, query, page, PAGE_SIZE).then((r) => {
+      if (cancelled) return;
+      // Dernière ligne d'une dernière page rattachée : la page n'existe plus.
+      if (r.rows.length === 0 && page > 1) {
+        setPage((p) => Math.max(1, p - 1));
+        return;
+      }
+      setRows(r.rows);
+      setTotal(r.total);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [kind, year, query, page, reloadToken]);
 
   async function doSearch(q: string) {
     setSearch(q);
@@ -84,7 +125,7 @@ export default function RattachementsPage() {
     try {
       await attachToOfficial(target.kind, target.id, officialId);
       setTarget(null);
-      setRows((r) => (r ? r.filter((x) => x.id !== target.id) : r));
+      setReloadToken((t) => t + 1);
       loadSummary();
     } finally {
       setBusy(false);
@@ -104,6 +145,10 @@ export default function RattachementsPage() {
   const uniqueYears = years.filter(
     (y, i, a) => a.findIndex((z) => z.value === y.value) === i,
   );
+
+  // Nombre de pages de la sélection courante. Au moins 1 : une file vide
+  // afficherait sinon « page 1 sur 0 ».
+  const pageCount = Math.max(1, Math.ceil(total / PAGE_SIZE));
 
   // Total de la file, tous types et toutes années confondus (les compteurs
   // par année restent dans les onglets). Recalculé après chaque rattachement.
@@ -139,6 +184,7 @@ export default function RattachementsPage() {
           onChange={(v) => {
             setKind(v as UnresolvedRow['kind']);
             setYear('');
+            setPage(1);
             setTimeout(loadSummary, 0);
           }}
           data={[
@@ -149,14 +195,20 @@ export default function RattachementsPage() {
         {uniqueYears.length > 0 ? (
           <SegmentedControl
             value={year}
-            onChange={setYear}
+            onChange={(v) => {
+              setYear(v);
+              setPage(1);
+            }}
             data={uniqueYears}
           />
         ) : null}
         <TextInput
           placeholder="Filtrer par nom"
           value={query}
-          onChange={(e) => setQuery(e.currentTarget.value)}
+          onChange={(e) => {
+            setQuery(e.currentTarget.value);
+            setPage(1);
+          }}
         />
       </Group>
 
@@ -199,10 +251,24 @@ export default function RattachementsPage() {
             </Table.Tbody>
           </Table>
         )}
-        {rows && rows.length === 50 ? (
-          <Text size="xs" c="dimmed" mt="xs">
-            50 premiers résultats : affiner par nom.
-          </Text>
+        {rows && rows.length > 0 ? (
+          <Group justify="space-between" align="center" mt="md" wrap="wrap">
+            {/* Page courante écrite en clair : sur le composant Mantine, le
+                bouton actif ne se signale que par sa couleur de fond (il
+                porte bien aria-current, invisible à l'œil). */}
+            <Text size="sm" c="dimmed">
+              {total} ligne{total > 1 ? 's' : ''} · page {page} sur {pageCount}
+            </Text>
+            {pageCount > 1 ? (
+              <Pagination
+                value={page}
+                onChange={setPage}
+                total={pageCount}
+                withEdges
+                size="sm"
+              />
+            ) : null}
+          </Group>
         ) : null}
       </Paper>
 
