@@ -8,11 +8,13 @@
  * enrichis de l'élu et de son mandat (groupe, département), et les consignes
  * de vote par groupe. Rend l'hémicycle (AN seulement), la carte par
  * département, la liste nominative filtrable et le JSON-LD VoteAction.
+ * Id qui n'est pas un UUID ou scrutin absent : 404 nue (`lib/ballot-id.ts`).
  * Plusieurs chaînes exactes de ce fichier sont vérifiées par
  * tests/site-ballot-page.test.js : ne pas reformater les blocs cités.
  */
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import { getDb } from '../../lib/db.js';
+import { isBallotId } from '../../lib/ballot-id.js';
 import { ballots, votes, officials, mandates, ballotGroupPositions } from '@elupedia/shared';
 import { eq, isNull, and, inArray } from 'drizzle-orm';
 import { DEPARTMENT_CODES } from '../../lib/department-codes.js';
@@ -22,16 +24,19 @@ import HemicycleChart from '../../components/HemicycleChart';
 export const prerender = false;
 
 const { id } = Astro.params;
+// `ballots.id` est un UUID : une autre valeur (« null », « abc »…) ferait
+// lever Postgres. Id invalide ou scrutin absent : 404 nue.
+if (!isBallotId(id)) return new Response(null, { status: 404 });
 const db = getDb();
 
 // --- Scrutin ---------------------------------------------------------------
 const [ballot] = await db
   .select({ id: ballots.id, anId: ballots.anId, title: ballots.title, date: ballots.date, type: ballots.type })
   .from(ballots)
-  .where(eq(ballots.id, id!))
+  .where(eq(ballots.id, id))
   .limit(1);
 
-if (!ballot) return Astro.redirect('/votes');
+if (!ballot) return new Response(null, { status: 404 });
 
 // Les scrutins du Parlement européen ne couvrent que la délégation française :
 // pas d'hémicycle, pas de conclusion adopté/rejeté, libellés spécifiques.

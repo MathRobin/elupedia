@@ -12,8 +12,8 @@
  * `/integrer` et la doc `/docs/oembed`.
  *
  * Réponses : 200 JSON ou XML (cache CDN 1 h, stale 24 h, CORS ouvert),
- * 400 sans `url`, 404 URL non supportée ou ressource absente, 501 format
- * inconnu. Le format d'erreur est du texte brut, pas du JSON.
+ * 400 sans `url`, 404 URL non supportée, id de scrutin invalide ou ressource
+ * absente, 501 format inconnu. Le format d'erreur est du texte brut, pas du JSON.
  * `tests/oembed.test.js` vérifie des chaînes exactes de ce fichier.
  */
 import type { APIRoute } from 'astro';
@@ -26,6 +26,7 @@ import {
   pickPrimaryMandate,
 } from '@elupedia/shared';
 import { eq, or } from 'drizzle-orm';
+import { isBallotId } from '../../lib/ballot-id.js';
 
 export const prerender = false;
 
@@ -231,6 +232,9 @@ export const GET: APIRoute = async ({ url }) => {
 
   if (parsed.type === 'scrutin') {
     const { id } = parsed;
+    // `ballots.id` est un UUID : sans ce test, Postgres rejetterait la requête.
+    if (!isBallotId(id))
+      return new Response('Not found', { status: 404, headers: corsHeaders() });
 
     const [ballot] = await db
       .select({

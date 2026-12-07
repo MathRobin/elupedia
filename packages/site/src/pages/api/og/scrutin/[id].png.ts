@@ -1,7 +1,8 @@
 /**
  * `GET /api/og/scrutin/{id}.png` : image Open Graph d'un scrutin — badge
  * Adopté/Rejeté, type de scrutin, titre (tronqué), date, barre de répartition
- * des votes et légende chiffrée. 404 (corps vide) si le scrutin n'existe pas.
+ * des votes et légende chiffrée. 404 (corps vide) si l'id n'est pas un UUID
+ * ou si le scrutin n'existe pas.
  *
  * Référencée comme `og:image` par `pages/scrutins/[id].astro` et comme
  * `thumbnail_url` par `/api/oembed`. Rendu via `lib/og.ts` ; cache CDN 24 h,
@@ -12,6 +13,7 @@
  */
 import type { APIRoute } from 'astro';
 import { getDb } from '../../../../lib/db.js';
+import { isBallotId } from '../../../../lib/ballot-id.js';
 import { ballots, votes } from '@elupedia/shared';
 import { eq } from 'drizzle-orm';
 import { renderOgImage } from '../../../../lib/og.js';
@@ -58,6 +60,7 @@ function legendItem(color: string, label: string) {
 
 export const GET: APIRoute = async ({ params }) => {
   const { id } = params;
+  if (!isBallotId(id)) return new Response(null, { status: 404 });
   const db = getDb();
 
   const [ballot] = await db
@@ -68,7 +71,7 @@ export const GET: APIRoute = async ({ params }) => {
       type: ballots.type,
     })
     .from(ballots)
-    .where(eq(ballots.id, id!))
+    .where(eq(ballots.id, id))
     .limit(1);
 
   if (!ballot) return new Response(null, { status: 404 });
