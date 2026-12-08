@@ -46,6 +46,16 @@ yarn --cwd packages/ingest ingest:an --only deputes,collaborateurs,activity
 
 Accepte `--only`, `--skip`, `--help`.
 
+### `ingest:an:votes-history` — scrutins AN des législatures 14 à 16 (one-shot)
+
+```bash
+yarn --cwd packages/ingest ingest:an:votes-history --dry-run   # télécharge et parse, n'écrit rien
+yarn --cwd packages/ingest ingest:an:votes-history             # législatures 14, 15 et 16
+yarn --cwd packages/ingest ingest:an:votes-history 15 16       # seulement celles-ci
+```
+
+Scrutins, votes nominatifs et positions de groupe de 2012 à 2024 (~1,19 million de votes). Ingestion unique, hors DAG : les archives sont figées. Prérequis : la migration `0047_votes_group_name` appliquée, et les fiches des anciens députés présentes (étape `deputes` de `ingest:an`). Idempotent. Code de sortie 1 si une législature échoue ; les autres sont quand même traitées. Détail et limites dans `docs/DOMAINS.md`, « Votes et scrutins ».
+
 ### `ingest:an:partial` — AN partielle (activité)
 
 ```bash

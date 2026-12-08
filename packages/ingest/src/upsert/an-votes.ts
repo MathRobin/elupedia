@@ -4,19 +4,27 @@
  * majoritaire de chaque groupe. Données issues de `sources/an-scrutins.ts`,
  * appelé par `run-an.ts`.
  *
- * Tables écrites : `ballots` (clé `an_id` = "scrutin-<uid>", unique),
- * `votes` (clé logique (ballot_id, official_id), dédoublonnée côté
- * application — pas de contrainte unique en base), `ballot_group_positions`
+ * Tables écrites : `ballots` (clé `an_id` = "scrutin-<uid>", unique ; l'uid
+ * porte la législature, ex. VTANR5L15V12, donc pas de collision entre
+ * législatures), `votes` (clé logique (ballot_id, official_id), dédoublonnée
+ * côté application — pas de contrainte unique en base), `ballot_group_positions`
  * (index unique (ballot_id, organe_ref)).
  * Idempotent : ballots et positions de groupe via ON CONFLICT DO UPDATE ;
  * les votes ne sont réécrits que si position ou numéro de siège a changé.
+ * `votes.group_name` (groupe du votant au moment du scrutin) est écrit à la
+ * création ; pour les votes existants qui ne l'ont pas, il est rattrapé par
+ * des UPDATE ensemblistes (une requête par tranche, pas une par vote : la
+ * première passe après l'ajout de la colonne touche ~160 000 votes de la
+ * 17e législature).
+ * Libellés de groupe : `groupLabels` (organes AMO30, toutes législatures)
+ * puis la table statique GP_FALLBACK (17e), à défaut l'organeRef brut.
  * Les votants dont l'acteurRef n'a pas d'official (an_id) en base sont
  * ignorés. Traitement par lots de scrutins pour borner la taille des
  * requêtes ; un lot en échec fait remonter l'erreur (pas de reprise
  * partielle, le run est rejoué dans son ensemble).
  */
 import { type NeonHttpDatabase } from 'drizzle-orm/neon-http';
-import { sql, inArray, eq } from 'drizzle-orm';
+import { sql, inArray, eq, type SQL } from 'drizzle-orm';
 import {
   ballots,
   votes,
@@ -53,6 +61,21 @@ function chunk<T>(items: T[], size: number): T[][] {
   return chunks;
 }
 
+/**
+ * UPDATE ensembliste de `votes.group_name` pour une tranche de votes : une
+ * seule requête par tranche (VALUES joint sur l'id), au lieu d'un aller-retour
+ * HTTP par vote. `updated_at` n'est pas modifié.
+ */
+export function groupNameBackfillQuery(
+  rows: readonly { id: string; groupName: string }[],
+): SQL {
+  const values = sql.join(
+    rows.map((row) => sql`(${row.id}::uuid, ${row.groupName}::varchar)`),
+    sql`, `,
+  );
+  return sql`update ${votes} set "group_name" = "data"."group_name" from (values ${values}) as "data"("id", "group_name") where ${votes.id} = "data"."id"`;
+}
+
 function ballotAnId(scrutinUid: string): string {
   return `scrutin-${scrutinUid}`;
 }
@@ -65,9 +88,16 @@ function ballotAnId(scrutinUid: string): string {
 export async function upsertAnVotes(
   db: NeonHttpDatabase,
   scrutins: Scrutin[],
+  options: { groupLabels?: ReadonlyMap<string, string> } = {},
 ): Promise<{ created: number; updated: number }> {
   let created = 0;
   let updated = 0;
+  let groupBackfilled = 0;
+
+  // Libellé « Nom (SIGLE) » d'un groupe ; organeRef brut à défaut, plutôt
+  // que de perdre l'information.
+  const groupLabel = (organeRef: string): string =>
+    options.groupLabels?.get(organeRef) ?? GP_FALLBACK[organeRef] ?? organeRef;
 
   const allOfficials = await db
     .select({ id: officials.id, anId: officials.anId })
@@ -145,6 +175,7 @@ export async function upsertAnVotes(
           officialId: votes.officialId,
           position: votes.position,
           seatNumber: votes.seatNumber,
+          groupName: votes.groupName,
         })
         .from(votes)
         .where(inArray(votes.ballotId, ballotIds));
@@ -161,7 +192,9 @@ export async function upsertAnVotes(
         id: string;
         position: string;
         seatNumber: number | null;
+        groupName: string | null;
       }[] = [];
+      const groupNameBackfills: { id: string; groupName: string }[] = [];
       const groupPositionByKey = new Map<
         string,
         typeof ballotGroupPositions.$inferInsert
@@ -176,6 +209,9 @@ export async function upsertAnVotes(
           if (!officialId) continue;
 
           const position = POSITION_MAP[votant.position] ?? 'absent';
+          const groupName = votant.groupOrganeRef
+            ? groupLabel(votant.groupOrganeRef)
+            : null;
           const existing = existingVoteByKey.get(`${ballotId}|${officialId}`);
 
           if (!existing) {
@@ -184,6 +220,7 @@ export async function upsertAnVotes(
               officialId,
               position,
               seatNumber: votant.seatNumber,
+              groupName,
             });
           } else if (
             existing.position !== position ||
@@ -193,15 +230,15 @@ export async function upsertAnVotes(
               id: existing.id,
               position,
               seatNumber: votant.seatNumber,
+              groupName: groupName ?? existing.groupName,
             });
+          } else if (groupName && existing.groupName !== groupName) {
+            groupNameBackfills.push({ id: existing.id, groupName });
           }
         }
 
         for (const groupPosition of scrutin.groupPositions) {
-          // Libellé du groupe résolu depuis la table statique GP_FALLBACK ;
-          // à défaut on stocke l'organeRef brut plutôt que de perdre la ligne.
-          const groupName =
-            GP_FALLBACK[groupPosition.organeRef] ?? groupPosition.organeRef;
+          const groupName = groupLabel(groupPosition.organeRef);
           const position =
             POSITION_MAP[groupPosition.positionMajoritaire] ??
             groupPosition.positionMajoritaire;
@@ -235,10 +272,18 @@ export async function upsertAnVotes(
           .set({
             position: voteUpdate.position,
             seatNumber: voteUpdate.seatNumber,
+            groupName: voteUpdate.groupName,
             updatedAt: new Date(),
           })
           .where(eq(votes.id, voteUpdate.id));
         updated++;
+      }
+
+      // Rattrapage du groupe seul : `updated_at` n'est pas touché, la
+      // position n'ayant pas changé.
+      for (const backfillChunk of chunk(groupNameBackfills, VOTE_CHUNK_SIZE)) {
+        await db.execute(groupNameBackfillQuery(backfillChunk));
+        groupBackfilled += backfillChunk.length;
       }
 
       const groupPositionRows = [...groupPositionByKey.values()];
@@ -274,6 +319,8 @@ export async function upsertAnVotes(
     }
   }
 
-  logger.info(`AN votes: ${created} created, ${updated} updated`);
+  logger.info(
+    `AN votes: ${created} created, ${updated} updated, ${groupBackfilled} group names backfilled`,
+  );
   return { created, updated };
 }

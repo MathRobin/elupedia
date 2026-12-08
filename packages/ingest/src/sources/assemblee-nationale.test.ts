@@ -3,7 +3,11 @@
  * avec des acteurs au format réel de l'AN (attributs @xmlns, uid.#text…).
  */
 import { describe, it, expect, vi } from 'vitest';
-import { fetchDeputes, DATASET_URL } from './assemblee-nationale.js';
+import {
+  fetchDeputes,
+  fetchOrganeLabels,
+  DATASET_URL,
+} from './assemblee-nationale.js';
 import AdmZip from 'adm-zip';
 
 function makeActeurJson(
@@ -458,5 +462,29 @@ describe('Assemblée nationale client', () => {
 
     const deputes = await fetchDeputes(mockFetch(zipBuffer));
     expect(deputes[0].slug).toBe('helene-levy-muller');
+  });
+});
+
+describe('fetchOrganeLabels', () => {
+  it('renvoie le libellé « Nom (SIGLE) » des groupes de toutes les législatures', async () => {
+    const organes = [
+      makeOrganeJson('PO656002', 'SRC', 'Socialiste, républicain et citoyen'),
+      makeOrganeJson('PO730964', 'LaREM', 'La République en Marche'),
+      makeOrganeJson('PO286005', 'LR', 'Les Républicains', 'GROUPESENAT'),
+      makeOrganeJson('PO999999', 'CION', 'Une commission', 'COMPER'),
+    ];
+    const zipBuffer = buildZipBuffer(
+      [],
+      organes.map((data) => ({ uid: data.organe.uid, data })),
+    );
+
+    const labels = await fetchOrganeLabels(mockFetch(zipBuffer));
+
+    expect(labels.get('PO656002')).toBe(
+      'Socialiste, républicain et citoyen (SRC)',
+    );
+    expect(labels.get('PO730964')).toBe('La République en Marche (LaREM)');
+    expect(labels.get('PO286005')).toBe('Les Républicains (LR)');
+    expect(labels.has('PO999999')).toBe(false);
   });
 });

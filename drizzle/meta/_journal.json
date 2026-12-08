@@ -330,6 +330,13 @@
       "when": 1796382470883,
       "tag": "0046_video_short_stats",
       "breakpoints": true
+    },
+    {
+      "idx": 47,
+      "version": "7",
+      "when": 1796740057348,
+      "tag": "0047_votes_group_name",
+      "breakpoints": true
     }
   ]
 }

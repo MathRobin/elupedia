@@ -132,32 +132,24 @@ const deputyMandates = await db
   .where(eq(mandates.officialId, officialId))
   .orderBy(desc(mandates.startDate));
 
-// Votes : la jointure est faite en mémoire pour ne charger que les scrutins
-// concernés, puis on ne garde que les plus récents.
-const voteRows = await db
+// Votes : seuls les plus récents sont affichés. Tri et limite faits en SQL
+// (index votes_official_id_idx) : avec les législatures AN 14 à 16, un député
+// de longue date cumule des dizaines de milliers de votes, qu'il ne faut pas
+// charger en mémoire pour en afficher 20.
+const deputyVotes = await db
   .select({
     ballotId: votes.ballotId,
     position: votes.position,
     updatedAt: votes.updatedAt,
+    ballotTitle: ballots.title,
+    ballotDate: ballots.date,
   })
   .from(votes)
-  .where(eq(votes.officialId, officialId));
-
-const ballotIds = [...new Set(voteRows.map((v) => v.ballotId))];
-const ballotRows = ballotIds.length > 0
-  ? await db.select({ id: ballots.id, title: ballots.title, date: ballots.date }).from(ballots).where(inArray(ballots.id, ballotIds))
-  : [];
-const ballotMap = new Map(ballotRows.map((b) => [b.id, b]));
-
-const deputyVotes = voteRows
-  .map((v) => {
-    const ballot = ballotMap.get(v.ballotId);
-    if (!ballot) return null;
-    return { officialId, ballotId: v.ballotId, position: v.position, ballotTitle: ballot.title, ballotDate: ballot.date, updatedAt: v.updatedAt };
-  })
-  .filter(Boolean)
-  .sort((a, b) => b!.ballotDate.localeCompare(a!.ballotDate))
-  .slice(0, RECENT_ITEMS_LIMIT) as { officialId: string; ballotId: string; position: string; ballotTitle: string; ballotDate: string; updatedAt: Date }[];
+  .innerJoin(ballots, eq(ballots.id, votes.ballotId))
+  .where(eq(votes.officialId, officialId))
+  .orderBy(desc(ballots.date))
+  .limit(RECENT_ITEMS_LIMIT)
+  .then((rows) => rows.map((v) => ({ officialId, ...v })));
 
 // Écart de participation (eurodéputés) : trois ensembles de dates comparés
 // par computeMepGap (@elupedia/shared), sur la fenêtre du mandat européen.
@@ -1036,7 +1028,7 @@ const openDataNote = deputy.mandateType === 'depute'
 const openDataCollabNote = 'La publication des noms des collaborateurs parlementaires est obligatoire depuis la loi pour la confiance dans la vie politique (septembre 2017).';
 const openDataHatvpNote = 'La HATVP a été créée par la loi du 11 octobre 2013. Aucune déclaration n\'est disponible pour les périodes antérieures.';
 const openDataVotesNote = deputy.mandateType === 'depute'
-  ? 'Les données de scrutins de l\'Assemblée nationale sont disponibles depuis la XIVe législature (juin 2012).'
+  ? 'Les votes à l\'Assemblée nationale sont repris de l\'open data de l\'AN depuis la XIVe législature (juin 2012). Pour la XIVe (2012-2017), l\'AN ne publie la liste complète des votants que pour une partie des scrutins.'
   : isEurodepute
     ? 'Seuls les scrutins par appel nominal du Parlement européen publient une position individuelle ; les votes à main levée ne sont pas repris ici (voir docs/DOMAINS.md).'
     // Doit suivre SENAT_VOTE_SESSIONS (packages/ingest/src/run-senat.ts).

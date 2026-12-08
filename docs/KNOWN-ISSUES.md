@@ -163,6 +163,8 @@ Hooks, branche `main`).
 - `upsert/senat-votes.ts` : un sénateur présent deux fois dans un scrutin source ne garde que la première position, sans log.
 - `upsert/europe-questions.ts` : clé de dédoublonnage `(official, title, date)`, l'identifiant europarl n'est pas stocké.
 - `upsert/upload-photos.ts` : une photo source qui change n'est jamais rafraîchie (HEAD S3 → skip).
+- `unzipper.Extract` perd des fichiers sans erreur : `close` est émis avant la fin de l'écriture. Constaté le 08/12/2026 : environ la moitié des scrutins d'une archive, et ~4 200 organes AMO30 sur 10 834. Corrigé pour `sources/an-scrutins.ts` et `sources/assemblee-nationale.ts` (`utils/zip.ts`, répertoire central). Restent sur `Extract`, donc probablement incomplets à chaque passe : `sources/an-activite.ts`, `an-adresses.ts`, `an-commissions.ts`, `an-dossiers.ts`, `senat-activite.ts`, `group-directory-social-links.ts`. Remplacer le bloc `Extract` par `extractZipBuffer(buffer, extractDir)`.
+- `sources/assemblee-nationale.ts` recopie le groupe **actuel** de l'élu (`groupe_sigle`) sur tous ses mandats parlementaires, anciens compris : `mandates.political_group` d'un mandat passé est faux dès que l'élu a changé de groupe (ex. Marine Le Pen affichée RN sur 2017-2022, où elle siégeait non inscrite). Le groupe au moment d'un vote est lu dans le scrutin (`votes.group_name`) ; les mandats, la frise et les affiliations restent à corriger.
 - `upsert/votes.ts` (`upsertVotes`) n'a plus d'appelant hors tests (`run-an.ts` utilise `an-votes.ts`) : à supprimer.
 - `upsert/provenance.ts` (`writeProvenanceBatch`) lit `sourceTable` sur le premier item du lot.
 - `filters/partial.ts` : `getActiveOfficialNames`, `filterDeclarationsForPartial`, `logHatvpFilterStats` n'ont aucun appelant hors tests.

@@ -2,6 +2,12 @@
 /**
  * Détail d'un scrutin (route /scrutins/[id]).
  *
+ * Couvre aussi les législatures AN passées (14 à 16, 2012-2024) : le groupe
+ * d'un votant est celui que la source donne au moment du vote
+ * (`votes.group_name`), à défaut celui du mandat en vigueur à la date du
+ * scrutin. Le groupe des mandats ne suffit pas : un ancien mandat y porte le
+ * groupe actuel de l'élu.
+ *
  * Rendu à la demande (SSR, `prerender = false`). Couvre les scrutins de
  * l'Assemblée nationale, du Sénat et du Parlement européen (type `europarl`,
  * délégation française uniquement). Charge le scrutin, les votes individuels
@@ -15,8 +21,8 @@
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import { getDb } from '../../lib/db.js';
 import { isBallotId } from '../../lib/ballot-id.js';
-import { ballots, votes, officials, mandates, ballotGroupPositions } from '@elupedia/shared';
-import { eq, isNull, and, inArray } from 'drizzle-orm';
+import { ballots, votes, officials, mandates, ballotGroupPositions, officialBallotSources } from '@elupedia/shared';
+import { eq, isNull, and, or, inArray, lte, gte } from 'drizzle-orm';
 import { DEPARTMENT_CODES } from '../../lib/department-codes.js';
 import DepartmentMapWrapper from '../../components/DepartmentMapWrapper';
 import HemicycleChart from '../../components/HemicycleChart';
@@ -55,7 +61,7 @@ const voterMandateType = isEuroparl
 
 // --- Votes individuels, enrichis de l'élu et de son mandat ---------------
 const ballotVotesRaw = await db
-  .select({ position: votes.position, officialId: votes.officialId, seatNumber: votes.seatNumber })
+  .select({ position: votes.position, officialId: votes.officialId, seatNumber: votes.seatNumber, groupName: votes.groupName })
   .from(votes)
   .where(eq(votes.ballotId, ballot.id));
 
@@ -66,8 +72,10 @@ const officialRows = officialIds.length > 0
   : [];
 const officialMap = new Map(officialRows.map((o) => [o.id, o]));
 
+// Mandat en vigueur à la date du scrutin (et non le mandat en cours) : un
+// scrutin de 2018 doit donner la circonscription de 2018.
 const mandateRows = officialIds.length > 0
-  ? await db.select({ officialId: mandates.officialId, politicalGroup: mandates.politicalGroup, department: mandates.department }).from(mandates).where(and(inArray(mandates.officialId, officialIds), eq(mandates.type, voterMandateType), isNull(mandates.endDate)))
+  ? await db.select({ officialId: mandates.officialId, politicalGroup: mandates.politicalGroup, department: mandates.department }).from(mandates).where(and(inArray(mandates.officialId, officialIds), eq(mandates.type, voterMandateType), lte(mandates.startDate, ballot.date), or(isNull(mandates.endDate), gte(mandates.endDate, ballot.date))))
   : [];
 const mandateMap = new Map(mandateRows.map((m) => [m.officialId, m]));
 
@@ -86,7 +94,7 @@ const ballotVotes = ballotVotesRaw
       firstName: official.firstName,
       lastName: official.lastName,
       photoUrl: official.photoUrl,
-      politicalGroup: mandate?.politicalGroup ?? null,
+      politicalGroup: v.groupName ?? mandate?.politicalGroup ?? null,
       department: mandate?.department ?? null,
       seatNumber: v.seatNumber ?? null,
     };
@@ -200,13 +208,11 @@ const breadcrumbJsonLd = {
   ],
 };
 
-// L'AN n'expose pas l'identifiant de législature dans le scrutin : « 17 » est
-// figé et devra suivre à la prochaine législature.
+// La législature AN est lue dans l'uid du scrutin (VTANR5L15V12) par
+// officialBallotSources, qui couvre aussi le Sénat.
 const sourceUrl = isEuroparl
   ? `https://www.europarl.europa.eu/doceo/document/PV-10-${ballot.date}-VOT_FR.html`
-  : ballot.anId
-    ? `https://www.assemblee-nationale.fr/dyn/17/scrutins/${ballot.anId}`
-    : null;
+  : (officialBallotSources({ anId: ballot.anId })[0]?.url ?? null);
 ---
 
 <BaseLayout title={ballot.title} description={metaDescription} image={new URL(`/api/og/scrutin/${ballot.id}.png`, Astro.site).href} jsonLd={ballotJsonLd}>

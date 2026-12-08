@@ -169,6 +169,8 @@ Petits volumes, largement avant le tick `press:maires` de 05:00.
 
 ## Créneau quotidien — votes AN + Sénat puis short du jour, 16:10 heure de Paris
 
+Ne concerne que la législature AN en cours (17e). Les scrutins des législatures 14 à 16 sont figés et ingérés une seule fois, à la main (`ingest:an:votes-history`, voir `docs/INGEST.md`) : aucun DAG.
+
 - `ingest:an --only votes,ballot-proposers` puis `ingest:senat --only senat-votes`
   (DAG `ingest-votes.yaml`, les deux étapes en séquence) — les scrutins publics
   sont publiés par les deux assemblées dès le lendemain de la séance, et les

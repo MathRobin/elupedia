@@ -15,6 +15,7 @@ Inventaire des sources de données utilisées par Elupedia et de leurs condition
 - **Jeux de données utilisés** :
   - **AMO30** — Tous les acteurs (députés historiques) : ZIP/JSON
   - **AMO10** — Députés actifs, mandats actifs, organes : ZIP/JSON (adresses et contacts)
+  - **Scrutins** — votes nominatifs et décomptes par groupe, une archive par législature : 14e (`Scrutins_XIV.json.zip`), 15e (`Scrutins_XV.json.zip`), 16e et 17e (`Scrutins.json.zip`) : ZIP/JSON
   - **Questions écrites** : ZIP/JSON (~17 800 fichiers)
   - **Questions au gouvernement** : ZIP/JSON (~1 800 fichiers)
   - **Collaborateurs parlementaires** : CSV

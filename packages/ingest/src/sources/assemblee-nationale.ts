@@ -12,7 +12,10 @@
  * récent fixe le type (`depute` / `senateur`), la circonscription et les
  * dates ; `allMandates` conserve
  * l'historique complet des mandats parlementaires. Le groupe est celui du
- * mandat de groupe (GP / GROUPESENAT) encore ouvert.
+ * mandat de groupe (GP / GROUPESENAT) encore ouvert, recopié sur tous les
+ * mandats de `allMandates`, y compris les anciens : il ne dit donc pas le
+ * groupe d'un ancien mandat. Le groupe au moment d'un vote est lu dans le
+ * scrutin lui-même (`votes.group_name`, voir an-scrutins.ts).
  *
  * Pièges :
  * - `mandats.mandat` et `organes.organeRef` : objet ou tableau selon le cas
@@ -23,13 +26,13 @@
  * - `full` embarque le JSON brut complet de l'acteur (stocké en base).
  *
  * Appelé par run-an.ts via upsert/officials.ts ; DATASET_URL est aussi
- * utilisée par an-commissions.ts.
+ * utilisée par an-commissions.ts. `fetchOrganeLabels` (libellés des groupes
+ * de toutes les législatures) est appelé par run-an-votes-history.ts.
  */
 import { mkdir, readdir, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { Readable } from 'node:stream';
-import { Extract } from 'unzipper';
+import { extractZipBuffer } from '../utils/zip.js';
 
 import { DEPARTMENT_NAMES } from '@elupedia/shared';
 import { ActeurFileSchema, OrganeFileSchema } from '../schemas.js';
@@ -98,12 +101,13 @@ function photoUrl(anId: string, legislature: number | string): string {
 }
 
 /**
- * Télécharge le ZIP AMO30 et renvoie tous les parlementaires qu'il contient.
- * Lève une erreur si le téléchargement échoue.
+ * Télécharge et extrait le ZIP AMO30 dans un dossier temporaire, appelle
+ * `read` dessus, puis supprime le dossier. Lève si le téléchargement échoue.
  */
-export async function fetchDeputes(
-  fetchFn: typeof fetch = fetch,
-): Promise<Depute[]> {
+async function withAmo30<T>(
+  fetchFn: typeof fetch,
+  read: (extractDir: string) => Promise<T>,
+): Promise<T> {
   const response = await fetchFn(DATASET_URL);
   if (!response.ok) {
     throw new Error(
@@ -118,18 +122,37 @@ export async function fetchDeputes(
     const arrayBuffer = await response.arrayBuffer();
     const buffer = Buffer.from(arrayBuffer);
 
-    await new Promise<void>((resolve, reject) => {
-      const extractor = Extract({ path: extractDir });
-      extractor.on('close', resolve);
-      extractor.on('error', reject);
-      Readable.from(buffer).pipe(extractor);
-    });
+    await extractZipBuffer(buffer, extractDir);
 
-    const organes = await loadOrganes(extractDir);
-    return await loadActeurs(extractDir, organes);
+    return await read(extractDir);
   } finally {
     await rm(extractDir, { recursive: true, force: true });
   }
+}
+
+/**
+ * Télécharge le ZIP AMO30 et renvoie tous les parlementaires qu'il contient.
+ * Lève une erreur si le téléchargement échoue.
+ */
+export async function fetchDeputes(
+  fetchFn: typeof fetch = fetch,
+): Promise<Depute[]> {
+  return withAmo30(fetchFn, async (extractDir) =>
+    loadActeurs(extractDir, await loadOrganes(extractDir)),
+  );
+}
+
+/**
+ * Libellés des organes AMO30 (groupes AN et Sénat de toutes les
+ * législatures, portefeuilles ministériels), indexés par uid. Sert à nommer
+ * les groupes des scrutins des législatures passées, que GP_FALLBACK (17e)
+ * ne couvre pas : vérifié le 08/12/2026, tous les groupes des scrutins des
+ * législatures 14 à 16 y figurent.
+ */
+export async function fetchOrganeLabels(
+  fetchFn: typeof fetch = fetch,
+): Promise<Map<string, string>> {
+  return withAmo30(fetchFn, loadOrganes);
 }
 
 /**
