@@ -75,7 +75,7 @@ if (type === 'senatoriale') {
         scope: senatorialElections.departementName,
         officialId: senatorialCandidates.officialId,
         officialSlug: officials.slug,
-        officialPhotoUrl: officials.photoUrl,
+        officialPhotoUrl: sql<string | null>`coalesce(${officials.s3PhotoUrl}, ${officials.photoUrl})`,
       })
       .from(senatorialCandidates)
       .innerJoin(senatorialElections, eq(senatorialCandidates.electionId, senatorialElections.id))
@@ -128,7 +128,7 @@ if (type === 'senatoriale') {
           scope: electionsTable.communeName,
           officialId: candidatesTable.officialId,
           officialSlug: officials.slug,
-          officialPhotoUrl: officials.photoUrl,
+          officialPhotoUrl: sql<string | null>`coalesce(${officials.s3PhotoUrl}, ${officials.photoUrl})`,
         })
         .from(candidatesTable)
         .innerJoin(electionsTable, eq(candidatesTable.electionId, electionsTable.id))
