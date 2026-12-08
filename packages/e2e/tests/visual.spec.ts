@@ -28,6 +28,22 @@ test.describe('Régression visuelle', () => {
     });
   });
 
+  // Les blocs de votes changent à chaque ingestion : masqués. Le reste de la
+  // page (calendrier, règles, liste des candidatures) est éditorial.
+  for (const [name, viewport] of [
+    ['presidentielle-2027.png', { width: 1280, height: 900 }],
+    ['presidentielle-2027-mobile.png', { width: 390, height: 844 }],
+  ] as const) {
+    test(`page présidentielle 2027 (${viewport.width}px)`, async ({ page }) => {
+      await page.setViewportSize(viewport);
+      await page.goto('/elections/presidentielle-2027');
+      await expect(page).toHaveScreenshot(name, {
+        fullPage: true,
+        mask: [page.locator('[data-vote-coverage]')],
+      });
+    });
+  }
+
   test('page à propos', async ({ page }) => {
     await page.goto('/a-propos');
     await expect(page).toHaveScreenshot('a-propos.png', { fullPage: true });

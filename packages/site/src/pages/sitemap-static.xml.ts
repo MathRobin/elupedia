@@ -15,6 +15,11 @@ const STATIC_PAGES = [
   { loc: '/', priority: '1.0', changefreq: 'daily' },
   { loc: '/elus', priority: '0.9', changefreq: 'daily' },
   { loc: '/votes', priority: '0.8', changefreq: 'daily' },
+  {
+    loc: '/elections/presidentielle-2027',
+    priority: '0.8',
+    changefreq: 'weekly',
+  },
   { loc: '/glossaire', priority: '0.7', changefreq: 'monthly' },
   { loc: '/a-propos', priority: '0.5', changefreq: 'monthly' },
   { loc: '/changelog', priority: '0.3', changefreq: 'weekly' },
