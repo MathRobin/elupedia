@@ -247,3 +247,27 @@ Relevé lors de la vérification des chiffres du guide (`docs/livre-guide/02-chi
 - `components/JurisdictionMap.tsx` / `FranceDepartmentMap.tsx` : métropole uniquement, pas de message pour l'outre-mer.
 - `lib/static-map.ts` : vestige sans appelant (doublon de `packages/ingest/src/services/static-map.ts`).
 - `lib/election-types.ts` : `PanoramaCandidate` mélange champs français (`nom`, `prenom`, `liste`, `sortant`) et anglais.
+
+## Régression visuelle : la barre d'outils d'Astro dans les bases committées
+
+Le site est servi par `astro dev` pendant les tests Playwright (voir `webServer`
+dans `packages/e2e/playwright.config.ts`), et ce serveur injecte la barre
+d'outils de développement d'Astro (élément `astro-dev-toolbar`). Elle se monte
+après le chargement de la page : elle tombe donc dans la capture ou non selon le
+temps que la page a mis, et à un endroit qui dépend du défilement.
+
+Plusieurs bases committées la contiennent. Vérifié le 08/12/2026 sur
+`a-propos-chromium-linux.png`, où elle recouvre le paragraphe « Feuille de
+route ». C'est une source de faux échecs dans les deux sens : une capture sans
+la barre ne correspond plus à une base qui l'a, et inversement.
+
+Le bandeau de consentement tarteaucitron pose le même problème : chargé en
+`defer` par `BaseLayout.astro`, il affiche une icône flottante en position fixe,
+donc à une hauteur qui dépend du défilement dans une capture `fullPage`. Observé
+en CI le 08/12/2026 : l'icône était dans la capture obtenue et pas dans la base,
+pour 446 pixels d'écart, au-dessus du seuil de 150.
+
+Le test « présidentielle 2027 » masque désormais les deux
+(`astro-dev-toolbar` et `#tarteaucitronRoot` et consorts, dans `visual.spec.ts`).
+Les cinq autres tests ne le font pas, et leurs bases sont à régénérer pour les
+enlever, dans l'image Docker de la CI (voir `packages/e2e/README.md`).
