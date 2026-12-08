@@ -54,6 +54,13 @@ import { upsertEuropeVotes } from './upsert/europe-votes.js';
 // 600 ms en moyenne soutenue. Les décisions d'une séance pèsent jusqu'à 6 Mo.
 const DEFAULT_RATE_LIMIT_DELAY_MS = 700;
 
+// Le 08/12/2026, `/meps/{id}` a répondu 429 malgré 700 ms entre appels, à la
+// suite d'autres parcours dans la même fenêtre de 5 min. Le backoff par
+// défaut (10 s puis 20 s) ne suffisait pas : 5 tentatives à partir de 30 s
+// (30, 60, 120, 240 s) laissent la fenêtre se vider. Une run one-shot peut
+// attendre ; une fiche perdue fausserait la correspondance de la législature.
+const HISTORY_RETRY = { maxAttempts: 5, rateLimitBaseDelayMs: 30_000 };
+
 export interface EuropeHistoryOptions {
   /** Législatures à ingérer ; toutes celles de HISTORICAL_EUROPARL_LEGISLATURES par défaut. */
   legislatures?: readonly number[];
@@ -127,7 +134,10 @@ export async function runEuropeHistory(
       await runStep(mepsSource, async () => {
         const meps = await withRetry(
           () => fetchFrenchMepsForTerm(fetchFn, legislature),
-          { source: `parlement-europeen-meps-l${legislature}` },
+          {
+            ...HISTORY_RETRY,
+            source: `parlement-europeen-meps-l${legislature}`,
+          },
         );
         await sleep(delayMs);
         logger.info(`  ${meps.length} eurodéputés français`);
@@ -143,7 +153,7 @@ export async function runEuropeHistory(
           try {
             const detail = await withRetry(
               () => fetchMepDetail(fetchFn, mep.id, legislature),
-              { source: `parlement-europeen-mep-${mep.id}` },
+              { ...HISTORY_RETRY, source: `parlement-europeen-mep-${mep.id}` },
             );
             await sleep(delayMs);
             const result = await upsertHistoricalMep(db, {
@@ -184,7 +194,7 @@ export async function runEuropeHistory(
         for (const year of legislatureYears(legislature)) {
           const yearSittings = await withRetry(
             () => fetchPlenarySittings(fetchFn, year),
-            { source: `parlement-europeen-meetings-${year}` },
+            { ...HISTORY_RETRY, source: `parlement-europeen-meetings-${year}` },
           );
           all.push(...yearSittings);
           await sleep(delayMs);
@@ -200,7 +210,7 @@ export async function runEuropeHistory(
         const upsert = await upsertEuropeVotes(db, sittings, async (id) => {
           const decisions = await withRetry(
             () => fetchRollcallDecisions(fetchFn, id),
-            { source: `parlement-europeen-decisions-${id}` },
+            { ...HISTORY_RETRY, source: `parlement-europeen-decisions-${id}` },
           );
           await sleep(delayMs);
           return decisions;
