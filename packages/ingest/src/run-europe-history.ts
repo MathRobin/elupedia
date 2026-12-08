@@ -1,8 +1,8 @@
 /**
- * Ingestion one-shot des votes des législatures européennes passées (9 :
- * 2019-2024) : eurodéputés français de la législature et leur mandat daté,
- * puis scrutins par appel nominal et positions des Français, comme l'étape
- * `eurodeputes-votes` de run-europe.ts.
+ * Ingestion one-shot des votes des législatures européennes passées (8 :
+ * 2014-2019, 9 : 2019-2024) : eurodéputés français de la législature et leur
+ * mandat daté, puis scrutins par appel nominal et positions des Français,
+ * comme l'étape `eurodeputes-votes` de run-europe.ts.
  *
  * Pourquoi à part : run-europe.ts (DAG hebdomadaire) ne lit que la législature
  * en cours. Une législature close ne change plus : il suffit de l'ingérer une
@@ -18,19 +18,30 @@
  * - `eurodeputes-votes-l{N}` : séances plénières de la législature (l'API ne
  *   filtre que par année : les séances sont bornées par EUROPARL_LEGISLATURES),
  *   puis upsertEuropeVotes. Les séances déjà marquées sont sautées sans appel.
+ *   - législature 9 : décisions de l'API (`/meetings/{id}/decisions`), comme
+ *     la législature 10 ;
+ *   - législature 8 (RCV_EUROPARL_LEGISLATURES) : l'API ne publie pas les
+ *     décisions. Tous les fichiers RCV de la législature sont lus d'abord
+ *     (sources/parlement-europeen-rcv.ts), parce que la correspondance entre
+ *     leur `MepId` interne et l'identifiant public se décide sur l'ensemble des
+ *     fichiers (compute/rcv-mep-mapping.ts) ; son rapport est journalisé, puis
+ *     les scrutins sont écrits. Chaque run relit donc les ~230 fichiers
+ *     (~115 Mo), y compris ceux des séances déjà marquées.
  *
  * Effets de bord à connaître :
  * - L'étape « votes » écrit un scrutin par décision nominative, pour tous les
  *   votants (le filtre sur les Français ne porte que sur `votes`) : environ
- *   21 000 scrutins pour la législature 9. Les jours de scrutin servent au
- *   calcul de l'écart de participation, qui ne regarde que les mandats couverts
- *   par le registre de présence (EUROPARL_ATTENDANCE_START_DATE).
+ *   21 000 scrutins pour la législature 9, 10 300 pour la 8. Les jours de
+ *   scrutin servent au calcul de l'écart de participation, qui ne regarde que
+ *   les mandats couverts par le registre de présence
+ *   (EUROPARL_ATTENDANCE_START_DATE).
  * - Les séances de janvier à avril 2024 (fin de la législature 9) sont déjà
  *   en base via run-europe.ts : elles sont sautées.
  *
- * `dryRun` : n'ouvre aucune connexion à la base et n'appelle ni le détail des
- * eurodéputés ni les décisions ; journalise le nombre d'eurodéputés et de
- * séances. Lancé par main-europe-history.ts.
+ * `dryRun` : n'ouvre aucune connexion à la base. Législature 9 : compte les
+ * eurodéputés et les séances, sans détail ni décisions. Législature 8 : lit
+ * aussi le détail des eurodéputés et tous les fichiers RCV, et journalise le
+ * rapport de correspondance (~600 appels). Lancé par main-europe-history.ts.
  */
 import { createDb } from '@elupedia/shared';
 import { logger } from './logger.js';
@@ -39,6 +50,7 @@ import { type StepResult, runStep, printSummary } from './run-helpers.js';
 import {
   EUROPARL_LEGISLATURES,
   HISTORICAL_EUROPARL_LEGISLATURES,
+  RCV_EUROPARL_LEGISLATURES,
   fetchFrenchMepsForTerm,
   fetchMepDetail,
 } from './sources/parlement-europeen.js';
@@ -46,8 +58,22 @@ import {
   fetchPlenarySittings,
   fetchRollcallDecisions,
   type PlenarySitting,
+  type RollcallDecision,
+  type VotePosition,
 } from './sources/parlement-europeen-votes.js';
-import { upsertHistoricalMep } from './upsert/meps.js';
+import {
+  fetchRcvXml,
+  fetchRcvXmlUrl,
+  parseRcvXml,
+  type RcvVote,
+} from './sources/parlement-europeen-rcv.js';
+import {
+  buildRcvMepMapping,
+  type MepWindow,
+  type RcvMepMapping,
+  type RcvObservation,
+} from './compute/rcv-mep-mapping.js';
+import { normalizeName, upsertHistoricalMep } from './upsert/meps.js';
 import { upsertEuropeVotes } from './upsert/europe-votes.js';
 
 // Limite documentée de l'API : 500 requêtes / 5 min par endpoint, soit
@@ -108,6 +134,152 @@ export function legislatureYears(legislature: number): number[] {
   return years;
 }
 
+/** Clé d'un scrutin RCV (sans le préfixe `europarl-vote-` de upsertEuropeVotes). */
+export function rcvDecisionId(
+  legislature: number,
+  date: string,
+  rank: number,
+): string {
+  return `rcv${legislature}-${date}-${rank}`;
+}
+
+/**
+ * Convertit les scrutins RCV d'une séance en décisions pour upsertEuropeVotes :
+ * seuls les votants dont le MepId est rattaché à un Français sont gardés,
+ * sous leur identifiant public. Pur.
+ */
+export function rcvVotesToDecisions(
+  legislature: number,
+  votes: readonly RcvVote[],
+  byMepId: ReadonlyMap<string, string>,
+): RollcallDecision[] {
+  return votes.map((vote) => {
+    const votersByPersonId = new Map<string, VotePosition>();
+    for (const voter of vote.voters) {
+      const person = byMepId.get(voter.mepId);
+      if (person) votersByPersonId.set(person, voter.position);
+    }
+    return {
+      id: rcvDecisionId(legislature, vote.date, vote.rank),
+      date: vote.date,
+      title: vote.title,
+      votersByPersonId,
+    };
+  });
+}
+
+/** Lignes de journal du rapport de correspondance MepId → identifiant public. */
+export function formatRcvMappingReport(mapping: RcvMepMapping): string[] {
+  const lines = [
+    `  correspondance MepId : ${mapping.byMepId.size} MepId rattachés, ${mapping.unmatched.length} eurodéputé(s) français sans MepId`,
+  ];
+  for (const link of mapping.partialNameLinks) {
+    lines.push(
+      `  nom partiel : « ${link.printedName} » (MepId ${link.mepId}) → ${link.europarlId}`,
+    );
+  }
+  for (const reissued of mapping.reissuedMepIds) {
+    lines.push(
+      `  MepId réattribués : ${reissued.mepIds.join(', ')} → ${reissued.europarlId} (jamais dans un même scrutin)`,
+    );
+  }
+  for (const entry of mapping.ambiguous) {
+    lines.push(
+      `  ambigu, non rattaché : « ${entry.printedName} » (MepId ${entry.mepId}), candidats ${entry.candidates.join(', ')}`,
+    );
+  }
+  for (const entry of mapping.outOfWindow) {
+    lines.push(
+      `  hors mandat, non rattaché : « ${entry.printedName} » (MepId ${entry.mepId}) → ${entry.europarlId}, ${entry.firstDate} → ${entry.lastDate}`,
+    );
+  }
+  for (const conflict of mapping.conflicts) {
+    lines.push(
+      `  conflit, écarté : MepId ${conflict.mepIds.join(', ')} ↔ ${conflict.europarlIds.join(', ')}`,
+    );
+  }
+  for (const mep of mapping.unmatched) {
+    lines.push(
+      `  sans MepId : ${mep.givenName} ${mep.familyName} (${mep.europarlId})`,
+    );
+  }
+  return lines;
+}
+
+/**
+ * Lit les fichiers RCV de toutes les séances, puis calcule la correspondance
+ * des MepId. Ne garde en mémoire que les votants dont le nom peut être celui
+ * d'un Français (~80 par scrutin au lieu de ~750). `null` pour une séance sans
+ * document RCV (404).
+ */
+async function loadRcvLegislature(
+  fetchFn: typeof fetch,
+  legislature: number,
+  sittings: readonly PlenarySitting[],
+  windows: readonly MepWindow[],
+  delayMs: number,
+): Promise<{
+  votesBySitting: Map<string, RcvVote[] | null>;
+  mapping: RcvMepMapping;
+}> {
+  const frenchNames = new Set<string>();
+  for (const mep of windows) {
+    frenchNames.add(normalizeName(mep.familyName));
+    frenchNames.add(normalizeName(`${mep.familyName} ${mep.givenName}`));
+    for (const part of mep.familyName.split(/[-\s]+/)) {
+      if (part) frenchNames.add(normalizeName(part));
+    }
+  }
+
+  const votesBySitting = new Map<string, RcvVote[] | null>();
+  const observations: RcvObservation[] = [];
+  for (let i = 0; i < sittings.length; i++) {
+    const sitting = sittings[i]!;
+    if (i % 20 === 0) {
+      logger.info(`  [${i + 1}/${sittings.length}] fichiers RCV...`);
+    }
+    const url = await withRetry(
+      () => fetchRcvXmlUrl(fetchFn, legislature, sitting.date),
+      {
+        ...HISTORY_RETRY,
+        source: `parlement-europeen-rcv-doc-${sitting.date}`,
+      },
+    );
+    await sleep(delayMs);
+    if (url === null) {
+      votesBySitting.set(sitting.id, null);
+      continue;
+    }
+    const xml = await withRetry(() => fetchRcvXml(fetchFn, url), {
+      ...HISTORY_RETRY,
+      source: `parlement-europeen-rcv-${sitting.date}`,
+    });
+    await sleep(delayMs);
+    const votes = parseRcvXml(xml, sitting.date).map((vote) => ({
+      ...vote,
+      voters: vote.voters.filter((voter) =>
+        frenchNames.has(normalizeName(voter.printedName)),
+      ),
+    }));
+    for (const vote of votes) {
+      for (const voter of vote.voters) {
+        observations.push({
+          mepId: voter.mepId,
+          printedName: voter.printedName,
+          date: vote.date,
+          voteKey: `${vote.date}-${vote.rank}`,
+        });
+      }
+    }
+    votesBySitting.set(sitting.id, votes);
+  }
+
+  return {
+    votesBySitting,
+    mapping: buildRcvMepMapping(observations, windows),
+  };
+}
+
 export async function runEuropeHistory(
   options: EuropeHistoryOptions = {},
 ): Promise<StepResult[]> {
@@ -128,6 +300,9 @@ export async function runEuropeHistory(
 
   for (const legislature of legislatures) {
     logger.info(`=== Parlement européen, législature ${legislature} ===`);
+    const usesRcv = RCV_EUROPARL_LEGISLATURES.includes(legislature);
+    // Mandats des eurodéputés de la législature, pour la correspondance RCV.
+    const state: { windows: MepWindow[] | null } = { windows: null };
 
     const mepsSource = `eurodeputes-l${legislature}`;
     results.push(
@@ -141,10 +316,11 @@ export async function runEuropeHistory(
         );
         await sleep(delayMs);
         logger.info(`  ${meps.length} eurodéputés français`);
-        if (!db) {
+        if (!db && !usesRcv) {
           return { source: mepsSource, created: 0, updated: 0, durationMs: 0 };
         }
 
+        const loaded: MepWindow[] = [];
         let created = 0;
         let linked = 0;
         let withoutMandate = 0;
@@ -156,13 +332,25 @@ export async function runEuropeHistory(
               { ...HISTORY_RETRY, source: `parlement-europeen-mep-${mep.id}` },
             );
             await sleep(delayMs);
+            const mandate = detail.currentParliamentaryMandate;
+            if (!mandate) {
+              withoutMandate++;
+              continue;
+            }
+            loaded.push({
+              europarlId: mep.id,
+              familyName: mep.familyName,
+              givenName: mep.givenName,
+              start: mandate.startDate,
+              end: mandate.endDate,
+            });
+            if (!db) continue;
             const result = await upsertHistoricalMep(db, {
               mep,
               detail,
               legislature,
             });
-            if (!result.mandate) withoutMandate++;
-            else if (result.created) created++;
+            if (result.created) created++;
             else linked++;
           } catch (error) {
             errors++;
@@ -176,6 +364,8 @@ export async function runEuropeHistory(
             `  ${withoutMandate} eurodéputé(s) sans mandat publié pour la législature ${legislature} : ignoré(s)`,
           );
         }
+        // Correspondance RCV : seulement sur une liste complète.
+        if (errors === 0) state.windows = loaded;
         // created = fiches créées, updated = fiches existantes rattachées.
         return {
           source: mepsSource,
@@ -203,21 +393,54 @@ export async function runEuropeHistory(
         logger.info(
           `  ${sittings.length} séances plénières (${sittings[0]?.date ?? '—'} → ${sittings[sittings.length - 1]?.date ?? '—'})`,
         );
+
+        let fetchDecisions: (id: string) => Promise<RollcallDecision[] | null>;
+        if (usesRcv) {
+          const windows = state.windows;
+          if (!windows) {
+            throw new Error(
+              `eurodéputés de la législature ${legislature} non chargés en entier : correspondance RCV impossible`,
+            );
+          }
+          const { votesBySitting, mapping } = await loadRcvLegislature(
+            fetchFn,
+            legislature,
+            sittings,
+            windows,
+            delayMs,
+          );
+          const withRcv = [...votesBySitting.values()].filter(Boolean).length;
+          logger.info(
+            `  ${withRcv} séances avec fichier RCV, ${[...votesBySitting.values()].reduce((n, votes) => n + (votes?.length ?? 0), 0)} scrutins nominatifs`,
+          );
+          for (const line of formatRcvMappingReport(mapping)) logger.info(line);
+          fetchDecisions = async (id) => {
+            const votes = votesBySitting.get(id);
+            return votes
+              ? rcvVotesToDecisions(legislature, votes, mapping.byMepId)
+              : null;
+          };
+        } else {
+          fetchDecisions = async (id) => {
+            const decisions = await withRetry(
+              () => fetchRollcallDecisions(fetchFn, id),
+              {
+                ...HISTORY_RETRY,
+                source: `parlement-europeen-decisions-${id}`,
+              },
+            );
+            await sleep(delayMs);
+            return decisions;
+          };
+        }
+
         if (!db) {
           return { source: votesSource, created: 0, updated: 0, durationMs: 0 };
         }
-
-        const upsert = await upsertEuropeVotes(db, sittings, async (id) => {
-          const decisions = await withRetry(
-            () => fetchRollcallDecisions(fetchFn, id),
-            { ...HISTORY_RETRY, source: `parlement-europeen-decisions-${id}` },
-          );
-          await sleep(delayMs);
-          return decisions;
-        });
+        const upsert = await upsertEuropeVotes(db, sittings, fetchDecisions);
         if (upsert.sittingsNotPublished > 0) {
           logger.warn(
-            `  ${upsert.sittingsNotPublished} séance(s) sans décisions publiées (404) : non marquées, à reprendre par un nouveau run`,
+            `  ${upsert.sittingsNotPublished} séance(s) sans décisions publiées (404) : non marquées, redemandées au prochain run`,
           );
         }
         // created = scrutins, updated = votes individuels.

@@ -1,10 +1,11 @@
 /**
  * Point d'entrée CLI de l'ingestion one-shot des votes des législatures
- * européennes passées.
+ * européennes passées (8 : fichiers RCV ; 9 : API des décisions).
  *
- * Commande : `yarn --cwd packages/ingest ingest:europe:history [9] [--dry-run]`
- *   (sans législature : toutes celles prises en charge ; `--dry-run` compte
- *   les eurodéputés et les séances sans écrire ni ouvrir la base)
+ * Commande : `yarn --cwd packages/ingest ingest:europe:history [8 9] [--dry-run]`
+ *   (sans législature : toutes celles prises en charge ; `--dry-run` n'écrit
+ *   rien et n'ouvre pas la base ; pour la 8, il lit tous les fichiers RCV et
+ *   journalise le rapport de correspondance des MepId)
  *
  * Convention du package : parse les arguments, lance run-europe-history.ts et
  * fixe le code de sortie (1 si une étape a échoué). Pas de rapport de

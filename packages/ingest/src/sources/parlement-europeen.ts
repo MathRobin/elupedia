@@ -43,19 +43,29 @@ export const CURRENT_LEGISLATURE = 10;
 /**
  * Bornes officielles des législatures prises en charge (début et fin des
  * mandats `MEMBER_PARLIAMENT`, relevées sur `/meps/{id}` le 08/12/2026, ex.
- * Raphaël Glucksmann 197694 : 2019-07-02 → 2024-07-15, puis 2024-07-16).
+ * Raphaël Glucksmann 197694 : 2019-07-02 → 2024-07-15, puis 2024-07-16 ;
+ * Marine Le Pen 28210 : législature 8 à partir du 2014-07-01 ; fin de la
+ * législature 8 au 2019-07-01, veille de la 9).
  * Servent à ne garder que les séances plénières d'une législature : l'API ne
  * filtre les séances que par année civile.
  */
 export const EUROPARL_LEGISLATURES: Readonly<
   Record<number, { start: string; end: string | null }>
 > = {
+  8: { start: '2014-07-01', end: '2019-07-01' },
   9: { start: '2019-07-02', end: '2024-07-15' },
   10: { start: '2024-07-16', end: null },
 };
 
 /** Législatures passées dont les votes peuvent être ingérés (run-europe-history.ts). */
-export const HISTORICAL_EUROPARL_LEGISLATURES: readonly number[] = [9];
+export const HISTORICAL_EUROPARL_LEGISLATURES: readonly number[] = [8, 9];
+
+/**
+ * Législatures dont l'API ne publie pas les décisions (`/meetings/{id}/decisions`
+ * en 404) : leurs votes sont lus dans les fichiers RCV des procès-verbaux
+ * (sources/parlement-europeen-rcv.ts).
+ */
+export const RCV_EUROPARL_LEGISLATURES: readonly number[] = [8];
 
 const FRANCE_AUTHORITY_URI =
   'http://publications.europa.eu/resource/authority/country/FRA';
