@@ -1039,7 +1039,8 @@ const openDataVotesNote = deputy.mandateType === 'depute'
   ? 'Les données de scrutins de l\'Assemblée nationale sont disponibles depuis la XIVe législature (juin 2012).'
   : isEurodepute
     ? 'Seuls les scrutins par appel nominal du Parlement européen publient une position individuelle ; les votes à main levée ne sont pas repris ici (voir docs/DOMAINS.md).'
-    : 'Les données de scrutins du Sénat sont disponibles depuis 2014 environ.';
+    // Doit suivre SENAT_VOTE_SESSIONS (packages/ingest/src/run-senat.ts).
+    : 'Les scrutins publics du Sénat sont repris depuis la session 2020-2021 (octobre 2020). Le Sénat les publie depuis la session 2006-2007 ; les sessions antérieures à 2020 ne sont pas encore ingérées.';
 // Méthode de l'écart de participation : expliquée en clair sous les
 // compteurs. Deux faits distincts, aucun taux, aucun score, aucun classement :
 // un pourcentage de « présence » n'aurait pas de sens (le registre se signe
