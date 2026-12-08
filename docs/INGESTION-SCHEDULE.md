@@ -153,7 +153,7 @@ et 3h30 avant celui de 05:00 — large marge dans les deux sens.
 | Samedi   | `ingest:press`     | Presse parlementaires (~1000 élus, passe complète hebdomadaire)                                          |
 | Dimanche | `ingest:photos`    | Sauvegarde S3 des photos, jour calme                                                                     |
 
-`ingest:europe` ne lit que la législature européenne en cours (10). Les votes des législatures passées (9) sont figés et ingérés une seule fois, à la main (`ingest:europe:history`, voir `docs/INGEST.md`) : aucun DAG.
+`ingest:europe` ne lit que la législature européenne en cours (10). Les votes des législatures passées (8 et 9) sont figés et ingérés une seule fois, à la main (`ingest:europe:history`, voir `docs/INGEST.md`) : aucun DAG.
 
 ## Créneau secondaire — un job léger par jour, 03:30 UTC
 

@@ -59,12 +59,12 @@ Scrutins, votes nominatifs et positions de groupe de 2012 à 2024 (~1,19 million
 ### `ingest:europe:history` — votes PE des législatures passées (one-shot)
 
 ```bash
-yarn --cwd packages/ingest ingest:europe:history --dry-run   # compte eurodéputés et séances, n'écrit rien, n'ouvre pas la base
-yarn --cwd packages/ingest ingest:europe:history             # toutes les législatures prises en charge (9)
+yarn --cwd packages/ingest ingest:europe:history --dry-run   # n'écrit rien, n'ouvre pas la base (pour la 8 : lit tous les RCV et journalise la correspondance des MepId)
+yarn --cwd packages/ingest ingest:europe:history             # toutes les législatures prises en charge (8 et 9)
 yarn --cwd packages/ingest ingest:europe:history 9           # seulement celle-ci
 ```
 
-Pour chaque législature : étape `eurodeputes-l{N}` (eurodéputés français de la législature, rattachés aux fiches existantes par `europarl_id`, sinon nom + date de naissance exacte, ou nouvelle fiche ; un mandat `eurodepute` daté avec sa législature, sans affiliation), puis `eurodeputes-votes-l{N}` (scrutins par appel nominal des séances de la législature et positions des eurodéputés français, comme l'étape `eurodeputes-votes`). Législature 9 : 90 eurodéputés, 273 séances (dry-run du 08/12/2026) ; ~21 200 scrutins et ~400 appels à 700 ms. Ingestion unique, hors DAG : une législature close ne change plus. Idempotent. Une séance dont l'API renvoie 404 n'est pas marquée : relancer la commande la reprend. Code de sortie 1 si une étape échoue. Détail dans `docs/DOMAINS.md`, « Eurodéputés », « Votes des législatures passées ».
+Pour chaque législature : étape `eurodeputes-l{N}` (eurodéputés français de la législature, rattachés aux fiches existantes par `europarl_id`, sinon nom + date de naissance exacte, ou nouvelle fiche ; un mandat `eurodepute` daté avec sa législature, sans affiliation), puis `eurodeputes-votes-l{N}` (scrutins par appel nominal des séances de la législature et positions des eurodéputés français, comme l'étape `eurodeputes-votes`). Législature 9 : 90 eurodéputés, 273 séances (dry-run du 08/12/2026) ; ~21 200 scrutins et ~400 appels à 700 ms. Législature 8 : l'API ne publie pas les décisions, les votes sont lus dans les fichiers RCV des procès-verbaux (deux variantes XML) et leurs `MepId` internes rattachés aux eurodéputés par une correspondance journalisée (ambiguïtés, MepId réattribués, noms partiels) ; 81 eurodéputés, ~10 300 scrutins, ~600 appels à chaque run, dry-run compris. Ingestion unique, hors DAG : une législature close ne change plus. Idempotent. Une séance dont l'API renvoie 404 n'est pas marquée : relancer la commande la reprend. Code de sortie 1 si une étape échoue. Détail dans `docs/DOMAINS.md`, « Eurodéputés », « Votes des législatures passées ».
 
 ### `ingest:an:partial` — AN partielle (activité)
 
