@@ -4,8 +4,8 @@
  *
  * Prérendue au build (pas de `prerender = false`) : les requêtes ci-dessous
  * tournent à la génération du site, pas à chaque visite. Charge la liste des
- * élus en mandat pour la recherche instantanée (HeroSearch), les compteurs du
- * bandeau et les statistiques de l'encart sénatoriales.
+ * élus en mandat pour la recherche instantanée (HeroSearch) et les compteurs du
+ * bandeau. L'encart présidentielle renvoie vers /elections/presidentielle-2027.
  */
 import BaseLayout from '../layouts/BaseLayout.astro';
 import HeroSearch from '../components/HeroSearch';
@@ -137,11 +137,11 @@ const presidentialIsUpcoming = new Date(PRESIDENTIAL_DATE).getTime() > Date.now(
           </p>
         </div>
         <a
-          href="/elections"
+          href="/elections/presidentielle-2027"
           class="inline-flex shrink-0 items-center gap-2 rounded-xl bg-blue-600 px-6 py-3 text-sm font-semibold text-white shadow-sm hover:bg-blue-700 transition-colors no-underline"
         >
           <i class="fa-solid fa-flag h-5 w-5 flex items-center justify-center" aria-hidden="true"></i>
-          Voir les élections
+          Découvrir la présidentielle 2027
         </a>
       </div>
     </section>
