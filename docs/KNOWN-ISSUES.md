@@ -261,7 +261,13 @@ Plusieurs bases committées la contiennent. Vérifié le 08/12/2026 sur
 route ». C'est une source de faux échecs dans les deux sens : une capture sans
 la barre ne correspond plus à une base qui l'a, et inversement.
 
-Le test « présidentielle 2027 » la masque désormais
-(`astro-dev-toolbar { display: none }` dans `visual.spec.ts`). Les cinq autres
-tests ne le font pas, et leurs bases sont à régénérer pour l'enlever, dans
-l'image Docker de la CI (voir `packages/e2e/README.md`).
+Le bandeau de consentement tarteaucitron pose le même problème : chargé en
+`defer` par `BaseLayout.astro`, il affiche une icône flottante en position fixe,
+donc à une hauteur qui dépend du défilement dans une capture `fullPage`. Observé
+en CI le 08/12/2026 : l'icône était dans la capture obtenue et pas dans la base,
+pour 446 pixels d'écart, au-dessus du seuil de 150.
+
+Le test « présidentielle 2027 » masque désormais les deux
+(`astro-dev-toolbar` et `#tarteaucitronRoot` et consorts, dans `visual.spec.ts`).
+Les cinq autres tests ne le font pas, et leurs bases sont à régénérer pour les
+enlever, dans l'image Docker de la CI (voir `packages/e2e/README.md`).

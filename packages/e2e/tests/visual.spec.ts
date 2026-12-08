@@ -58,6 +58,18 @@ test.describe('Régression visuelle', () => {
           // deux captures ne dépendent pas de ce hasard — la règle s'applique
           // même si l'élément n'existe pas encore.
           'astro-dev-toolbar { display: none !important; }',
+          // Même histoire pour le bandeau de consentement tarteaucitron : il
+          // est chargé en `defer` par BaseLayout et pose une icône flottante
+          // en position fixe, donc à une hauteur qui dépend du défilement
+          // dans une capture `fullPage`. Observé en CI : l'icône était dans
+          // la capture obtenue et pas dans la base, pour 446 pixels d'écart.
+          [
+            '#tarteaucitronRoot',
+            '#tarteaucitronAlertBig',
+            '#tarteaucitronAlertSmall',
+            '#tarteaucitronIcon',
+            '#tarteaucitronBack',
+          ].join(', ') + ' { display: none !important; }',
         ].join('\n'),
       });
 
