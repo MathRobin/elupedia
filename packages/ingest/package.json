@@ -7,6 +7,7 @@
     "ingest": "tsx --env-file-if-exists=../../.env src/main.ts",
     "ingest:an": "tsx --env-file-if-exists=../../.env src/main-an.ts",
     "ingest:an:partial": "tsx --env-file-if-exists=../../.env src/main-an-partial.ts",
+    "ingest:an:votes-history": "tsx --env-file-if-exists=../../.env src/main-an-votes-history.ts",
     "ingest:senat": "tsx --env-file-if-exists=../../.env src/main-senat.ts",
     "ingest:senat:candidacies": "tsx --env-file-if-exists=../../.env src/main-senat-candidacies.ts",
     "ingest:senat:resultats": "tsx --env-file-if-exists=../../.env src/main-senat-resultats.ts",

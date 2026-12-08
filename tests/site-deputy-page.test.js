@@ -75,9 +75,10 @@ describe('Fiche élu — section votes (#54)', () => {
     expect(content).toContain('ballots');
   });
 
-  it('sorts votes by date descending', () => {
+  it('sorts votes by date descending, in SQL with a limit (législatures AN 14 à 17)', () => {
     const content = readFileSync(pagePath, 'utf-8');
-    expect(content).toContain('ballotDate.localeCompare');
+    expect(content).toContain('.orderBy(desc(ballots.date))');
+    expect(content).toContain('.limit(RECENT_ITEMS_LIMIT)');
   });
 
   it('displays vote history table', () => {
