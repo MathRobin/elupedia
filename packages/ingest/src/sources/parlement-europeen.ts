@@ -1,10 +1,14 @@
 /**
- * Eurodéputés français de la législature en cours (open data du Parlement
- * européen).
+ * Eurodéputés français (open data du Parlement européen) : législature en
+ * cours, et législatures passées pour l'ingestion historique des votes
+ * (run-europe-history.ts).
  *
  * Source : API v2 `data.europarl.europa.eu` (JSON-LD) :
  * - `/meps/show-current` : tous les eurodéputés en exercice, filtrés sur le
  *   pays de représentation FR ;
+ * - `/meps?parliamentary-term={n}&country-of-representation=FR` : les
+ *   eurodéputés français d'une législature passée (le filtre pays est appliqué
+ *   par le serveur, la réponse ne le répète pas) ;
  * - `/meps/{id}` : détail d'un eurodéputé (date de naissance, liste de ses
  *   appartenances : Parlement, groupe, parti national…) ;
  * - `/corporate-bodies/{id}` : libellé d'une organisation (parti national).
@@ -15,13 +19,15 @@
  * Bruxelles et de Strasbourg), libellés d'organisations.
  *
  * Pièges :
- * - La législature est figée par CURRENT_LEGISLATURE (10 = 2024-2029).
+ * - La législature courante est figée par CURRENT_LEGISLATURE (10 =
+ *   2024-2029) ; fetchMepDetail accepte une autre législature, dont le mandat
+ *   est lu dans les appartenances `MEMBER_PARLIAMENT` de `org/ep-{n}`.
  * - Les clés JSON-LD portent parfois un préfixe (`api:political-group`).
  * - `bday` peut valoir "" : normalisé en null.
  * - Un élu sans contactPoint dans l'API reçoit les bureaux de MANUAL_OFFICES.
  * - Ordre des paramètres : `fetchFn` d'abord, puis l'identifiant.
  *
- * Appelé par run-europe.ts via upsert/meps.ts.
+ * Appelé par run-europe.ts et run-europe-history.ts via upsert/meps.ts.
  */
 import { z } from 'zod/v4';
 
@@ -33,7 +39,26 @@ const API_BASE = 'https://data.europarl.europa.eu/api/v2';
 // législature, ce que l'API ne facilite pas (labels d'organisations à
 // résoudre un par un, cf. fetchOrganizationLabel).
 export const CURRENT_LEGISLATURE = 10;
-const CURRENT_LEGISLATURE_ORG = `org/ep-${CURRENT_LEGISLATURE}`;
+
+/**
+ * Bornes officielles des législatures prises en charge (début et fin des
+ * mandats `MEMBER_PARLIAMENT`, relevées sur `/meps/{id}` le 08/12/2026, ex.
+ * Raphaël Glucksmann 197694 : 2019-07-02 → 2024-07-15, puis 2024-07-16).
+ * Servent à ne garder que les séances plénières d'une législature : l'API ne
+ * filtre les séances que par année civile.
+ */
+export const EUROPARL_LEGISLATURES: Readonly<
+  Record<number, { start: string; end: string | null }>
+> = {
+  9: { start: '2019-07-02', end: '2024-07-15' },
+  10: { start: '2024-07-16', end: null },
+};
+
+/** Législatures passées dont les votes peuvent être ingérés (run-europe-history.ts). */
+export const HISTORICAL_EUROPARL_LEGISLATURES: readonly number[] = [9];
+
+const FRANCE_AUTHORITY_URI =
+  'http://publications.europa.eu/resource/authority/country/FRA';
 
 const COUNTRY_FRANCE = 'FR';
 const ROLE_MEMBER_PARLIAMENT = 'def/ep-roles/MEMBER_PARLIAMENT';
@@ -55,6 +80,16 @@ const MepListItemSchema = z.object({
 
 const MepListSchema = z.object({
   data: z.array(MepListItemSchema),
+});
+
+const TermMepListItemSchema = z.object({
+  identifier: z.string(),
+  familyName: z.string(),
+  givenName: z.string(),
+});
+
+const TermMepListSchema = z.object({
+  data: z.array(TermMepListItemSchema),
 });
 
 export interface FrenchMep {
@@ -88,6 +123,33 @@ export async function fetchCurrentFrenchMeps(
     }));
 }
 
+/**
+ * Eurodéputés français d'une législature (en exercice ou non). Le groupe
+ * politique européen n'est pas publié par cet endpoint : `politicalGroup` vaut
+ * null (aucune affiliation n'est écrite pour un mandat passé). Lève sur
+ * erreur HTTP.
+ */
+export async function fetchFrenchMepsForTerm(
+  fetchFn: typeof fetch = fetch,
+  legislature: number,
+): Promise<FrenchMep[]> {
+  const path = `/meps?parliamentary-term=${legislature}&country-of-representation=${COUNTRY_FRANCE}&limit=1000`;
+  const response = await fetchFn(jsonLdUrl(path));
+  if (!response.ok) {
+    throw new Error(
+      `Parlement européen /meps?parliamentary-term=${legislature} error: ${response.status}`,
+    );
+  }
+  const json = await response.json();
+  const parsed = TermMepListSchema.parse(json);
+  return parsed.data.map((mep) => ({
+    id: mep.identifier,
+    familyName: mep.familyName,
+    givenName: mep.givenName,
+    politicalGroup: null,
+  }));
+}
+
 const PeriodSchema = z.object({
   startDate: z.string().optional(),
   endDate: z.string().optional(),
@@ -109,6 +171,7 @@ const MembershipSchema = z.object({
   membershipClassification: z.string().optional(),
   memberDuring: PeriodSchema.optional(),
   contactPoint: z.array(ContactPointSchema).optional(),
+  represents: z.union([z.string(), z.array(z.string())]).optional(),
 });
 
 const MepDetailSchema = z.object({
@@ -144,7 +207,7 @@ export interface EuOffice {
 export interface MepDetail {
   id: string;
   birthDate: string | null;
-  /** Mandat parlementaire pour la législature en cours, s'il existe. */
+  /** Mandat parlementaire pour la législature demandée (la courante par défaut), s'il existe. */
   currentParliamentaryMandate: {
     startDate: string;
     endDate: string | null;
@@ -214,14 +277,29 @@ function parseOffices(points: ContactPoint[] | undefined): EuOffice[] {
   return offices;
 }
 
+/** Vrai si l'appartenance représente la France (ou ne précise aucun pays). */
+function representsFrance(
+  membership: z.infer<typeof MembershipSchema>,
+): boolean {
+  if (membership.represents === undefined) return true;
+  const countries = Array.isArray(membership.represents)
+    ? membership.represents
+    : [membership.represents];
+  return countries.includes(FRANCE_AUTHORITY_URI);
+}
+
 /**
- * Détail d'un eurodéputé : date de naissance, mandat de la législature en
- * cours et parti national sans date de fin. Lève sur erreur HTTP ou réponse
- * vide.
+ * Détail d'un eurodéputé : date de naissance, mandat de la législature
+ * demandée (la courante par défaut) et parti national sans date de fin. Lève
+ * sur erreur HTTP ou réponse vide.
+ *
+ * Quand la fiche porte plusieurs mandats pour la même législature, celui qui
+ * représente la France est préféré.
  */
 export async function fetchMepDetail(
   fetchFn: typeof fetch = fetch,
   id: string,
+  legislature: number = CURRENT_LEGISLATURE,
 ): Promise<MepDetail> {
   const response = await fetchFn(jsonLdUrl(`/meps/${id}`));
   if (!response.ok) {
@@ -231,11 +309,14 @@ export async function fetchMepDetail(
   const parsed = MepDetailResponseSchema.parse(json);
   const mep = parsed.data[0]!;
 
-  const parliamentaryMandate = mep.hasMembership.find(
+  const legislatureOrg = `org/ep-${legislature}`;
+  const legislatureMandates = mep.hasMembership.filter(
     (membership) =>
       membership.role === ROLE_MEMBER_PARLIAMENT &&
-      membership.organization === CURRENT_LEGISLATURE_ORG,
+      membership.organization === legislatureOrg,
   );
+  const parliamentaryMandate =
+    legislatureMandates.find(representsFrance) ?? legislatureMandates[0];
 
   const nationalParty = mep.hasMembership.find(
     (membership) =>

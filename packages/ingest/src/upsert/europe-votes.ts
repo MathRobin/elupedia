@@ -15,6 +15,16 @@
  * Les séances « définitives » (plus de 2 jours, cf. isSittingFinal) déjà
  * marquées sont ignorées sans appel réseau ; les séances récentes sont
  * rejouées à chaque run (les résultats peuvent encore être publiés).
+ * Une séance dont les décisions ne sont pas publiées (`null` : 404 de l'API,
+ * séance sans vote ou erreur transitoire) n'est jamais marquée : elle est
+ * redemandée au run suivant. Avant le 08/12/2026, un 404 valait « séance
+ * vide » et la séance était marquée, ce qui pouvait perdre ses votes pour de
+ * bon (voir docs/KNOWN-ISSUES.md).
+ *
+ * Utilisé pour la législature en cours (run-europe.ts) comme pour les
+ * législatures passées (run-europe-history.ts) : la clé `europarl-vote-<id>`
+ * ne dépend pas de la législature. `sourceUrl` de la provenance pointe vers le
+ * procès-verbal de la législature de la séance (`legislatureForDate`).
  */
 import { type NeonHttpDatabase } from 'drizzle-orm/neon-http';
 import { officials, ballots, votes, dataProvenance } from '@elupedia/shared';
@@ -23,6 +33,7 @@ import type {
   PlenarySitting,
   RollcallDecision,
 } from '../sources/parlement-europeen-votes.js';
+import { EUROPARL_LEGISLATURES } from '../sources/parlement-europeen.js';
 import { logger } from '../logger.js';
 
 const SOURCE_NAME = 'Parlement européen - Open Data API';
@@ -33,6 +44,28 @@ const PROGRESS_LOG_EVERY = 20;
 
 function ballotAnId(decisionId: string): string {
   return `europarl-vote-${decisionId}`;
+}
+
+/**
+ * Législature d'une séance d'après sa date (bornes de EUROPARL_LEGISLATURES),
+ * pour l'URL du procès-verbal. La plus récente par défaut.
+ */
+export function legislatureForDate(sittingDate: string): number {
+  const entries = Object.entries(EUROPARL_LEGISLATURES)
+    .map(([legislature, bounds]) => ({
+      legislature: Number(legislature),
+      ...bounds,
+    }))
+    .sort((a, b) => a.legislature - b.legislature);
+  for (const entry of entries) {
+    if (
+      sittingDate >= entry.start &&
+      (entry.end === null || sittingDate <= entry.end)
+    ) {
+      return entry.legislature;
+    }
+  }
+  return entries[entries.length - 1]!.legislature;
 }
 
 /**
@@ -77,7 +110,7 @@ async function markSittingProcessed(
     sourceTable: PROVENANCE_TABLE,
     sourceRecordId: sitting.id,
     sourceName: SOURCE_NAME,
-    sourceUrl: `https://www.europarl.europa.eu/doceo/document/PV-10-${sitting.date}-VOT_FR.html`,
+    sourceUrl: `https://www.europarl.europa.eu/doceo/document/PV-${legislatureForDate(sitting.date)}-${sitting.date}-VOT_FR.html`,
     legalBasis: LEGAL_BASIS,
     rawData: { decisionCount },
     fetchedAt: new Date(),
@@ -87,6 +120,8 @@ async function markSittingProcessed(
 export interface EuropeVotesSummary {
   /** Séances définitives déjà traitées, ignorées sans appel réseau. */
   sittingsSkipped: number;
+  /** Séances sans décisions publiées (404), laissées non marquées. */
+  sittingsNotPublished: number;
   /** Ballots créés. */
   ballots: number;
   /** Ballots déjà en base (rejoués sans modification). */
@@ -183,10 +218,11 @@ export async function upsertSittingVotes(
 export async function upsertEuropeVotes(
   db: NeonHttpDatabase,
   sittings: PlenarySitting[],
-  fetchDecisions: (sittingId: string) => Promise<RollcallDecision[]>,
+  fetchDecisions: (sittingId: string) => Promise<RollcallDecision[] | null>,
 ): Promise<EuropeVotesSummary> {
   const summary: EuropeVotesSummary = {
     sittingsSkipped: 0,
+    sittingsNotPublished: 0,
     ballots: 0,
     ballotsExisting: 0,
     votes: 0,
@@ -211,6 +247,12 @@ export async function upsertEuropeVotes(
       }
 
       const decisions = await fetchDecisions(sitting.id);
+      if (decisions === null) {
+        // Rien à écrire, et surtout pas de marqueur : un 404 peut être
+        // transitoire, la séance sera redemandée au prochain run.
+        summary.sittingsNotPublished++;
+        continue;
+      }
       const sittingResult = await upsertSittingVotes(
         db,
         sitting,
@@ -233,7 +275,7 @@ export async function upsertEuropeVotes(
   }
 
   logger.info(
-    `Europe votes: ${summary.sittingsSkipped} sittings skipped (already final), ${summary.ballots} new ballots, ${summary.votes} new votes`,
+    `Europe votes: ${summary.sittingsSkipped} sittings skipped (already final), ${summary.sittingsNotPublished} without published decisions (not marked, retried next run), ${summary.ballots} new ballots, ${summary.votes} new votes`,
   );
   return summary;
 }

@@ -6,6 +6,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   computeMepGap,
+  isMandateCoveredByAttendance,
   MIN_ROLLCALL_DAYS,
   type MepDays,
 } from './attendance-gap.js';
@@ -129,5 +130,26 @@ describe('computeMepGap', () => {
         mep({ window: { start: '2024-07-16', end: '2024-07-01' } }),
       ),
     ).toThrow(/antérieure/);
+  });
+});
+
+describe('isMandateCoveredByAttendance', () => {
+  it('covers mandates of the legislature whose attendance register is ingested', () => {
+    expect(isMandateCoveredByAttendance({ startDate: '2024-07-16' })).toBe(
+      true,
+    );
+    // Arrivée en cours de législature (remplaçant).
+    expect(isMandateCoveredByAttendance({ startDate: '2025-03-01' })).toBe(
+      true,
+    );
+  });
+
+  it('leaves out past-legislature mandates, which have no signature in base', () => {
+    expect(isMandateCoveredByAttendance({ startDate: '2019-07-02' })).toBe(
+      false,
+    );
+    expect(isMandateCoveredByAttendance({ startDate: '2014-07-01' })).toBe(
+      false,
+    );
   });
 });

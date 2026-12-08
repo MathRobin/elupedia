@@ -36,7 +36,7 @@
  */
 import BaseLayout from '../../../layouts/BaseLayout.astro';
 import { getDb } from '../../../lib/db.js';
-import { officials, mandates, votes, ballots, affiliations, staffers, interests, pressMentions, addresses, externalLinks, parliamentaryActivity, committees, electoralResults, declarationSnapshots, campaignAccounts, sponsorships, municipalElections, municipalCandidates, decorations, factChecks, communeTransparency, madadaRequests, europarlAttendance, DEPARTMENT_CODES, POLITICAL_GROUP_COLORS, POLITICAL_GROUP_URLS, buildHatvpUrl, slugifyText, MANDATE_TYPE_LABELS, MANDATE_TYPE_DESCRIPTIONS, GOVERNMENT_MANDATE_TYPES, pickPrimaryMandate, computeMepGap, MIN_ROLLCALL_DAYS } from '@elupedia/shared';
+import { officials, mandates, votes, ballots, affiliations, staffers, interests, pressMentions, addresses, externalLinks, parliamentaryActivity, committees, electoralResults, declarationSnapshots, campaignAccounts, sponsorships, municipalElections, municipalCandidates, decorations, factChecks, communeTransparency, madadaRequests, europarlAttendance, DEPARTMENT_CODES, POLITICAL_GROUP_COLORS, POLITICAL_GROUP_URLS, buildHatvpUrl, slugifyText, MANDATE_TYPE_LABELS, MANDATE_TYPE_DESCRIPTIONS, GOVERNMENT_MANDATE_TYPES, pickPrimaryMandate, computeMepGap, isMandateCoveredByAttendance, MIN_ROLLCALL_DAYS } from '@elupedia/shared';
 import { eq, isNull, desc, and, isNotNull, or, inArray, gte, lte, sql, count } from 'drizzle-orm';
 import { differenceInYears } from 'date-fns';
 import { createHash } from 'node:crypto';
@@ -158,7 +158,10 @@ const deputyVotes = await db
 // ont voté reste un jour de scrutin. Les scrutins de `ballots` sont écrits
 // pour toutes les décisions nominatives, le filtre français ne touche que
 // `votes` (voir upsert/europe-votes.ts).
-const europarlMandate = deputyMandates.find((m) => m.type === 'eurodepute') ?? null;
+// Seul un mandat couvert par le registre de présence ingéré (législature 10)
+// est comparé : un mandat des législatures 8 ou 9 (votes historiques) n'a
+// aucune signature en base, tous ses jours passeraient pour « sans signature ».
+const europarlMandate = deputyMandates.find((m) => m.type === 'eurodepute' && isMandateCoveredByAttendance(m)) ?? null;
 const europarlGap = europarlMandate
   ? await (async () => {
       const [rollcallDates, signedRows, votedRows, anySignature] = await Promise.all([

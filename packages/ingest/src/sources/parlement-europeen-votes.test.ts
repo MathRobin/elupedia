@@ -30,6 +30,35 @@ describe('fetchPlenarySittings', () => {
     expect(result).toEqual([{ id: 'MTG-PL-2025-01-20', date: '2025-01-20' }]);
   });
 
+  it('reads the date published as eli-dl:activity_date for 2019 and before', async () => {
+    // Forme relevée sur /meetings?year=2019 le 08/12/2026.
+    const fetchFn = vi.fn().mockResolvedValue(
+      jsonResponse({
+        data: [
+          {
+            activity_id: 'MTG-PL-2019-07-02',
+            'eli-dl:activity_date': {
+              '@value': '2019-07-02T00:00:00+02:00',
+              type: 'xsd:dateTime',
+            },
+          },
+        ],
+      }),
+    ) as unknown as typeof fetch;
+
+    const result = await fetchPlenarySittings(fetchFn, 2019);
+    expect(result).toEqual([{ id: 'MTG-PL-2019-07-02', date: '2019-07-02' }]);
+  });
+
+  it('rejects a sitting without any date', async () => {
+    const fetchFn = vi
+      .fn()
+      .mockResolvedValue(
+        jsonResponse({ data: [{ activity_id: 'MTG-PL-2019-07-02' }] }),
+      ) as unknown as typeof fetch;
+    await expect(fetchPlenarySittings(fetchFn, 2019)).rejects.toThrow();
+  });
+
   it('throws on HTTP error', async () => {
     const fetchFn = vi
       .fn()
@@ -137,12 +166,12 @@ describe('fetchRollcallDecisions', () => {
     expect(result[0].votersByPersonId.get('1')).toBe('for');
   });
 
-  it('returns an empty array for a sitting without a decisions endpoint (404)', async () => {
+  it('returns null, not an empty list, on 404 (no vote or transient API error)', async () => {
     const fetchFn = vi
       .fn()
       .mockResolvedValue(jsonResponse(null, 404)) as unknown as typeof fetch;
     const result = await fetchRollcallDecisions(fetchFn, 'MTG-PL-2025-08-01');
-    expect(result).toEqual([]);
+    expect(result).toBeNull();
   });
 
   it('throws on other HTTP errors', async () => {
