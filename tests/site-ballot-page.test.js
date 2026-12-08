@@ -67,6 +67,20 @@ describe('Page détail scrutin (#66)', () => {
     const content = readFileSync(pagePath, 'utf-8');
     expect(content).toContain('Aucun vote enregistré pour ce scrutin');
   });
+
+  it('answers 404 before querying when the id is not a UUID, and for a missing ballot', () => {
+    const content = readFileSync(pagePath, 'utf-8');
+    const guard =
+      'if (!isBallotId(id)) return new Response(null, { status: 404 });';
+    expect(content).toContain(guard);
+    expect(content.indexOf(guard)).toBeLessThan(
+      content.indexOf('const db = getDb();'),
+    );
+    expect(content).toContain(
+      'if (!ballot) return new Response(null, { status: 404 });',
+    );
+    expect(content).not.toContain("Astro.redirect('/votes')");
+  });
 });
 
 describe('Page détail scrutin — neutralité Parlement européen (M24T7)', () => {
