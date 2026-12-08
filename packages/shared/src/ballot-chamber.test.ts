@@ -67,11 +67,32 @@ describe('M23 comparison perimeter', () => {
     );
   });
 
-  it('leaves the European Parliament out until it is added on purpose', () => {
+  it('includes the European Parliament ballots', () => {
     expect(
       isInM23ComparisonPerimeter({ anId: 'europarl-vote-1', type: 'europarl' }),
-    ).toBe(false);
-    expect(M23_COMPARISON_CHAMBERS).toEqual(['assemblee_nationale', 'senat']);
+    ).toBe(true);
+    // Identifiants prévus pour les législatures 9 (décision de l'API) et 8
+    // (fichier RCV : date + numéro d'ordre) : même préfixe, même périmètre.
+    expect(
+      isInM23ComparisonPerimeter({
+        anId: 'europarl-vote-MTG-PL-2021-01-20-DEC-126361',
+      }),
+    ).toBe(true);
+    expect(
+      isInM23ComparisonPerimeter({ anId: 'europarl-vote-rcv8-2016-01-20-1' }),
+    ).toBe(true);
+    // Scrutin PE sans an_id : repli sur le type.
+    expect(isInM23ComparisonPerimeter({ anId: null, type: 'europarl' })).toBe(
+      true,
+    );
+  });
+
+  it('lists the three chambers in a fixed order', () => {
+    expect(M23_COMPARISON_CHAMBERS).toEqual([
+      'assemblee_nationale',
+      'senat',
+      'parlement_europeen',
+    ]);
   });
 
   it('excludes ballots of unknown origin', () => {

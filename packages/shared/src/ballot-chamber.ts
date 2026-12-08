@@ -14,10 +14,11 @@
  * existe à l'AN comme au Sénat). Le type ne sert qu'en repli quand `an_id`
  * est vide : seul `europarl` est alors sans ambiguïté.
  *
- * Périmètre M23 : votes AN et Sénat (décision du board du 08/12/2026 d'ouvrir
- * la comparaison au Sénat). Le Parlement européen est classé ici mais n'entre
- * pas encore dans le périmètre : son intégration est traitée à part.
- * Ajouter une chambre au périmètre se fait dans M23_COMPARISON_CHAMBERS.
+ * Périmètre M23 : votes AN, Sénat et Parlement européen (décisions du board
+ * du 08/12/2026 d'ouvrir la comparaison au Sénat et au PE, législatures
+ * européennes 8, 9 et 10). Ajouter ou retirer une chambre du périmètre se fait
+ * dans M23_COMPARISON_CHAMBERS. Les scrutins PE des législatures 8 et 9
+ * gardent le préfixe `europarl-vote-` : ils y entrent sans autre changement.
  *
  * Appelants : aucun pour l'instant (la page de comparaison M23T6 n'existe
  * pas encore). Pur, sans accès base.
@@ -47,6 +48,7 @@ export const BALLOT_CHAMBER_LABELS: Readonly<Record<BallotChamber, string>> = {
 export const M23_COMPARISON_CHAMBERS: readonly BallotChamber[] = [
   'assemblee_nationale',
   'senat',
+  'parlement_europeen',
 ];
 
 /** Chambre d'un scrutin, ou null si son identifiant n'est pas reconnu. */
