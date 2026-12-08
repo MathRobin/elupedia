@@ -225,26 +225,41 @@ Inventaire des sources de données utilisées par Elupedia et de leurs condition
 - **Limite technique** : 500 requêtes / 5 minutes par endpoint
 - **Statut** : source à câbler (M24T3 à T7)
 
+### Sites de campagne et de partis (programmes présidentielle 2027)
+
+- **Éditeurs** : candidats, associations de financement électoral, partis politiques. La liste des sites relevés au 08/12/2026 figure dans [DOMAINS.md](DOMAINS.md#programmes-présidentielle-2027-m23t1-investigation).
+- **Licence** : aucune licence ouverte affichée. Un texte de programme est une œuvre protégée par le droit d'auteur (art. L112-1 du code de la propriété intellectuelle). Le droit de reproduction appartient à son auteur ou à son éditeur. L'exception pour les discours politiques (art. L122-5, 3°, c) couvre les discours prononcés en réunion publique, pas les programmes écrits publiés en ligne.
+- **Position retenue (M23T1)** : courte citation au sens de l'article L122-5, 3°, a, justifiée par le caractère d'information de la juxtaposition avec les votes.
+  - Extraits brefs seulement, une proposition ou une phrase, jamais la republication intégrale d'un programme, d'un chapitre ou d'un livret.
+  - Mention de l'auteur et de la source à chaque extrait : nom du candidat ou du parti, titre du document, URL consultée, date de consultation.
+  - Lien vers une copie d'archive tierce horodatée de la page (par exemple Internet Archive), plutôt qu'une copie hébergée par Élupedia. Une copie privée, si besoin, ne sert que de preuve et n'est jamais publiée.
+  - Aucune modification de l'extrait, et aucun commentaire, score ou conclusion à côté (charte de neutralité).
+  - Même traitement pour tous les candidats : mêmes règles de longueur et de sélection.
+- **Obligations techniques** : respecter `robots.txt` et les protections des sites. rassemblementnational.fr (307) et lesecologistes.fr (403) bloquent les clients non navigateurs : pas de contournement, citation manuelle depuis un navigateur si besoin.
+- **Données collectées** : aucune à ce jour.
+- **Statut** : investigation terminée (M23T1), périmètre jugé non viable en l'état ; implémentation (M23T2 à T7) à reporter, décision du board.
+
 ## Résumé des obligations
 
-| Source               | Licence                  | Attribution       | Usage commercial      | Statut              |
-| -------------------- | ------------------------ | ----------------- | --------------------- | ------------------- |
-| Assemblée nationale  | Licence Ouverte 2.0      | Oui               | Autorisé              | ✅ active           |
-| HATVP                | Licence Ouverte 2.0      | Oui               | Autorisé              | ✅ active           |
-| Sénat                | Licence Ouverte 2.0      | Oui               | Autorisé              | ✅ active           |
-| Google Actualités    | RSS public               | N/A               | Titres + liens        | ✅ active           |
-| Wikidata/Commons     | CC0 / CC BY-SA           | Non / Oui         | Autorisé              | ✅ active           |
-| OpenStreetMap        | ODbL / CC BY-SA 2.0      | Oui               | Autorisé              | ✅ active           |
-| API Adresse          | Licence Ouverte 2.0      | Oui               | Autorisé              | ✅ active           |
-| CNCCFP               | Licence Ouverte 2.0      | Oui               | Autorisé              | ✅ active           |
-| Conseil constit.     | Domaine Public           | Non               | Autorisé              | ✅ active           |
-| INSEE                | Licence Ouverte 2.0      | Oui               | Autorisé              | ✅ active           |
-| data.gouv.fr (élec)  | Licence Ouverte 2.0      | Oui               | Autorisé              | ✅ active           |
-| Légion d'honneur     | Données publiques        | Oui               | Non précisé           | ✅ active           |
-| MaDada.fr            | Données publiques        | Oui               | Non précisé           | ✅ active           |
-| Google Fact Check    | Google APIs ToS          | N/A               | Métadonnées only      | ✅ active           |
-| Parlement européen   | CC BY 4.0                | Oui               | Autorisé              | ⏳ à câbler         |
-| Annuaires de groupes | Aucune (pages publiques) | Oui (page source) | Liens + nom seulement | ✅ active (mensuel) |
+| Source               | Licence                  | Attribution        | Usage commercial      | Statut                |
+| -------------------- | ------------------------ | ------------------ | --------------------- | --------------------- |
+| Assemblée nationale  | Licence Ouverte 2.0      | Oui                | Autorisé              | ✅ active             |
+| HATVP                | Licence Ouverte 2.0      | Oui                | Autorisé              | ✅ active             |
+| Sénat                | Licence Ouverte 2.0      | Oui                | Autorisé              | ✅ active             |
+| Google Actualités    | RSS public               | N/A                | Titres + liens        | ✅ active             |
+| Wikidata/Commons     | CC0 / CC BY-SA           | Non / Oui          | Autorisé              | ✅ active             |
+| OpenStreetMap        | ODbL / CC BY-SA 2.0      | Oui                | Autorisé              | ✅ active             |
+| API Adresse          | Licence Ouverte 2.0      | Oui                | Autorisé              | ✅ active             |
+| CNCCFP               | Licence Ouverte 2.0      | Oui                | Autorisé              | ✅ active             |
+| Conseil constit.     | Domaine Public           | Non                | Autorisé              | ✅ active             |
+| INSEE                | Licence Ouverte 2.0      | Oui                | Autorisé              | ✅ active             |
+| data.gouv.fr (élec)  | Licence Ouverte 2.0      | Oui                | Autorisé              | ✅ active             |
+| Légion d'honneur     | Données publiques        | Oui                | Non précisé           | ✅ active             |
+| MaDada.fr            | Données publiques        | Oui                | Non précisé           | ✅ active             |
+| Google Fact Check    | Google APIs ToS          | N/A                | Métadonnées only      | ✅ active             |
+| Parlement européen   | CC BY 4.0                | Oui                | Autorisé              | ⏳ à câbler           |
+| Annuaires de groupes | Aucune (pages publiques) | Oui (page source)  | Liens + nom seulement | ✅ active (mensuel)   |
+| Sites de campagne    | Droit d'auteur           | Oui (extrait daté) | Courte citation       | ⏸ investigation M23T1 |
 
 ## Licence du code source
 
