@@ -335,7 +335,7 @@ Investigation préalable à la milestone M23 : permettre au lecteur de comparer 
 
 Le 08/12/2026, le board a décidé d'ouvrir la comparaison aux votes du Sénat, en plus de ceux de l'AN. Le Parlement européen est traité à part.
 
-- **Code** : `packages/shared/src/ballot-chamber.ts`. `ballotChamber()` lit la chambre d'un scrutin sur le préfixe de `ballots.an_id` : `scrutin-` pour l'AN, `senat-scrutin-` pour le Sénat, `europarl-vote-` pour le PE. `ballots.type` ne sert pas à cela : « ordinaire » existe dans les deux chambres. `M23_COMPARISON_CHAMBERS` (AN, Sénat) fixe le périmètre et `isInM23ComparisonPerimeter()` l'applique. Les scrutins AN y entrent tous, quelle que soit la législature, avec le même traitement qu'avant. Aucune page ne l'utilise encore (M23T6 est reporté).
+- **Code** : `packages/shared/src/ballot-chamber.ts`. `ballotChamber()` lit la chambre d'un scrutin sur le préfixe de `ballots.an_id` : `scrutin-` pour l'AN, `senat-scrutin-` pour le Sénat, `europarl-vote-` pour le PE. `ballots.type` ne sert pas à cela : « ordinaire » existe dans les deux chambres. `M23_COMPARISON_CHAMBERS` (AN, Sénat, et PE depuis la sous-section suivante) fixe le périmètre et `isInM23ComparisonPerimeter()` l'applique. Les scrutins AN y entrent tous, quelle que soit la législature, avec le même traitement qu'avant. Aucune page ne l'utilise encore (M23T6 est reporté).
 - **Profondeur en base** (mesurée le 08/12/2026 sur la page publique /votes et sur l'open data du Sénat) : 1 842 scrutins, du 15/10/2020 au 07/12/2026, soit les sessions 2020-2021 à 2026-2027 (`SENAT_VOTE_SESSIONS` dans `run-senat.ts`). Le Sénat en publie 1 846 sur ces sessions. Il en manque 4 : n° 202 et 203 de la session 2022-2023, n° 87 et 101 de la session 2023-2024. Leur JSON de votes renvoie une 404 chez le Sénat, et `senat-scrutins.ts` saute tout scrutin dont le JSON échoue. Les intervalles sans scrutin correspondent aux intersessions d'été et à la suspension des travaux de mars à juillet 2022 (élections présidentielle et législatives). Aucun autre trou n'a été constaté.
 
   | Session  | 2020-21 | 2021-22 | 2022-23 | 2023-24 | 2024-25 | 2025-26 | 2026-27 (au 07/12) |
@@ -345,6 +345,22 @@ Le 08/12/2026, le board a décidé d'ouvrir la comparaison aux votes du Sénat, 
 - **Candidats déclarés concernés** : un seul a des votes Sénat dans nos données, Bruno Retailleau, présent dans 1 469 scrutins entre 2020 et 2026 (positions pour, contre ou abstention dans 1 449 cas, « non-votant » dans 20). Il n'a pas siégé du 21/10/2024 au 12/11/2025, pendant ses fonctions ministérielles. Jean-Luc Mélenchon a été sénateur jusqu'au 07/01/2010 : ses votes, publiés par le Sénat pour les sessions 2006-2007 à 2009-2010, ne sont pas ingérés. Aucun autre déclaré, ni aucune candidature secondaire, n'apparaît dans la liste des sénateurs (ODSEN_GENERAL).
 - **Lecture d'un vote du Sénat, à reprendre en M23T6** : le JSON du Sénat liste tous les sénateurs en exercice à chaque scrutin. « Non-votant » (`n`) y est affiché comme « absent » sur le site. Lors d'un scrutin public ordinaire, les bulletins sont souvent déposés par un sénateur pour l'ensemble de son groupe. La position enregistrée au nom d'un sénateur peut donc être celle de son groupe, sauf s'il a fait connaître une position différente. Cette limite de lecture doit être visible à côté des votes Sénat, comme celle sur l'intention de vote déjà prévue en M23T6.
 - **Historique plus ancien** : le Sénat publie les scrutins et les votes nominatifs, dans le même format, depuis la session 2006-2007. Le parseur actuel lit sans erreur les index 2006 à 2019. L'ingestion de ces sessions est soumise à la décision du board.
+
+### Votes du Parlement européen dans le périmètre de comparaison
+
+Le 08/12/2026, le board a décidé d'ouvrir aussi la comparaison aux votes du Parlement européen, législatures 8 (2014-2019), 9 (2019-2024) et 10 (depuis 2024).
+
+- **Code** : `parlement_europeen` est ajouté à `M23_COMPARISON_CHAMBERS` (`packages/shared/src/ballot-chamber.ts`). Un scrutin PE est reconnu à son préfixe `europarl-vote-`, à défaut à `ballots.type = 'europarl'`. Les scrutins AN et Sénat gardent exactement le même traitement. Les identifiants prévus pour les législatures passées gardent ce préfixe : `europarl-vote-{id de décision}` pour la 9 (même API que la 10), `europarl-vote-rcv8-{date}-{numéro d'ordre}` pour la 8 (fichiers RCV, voir « Eurodéputés »). Aucune page ne l'utilise encore (M23T6 est reporté).
+- **Ce que voit le lecteur, à reprendre en M23T6** : seuls les scrutins par appel nominal publient une position individuelle (pour, contre, abstention). Les absences ne sont pas publiées : un vote manquant n'est pas une absence. Le résultat d'ensemble d'un scrutin n'est pas déduit de la seule délégation française (voir « Scrutins europarl (M24T7) »).
+- **Mesure du 08/12/2026, sur les sources officielles du PE** (positions publiées, pas notre base) :
+
+  | Législature                  | Scrutins nominatifs | Candidats déclarés présents et positions publiées                              |
+  | ---------------------------- | ------------------- | ------------------------------------------------------------------------------ |
+  | 10 (16/07/2024 → 26/11/2026) | 7 618               | Raphaël Glucksmann : 5 844                                                     |
+  | 9 (02/07/2019 → 25/04/2024)  | 21 208              | Raphaël Glucksmann : 20 291                                                    |
+  | 8 (01/07/2014 → 18/04/2019)  | 10 281              | Marine Le Pen : 4 151 ; Jean-Luc Mélenchon : 4 424 ; Florian Philippot : 7 621 |
+
+  Aucun autre candidat déclaré ou secondaire n'a siégé au PE sur ces trois législatures (croisement avec `/meps?parliamentary-term=` pour la France). Seule la législature 10 est ingérée aujourd'hui, avec la fin de la 9 (janvier à avril 2024, année entière demandée par l'étape `eurodeputes-votes`). Les législatures 8 et 9 font l'objet de PR séparées, qui préparent l'ingestion sans la lancer.
 
 ## Résultats électoraux détaillés
 
