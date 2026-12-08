@@ -21,6 +21,11 @@
  * La chambre d'un scrutin se lit sur le préfixe de `ballots.an_id`, comme
  * `ballotChamber()` (packages/shared/src/ballot-chamber.ts) : le CASE SQL
  * ci-dessous doit rester aligné avec cette fonction.
+ *
+ * `data-vote-coverage` et `data-candidate-photo` sont des crochets pour le
+ * test de régression visuelle (packages/e2e/tests/visual.spec.ts), qui neutralise
+ * ces deux zones : leur contenu vient de l'ingestion et changerait la capture
+ * à chaque collecte. Les garder si le balisage de la carte est remanié.
  */
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import { getDb } from '../../lib/db.js';
@@ -250,9 +255,9 @@ const linkClass =
             <li class="flex flex-col rounded-2xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-700 dark:bg-slate-800">
               <div class="flex items-center gap-4">
                 {photo ? (
-                  <img src={photo} alt="" loading="lazy" class="h-16 w-16 shrink-0 rounded-full object-cover" />
+                  <img data-candidate-photo src={photo} alt="" loading="lazy" class="h-16 w-16 shrink-0 rounded-full object-cover" />
                 ) : (
-                  <span class="flex h-16 w-16 shrink-0 items-center justify-center rounded-full bg-slate-100 text-2xl text-slate-400 dark:bg-slate-700 dark:text-slate-500">
+                  <span data-candidate-photo class="flex h-16 w-16 shrink-0 items-center justify-center rounded-full bg-slate-100 text-2xl text-slate-400 dark:bg-slate-700 dark:text-slate-500">
                     <i class="fa-solid fa-user" aria-hidden="true"></i>
                   </span>
                 )}

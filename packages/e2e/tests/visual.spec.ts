@@ -28,8 +28,9 @@ test.describe('Régression visuelle', () => {
     });
   });
 
-  // Les blocs de votes changent à chaque ingestion : masqués. Le reste de la
-  // page (calendrier, règles, liste des candidatures) est éditorial.
+  // Deux zones de cette page viennent de l'ingestion, pas de l'éditorial : la
+  // couverture des votes et la photo de chaque candidat. Le reste (calendrier,
+  // règles, noms et partis des candidatures déclarées) est écrit à la main.
   for (const [name, viewport] of [
     ['presidentielle-2027.png', { width: 1280, height: 900 }],
     ['presidentielle-2027-mobile.png', { width: 390, height: 844 }],
@@ -37,9 +38,39 @@ test.describe('Régression visuelle', () => {
     test(`page présidentielle 2027 (${viewport.width}px)`, async ({ page }) => {
       await page.setViewportSize(viewport);
       await page.goto('/elections/presidentielle-2027');
+
+      // Un masque recouvre une zone mais ne fige pas sa hauteur. La couverture
+      // des votes rend une ligne par chambre où Élupedia a des votes : le jour
+      // où une ingestion a ajouté les votes du Parlement européen, les cartes
+      // des eurodéputés ont gagné une ligne, la page a pris 96 px et la
+      // comparaison a échoué sur la hauteur de l'image entière. On sort donc
+      // ces lignes du flux et on donne au bloc une hauteur constante, exprimée
+      // en rem pour ne pas dépendre du rendu des polices.
+      await page.addStyleTag({
+        content: [
+          '[data-vote-coverage] > * { display: none !important; }',
+          '[data-vote-coverage] { height: 2.5rem !important; overflow: hidden !important; }',
+          // Le site est servi par `astro dev` (voir webServer dans
+          // playwright.config.ts), qui injecte sa barre d'outils flottante.
+          // Elle se monte après le chargement, donc elle tombe dans la capture
+          // ou non selon le temps qu'a mis la page : les bases committées des
+          // autres tests la contiennent par endroits. Masquée ici pour que ces
+          // deux captures ne dépendent pas de ce hasard — la règle s'applique
+          // même si l'élément n'existe pas encore.
+          'astro-dev-toolbar { display: none !important; }',
+        ].join('\n'),
+      });
+
       await expect(page).toHaveScreenshot(name, {
         fullPage: true,
-        mask: [page.locator('[data-vote-coverage]')],
+        mask: [
+          page.locator('[data-vote-coverage]'),
+          // La photo vient de la fiche de l'élu : ses pixels changent à chaque
+          // ingestion de photos, et une fiche qui en gagne ou en perd une
+          // bascule entre l'image et le placeholder. Sa taille est fixe
+          // (h-16 w-16), donc le masque suffit ici, sans toucher à la hauteur.
+          page.locator('[data-candidate-photo]'),
+        ],
       });
     });
   }
