@@ -417,21 +417,20 @@ export default function ElectionPanorama({
 function CandidateCard({ candidate }: { candidate: PanoramaCandidate }) {
   const name = displayName(candidate);
   const isListOnly = !`${candidate.prenom}${candidate.nom}`.trim();
-  const avatarInitials = isListOnly
-    ? name.charAt(0)
-    : `${candidate.prenom.charAt(0)}${candidate.nom.charAt(0)}`;
 
   const content = (
     <>
-      <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-slate-100 text-sm font-semibold text-slate-500 dark:bg-slate-700 dark:text-slate-400">
+      <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-slate-100 text-slate-400 dark:bg-slate-700 dark:text-slate-500">
         {candidate.hasProfile && candidate.profilePhotoUrl ? (
           <img
             src={candidate.profilePhotoUrl}
             alt=""
+            loading="lazy"
             className="h-10 w-10 rounded-full object-cover"
           />
         ) : (
-          avatarInitials
+          // Placeholder neutre (silhouette, sans genre) si pas de photo.
+          <i className="fa-solid fa-user" aria-hidden="true"></i>
         )}
       </span>
       <div className="min-w-0 flex-1">
