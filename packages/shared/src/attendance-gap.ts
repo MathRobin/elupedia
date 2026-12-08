@@ -33,6 +33,23 @@
 /** En dessous de ce nombre de jours de scrutin, le site n'affiche pas les compteurs. */
 export const MIN_ROLLCALL_DAYS = 10;
 
+/**
+ * Premier jour couvert par le registre de présence ingéré (début de la
+ * législature 10, étape « eurodeputes-presence »). Un mandat qui commence
+ * avant (législatures 8 et 9, ingestion historique des votes) n'a aucune
+ * signature en base : le comparer au registre afficherait tous ses jours de
+ * scrutin « sans signature », ce qui serait faux. Ces mandats sont exclus du
+ * calcul (fiche élu et rapport d'anomalies) par `isMandateCoveredByAttendance`.
+ */
+export const EUROPARL_ATTENDANCE_START_DATE = '2024-07-16';
+
+/** Vrai si le registre de présence ingéré couvre ce mandat `eurodepute`. */
+export function isMandateCoveredByAttendance(mandate: {
+  startDate: string;
+}): boolean {
+  return mandate.startDate >= EUROPARL_ATTENDANCE_START_DATE;
+}
+
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
 
 export interface MandateWindow {

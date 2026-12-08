@@ -54,6 +54,7 @@ yarn workspace @elupedia/e2e exec playwright install chromium   # à faire une f
 
 # Scrutins AN des législatures 14 à 16 (2012-2024), ingestion one-shot hors DAG (voir docs/INGEST.md)
 yarn --cwd packages/ingest ingest:an:votes-history --dry-run   # parse sans écrire ; sans --dry-run : écrit ; législatures en arguments (14 15 16)
+yarn --cwd packages/ingest ingest:europe:history --dry-run   # votes PE des législatures passées : compte sans écrire ; sans --dry-run : écrit ; législatures en arguments (9)
 
 # Ingestion presse (Google Actualités) — deux périmètres distincts, voir docs/DOMAINS.md
 yarn --cwd packages/ingest ingest:press          # parlementaires (députés, sénateurs, eurodéputés)

@@ -16,6 +16,12 @@
  * Sénat prime sur celle du PE), une date de naissance connue quand l'API n'en
  * fournit pas, et le nom/prénom d'un official déjà rattaché.
  *
+ * `upsertHistoricalMep` (législatures passées, run-europe-history.ts) réutilise
+ * le même rapprochement (`resolveMepOfficial`) et n'écrit qu'un mandat
+ * `eurodepute` daté, avec sa législature : ni affiliation (l'API ne publie pas
+ * le groupe d'une législature passée sans résoudre chaque organisation), ni
+ * bureaux. Il ne touche jamais au mandat de la législature en cours.
+ *
  * `upsertMeps` ne voit que les eurodéputés EN EXERCICE (`/meps/show-current`) :
  * un élu qui quitte le Parlement n'est plus dans le lot et son mandat
  * resterait ouvert indéfiniment. `closeDepartedMepMandates` ferme ces mandats
@@ -111,6 +117,89 @@ export async function upsertMep(
 ): Promise<MepUpsertResult> {
   const { mep, detail, nationalPartyLabel } = input;
 
+  const { officialId, created } = await resolveMepOfficial(db, mep, detail);
+
+  if (detail.currentParliamentaryMandate) {
+    const { startDate, endDate } = detail.currentParliamentaryMandate;
+    const existingMandate = await db
+      .select({ id: mandates.id })
+      .from(mandates)
+      .where(
+        and(
+          eq(mandates.officialId, officialId),
+          eq(mandates.type, 'eurodepute'),
+          eq(mandates.startDate, startDate),
+        ),
+      )
+      .limit(1);
+
+    if (existingMandate.length === 0) {
+      await db.insert(mandates).values({
+        officialId,
+        type: 'eurodepute',
+        startDate,
+        endDate,
+        politicalGroup: mep.politicalGroup,
+        legislature: CURRENT_LEGISLATURE,
+      });
+    } else {
+      await db
+        .update(mandates)
+        .set({
+          endDate,
+          politicalGroup: mep.politicalGroup,
+          legislature: CURRENT_LEGISLATURE,
+          updatedAt: new Date(),
+        })
+        .where(eq(mandates.id, existingMandate[0].id));
+    }
+  }
+
+  if (mep.politicalGroup) {
+    await upsertAffiliation(db, {
+      officialId,
+      kind: 'european_group',
+      partyOrGroup: mep.politicalGroup,
+      // L'API ne date pas l'adhésion au groupe : on prend le début du mandat
+      // en cours, à défaut la date du jour.
+      startDate:
+        detail.currentParliamentaryMandate?.startDate ??
+        new Date().toISOString().split('T')[0],
+    });
+  }
+
+  if (nationalPartyLabel && detail.currentNationalPartyStartDate) {
+    await upsertAffiliation(db, {
+      officialId,
+      kind: 'national_party',
+      partyOrGroup: nationalPartyLabel,
+      startDate: detail.currentNationalPartyStartDate,
+    });
+  }
+
+  await writeProvenance(db, {
+    sourceTable: 'officials',
+    sourceRecordId: `europarl:${mep.id}`,
+    sourceName: SOURCE_NAME,
+    sourceUrl: `https://www.europarl.europa.eu/meps/fr/${mep.id}`,
+    legalBasis: LEGAL_BASIS,
+    rawData: { mep, detail, nationalPartyLabel },
+  });
+
+  return { officialId, created };
+}
+
+/**
+ * Fiche d'un eurodéputé : par `europarl_id`, sinon par nom normalisé + date
+ * de naissance exacte parmi les fiches sans `europarl_id` (qui reçoit alors
+ * l'identifiant), sinon une nouvelle fiche. Jamais écrasés : une photo ou une
+ * date de naissance déjà connues. Écriture DB.
+ */
+export async function resolveMepOfficial(
+  db: NeonHttpDatabase,
+  mep: FrenchMep,
+  detail: Pick<MepDetail, 'birthDate'>,
+): Promise<MepUpsertResult> {
   const existingByEuroparlId = await db
     .select({
       id: officials.id,
@@ -186,74 +275,80 @@ export async function upsertMep(
     }
   }
 
-  if (detail.currentParliamentaryMandate) {
-    const { startDate, endDate } = detail.currentParliamentaryMandate;
-    const existingMandate = await db
-      .select({ id: mandates.id })
-      .from(mandates)
-      .where(
-        and(
-          eq(mandates.officialId, officialId),
-          eq(mandates.type, 'eurodepute'),
-          eq(mandates.startDate, startDate),
-        ),
-      )
-      .limit(1);
+  return { officialId, created };
+}
 
-    if (existingMandate.length === 0) {
-      await db.insert(mandates).values({
-        officialId,
-        type: 'eurodepute',
-        startDate,
-        endDate,
-        politicalGroup: mep.politicalGroup,
-        legislature: CURRENT_LEGISLATURE,
-      });
-    } else {
-      await db
-        .update(mandates)
-        .set({
-          endDate,
-          politicalGroup: mep.politicalGroup,
-          legislature: CURRENT_LEGISLATURE,
-          updatedAt: new Date(),
-        })
-        .where(eq(mandates.id, existingMandate[0].id));
-    }
+export interface HistoricalMepInput {
+  mep: FrenchMep;
+  /** Détail lu pour `legislature` (fetchMepDetail(fetch, id, legislature)). */
+  detail: MepDetail;
+  legislature: number;
+}
+
+/**
+ * Eurodéputé d'une législature passée : rattache ou crée sa fiche
+ * (resolveMepOfficial), puis écrit son mandat `eurodepute` de cette
+ * législature (clé : official + type + date de début), avec sa date de fin.
+ * Pas d'affiliation, pas de bureau. Un mandat déjà présent n'est mis à jour
+ * que pour sa date de fin et sa législature : son groupe éventuel est gardé.
+ * Sans mandat publié pour cette législature (`currentParliamentaryMandate`
+ * null), rien n'est écrit et `mandate` vaut false. Écriture DB.
+ */
+export async function upsertHistoricalMep(
+  db: NeonHttpDatabase,
+  input: HistoricalMepInput,
+): Promise<MepUpsertResult & { mandate: boolean }> {
+  const { mep, detail, legislature } = input;
+  if (legislature >= CURRENT_LEGISLATURE) {
+    throw new Error(
+      `upsertHistoricalMep : législature ${legislature} non passée (la ${CURRENT_LEGISLATURE} passe par upsertMep)`,
+    );
+  }
+  const mandate = detail.currentParliamentaryMandate;
+  if (!mandate) {
+    return { officialId: '', created: false, mandate: false };
   }
 
-  if (mep.politicalGroup) {
-    await upsertAffiliation(db, {
-      officialId,
-      kind: 'european_group',
-      partyOrGroup: mep.politicalGroup,
-      // L'API ne date pas l'adhésion au groupe : on prend le début du mandat
-      // en cours, à défaut la date du jour.
-      startDate:
-        detail.currentParliamentaryMandate?.startDate ??
-        new Date().toISOString().split('T')[0],
-    });
-  }
+  const { officialId, created } = await resolveMepOfficial(db, mep, detail);
 
-  if (nationalPartyLabel && detail.currentNationalPartyStartDate) {
-    await upsertAffiliation(db, {
+  const existingMandate = await db
+    .select({ id: mandates.id })
+    .from(mandates)
+    .where(
+      and(
+        eq(mandates.officialId, officialId),
+        eq(mandates.type, 'eurodepute'),
+        eq(mandates.startDate, mandate.startDate),
+      ),
+    )
+    .limit(1);
+
+  if (existingMandate.length === 0) {
+    await db.insert(mandates).values({
       officialId,
-      kind: 'national_party',
-      partyOrGroup: nationalPartyLabel,
-      startDate: detail.currentNationalPartyStartDate,
+      type: 'eurodepute',
+      startDate: mandate.startDate,
+      endDate: mandate.endDate,
+      politicalGroup: null,
+      legislature,
     });
+  } else {
+    await db
+      .update(mandates)
+      .set({ endDate: mandate.endDate, legislature, updatedAt: new Date() })
+      .where(eq(mandates.id, existingMandate[0].id));
   }
 
   await writeProvenance(db, {
     sourceTable: 'officials',
-    sourceRecordId: `europarl:${mep.id}`,
+    sourceRecordId: `europarl:${mep.id}:l${legislature}`,
     sourceName: SOURCE_NAME,
     sourceUrl: `https://www.europarl.europa.eu/meps/fr/${mep.id}`,
     legalBasis: LEGAL_BASIS,
-    rawData: { mep, detail, nationalPartyLabel },
+    rawData: { mep, detail, legislature },
   });
 
-  return { officialId, created };
+  return { officialId, created, mandate: true };
 }
 
 /**

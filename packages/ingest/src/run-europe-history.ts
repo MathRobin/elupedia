@@ -1,0 +1,232 @@
+/**
+ * Ingestion one-shot des votes des législatures européennes passées (9 :
+ * 2019-2024) : eurodéputés français de la législature et leur mandat daté,
+ * puis scrutins par appel nominal et positions des Français, comme l'étape
+ * `eurodeputes-votes` de run-europe.ts.
+ *
+ * Pourquoi à part : run-europe.ts (DAG hebdomadaire) ne lit que la législature
+ * en cours. Une législature close ne change plus : il suffit de l'ingérer une
+ * fois (à relancer si le PE republie, ou pour reprendre les séances dont l'API
+ * a renvoyé 404, jamais marquées).
+ *
+ * Étapes, par législature, chacune isolée par runStep :
+ * - `eurodeputes-l{N}` : `/meps?parliamentary-term=N` (France), puis le détail
+ *   de chacun pour la date de naissance et les dates de mandat ; rattachement
+ *   aux fiches existantes par `europarl_id`, sinon nom + date de naissance
+ *   exacte (upsertHistoricalMep). Sans cette étape, les votes des sortants
+ *   seraient ignorés : seuls les votants qui ont un `europarl_id` sont gardés.
+ * - `eurodeputes-votes-l{N}` : séances plénières de la législature (l'API ne
+ *   filtre que par année : les séances sont bornées par EUROPARL_LEGISLATURES),
+ *   puis upsertEuropeVotes. Les séances déjà marquées sont sautées sans appel.
+ *
+ * Effets de bord à connaître :
+ * - L'étape « votes » écrit un scrutin par décision nominative, pour tous les
+ *   votants (le filtre sur les Français ne porte que sur `votes`) : environ
+ *   21 000 scrutins pour la législature 9. Les jours de scrutin servent au
+ *   calcul de l'écart de participation, qui ne regarde que les mandats couverts
+ *   par le registre de présence (EUROPARL_ATTENDANCE_START_DATE).
+ * - Les séances de janvier à avril 2024 (fin de la législature 9) sont déjà
+ *   en base via run-europe.ts : elles sont sautées.
+ *
+ * `dryRun` : n'ouvre aucune connexion à la base et n'appelle ni le détail des
+ * eurodéputés ni les décisions ; journalise le nombre d'eurodéputés et de
+ * séances. Lancé par main-europe-history.ts.
+ */
+import { createDb } from '@elupedia/shared';
+import { logger } from './logger.js';
+import { withRetry } from './utils/retry.js';
+import { type StepResult, runStep, printSummary } from './run-helpers.js';
+import {
+  EUROPARL_LEGISLATURES,
+  HISTORICAL_EUROPARL_LEGISLATURES,
+  fetchFrenchMepsForTerm,
+  fetchMepDetail,
+} from './sources/parlement-europeen.js';
+import {
+  fetchPlenarySittings,
+  fetchRollcallDecisions,
+  type PlenarySitting,
+} from './sources/parlement-europeen-votes.js';
+import { upsertHistoricalMep } from './upsert/meps.js';
+import { upsertEuropeVotes } from './upsert/europe-votes.js';
+
+// Limite documentée de l'API : 500 requêtes / 5 min par endpoint, soit
+// 600 ms en moyenne soutenue. Les décisions d'une séance pèsent jusqu'à 6 Mo.
+const DEFAULT_RATE_LIMIT_DELAY_MS = 700;
+
+export interface EuropeHistoryOptions {
+  /** Législatures à ingérer ; toutes celles de HISTORICAL_EUROPARL_LEGISLATURES par défaut. */
+  legislatures?: readonly number[];
+  dryRun?: boolean;
+  fetchFn?: typeof fetch;
+  /** Pause après chaque appel à l'API (0 dans les tests). */
+  rateLimitDelayMs?: number;
+}
+
+function sleep(ms: number): Promise<void> {
+  return ms > 0
+    ? new Promise((resolve) => setTimeout(resolve, ms))
+    : Promise.resolve();
+}
+
+/**
+ * Séances plénières dont la date tombe dans les bornes de la législature.
+ * Pur : sert au tri des séances renvoyées année par année.
+ */
+export function sittingsInLegislature(
+  sittings: readonly PlenarySitting[],
+  legislature: number,
+): PlenarySitting[] {
+  const bounds = EUROPARL_LEGISLATURES[legislature];
+  if (!bounds) {
+    throw new Error(`Législature européenne inconnue : ${legislature}`);
+  }
+  return sittings.filter(
+    (sitting) =>
+      sitting.date >= bounds.start &&
+      (bounds.end === null || sitting.date <= bounds.end),
+  );
+}
+
+/** Années civiles couvertes par une législature close. */
+export function legislatureYears(legislature: number): number[] {
+  const bounds = EUROPARL_LEGISLATURES[legislature];
+  if (!bounds || bounds.end === null) {
+    throw new Error(`Législature européenne close inconnue : ${legislature}`);
+  }
+  const years: number[] = [];
+  const first = Number(bounds.start.slice(0, 4));
+  const last = Number(bounds.end.slice(0, 4));
+  for (let year = first; year <= last; year++) years.push(year);
+  return years;
+}
+
+export async function runEuropeHistory(
+  options: EuropeHistoryOptions = {},
+): Promise<StepResult[]> {
+  const legislatures = options.legislatures ?? HISTORICAL_EUROPARL_LEGISLATURES;
+  const fetchFn = options.fetchFn ?? fetch;
+  const delayMs = options.rateLimitDelayMs ?? DEFAULT_RATE_LIMIT_DELAY_MS;
+  const invalid = legislatures.filter(
+    (legislature) => !HISTORICAL_EUROPARL_LEGISLATURES.includes(legislature),
+  );
+  if (invalid.length > 0) {
+    throw new Error(
+      `Législature(s) européenne(s) non prise(s) en charge : ${invalid.join(', ')} (disponibles : ${HISTORICAL_EUROPARL_LEGISLATURES.join(', ')} ; la législature en cours passe par ingest:europe)`,
+    );
+  }
+
+  const db = options.dryRun ? null : createDb();
+  const results: StepResult[] = [];
+
+  for (const legislature of legislatures) {
+    logger.info(`=== Parlement européen, législature ${legislature} ===`);
+
+    const mepsSource = `eurodeputes-l${legislature}`;
+    results.push(
+      await runStep(mepsSource, async () => {
+        const meps = await withRetry(
+          () => fetchFrenchMepsForTerm(fetchFn, legislature),
+          { source: `parlement-europeen-meps-l${legislature}` },
+        );
+        await sleep(delayMs);
+        logger.info(`  ${meps.length} eurodéputés français`);
+        if (!db) {
+          return { source: mepsSource, created: 0, updated: 0, durationMs: 0 };
+        }
+
+        let created = 0;
+        let linked = 0;
+        let withoutMandate = 0;
+        let errors = 0;
+        for (const mep of meps) {
+          try {
+            const detail = await withRetry(
+              () => fetchMepDetail(fetchFn, mep.id, legislature),
+              { source: `parlement-europeen-mep-${mep.id}` },
+            );
+            await sleep(delayMs);
+            const result = await upsertHistoricalMep(db, {
+              mep,
+              detail,
+              legislature,
+            });
+            if (!result.mandate) withoutMandate++;
+            else if (result.created) created++;
+            else linked++;
+          } catch (error) {
+            errors++;
+            logger.error(
+              `  MEP ${mep.id} (${mep.givenName} ${mep.familyName}) : ${error}`,
+            );
+          }
+        }
+        if (withoutMandate > 0) {
+          logger.warn(
+            `  ${withoutMandate} eurodéputé(s) sans mandat publié pour la législature ${legislature} : ignoré(s)`,
+          );
+        }
+        // created = fiches créées, updated = fiches existantes rattachées.
+        return {
+          source: mepsSource,
+          created,
+          updated: linked,
+          durationMs: 0,
+          error: errors > 0 ? `${errors} erreur(s)` : undefined,
+        };
+      }),
+    );
+
+    const votesSource = `eurodeputes-votes-l${legislature}`;
+    results.push(
+      await runStep(votesSource, async () => {
+        const all: PlenarySitting[] = [];
+        for (const year of legislatureYears(legislature)) {
+          const yearSittings = await withRetry(
+            () => fetchPlenarySittings(fetchFn, year),
+            { source: `parlement-europeen-meetings-${year}` },
+          );
+          all.push(...yearSittings);
+          await sleep(delayMs);
+        }
+        const sittings = sittingsInLegislature(all, legislature);
+        logger.info(
+          `  ${sittings.length} séances plénières (${sittings[0]?.date ?? '—'} → ${sittings[sittings.length - 1]?.date ?? '—'})`,
+        );
+        if (!db) {
+          return { source: votesSource, created: 0, updated: 0, durationMs: 0 };
+        }
+
+        const upsert = await upsertEuropeVotes(db, sittings, async (id) => {
+          const decisions = await withRetry(
+            () => fetchRollcallDecisions(fetchFn, id),
+            { source: `parlement-europeen-decisions-${id}` },
+          );
+          await sleep(delayMs);
+          return decisions;
+        });
+        if (upsert.sittingsNotPublished > 0) {
+          logger.warn(
+            `  ${upsert.sittingsNotPublished} séance(s) sans décisions publiées (404) : non marquées, à reprendre par un nouveau run`,
+          );
+        }
+        // created = scrutins, updated = votes individuels.
+        return {
+          source: votesSource,
+          created: upsert.ballots,
+          updated: upsert.votes,
+          durationMs: 0,
+        };
+      }),
+    );
+  }
+
+  printSummary(
+    options.dryRun
+      ? 'Votes PE historiques (dry-run, rien écrit)'
+      : 'Votes PE historiques',
+    results,
+    logger,
+  );
+  return results;
+}

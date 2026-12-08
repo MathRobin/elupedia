@@ -16,6 +16,12 @@
  * - jours signés : `europarl_attendance` ;
  * - jours avec position exprimée : `votes` joints à ces scrutins.
  *
+ * Mandats retenus : ceux que couvre le registre de présence ingéré
+ * (`isMandateCoveredByAttendance`, début au 16/07/2024 ou après). Les mandats
+ * des législatures 8 et 9, écrits par l'ingestion historique des votes
+ * (run-europe-history.ts), n'ont aucune signature en base : ils sont exclus,
+ * sinon tous leurs jours de scrutin passeraient pour « sans signature ».
+ *
  * Anomalies remontées :
  * - un mandat `eurodepute` sans `officials.europarl_id` : aucun rapprochement
  *   possible avec les listes du Parlement, l'élu est sorti du calcul et son
@@ -33,6 +39,7 @@ import {
   votes,
   europarlAttendance,
   computeMepGap,
+  isMandateCoveredByAttendance,
   type MandateWindow,
   type MepAttendanceGap,
 } from '@elupedia/shared';
@@ -187,7 +194,7 @@ export async function loadMepGapInputs(
 
   return {
     rollcallDays: rollcallRows.map((row) => row.date),
-    meps: mandateRows.map((row) => ({
+    meps: mandateRows.filter(isMandateCoveredByAttendance).map((row) => ({
       officialId: row.officialId,
       name: `${row.firstName} ${row.lastName}`,
       europarlId: row.europarlId,

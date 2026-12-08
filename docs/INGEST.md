@@ -56,6 +56,16 @@ yarn --cwd packages/ingest ingest:an:votes-history 15 16       # seulement celle
 
 Scrutins, votes nominatifs et positions de groupe de 2012 à 2024 (~1,19 million de votes). Ingestion unique, hors DAG : les archives sont figées. Prérequis : la migration `0047_votes_group_name` appliquée, et les fiches des anciens députés présentes (étape `deputes` de `ingest:an`). Idempotent. Code de sortie 1 si une législature échoue ; les autres sont quand même traitées. Détail et limites dans `docs/DOMAINS.md`, « Votes et scrutins ».
 
+### `ingest:europe:history` — votes PE des législatures passées (one-shot)
+
+```bash
+yarn --cwd packages/ingest ingest:europe:history --dry-run   # compte eurodéputés et séances, n'écrit rien, n'ouvre pas la base
+yarn --cwd packages/ingest ingest:europe:history             # toutes les législatures prises en charge (9)
+yarn --cwd packages/ingest ingest:europe:history 9           # seulement celle-ci
+```
+
+Pour chaque législature : étape `eurodeputes-l{N}` (eurodéputés français de la législature, rattachés aux fiches existantes par `europarl_id`, sinon nom + date de naissance exacte, ou nouvelle fiche ; un mandat `eurodepute` daté avec sa législature, sans affiliation), puis `eurodeputes-votes-l{N}` (scrutins par appel nominal des séances de la législature et positions des eurodéputés français, comme l'étape `eurodeputes-votes`). Législature 9 : 90 eurodéputés, 273 séances (dry-run du 08/12/2026) ; ~21 200 scrutins et ~400 appels à 700 ms. Ingestion unique, hors DAG : une législature close ne change plus. Idempotent. Une séance dont l'API renvoie 404 n'est pas marquée : relancer la commande la reprend. Code de sortie 1 si une étape échoue. Détail dans `docs/DOMAINS.md`, « Eurodéputés », « Votes des législatures passées ».
+
 ### `ingest:an:partial` — AN partielle (activité)
 
 ```bash

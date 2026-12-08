@@ -7,7 +7,7 @@ import type {
   PlenarySitting,
   RollcallDecision,
 } from '../sources/parlement-europeen-votes.js';
-import { isSittingFinal } from './europe-votes.js';
+import { isSittingFinal, legislatureForDate } from './europe-votes.js';
 
 vi.mock('../logger.js', () => ({
   logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() },
@@ -77,7 +77,53 @@ describe('isSittingFinal', () => {
   });
 });
 
+describe('legislatureForDate', () => {
+  it('maps a sitting date to its European legislature', () => {
+    expect(legislatureForDate('2019-07-02')).toBe(9);
+    expect(legislatureForDate('2024-04-25')).toBe(9);
+    expect(legislatureForDate('2024-07-16')).toBe(10);
+    expect(legislatureForDate('2026-11-26')).toBe(10);
+  });
+});
+
 describe('upsertEuropeVotes', () => {
+  it('never marks a sitting whose decisions are not published (404 → null)', async () => {
+    const { db, store } = createMockDb();
+    const { upsertEuropeVotes } = await import('./europe-votes.js');
+    const oldSitting: PlenarySitting = {
+      id: 'MTG-PL-2021-01-19',
+      date: '2021-01-19',
+    };
+    const fetchDecisions = vi.fn().mockResolvedValue(null);
+
+    const summary = await upsertEuropeVotes(
+      db as never,
+      [oldSitting],
+      fetchDecisions,
+    );
+    expect(summary.sittingsNotPublished).toBe(1);
+    expect(store.data_provenance).toHaveLength(0);
+    expect(store.ballots).toHaveLength(0);
+
+    // Redemandée au run suivant : un 404 peut être transitoire.
+    await upsertEuropeVotes(db as never, [oldSitting], fetchDecisions);
+    expect(fetchDecisions).toHaveBeenCalledTimes(2);
+  });
+
+  it('points the provenance of a legislature 9 sitting to its own minutes', async () => {
+    const { db, store } = createMockDb();
+    const { upsertEuropeVotes } = await import('./europe-votes.js');
+    await upsertEuropeVotes(
+      db as never,
+      [{ id: 'MTG-PL-2021-01-20', date: '2021-01-20' }],
+      async () => [],
+    );
+    expect(store.data_provenance[0]).toMatchObject({
+      sourceUrl:
+        'https://www.europarl.europa.eu/doceo/document/PV-9-2021-01-20-VOT_FR.html',
+    });
+  });
+
   it('creates ballots and votes only for French MEPs, ignoring other voters', async () => {
     const marieId = 'official-marie';
     const { db, store } = createMockDb({

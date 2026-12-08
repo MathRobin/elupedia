@@ -432,3 +432,127 @@ describe('closeDepartedMepMandates', () => {
     expect(updates).toHaveLength(0);
   });
 });
+
+describe('upsertHistoricalMep', () => {
+  const glucksmann: FrenchMep = {
+    id: '197694',
+    familyName: 'Glucksmann',
+    givenName: 'Raphaël',
+    politicalGroup: null,
+  };
+  const legislature9Detail: MepDetail = {
+    id: '197694',
+    birthDate: '1979-10-15',
+    currentParliamentaryMandate: {
+      startDate: '2019-07-02',
+      endDate: '2024-07-15',
+    },
+    currentNationalPartyOrgId: null,
+    currentNationalPartyStartDate: null,
+    offices: [],
+  };
+
+  it('adds a dated mandate of the past legislature to an official already linked by europarl_id', async () => {
+    const { db, store } = createMockDb([
+      [{ id: 'official-glucksmann', birthDate: '1979-10-15', photoUrl: 'x' }], // officials by europarl_id
+      [], // mandates (aucun mandat 2019-07-02)
+      [], // data_provenance
+    ]);
+    const { upsertHistoricalMep } = await import('./meps.js');
+
+    const result = await upsertHistoricalMep(db as never, {
+      mep: glucksmann,
+      detail: legislature9Detail,
+      legislature: 9,
+    });
+
+    expect(result).toEqual({
+      officialId: 'official-glucksmann',
+      created: false,
+      mandate: true,
+    });
+    expect(store.officials).toHaveLength(0);
+    expect(store.mandates).toEqual([
+      expect.objectContaining({
+        officialId: 'official-glucksmann',
+        type: 'eurodepute',
+        startDate: '2019-07-02',
+        endDate: '2024-07-15',
+        legislature: 9,
+        politicalGroup: null,
+      }),
+    ]);
+    // Aucune affiliation : le groupe d'une législature passée n'est pas publié.
+    expect(store.affiliations).toHaveLength(0);
+    expect(store.data_provenance[0]).toMatchObject({
+      sourceRecordId: 'europarl:197694:l9',
+    });
+  });
+
+  it('links a former MEP to an existing deputy record by name and exact birth date', async () => {
+    const formerDeputy = {
+      id: 'official-deputy',
+      firstName: 'Jean-Luc',
+      lastName: 'MÉLENCHON',
+      photoUrl: 'https://an.example/photo.jpg',
+    };
+    const { db, store } = createMockDb([
+      [], // officials by europarl_id
+      [formerDeputy], // candidates by birth date
+      [], // mandates
+      [], // data_provenance
+    ]);
+    const { upsertHistoricalMep } = await import('./meps.js');
+
+    const result = await upsertHistoricalMep(db as never, {
+      mep: {
+        id: '96742',
+        familyName: 'Mélenchon',
+        givenName: 'Jean-Luc',
+        politicalGroup: null,
+      },
+      detail: {
+        ...legislature9Detail,
+        id: '96742',
+        birthDate: '1951-08-19',
+        currentParliamentaryMandate: {
+          startDate: '2014-07-01',
+          endDate: '2017-06-18',
+        },
+      },
+      legislature: 8,
+    });
+
+    expect(result.created).toBe(false);
+    expect(result.officialId).toBe('official-deputy');
+    expect(store.officials).toHaveLength(0);
+    expect(store.mandates[0]).toMatchObject({ legislature: 8 });
+  });
+
+  it('writes nothing when the MEP has no mandate published for that legislature', async () => {
+    const { db, store } = createMockDb([]);
+    const { upsertHistoricalMep } = await import('./meps.js');
+
+    const result = await upsertHistoricalMep(db as never, {
+      mep: glucksmann,
+      detail: { ...legislature9Detail, currentParliamentaryMandate: null },
+      legislature: 9,
+    });
+
+    expect(result.mandate).toBe(false);
+    expect(store.officials).toHaveLength(0);
+    expect(store.mandates).toHaveLength(0);
+  });
+
+  it('refuses the current legislature, handled by upsertMep', async () => {
+    const { db } = createMockDb([]);
+    const { upsertHistoricalMep } = await import('./meps.js');
+    await expect(
+      upsertHistoricalMep(db as never, {
+        mep: glucksmann,
+        detail: legislature9Detail,
+        legislature: 10,
+      }),
+    ).rejects.toThrow('non passée');
+  });
+});

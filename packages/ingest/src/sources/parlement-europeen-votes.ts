@@ -14,7 +14,12 @@
  * Pièges :
  * - Seuls les votes électroniques nominatifs ont des positions
  *   individuelles ; les autres méthodes sont filtrées.
- * - Une séance sans vote renvoie 404 sur /decisions : traité comme vide.
+ * - Une séance sans vote renvoie 404 sur /decisions, mais l'API renvoie aussi
+ *   des 404 TRANSITOIRES sous charge (30 séances avec votes sur 400, constaté
+ *   le 08/12/2026 en parcourant les législatures 9 et 10 ; toutes répondaient
+ *   200 une fois réinterrogées). Un 404 est donc rendu comme `null`
+ *   (« non publié pour l'instant »), jamais comme une séance vide : l'appelant
+ *   ne doit pas marquer la séance comme traitée.
  * - Les absents ne figurent nulle part (pas de position « absent »).
  * - Ordre des paramètres : `fetchFn` d'abord, puis l'identifiant.
  *
@@ -43,10 +48,31 @@ function jsonLdUrl(path: string): string {
   return `${API_BASE}${path}${path.includes('?') ? '&' : '?'}format=application%2Fld%2Bjson`;
 }
 
-const MeetingSchema = z.object({
-  activity_id: z.string(),
-  activity_date: z.string(),
-});
+// La date d'une séance est publiée sous deux formes : `activity_date`
+// ("2021-01-18") pour les séances depuis 2020, `eli-dl:activity_date`
+// ({ "@value": "2019-01-14T00:00:00+01:00" }) pour celles de 2019 et avant
+// (relevé le 08/12/2026). Les 10 premiers caractères donnent la date locale.
+const MeetingSchema = z
+  .object({
+    activity_id: z.string(),
+    activity_date: z.string().optional(),
+    'eli-dl:activity_date': z.object({ '@value': z.string() }).optional(),
+  })
+  .transform((meeting, ctx) => {
+    const raw =
+      meeting.activity_date ?? meeting['eli-dl:activity_date']?.['@value'];
+    if (!raw) {
+      ctx.addIssue({
+        code: 'custom',
+        message: `séance ${meeting.activity_id} sans date`,
+      });
+      return z.NEVER;
+    }
+    return {
+      activity_id: meeting.activity_id,
+      activity_date: raw.slice(0, 10),
+    };
+  });
 
 const MeetingListSchema = z.object({ data: z.array(MeetingSchema) });
 
@@ -127,16 +153,16 @@ function pickLabel(label: Record<string, string> | undefined): string {
  * Ne garde que les décisions à vote nominatif (VOTE_ELECTRONIC_ROLLCALL) :
  * les autres méthodes de vote (main levée...) ne publient qu'un résultat
  * agrégé, sans position individuelle exploitable (cf. investigation M24T4).
- * Renvoie [] sur 404 (séance sans vote), lève sur les autres erreurs HTTP.
+ * Renvoie null sur 404 : séance sans vote OU 404 transitoire de l'API, les
+ * deux sont indiscernables (voir l'en-tête). Lève sur les autres erreurs HTTP.
  */
 export async function fetchRollcallDecisions(
   fetchFn: typeof fetch = fetch,
   sittingId: string,
-): Promise<RollcallDecision[]> {
+): Promise<RollcallDecision[] | null> {
   const response = await fetchFn(jsonLdUrl(`/meetings/${sittingId}/decisions`));
   if (response.status === 404) {
-    // Une séance sans vote (ex. séance solennelle) n'a pas d'endpoint decisions.
-    return [];
+    return null;
   }
   if (!response.ok) {
     throw new Error(

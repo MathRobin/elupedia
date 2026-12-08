@@ -51,6 +51,8 @@ export {
 export {
   computeMepGap,
   MIN_ROLLCALL_DAYS,
+  EUROPARL_ATTENDANCE_START_DATE,
+  isMandateCoveredByAttendance,
   type MandateWindow,
   type MepDays,
   type MepAttendanceGap,
