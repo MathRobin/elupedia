@@ -232,6 +232,7 @@ Relevé lors de la vérification des chiffres du guide (`docs/livre-guide/02-chi
 - `api/og/scrutin/[id].png.ts` et `components/BallotsList.tsx` : « Adopté » = `pour > contre` sur les votes stockés, pas un résultat officiel ; une égalité est « Rejeté ».
 - `pages/docs/oembed.astro` : le corps de réponse d'exemple est en dur (« Manuel Bompard ») alors que le slug est dynamique.
 - `pages/sitemap-elus.xml.ts` : pas de découpage, limite du protocole 50 000 URLs.
+- `pages/elus/[slug]/index.astro` : le surlignage de la section courante dans le sommaire observe la bande 10–20 % de la hauteur de fenêtre (`rootMargin: '-10% 0px -80% 0px'`) et ne réagit qu'à l'entrée d'une section. Une section plus courte que cette bande, ou atteinte par un clic d'ancre qui place son haut en haut de fenêtre, ne déclenche rien : le sommaire continue de désigner la précédente. Observé sur « Transparence » et « Parrainages ».
 - `pages/elus/[slug]/index.astro` : requête `communeElectionRows` redondante ; type `Interest` référencé sans import (invisible pour tsc) ; `sectionDates.votes` calculé après `slice(0, 20)` ; alt/crédit de l'icône GPS incohérents.
 - `pages/scrutins/[id].astro` et `upsert/votes.ts` : législature « 17 » en dur dans l'URL AN.
 - `pages/elections/[type]/[id].astro` : pour les sénatoriales, candidats filtrés par année seule (`2026-2` = `2026-1`).

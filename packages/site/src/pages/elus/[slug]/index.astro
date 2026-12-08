@@ -18,6 +18,13 @@
  * - Règle d'affichage : aucune section vide ; chaque section est conditionnée
  *   au type de mandat (isParliamentary, isEurodepute, isMaire) et à la
  *   présence de données.
+ * - Le sommaire est écrit deux fois : `#toc-inline` (libellés entiers) et
+ *   `#toc-sticky` (libellés abrégés, barre collante). Toute section ajoutée
+ *   doit entrer dans les deux, dans l'ordre du document, avec la même
+ *   condition d'affichage que la section elle-même — sinon le sommaire
+ *   renvoie vers une ancre absente. tests/site-deputy-page-toc.test.js
+ *   compare les trois listes. Le surlignage de la section courante lit ses
+ *   ancres dans `#toc-inline`, il n'y a donc rien à y déclarer.
  * - « Écart de participation » (eurodéputés) : deux compteurs et leur total de
  *   référence, calculés à l'affichage par `computeMepGap` sur la fenêtre du
  *   mandat européen. Masquée tant que `europarl_attendance` est vide (sinon
@@ -1272,10 +1279,12 @@ for (const sp of deputySponsorships) {
         <li><a href="#electoral" class="text-slate-600 hover:text-indigo-600 transition-colors no-underline dark:text-slate-400 dark:hover:text-indigo-400">Historique électoral</a></li>
         {municipalElectionsData.length > 0 && <li><a href="#electoral-municipal" class="text-slate-600 hover:text-indigo-600 transition-colors no-underline dark:text-slate-400 dark:hover:text-indigo-400">Historique électoral municipal</a></li>}
         {deputyCampaignAccounts.length > 0 && <li><a href="#financement" class="text-slate-600 hover:text-indigo-600 transition-colors no-underline dark:text-slate-400 dark:hover:text-indigo-400">Financement</a></li>}
+        {deputySponsorships.length > 0 && <li><a href="#parrainages" class="text-slate-600 hover:text-indigo-600 transition-colors no-underline dark:text-slate-400 dark:hover:text-indigo-400">Parrainages et engagements</a></li>}
         <li><a href="#interets" class="text-slate-600 hover:text-indigo-600 transition-colors no-underline dark:text-slate-400 dark:hover:text-indigo-400">Intérêts déclarés</a></li>
         {showAffiliationsAndVotes && <li><a href="#votes" class="text-slate-600 hover:text-indigo-600 transition-colors no-underline dark:text-slate-400 dark:hover:text-indigo-400">Historique des votes</a></li>}
         {europarlGap && <li><a href="#participation" class="text-slate-600 hover:text-indigo-600 transition-colors no-underline dark:text-slate-400 dark:hover:text-indigo-400">Écart de participation</a></li>}
         <li><a href="#presse" class="text-slate-600 hover:text-indigo-600 transition-colors no-underline dark:text-slate-400 dark:hover:text-indigo-400">Dans la presse</a></li>
+        {(deputyFactChecks.length > 0 || deputy.factchecksCheckedAt) && <li><a href="#factchecks" class="text-slate-600 hover:text-indigo-600 transition-colors no-underline dark:text-slate-400 dark:hover:text-indigo-400">Vérification des faits</a></li>}
         <li><a href="#liens" class="text-slate-600 hover:text-indigo-600 transition-colors no-underline dark:text-slate-400 dark:hover:text-indigo-400">Liens extérieurs</a></li>
       </ul>
     </nav>
@@ -1319,10 +1328,12 @@ for (const sp of deputySponsorships) {
           <li><a href="#electoral" class="text-slate-500 hover:text-indigo-600 transition-colors no-underline dark:text-slate-400 dark:hover:text-indigo-400">Électoral</a></li>
           {municipalElectionsData.length > 0 && <li><a href="#electoral-municipal" class="text-slate-500 hover:text-indigo-600 transition-colors no-underline dark:text-slate-400 dark:hover:text-indigo-400">Électoral municipal</a></li>}
           {deputyCampaignAccounts.length > 0 && <li><a href="#financement" class="text-slate-500 hover:text-indigo-600 transition-colors no-underline dark:text-slate-400 dark:hover:text-indigo-400">Financement</a></li>}
+          {deputySponsorships.length > 0 && <li><a href="#parrainages" class="text-slate-500 hover:text-indigo-600 transition-colors no-underline dark:text-slate-400 dark:hover:text-indigo-400">Parrainages</a></li>}
           <li><a href="#interets" class="text-slate-500 hover:text-indigo-600 transition-colors no-underline dark:text-slate-400 dark:hover:text-indigo-400">Intérêts</a></li>
           {showAffiliationsAndVotes && <li><a href="#votes" class="text-slate-500 hover:text-indigo-600 transition-colors no-underline dark:text-slate-400 dark:hover:text-indigo-400">Votes</a></li>}
           {europarlGap && <li><a href="#participation" class="text-slate-500 hover:text-indigo-600 transition-colors no-underline dark:text-slate-400 dark:hover:text-indigo-400">Participation</a></li>}
           <li><a href="#presse" class="text-slate-500 hover:text-indigo-600 transition-colors no-underline dark:text-slate-400 dark:hover:text-indigo-400">Presse</a></li>
+          {(deputyFactChecks.length > 0 || deputy.factchecksCheckedAt) && <li><a href="#factchecks" class="text-slate-500 hover:text-indigo-600 transition-colors no-underline dark:text-slate-400 dark:hover:text-indigo-400">Vérifications</a></li>}
           <li><a href="#liens" class="text-slate-500 hover:text-indigo-600 transition-colors no-underline dark:text-slate-400 dark:hover:text-indigo-400">Liens</a></li>
         </ul>
       </div>
@@ -2628,11 +2639,14 @@ for (const sp of deputySponsorships) {
       );
       visibilityObserver.observe(tocInline);
 
-      const sectionIds = [
-        'mandat', 'transparence', 'coordonnees', 'affiliations', 'collaborateurs',
-        'activite', 'commissions', 'electoral', 'financement',
-        'interets', 'votes', 'presse', 'liens',
-      ];
+      // Les sections suivies sont lues depuis les liens du sommaire, et non
+      // listées ici : une liste codée en dur se désynchronise du sommaire dès
+      // qu'une section est ajoutée, et la section surlignée reste alors la
+      // précédente pendant toute la traversée de la nouvelle.
+      const sectionIds = Array.from(tocInline.querySelectorAll('a'))
+        .map((a) => a.getAttribute('href'))
+        .filter((href): href is string => href !== null && href.startsWith('#'))
+        .map((href) => href.slice(1));
 
       let currentId = '';
 
