@@ -41,6 +41,14 @@ export {
   type BallotSourceLink,
 } from './ballot-sources.js';
 export {
+  ballotChamber,
+  isInM23ComparisonPerimeter,
+  BALLOT_AN_ID_PREFIXES,
+  BALLOT_CHAMBER_LABELS,
+  M23_COMPARISON_CHAMBERS,
+  type BallotChamber,
+} from './ballot-chamber.js';
+export {
   computeMepGap,
   MIN_ROLLCALL_DAYS,
   type MandateWindow,
