@@ -316,6 +316,21 @@ Investigation préalable à la milestone M23 : permettre au lecteur de comparer 
   - ou ouvrir le périmètre aux votes du Sénat et du Parlement européen (+ Retailleau, + Glucksmann) ;
 - archivage tiers des extraits en place avant toute citation (étape 2).
 
+### Votes du Sénat dans le périmètre de comparaison
+
+Le 08/12/2026, le board a décidé d'ouvrir la comparaison aux votes du Sénat, en plus de ceux de l'AN. Le Parlement européen est traité à part.
+
+- **Code** : `packages/shared/src/ballot-chamber.ts`. `ballotChamber()` lit la chambre d'un scrutin sur le préfixe de `ballots.an_id` : `scrutin-` pour l'AN, `senat-scrutin-` pour le Sénat, `europarl-vote-` pour le PE. `ballots.type` ne sert pas à cela : « ordinaire » existe dans les deux chambres. `M23_COMPARISON_CHAMBERS` (AN, Sénat) fixe le périmètre et `isInM23ComparisonPerimeter()` l'applique. Les scrutins AN y entrent tous, quelle que soit la législature, avec le même traitement qu'avant. Aucune page ne l'utilise encore (M23T6 est reporté).
+- **Profondeur en base** (mesurée le 08/12/2026 sur la page publique /votes et sur l'open data du Sénat) : 1 842 scrutins, du 15/10/2020 au 07/12/2026, soit les sessions 2020-2021 à 2026-2027 (`SENAT_VOTE_SESSIONS` dans `run-senat.ts`). Le Sénat en publie 1 846 sur ces sessions. Il en manque 4 : n° 202 et 203 de la session 2022-2023, n° 87 et 101 de la session 2023-2024. Leur JSON de votes renvoie une 404 chez le Sénat, et `senat-scrutins.ts` saute tout scrutin dont le JSON échoue. Les intervalles sans scrutin correspondent aux intersessions d'été et à la suspension des travaux de mars à juillet 2022 (élections présidentielle et législatives). Aucun autre trou n'a été constaté.
+
+  | Session  | 2020-21 | 2021-22 | 2022-23 | 2023-24 | 2024-25 | 2025-26 | 2026-27 (au 07/12) |
+  | -------- | ------- | ------- | ------- | ------- | ------- | ------- | ------------------ |
+  | Scrutins | 190     | 153     | 331     | 213     | 367     | 340     | 248                |
+
+- **Candidats déclarés concernés** : un seul a des votes Sénat dans nos données, Bruno Retailleau, présent dans 1 469 scrutins entre 2020 et 2026 (positions pour, contre ou abstention dans 1 449 cas, « non-votant » dans 20). Il n'a pas siégé du 21/10/2024 au 12/11/2025, pendant ses fonctions ministérielles. Jean-Luc Mélenchon a été sénateur jusqu'au 07/01/2010 : ses votes, publiés par le Sénat pour les sessions 2006-2007 à 2009-2010, ne sont pas ingérés. Aucun autre déclaré, ni aucune candidature secondaire, n'apparaît dans la liste des sénateurs (ODSEN_GENERAL).
+- **Lecture d'un vote du Sénat, à reprendre en M23T6** : le JSON du Sénat liste tous les sénateurs en exercice à chaque scrutin. « Non-votant » (`n`) y est affiché comme « absent » sur le site. Lors d'un scrutin public ordinaire, les bulletins sont souvent déposés par un sénateur pour l'ensemble de son groupe. La position enregistrée au nom d'un sénateur peut donc être celle de son groupe, sauf s'il a fait connaître une position différente. Cette limite de lecture doit être visible à côté des votes Sénat, comme celle sur l'intention de vote déjà prévue en M23T6.
+- **Historique plus ancien** : le Sénat publie les scrutins et les votes nominatifs, dans le même format, depuis la session 2006-2007. Le parseur actuel lit sans erreur les index 2006 à 2019. L'ingestion de ces sessions est soumise à la décision du board.
+
 ## Résultats électoraux détaillés
 
 - **Tables** : `municipal_elections`, `municipal_candidates`, `legislative_elections`, `legislative_candidates`, `senatorial_elections`, `senatorial_candidates`

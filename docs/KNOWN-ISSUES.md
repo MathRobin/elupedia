@@ -203,6 +203,7 @@ Relevé lors de la vérification des chiffres du guide (`docs/livre-guide/02-chi
 - `sources/wikidata-mayor-photos.ts` requête `ps:P39 wd:Q382617` sans sous-classes alors que `DOMAINS.md` parle de « sous-classes de Q382844 » : l'un des deux est faux.
 - `ActivityItem` vit dans `sources/an-activite.ts` alors qu'il est partagé AN/Sénat/PE (place logique : `schemas.ts`).
 - `sources/senat.ts` et `sources/senat-adresses.ts` exportent chacun un `GENERAL_URL` identique.
+- `sources/senat-scrutins.ts` : un scrutin dont le JSON de votes est en erreur est sauté en entier, intitulé compris. Au 08/12/2026, 4 scrutins publiés dans l'index manquent pour cette raison (404 chez le Sénat) : n° 202 et 203 de la session 2022-2023, n° 87 et 101 de la session 2023-2024.
 
 ## Annuaires de groupes parlementaires (M25)
 
