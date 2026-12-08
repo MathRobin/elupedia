@@ -9,7 +9,8 @@
  *   manifestations du document, dont le XML français
  *   `distribution/reds_iPlPv_Rcv/…/PV-8-…-RCV-FNL_fr.xml` ;
  * - ce lien `data.europarl.europa.eu/distribution/…` redirige (302) vers
- *   `redmapl3.europarl.europa.eu` et sert le XML (200). Le site `doceo`
+ *   `redmapl3.europarl.europa.eu` et sert le XML (200), à condition de ne pas
+ *   envoyer `Accept-Language: *` (500, voir fetchRcvXml). Le site `doceo`
  *   répond 202 sans corps aux clients non navigateurs : il n'est pas utilisé.
  *
  * Format, deux variantes dans la même législature (relevées sur les 230
@@ -95,12 +96,18 @@ export async function fetchRcvXmlUrl(
   throw new Error(`${id} : pas de manifestation XML française`);
 }
 
-/** Télécharge un XML RCV (redirection suivie). Lève sur erreur HTTP. */
+/**
+ * Télécharge un XML RCV (redirection suivie). Lève sur erreur HTTP.
+ *
+ * `Accept-Language` est fixé : le `fetch` de Node envoie par défaut
+ * `Accept-Language: *`, auquel `data.europarl.europa.eu/distribution` répond
+ * 500 au lieu de rediriger (constaté le 08/12/2026, reproduit avec curl).
+ */
 export async function fetchRcvXml(
   fetchFn: typeof fetch,
   url: string,
 ): Promise<string> {
-  const response = await fetchFn(url);
+  const response = await fetchFn(url, { headers: { 'Accept-Language': 'fr' } });
   if (!response.ok) {
     throw new Error(`RCV ${url} error: ${response.status}`);
   }

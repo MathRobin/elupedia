@@ -6,6 +6,7 @@
  */
 import { describe, it, expect, vi } from 'vitest';
 import {
+  fetchRcvXml,
   fetchRcvXmlUrl,
   parseRcvXml,
   rcvDocumentId,
@@ -121,6 +122,34 @@ describe('fetchRcvXmlUrl', () => {
       .fn()
       .mockResolvedValue(jsonResponse(null, 500)) as unknown as typeof fetch;
     await expect(fetchRcvXmlUrl(fetchFn, 8, '2016-01-20')).rejects.toThrow(
+      '500',
+    );
+  });
+});
+
+describe('fetchRcvXml', () => {
+  it('sends a precise Accept-Language: the server answers 500 to Node default "*"', async () => {
+    const fetchFn = vi.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      text: () => Promise.resolve('<PV.RollCallVoteResults/>'),
+    }) as unknown as typeof fetch;
+    await expect(
+      fetchRcvXml(
+        fetchFn,
+        'https://data.europarl.europa.eu/distribution/x_fr.xml',
+      ),
+    ).resolves.toBe('<PV.RollCallVoteResults/>');
+    const init = (fetchFn as unknown as ReturnType<typeof vi.fn>).mock
+      .calls[0][1] as RequestInit;
+    expect(init.headers).toEqual({ 'Accept-Language': 'fr' });
+  });
+
+  it('throws on HTTP error', async () => {
+    const fetchFn = vi
+      .fn()
+      .mockResolvedValue({ ok: false, status: 500 }) as unknown as typeof fetch;
+    await expect(fetchRcvXml(fetchFn, 'https://x/y_fr.xml')).rejects.toThrow(
       '500',
     );
   });
