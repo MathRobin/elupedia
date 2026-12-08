@@ -97,4 +97,47 @@ describe('Sommaire de la fiche élu', () => {
     );
     expect(source).not.toMatch(/const sectionIds = \[\s*'/);
   });
+
+  // Le surlignage reposait sur un IntersectionObserver observant une bande de
+  // 10 % de la hauteur de fenêtre, qui ne rapporte que les entrées : une
+  // section plus courte que la bande était sautée par un défilement rapide.
+  // La section courante se calcule désormais depuis les positions réelles.
+  it('la section courante est calculée depuis les positions, pas observée', () => {
+    expect(source).toContain('function activeId()');
+    expect(source).toContain('el.getBoundingClientRect().top <= line');
+    // La bande d'observation ne doit pas revenir.
+    expect(source).not.toContain("rootMargin: '-10% 0px -80% 0px'");
+    expect(source).not.toContain('spyObserver');
+  });
+
+  // Les dernières sections n'atteignent jamais la ligne de référence : la page
+  // cesse de défiler avant. Mesuré sur la fiche de Franck Raynal en fenêtre de
+  // 768 px, « Liens extérieurs » la passerait à 4311 px pour un défilement
+  // maximal de 4170. Sans ce cas, cliquer une des dernières entrées du
+  // sommaire en surligne une autre.
+  it('le bas de page est traité à part, et honore l’ancre visée', () => {
+    expect(source).toContain('const atBottom =');
+    expect(source).toContain('scrollable > 0');
+    expect(source).toContain('const hash = location.hash.slice(1);');
+  });
+
+  // Le recalcul doit rester étranglé par requestAnimationFrame : un calcul par
+  // événement de défilement en ferait des centaines par seconde.
+  it('le recalcul est étranglé à une fois par frame', () => {
+    expect(source).toContain('frame = requestAnimationFrame(update)');
+    expect(source).toMatch(
+      /addEventListener\('scroll', schedule, \{ passive: true \}\)/,
+    );
+  });
+
+  // L'utilisateur est daltonien : la section courante ne doit jamais se
+  // signaler par la seule couleur.
+  it('la section courante se signale par la couleur et la graisse', () => {
+    expect(source).toContain(
+      "link.classList.add('text-indigo-600', 'font-semibold')",
+    );
+    expect(source).toContain(
+      "link.classList.remove('text-indigo-600', 'font-semibold')",
+    );
+  });
 });
