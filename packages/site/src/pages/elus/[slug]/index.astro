@@ -25,6 +25,12 @@
  *   renvoie vers une ancre absente. tests/site-deputy-page-toc.test.js
  *   compare les trois listes. Le surlignage de la section courante lit ses
  *   ancres dans `#toc-inline`, il n'y a donc rien à y déclarer.
+ * - La section surlignée est recalculée depuis les positions réelles des
+ *   sections, une fois par frame au défilement, et non signalée par un
+ *   IntersectionObserver : une bande d'observation ne rapporte que les
+ *   entrées, donc elle saute les sections plus courtes qu'elle et n'atteint
+ *   jamais celles du bas de page, où le défilement s'arrête. Garder le
+ *   surlignage sur deux signaux, couleur et graisse.
  * - « Écart de participation » (eurodéputés) : deux compteurs et leur total de
  *   référence, calculés à l'affichage par `computeMepGap` sur la fenêtre du
  *   mandat européen. Masquée tant que `europarl_attendance` est vide (sinon
@@ -2668,21 +2674,63 @@ for (const sp of deputySponsorships) {
         }
       }
 
-      const spyObserver = new IntersectionObserver(
-        (entries) => {
-          for (const entry of entries) {
-            if (entry.isIntersecting) {
-              setActive(entry.target.id);
-            }
+      // La section courante est recalculée depuis les positions réelles, et
+      // non déduite d'un IntersectionObserver : une bande d'observation ne
+      // signale que les entrées, elle saute donc les sections plus courtes
+      // qu'elle lors d'un défilement rapide, et un clic d'ancre vers la fin de
+      // page ne l'atteint jamais puisque la page ne peut plus défiler. Un
+      // calcul géométrique ne peut, lui, manquer aucun état.
+      function activeId(): string {
+        // Ligne de référence à 20 % de la hauteur de fenêtre, sous la barre
+        // collante : la section courante est la dernière qui commence au-dessus.
+        const line = window.innerHeight * 0.2;
+        // En bas de page la ligne ne descend plus : les dernières sections ne
+        // l'atteignent jamais, la page cessant de défiler avant. Mesuré sur la
+        // fiche de Franck Raynal, fenêtre de 768 px : « Vérification des faits »
+        // passerait la ligne à 4159 px et « Liens extérieurs » à 4311, pour un
+        // défilement maximal de 4170. Le garde-fou `scrollable` écarte une fiche
+        // qui tient dans la fenêtre, où l'on est en bas sans avoir rien parcouru.
+        const scrollable = document.documentElement.scrollHeight - window.innerHeight;
+        const atBottom = scrollable > 0 && window.scrollY >= scrollable - 2;
+        if (atBottom) {
+          // L'ancre visée l'emporte, sinon cliquer l'avant-dernière entrée du
+          // sommaire surlignerait la dernière. Seulement si sa section est bien
+          // à l'écran : un hash laissé par un clic ancien ne doit pas s'imposer
+          // à un défilement manuel jusqu'en bas.
+          const hash = location.hash.slice(1);
+          const target = hash ? document.getElementById(hash) : null;
+          if (target && sectionIds.includes(hash)) {
+            const box = target.getBoundingClientRect();
+            if (box.top < window.innerHeight && box.bottom > 0) return hash;
           }
-        },
-        { rootMargin: '-10% 0px -80% 0px' },
-      );
-
-      for (const id of sectionIds) {
-        const el = document.getElementById(id);
-        if (el) spyObserver.observe(el);
+          return sectionIds[sectionIds.length - 1] ?? '';
+        }
+        let found = '';
+        for (const id of sectionIds) {
+          const el = document.getElementById(id);
+          if (!el) continue;
+          if (el.getBoundingClientRect().top <= line) found = id;
+        }
+        // Chaîne vide dans l'en-tête, avant la première section : le sommaire
+        // n'en surligne alors aucune, plutôt que d'en désigner une à tort.
+        return found;
       }
+
+      // Un seul recalcul par frame affichée, et `setActive` n'écrit dans le DOM
+      // que si la section a changé : au plus un reflow par frame.
+      let frame = 0;
+      function update() {
+        frame = 0;
+        setActive(activeId());
+      }
+      function schedule() {
+        if (frame) return;
+        frame = requestAnimationFrame(update);
+      }
+      window.addEventListener('scroll', schedule, { passive: true });
+      window.addEventListener('resize', schedule, { passive: true });
+      window.addEventListener('hashchange', schedule);
+      update();
     }
 
     const filterContainer = document.getElementById('committees-filter');
