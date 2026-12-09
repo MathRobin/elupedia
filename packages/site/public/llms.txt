@@ -21,7 +21,7 @@ Elupedia agrège exclusivement des données publiques officielles sur les élus 
 
 Chaque élu dispose d'une fiche accessible à `/elus/{slug}` contenant les sections suivantes, chacune sourcée vers l'organisme d'origine :
 
-- **Identité et mandat** : nom, prénom, date de naissance, photo, circonscription, département, groupe politique
+- **Identité et mandat** : nom, prénom, photo, circonscription, département, groupe politique
 - **Chronologie** : frise des événements (mandats, nominations, votes marquants, parrainages)
 - **Décorations** : Légion d'honneur, Ordre national du Mérite, Médaille militaire
 - **Mandats** : historique des mandats avec dates et circonscriptions

@@ -25,12 +25,17 @@ describe('Fiche élu (#53)', () => {
     expect(content).toContain('mandates');
   });
 
-  it('displays identity (name, photo, birth date)', () => {
+  it('never reads nor displays the birth date on the public page', () => {
+    const content = readFileSync(pagePath, 'utf-8');
+    expect(content).not.toContain('birthDate');
+    expect(content).not.toMatch(/Né(e)? le/);
+  });
+
+  it('displays identity (name, photo)', () => {
     const content = readFileSync(pagePath, 'utf-8');
     expect(content).toContain('deputy.firstName');
     expect(content).toContain('deputy.lastName');
     expect(content).toContain('deputy.photoUrl');
-    expect(content).toContain('deputy.birthDate');
   });
 
   it('displays current mandate details', () => {
