@@ -13,7 +13,7 @@
  * l'UUID, que le site accepte aussi. Ne pas reconstruire cette URL depuis
  * prénom-nom : fausse pour les noms accentués ou composés.
  *
- * `listPendingLinks` trie la file par nom puis prénom de l'élu (collation
+ * `listPendingLinks` trie la file par prénom puis nom de l'élu (collation
  * française, voir ./sort-links.ts). Le tri est fait ici, côté serveur, après
  * la requête. Les boutons de la page ne changent pas cet ordre : après une
  * décision, la page recharge la liste.
@@ -34,7 +34,7 @@ async function requireAuthenticatedUser() {
   }
 }
 
-/** Liens en attente, triés par nom puis prénom de l'élu (voir sort-links.ts). */
+/** Liens en attente, triés par prénom puis nom de l'élu (voir sort-links.ts). */
 export async function listPendingLinks() {
   await requireAuthenticatedUser();
   const rows = await db
