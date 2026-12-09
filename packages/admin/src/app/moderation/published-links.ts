@@ -10,9 +10,11 @@
  * Lecture seule : rien n'écrit `external_links`. Approuver ou rejeter un lien
  * en attente ne touche pas aux liens déjà publiés de l'élu.
  *
- * Pas de couleur par plateforme : chaque lien a un monogramme en lettres et un
- * libellé texte (plateforme et URL), pour un lecteur daltonien.
+ * Pas de couleur par plateforme : chaque lien a une icône (classe Font Awesome
+ * dans published-link-icons.tsx) et un libellé texte (plateforme et URL), pour
+ * un lecteur daltonien.
  */
+import type { platformEnum } from '@elupedia/shared';
 
 export interface PublishedLink {
   id: string;
@@ -24,8 +26,10 @@ export interface PublishedLinkRow extends PublishedLink {
   officialId: string;
 }
 
+type Platform = (typeof platformEnum)[number];
+
 /** Libellés des plateformes (valeurs de `platformEnum`, packages/shared). */
-export const platformLabels: Record<string, string> = {
+const platformLabels: Record<Platform, string> = {
   twitter: 'X (Twitter)',
   facebook: 'Facebook',
   instagram: 'Instagram',
@@ -38,26 +42,12 @@ export const platformLabels: Record<string, string> = {
   madada: 'MaDada.fr',
 };
 
-/** Monogramme affiché dans l'icône de chaque lien. */
-const platformMonograms: Record<string, string> = {
-  twitter: 'X',
-  facebook: 'FB',
-  instagram: 'IG',
-  youtube: 'YT',
-  tiktok: 'TT',
-  linkedin: 'in',
-  wikipedia_fr: 'W',
-  official_page: 'Off',
-  personal_website: 'Web',
-  madada: 'MD',
-};
-
-export function platformLabel(platform: string): string {
-  return platformLabels[platform] ?? platform;
+function isPlatform(value: string): value is Platform {
+  return Object.hasOwn(platformLabels, value);
 }
 
-export function platformMonogram(platform: string): string {
-  return platformMonograms[platform] ?? platform.slice(0, 2).toUpperCase();
+export function platformLabel(platform: string): string {
+  return isPlatform(platform) ? platformLabels[platform] : platform;
 }
 
 /** Vrai seulement pour http(s) : l'URL est rendue dans un lien cliquable. */

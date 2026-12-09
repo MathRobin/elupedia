@@ -1,5 +1,5 @@
 /**
- * Tests de published-links.ts : libellés et monogrammes des plateformes,
+ * Tests de published-links.ts : libellés des plateformes,
  * contrôle de l'URL (http/https seulement), regroupement des liens publiés par
  * élu et ordre stable à l'intérieur d'un élu.
  */
@@ -8,20 +8,22 @@ import {
   groupPublishedLinks,
   isHttpUrl,
   platformLabel,
-  platformMonogram,
 } from './published-links';
 
-describe('platformLabel et platformMonogram', () => {
-  it('donne le libellé et le monogramme des plateformes connues', () => {
+describe('platformLabel', () => {
+  it('donne le libellé des plateformes connues', () => {
     expect(platformLabel('instagram')).toBe('Instagram');
-    expect(platformMonogram('instagram')).toBe('IG');
     expect(platformLabel('twitter')).toBe('X (Twitter)');
-    expect(platformMonogram('twitter')).toBe('X');
+    expect(platformLabel('wikipedia_fr')).toBe('Wikipédia');
   });
 
-  it('retombe sur la valeur brute et deux lettres pour une plateforme inconnue', () => {
+  it('retombe sur la valeur brute pour une plateforme inconnue', () => {
     expect(platformLabel('mastodon')).toBe('mastodon');
-    expect(platformMonogram('mastodon')).toBe('MA');
+  });
+
+  it('ne prend pas une clé héritée de l’objet comme libellé', () => {
+    expect(platformLabel('constructor')).toBe('constructor');
+    expect(platformLabel('toString')).toBe('toString');
   });
 });
 
