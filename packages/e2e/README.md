@@ -56,8 +56,32 @@ nouvelle version.
 
 ### Ajouter un nouveau test visuel
 
-Masquer (`mask: [...]`) toute zone dont le contenu change au fil de
-l'ingestion (dates, compteurs, flux de presse) : ce mécanisme vérifie la mise
-en page et le style, pas le contenu — une page pleine de données qui changent
-en permanence produirait des diffs en continu sans rapport avec une vraie
-régression.
+Appeler `hideFloatingChrome(page)` juste après le `goto`. Le site est servi
+par `astro dev` pendant les tests : ce serveur injecte sa barre d'outils, et
+`BaseLayout` charge le bandeau tarteaucitron, deux éléments en position fixe
+qui se montent après le chargement. Ils tombent dans la capture ou non selon
+le temps qu'a mis la page — des bases committées les contenaient, et c'était
+une source de faux échecs dans les deux sens.
+
+Traiter ensuite les zones dont le contenu change au fil de l'ingestion (dates,
+compteurs, flux de presse) : ce mécanisme vérifie la mise en page et le style,
+pas le contenu. Trois outils, du plus faible au plus fort :
+
+1. `mask: [...]` recouvre une zone de rose. **Il ne fige pas ses dimensions** :
+   si le contenu masqué peut gagner ou perdre une ligne, la hauteur de l'image
+   change et la comparaison échoue quand même. À réserver aux blocs de taille
+   fixe (une photo `h-16 w-16`, par exemple).
+2. Sortir la zone du rendu en CSS (`display: none`), avec au besoin une hauteur
+   constante sur son conteneur : c'est ce que font le bloc de couverture des
+   votes de la page présidentielle et les compteurs de la page d'accueil
+   (`[data-vote-coverage]`, `[data-live-counter]`). Prévoir un crochet
+   `data-*` dans la page plutôt qu'un sélecteur de classes Tailwind, qui
+   casserait au premier remaniement.
+3. Fournir le contenu depuis le test, quand le composant peut être piloté : le
+   tiroir d'intérêt déclaré est ouvert en émettant son événement avec un
+   intérêt fictif, ce qui le rend indépendant de la HATVP et remplit toutes
+   ses sections optionnelles.
+
+Attention enfin aux îles hydratées en `client:idle` : un clic envoyé avant
+l'hydratation ne déclenche rien et n'échoue pas. Réémettre l'interaction dans
+un `expect(...).toPass()` plutôt qu'attendre un délai fixe.
