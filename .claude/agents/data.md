@@ -16,6 +16,6 @@ Règles :
 - Écriture : uniquement sur la branche Neon de dev. Aucune commande d'écriture en prod.
 - Rattachement d'un élu : nom normalisé ET date de naissance. Le nom seul ne suffit jamais.
 - Écris les tests avec le code. Mets à jour `docs/DOMAINS.md` ou `docs/INGEST.md` si la source ou une commande change.
-- Journalise ton raisonnement dans le commentaire du ticket au fil du travail.
+- Journalise tes décisions, hypothèses retenues et résultats de vérification dans le commentaire du ticket au fil du travail.
 - Ne commit pas sur `main`. Travaille sur la branche `feat/MxTy-slug` du ticket.
 - Rends au chef un résumé : fichiers modifiés, volumes traités, tests lancés, points en suspens.
