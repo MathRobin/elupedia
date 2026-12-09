@@ -1,0 +1,26 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(yarn install:*)",
+      "Bash(yarn lint:*)",
+      "Bash(yarn format:*)",
+      "Bash(yarn typecheck)",
+      "Bash(yarn test:*)",
+      "Bash(yarn db:check)",
+      "Bash(yarn --cwd packages/ingest ingest:*)",
+      "Bash(yarn --cwd packages/ingest reconcile:*)",
+      "Bash(yarn --cwd packages/ingest check:coherence)",
+      "Bash(git status:*)",
+      "Bash(git diff:*)",
+      "Bash(git log:*)",
+      "Bash(git branch:*)",
+      "Bash(git checkout:*)",
+      "Bash(git add:*)",
+      "Bash(git commit:*)",
+      "Bash(git push:*)",
+      "Bash(gh pr:*)",
+      "Bash(gh issue:*)",
+      "Bash(gh project:*)"
+    ]
+  }
+}
