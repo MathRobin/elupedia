@@ -17,12 +17,17 @@
  * française, voir ./sort-links.ts). Le tri est fait ici, côté serveur, après
  * la requête. Les boutons de la page ne changent pas cet ordre : après une
  * décision, la page recharge la liste.
+ *
+ * Chaque ligne de la file porte aussi `publishedLinks`, les liens déjà publiés
+ * de son élu (lecture seule, une seconde requête pour toute la file, voir
+ * ./published-links.ts). Ils ne sont jamais modifiés ici.
  */
-import { eq } from 'drizzle-orm';
+import { and, eq, inArray } from 'drizzle-orm';
 import { createDb, externalLinks, officials } from '@elupedia/shared';
 import { auth } from '@/lib/auth';
 import { revalidatePath } from 'next/cache';
 import { compareLinks } from './sort-links';
+import { groupPublishedLinks } from './published-links';
 
 const db = createDb();
 
@@ -34,7 +39,11 @@ async function requireAuthenticatedUser() {
   }
 }
 
-/** Liens en attente, triés par prénom puis nom de l'élu (voir sort-links.ts). */
+/**
+ * Liens en attente, triés par prénom puis nom de l'élu (voir sort-links.ts),
+ * chacun avec les liens publiés de son élu (`publishedLinks`, voir
+ * ./published-links.ts).
+ */
 export async function listPendingLinks() {
   await requireAuthenticatedUser();
   const rows = await db
@@ -52,7 +61,31 @@ export async function listPendingLinks() {
     .from(externalLinks)
     .innerJoin(officials, eq(externalLinks.officialId, officials.id))
     .where(eq(externalLinks.status, 'pending'));
-  return rows.sort(compareLinks);
+
+  const officialIds = [...new Set(rows.map((row) => row.officialId))];
+  const published =
+    officialIds.length === 0
+      ? []
+      : await db
+          .select({
+            id: externalLinks.id,
+            officialId: externalLinks.officialId,
+            platform: externalLinks.platform,
+            url: externalLinks.url,
+          })
+          .from(externalLinks)
+          .where(
+            and(
+              eq(externalLinks.status, 'published'),
+              inArray(externalLinks.officialId, officialIds),
+            ),
+          );
+  const publishedByOfficial = groupPublishedLinks(published);
+
+  return rows.sort(compareLinks).map((row) => ({
+    ...row,
+    publishedLinks: publishedByOfficial.get(row.officialId) ?? [],
+  }));
 }
 
 export async function moderateLink(

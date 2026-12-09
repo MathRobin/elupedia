@@ -1,0 +1,94 @@
+/**
+ * Tests de published-links.ts : libellés et monogrammes des plateformes,
+ * contrôle de l'URL (http/https seulement), regroupement des liens publiés par
+ * élu et ordre stable à l'intérieur d'un élu.
+ */
+import { describe, expect, it } from 'vitest';
+import {
+  groupPublishedLinks,
+  isHttpUrl,
+  platformLabel,
+  platformMonogram,
+} from './published-links';
+
+describe('platformLabel et platformMonogram', () => {
+  it('donne le libellé et le monogramme des plateformes connues', () => {
+    expect(platformLabel('instagram')).toBe('Instagram');
+    expect(platformMonogram('instagram')).toBe('IG');
+    expect(platformLabel('twitter')).toBe('X (Twitter)');
+    expect(platformMonogram('twitter')).toBe('X');
+  });
+
+  it('retombe sur la valeur brute et deux lettres pour une plateforme inconnue', () => {
+    expect(platformLabel('mastodon')).toBe('mastodon');
+    expect(platformMonogram('mastodon')).toBe('MA');
+  });
+});
+
+describe('isHttpUrl', () => {
+  it('accepte http et https seulement', () => {
+    expect(isHttpUrl('https://example.test/a')).toBe(true);
+    expect(isHttpUrl('http://example.test/a')).toBe(true);
+    expect(isHttpUrl('javascript:alert(1)')).toBe(false);
+    expect(isHttpUrl('mailto:a@example.test')).toBe(false);
+    expect(isHttpUrl('pas une url')).toBe(false);
+  });
+});
+
+describe('groupPublishedLinks', () => {
+  it('regroupe les liens par élu, sans perdre les doublons sur un même réseau', () => {
+    const grouped = groupPublishedLinks([
+      {
+        id: 'a',
+        officialId: 'o-1',
+        platform: 'instagram',
+        url: 'https://i.test/2',
+      },
+      {
+        id: 'b',
+        officialId: 'o-1',
+        platform: 'instagram',
+        url: 'https://i.test/1',
+      },
+      {
+        id: 'c',
+        officialId: 'o-2',
+        platform: 'youtube',
+        url: 'https://y.test/x',
+      },
+    ]);
+
+    expect(grouped.get('o-1')?.map((l) => l.id)).toEqual(['b', 'a']);
+    expect(grouped.get('o-2')?.map((l) => l.id)).toEqual(['c']);
+    expect(grouped.get('o-3')).toBeUndefined();
+  });
+
+  it('trie par plateforme puis URL, indépendamment de l’ordre reçu', () => {
+    const grouped = groupPublishedLinks([
+      {
+        id: '3',
+        officialId: 'o-1',
+        platform: 'youtube',
+        url: 'https://y.test',
+      },
+      {
+        id: '2',
+        officialId: 'o-1',
+        platform: 'instagram',
+        url: 'https://i.test/b',
+      },
+      {
+        id: '1',
+        officialId: 'o-1',
+        platform: 'instagram',
+        url: 'https://i.test/a',
+      },
+    ]);
+
+    expect(grouped.get('o-1')?.map((l) => l.id)).toEqual(['1', '2', '3']);
+  });
+
+  it('renvoie une table vide pour une liste vide', () => {
+    expect(groupPublishedLinks([]).size).toBe(0);
+  });
+});

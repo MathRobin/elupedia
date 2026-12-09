@@ -10,6 +10,10 @@
  * par listPendingLinks, côté serveur (./sort-links.ts). La page ne trie pas :
  * elle affiche la liste reçue, y compris après une décision.
  *
+ * À côté du nom de l'élu, une icône par lien déjà publié (lecture seule, voir
+ * ./published-link-icons.tsx). Les boutons Approuver, Rejeter et Supprimer ne
+ * touchent qu'au lien en attente de la ligne : les liens publiés restent.
+ *
  * Pas de prévisualisation de la cible dans un tiroir : la seule chose utile à
  * voir pour décider est la page du réseau social, et elle n'est pas cadrable.
  * Mesuré le 04/12/2026 sur les plateformes réellement présentes dans la file
@@ -41,6 +45,8 @@ import {
   Anchor,
 } from '@mantine/core';
 import { listPendingLinks, moderateLink } from './actions';
+import { PublishedLinkIcons } from './published-link-icons';
+import { platformLabel, type PublishedLink } from './published-links';
 
 interface PendingLink {
   id: string;
@@ -52,16 +58,8 @@ interface PendingLink {
   capturedAt: string | null;
   officialFirstName: string;
   officialLastName: string;
+  publishedLinks: PublishedLink[];
 }
-
-const platformLabels: Record<string, string> = {
-  instagram: 'Instagram',
-  tiktok: 'TikTok',
-  youtube: 'YouTube',
-  twitter: 'X (Twitter)',
-  facebook: 'Facebook',
-  linkedin: 'LinkedIn',
-};
 
 const SITE_URL = 'https://www.elupedia.fr';
 
@@ -131,18 +129,19 @@ export default function ModerationPage() {
             {links.map((link) => (
               <Table.Tr key={link.id}>
                 <Table.Td>
-                  <Anchor
-                    href={publicProfileUrl(link)}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                  >
-                    {link.officialFirstName} {link.officialLastName}
-                  </Anchor>
+                  <Group gap="xs" wrap="nowrap">
+                    <Anchor
+                      href={publicProfileUrl(link)}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                    >
+                      {link.officialFirstName} {link.officialLastName}
+                    </Anchor>
+                    <PublishedLinkIcons links={link.publishedLinks} />
+                  </Group>
                 </Table.Td>
                 <Table.Td>
-                  <Badge variant="light">
-                    {platformLabels[link.platform] ?? link.platform}
-                  </Badge>
+                  <Badge variant="light">{platformLabel(link.platform)}</Badge>
                 </Table.Td>
                 <Table.Td>
                   <Anchor
