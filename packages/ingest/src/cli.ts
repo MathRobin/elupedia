@@ -73,6 +73,13 @@ export const CONSEILLERS_ARR_STEP_NAMES = ['conseillers-arr'] as const;
 export type ConseillersArrStepName =
   (typeof CONSEILLERS_ARR_STEP_NAMES)[number];
 
+export const CONSEILLERS_MUNICIPAUX_STEP_NAMES = [
+  'conseillers-municipaux',
+] as const;
+
+export type ConseillersMunicipauxStepName =
+  (typeof CONSEILLERS_MUNICIPAUX_STEP_NAMES)[number];
+
 export const MEMBRES_ASSEMBLEE_STEP_NAMES = ['membres-assemblee'] as const;
 
 export type MembresAssembleeStepName =
@@ -115,6 +122,7 @@ export type StepName =
   | ConseillersEpciStepName
   | ConseillersRegStepName
   | ConseillersArrStepName
+  | ConseillersMunicipauxStepName
   | MembresAssembleeStepName
   | ConseillersFdeStepName
   | MembresAfeStepName

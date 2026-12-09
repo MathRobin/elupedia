@@ -13,7 +13,7 @@ Règles :
 - Rôles : `admin` a accès à tout, y compris la gestion des utilisateurs ; `moderateur` n'a accès qu'à la queue de modération.
 - Périmètre actuel de l'admin : modération et gestion des utilisateurs. Pas d'édition manuelle des fiches élus ni de logs d'ingestion sauf ticket dédié.
 - Écris les tests avec le code.
-- Journalise ton raisonnement dans le commentaire du ticket au fil du travail.
+- Journalise tes décisions, hypothèses retenues et résultats de vérification dans le commentaire du ticket au fil du travail.
 - Ne touche pas à `packages/site`, `packages/ingest` ni au schéma de base de données sans l'accord du chef. Les changements de schéma suivent les règles de migration d'`AGENTS.md`.
 - Ne commit pas sur `main`. Travaille sur la branche `feat/MxTy-slug` du ticket.
 - Rends au chef un résumé : fichiers modifiés, tests lancés, points en suspens.

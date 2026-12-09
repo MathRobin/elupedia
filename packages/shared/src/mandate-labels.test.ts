@@ -1,6 +1,32 @@
 /** Tests de mandate-labels.ts : choix du mandat principal entre mandats cumulés. */
 import { describe, it, expect } from 'vitest';
-import { pickPrimaryMandate } from './mandate-labels.js';
+import {
+  pickPrimaryMandate,
+  mandateTypeLabel,
+  MANDATE_TYPE_PRIORITY,
+} from './mandate-labels.js';
+
+describe('conseiller_municipal', () => {
+  it('has a label', () => {
+    expect(mandateTypeLabel('conseiller_municipal')).toBe(
+      'Conseiller municipal',
+    );
+  });
+  it('ranks last, after arrondissement and communautaire councillors', () => {
+    expect(MANDATE_TYPE_PRIORITY.at(-1)).toBe('conseiller_municipal');
+  });
+  it('never hides a maire mandate', () => {
+    const rows = [
+      {
+        mandateType: 'conseiller_municipal',
+        startDate: '2026-03-15',
+        endDate: null,
+      },
+      { mandateType: 'maire', startDate: '2020-05-18', endDate: null },
+    ];
+    expect(pickPrimaryMandate(rows)?.mandateType).toBe('maire');
+  });
+});
 
 describe('pickPrimaryMandate', () => {
   it('prefers the parliamentary mandate over a more recent local one', () => {
