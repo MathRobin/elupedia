@@ -35,6 +35,21 @@ export const reconciliationResolutionEnum = ['no_match', 'ambiguous'] as const;
 export type ReconciliationResolution =
   (typeof reconciliationResolutionEnum)[number];
 
+/**
+ * Verdict humain, posé depuis l'admin (« Rattachements à une fiche élu ») sur
+ * une ligne que `reconcile` a laissée `ambiguous` : le modérateur a cherché
+ * et il n'existe aucune fiche à rattacher. La ligne sort de la file.
+ *
+ * C'est une valeur à part, et non un `no_match` du résolveur, parce que
+ * `reconcile` recalcule ses propres verdicts à chaque run : écrit en
+ * `no_match`, le constat humain serait remplacé par `ambiguous` au run
+ * suivant et la ligne reviendrait dans la file, indéfiniment. Les verdicts du
+ * résolveur n'écrasent donc jamais cette valeur (voir reconcile-elections.ts).
+ * Un rattachement sûr, lui, l'emporte toujours : si une fiche est créée plus
+ * tard, `reconcile` pose `official_id` et la ligne est enfin rattachée.
+ */
+export const MANUAL_NO_OFFICIAL = 'no_official';
+
 export const sponsorships = pgTable('sponsorships', {
   id: uuid('id').defaultRandom().primaryKey(),
   officialId: uuid('official_id').references(() => officials.id),
