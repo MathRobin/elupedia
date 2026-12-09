@@ -157,6 +157,15 @@ yarn --cwd packages/ingest ingest:membres-afe
 
 Une étape chacun : lecture du Répertoire national des élus (data.gouv.fr) et historisation des mandats (règles dans `docs/ARCHITECTURE.md`). Les conseillers communautaires (EPCI) sont pour la plupart des maires déjà en base, qui reçoivent un second mandat sur la même fiche ; stratégie de rapprochement et impact sur le site dans `docs/DOMAINS.md`.
 
+### `ingest:conseillers-municipaux` — RNE, tous les conseillers municipaux
+
+```bash
+yarn --cwd packages/ingest ingest:conseillers-municipaux --dry-run   # télécharge et parse (~65 Mo), affiche les volumes, aucune connexion DB ni écriture
+yarn --cwd packages/ingest ingest:conseillers-municipaux             # écrit (branche Neon de dev uniquement tant que non validé)
+```
+
+Une étape (`conseillers-municipaux`) : ~510 000 lignes, ~509 500 mandats `conseiller_municipal` après dédoublonnage (maire + maire délégué d'une commune nouvelle). Tous les conseillers sont ingérés, sans filtre de cumul ; les maires reçoivent un mandat de plus sur leur fiche. Écriture par lots de 1 000 lignes avec point de reprise (`~/.elupedia/checkpoints/upsert-conseillers-municipaux.json`) : un run interrompu se relance tel quel. Pas de DAG ni de passage dans `ingest` (run complet) : à lancer à la main. Détail et volumes dans `docs/DOMAINS.md`, « Source conseillers municipaux ».
+
 ### `ingest:senat:candidacies`, `ingest:senat:resultats` — Sénatoriales 2026
 
 ```bash

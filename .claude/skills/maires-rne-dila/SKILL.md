@@ -10,7 +10,7 @@ Sources : Répertoire national des élus (RNE, data.gouv.fr, CSV, séparateur `;
 ## Où regarder
 
 - `docs/DOMAINS.md` : section « Élus et mandats » (fichiers RNE par type de mandat) et « Adresses et contacts ».
-- `docs/INGEST.md` : commandes `ingest:conseillers-dep`, `ingest:conseillers-epci`, `ingest:conseillers-reg`, `ingest:conseillers-arr`, `ingest:membres-assemblee`.
+- `docs/INGEST.md` : commandes `ingest:conseillers-dep`, `ingest:conseillers-epci`, `ingest:conseillers-reg`, `ingest:conseillers-arr`, `ingest:conseillers-municipaux` (~510 000 lignes, tous les conseillers municipaux, `--dry-run` disponible), `ingest:membres-assemblee`.
 - Milestone M18 (cadrage des maires) dans le GitHub Project.
 
 ## Points de vigilance

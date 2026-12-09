@@ -51,6 +51,7 @@ Scripts Node.js (tsx) lancés par des DAGs **Dagu** (`dagu-dags/`, calendrier da
 | Conseillers communautaires (RNE) | `sources/rne-conseillers-epci.ts`                                                   | data.gouv.fr                                          | CSV              | ✅ actif           |
 | Conseillers rég. (RNE)           | `sources/rne-conseillers-reg.ts`                                                    | data.gouv.fr                                          | CSV              | ✅ actif           |
 | Conseillers arr. (RNE)           | `sources/rne-conseillers-arr.ts`                                                    | data.gouv.fr                                          | CSV              | ✅ actif           |
+| Conseillers municipaux (RNE)     | `sources/rne-conseillers-municipaux.ts`                                             | data.gouv.fr                                          | CSV (65 Mo)      | ✅ actif           |
 | Membres assemblée (RNE)          | `sources/rne-membres-assemblee.ts`                                                  | data.gouv.fr                                          | CSV              | ✅ actif           |
 | Mairies (DILA)                   | `sources/dila-mairies.ts`                                                           | service-public.fr                                     | JSON API         | ✅ actif           |
 | Parrainages présidentiels        | `sources/parrainages.ts`                                                            | data.gouv.fr                                          | CSV              | ✅ actif           |
@@ -79,44 +80,45 @@ Le mode `--dry-run` s'arrête après le plan. Aucune étape ne reconstruit le si
 
 #### Upsert / Diff
 
-| Upsert                               | Fichier                             | Stratégie                                                                                            |
-| ------------------------------------ | ----------------------------------- | ---------------------------------------------------------------------------------------------------- |
-| Officials + mandates (AN)            | `upsert/officials.ts`               | Upsert sur an_id                                                                                     |
-| Sénateurs + mandats                  | `upsert/senators.ts`                | Upsert sur an_id (source Sénat)                                                                      |
-| Votes + ballots (AN)                 | `upsert/an-votes.ts`                | Upsert sur ballot_id + official                                                                      |
-| Votes Sénat                          | `upsert/senat-votes.ts`             | Upsert sur ballot_id + official                                                                      |
-| Collaborateurs AN                    | `upsert/staffers-diff.ts`           | Diff (set end_date si parti)                                                                         |
-| Collaborateurs Sénat                 | `upsert/senat-staffers-diff.ts`     | Diff (set end_date si parti)                                                                         |
-| Affiliations AN                      | `upsert/affiliations-diff.ts`       | Diff (set end_date si changé)                                                                        |
-| Affiliations Sénat                   | `upsert/senat-affiliations.ts`      | Upsert sur official + groupe                                                                         |
-| Intérêts                             | `upsert/interests.ts`               | Upsert sur official + entity                                                                         |
-| Adresses AN                          | `upsert/addresses.ts`               | Upsert sur official + type                                                                           |
-| Adresses Sénat                       | `upsert/senat-addresses.ts`         | Upsert sur official + type                                                                           |
-| Activité parlementaire               | `upsert/parliamentary-activity.ts`  | Upsert sur official + title + date                                                                   |
-| Commissions                          | `upsert/committees.ts`              | Upsert sur official + name + type                                                                    |
-| Résultats électoraux AN              | `upsert/electoral-results.ts`       | Upsert sur official + election + round                                                               |
-| Résultats électoraux Sénat           | `upsert/senat-electoral-results.ts` | Upsert sur official + election + round                                                               |
-| Commissions Sénat                    | `upsert/senat-committees.ts`        | Upsert sur official + name + type                                                                    |
-| Liens sociaux Sénat                  | `upsert/senat-social-links.ts`      | Upsert sur official + platform                                                                       |
-| Maires                               | `upsert/mayors.ts`                  | Upsert sur nom + prénom + naissance                                                                  |
-| Conseillers départementaux           | `upsert/conseillers-dep.ts`         | Upsert sur nom + prénom + naissance ; fermeture par paire (canton, official)                         |
-| Conseillers communautaires           | `upsert/conseillers-epci.ts`        | Upsert sur nom + prénom + naissance ; lots + point de reprise ; second mandat sur la fiche existante |
-| Conseillers régionaux                | `upsert/conseillers-reg.ts`         | Upsert sur nom + prénom + naissance ; fermeture par paire (section, official)                        |
-| Conseillers d'arrondissement         | `upsert/conseillers-arr.ts`         | Upsert sur nom + prénom + naissance ; fermeture par paire (secteur, official)                        |
-| Membres assemblée statut particulier | `upsert/membres-assemblee.ts`       | Upsert sur nom + prénom + naissance ; fermeture par paire (territoire, official)                     |
-| Photos maires                        | `upsert/mayor-photos.ts`            | Match nom + commune (fallback naissance), skip si photo, rapport de synthèse                         |
-| Adresses mairies                     | `upsert/mayor-addresses.ts`         | Upsert sur official + town_hall                                                                      |
-| Scrape réseaux maires                | `upsert/mayor-social-scrape.ts`     | Scrape sites officiels communes                                                                      |
-| Mentions presse                      | `upsert/press-mentions.ts`          | Insert dédupliqué sur official + URL                                                                 |
-| Parrainages                          | `upsert/sponsorships.ts`            | Batch insert, skip si existant                                                                       |
-| Photos S3                            | `upsert/upload-photos.ts`           | Download + upload S3, skip si existant                                                               |
-| Statuts HATVP                        | `upsert/hatvp-status.ts`            | Scrape fiches HATVP, set pending/null                                                                |
-| Élections municipales                | `upsert/municipal-elections.ts`     | Upsert sur commune + date + tour                                                                     |
-| Élections législatives               | `upsert/legislative-elections.ts`   | Upsert sur circo + date + tour                                                                       |
-| Élections sénatoriales               | `upsert/senatorial-elections.ts`    | Upsert sur département + date + tour                                                                 |
-| Comptes de campagne                  | `upsert/campaign-accounts.ts`       | Upsert sur official + election                                                                       |
-| Décorations                          | `upsert/decorations.ts`             | Upsert sur arko_ref + order_name                                                                     |
-| Transparence commune                 | `upsert/commune-transparency.ts`    | Upsert sur commune_code                                                                              |
+| Upsert                               | Fichier                             | Stratégie                                                                                                      |
+| ------------------------------------ | ----------------------------------- | -------------------------------------------------------------------------------------------------------------- |
+| Officials + mandates (AN)            | `upsert/officials.ts`               | Upsert sur an_id                                                                                               |
+| Sénateurs + mandats                  | `upsert/senators.ts`                | Upsert sur an_id (source Sénat)                                                                                |
+| Votes + ballots (AN)                 | `upsert/an-votes.ts`                | Upsert sur ballot_id + official                                                                                |
+| Votes Sénat                          | `upsert/senat-votes.ts`             | Upsert sur ballot_id + official                                                                                |
+| Collaborateurs AN                    | `upsert/staffers-diff.ts`           | Diff (set end_date si parti)                                                                                   |
+| Collaborateurs Sénat                 | `upsert/senat-staffers-diff.ts`     | Diff (set end_date si parti)                                                                                   |
+| Affiliations AN                      | `upsert/affiliations-diff.ts`       | Diff (set end_date si changé)                                                                                  |
+| Affiliations Sénat                   | `upsert/senat-affiliations.ts`      | Upsert sur official + groupe                                                                                   |
+| Intérêts                             | `upsert/interests.ts`               | Upsert sur official + entity                                                                                   |
+| Adresses AN                          | `upsert/addresses.ts`               | Upsert sur official + type                                                                                     |
+| Adresses Sénat                       | `upsert/senat-addresses.ts`         | Upsert sur official + type                                                                                     |
+| Activité parlementaire               | `upsert/parliamentary-activity.ts`  | Upsert sur official + title + date                                                                             |
+| Commissions                          | `upsert/committees.ts`              | Upsert sur official + name + type                                                                              |
+| Résultats électoraux AN              | `upsert/electoral-results.ts`       | Upsert sur official + election + round                                                                         |
+| Résultats électoraux Sénat           | `upsert/senat-electoral-results.ts` | Upsert sur official + election + round                                                                         |
+| Commissions Sénat                    | `upsert/senat-committees.ts`        | Upsert sur official + name + type                                                                              |
+| Liens sociaux Sénat                  | `upsert/senat-social-links.ts`      | Upsert sur official + platform                                                                                 |
+| Maires                               | `upsert/mayors.ts`                  | Upsert sur nom + prénom + naissance                                                                            |
+| Conseillers départementaux           | `upsert/conseillers-dep.ts`         | Upsert sur nom + prénom + naissance ; fermeture par paire (canton, official)                                   |
+| Conseillers communautaires           | `upsert/conseillers-epci.ts`        | Upsert sur nom + prénom + naissance ; lots + point de reprise ; second mandat sur la fiche existante           |
+| Conseillers régionaux                | `upsert/conseillers-reg.ts`         | Upsert sur nom + prénom + naissance ; fermeture par paire (section, official)                                  |
+| Conseillers d'arrondissement         | `upsert/conseillers-arr.ts`         | Upsert sur nom + prénom + naissance ; fermeture par paire (secteur, official)                                  |
+| Conseillers municipaux               | `upsert/conseillers-municipaux.ts`  | Upsert sur nom + prénom + naissance ; lots multi-lignes + point de reprise ; fermeture par (official, commune) |
+| Membres assemblée statut particulier | `upsert/membres-assemblee.ts`       | Upsert sur nom + prénom + naissance ; fermeture par paire (territoire, official)                               |
+| Photos maires                        | `upsert/mayor-photos.ts`            | Match nom + commune (fallback naissance), skip si photo, rapport de synthèse                                   |
+| Adresses mairies                     | `upsert/mayor-addresses.ts`         | Upsert sur official + town_hall                                                                                |
+| Scrape réseaux maires                | `upsert/mayor-social-scrape.ts`     | Scrape sites officiels communes                                                                                |
+| Mentions presse                      | `upsert/press-mentions.ts`          | Insert dédupliqué sur official + URL                                                                           |
+| Parrainages                          | `upsert/sponsorships.ts`            | Batch insert, skip si existant                                                                                 |
+| Photos S3                            | `upsert/upload-photos.ts`           | Download + upload S3, skip si existant                                                                         |
+| Statuts HATVP                        | `upsert/hatvp-status.ts`            | Scrape fiches HATVP, set pending/null                                                                          |
+| Élections municipales                | `upsert/municipal-elections.ts`     | Upsert sur commune + date + tour                                                                               |
+| Élections législatives               | `upsert/legislative-elections.ts`   | Upsert sur circo + date + tour                                                                                 |
+| Élections sénatoriales               | `upsert/senatorial-elections.ts`    | Upsert sur département + date + tour                                                                           |
+| Comptes de campagne                  | `upsert/campaign-accounts.ts`       | Upsert sur official + election                                                                                 |
+| Décorations                          | `upsert/decorations.ts`             | Upsert sur arko_ref + order_name                                                                               |
+| Transparence commune                 | `upsert/commune-transparency.ts`    | Upsert sur commune_code                                                                                        |
 
 ### 2. Base de données (PostgreSQL / Neon)
 
