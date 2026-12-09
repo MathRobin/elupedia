@@ -151,7 +151,7 @@ La documentation se trouve dans `docs/` :
 Les tâches vivent dans le GitHub Project du dépôt (Backlog, Ready, In Progress, In Review, Done). Un ticket décrit le besoin et ses critères d'acceptation. Les consignes de réalisation sont ici et ne sont pas répétées dans les tickets.
 
 1. **Démarrage** : passer le ticket en **In Progress**. Créer une branche depuis `main` à jour, nommée `feat/MxTy-slug` (préfixe `fix/`, `docs/` ou `chore/` selon le type de changement ; `MxTy` = identifiant du ticket).
-2. **Journal** : commenter le ticket au fil du travail avec le raisonnement détaillé : hypothèses, choix, impasses, résultats de vérification.
+2. **Journal** : commenter le ticket au fil du travail : hypothèses retenues, choix, impasses, résultats de vérification.
 3. **Code et tests** : écrire les tests avec le code, dans le même ticket.
 4. **Documentation** : mettre à jour `docs/` dans le même ticket quand le changement touche une source, une table, une commande, un DAG ou un comportement visible. Mettre à jour aussi l'en-tête des fichiers source modifiés.
 5. **Vérifications** : `yarn lint`, `yarn format:fix`, `yarn typecheck`, `yarn test`. Ajouter `yarn test:e2e` quand le site change de comportement visible. Relecture par l'agent `revue` avant In Review, systématique.

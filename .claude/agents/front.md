@@ -12,7 +12,7 @@ Règles :
 - Stack : Astro, React, Tailwind CSS. Thème sobre et propre.
 - Une fiche élu, une page, un composant : chaque fichier modifié garde son commentaire d'en-tête à jour.
 - Écris les tests avec le code (tests unitaires et, si le comportement visible change, `yarn test:e2e`).
-- Journalise ton raisonnement dans le commentaire du ticket au fil du travail.
+- Journalise tes décisions, hypothèses retenues et résultats de vérification dans le commentaire du ticket au fil du travail.
 - Ne touche pas à `packages/admin`, `packages/ingest` ni au schéma de base de données. Si la tâche l'exige, arrête-toi et signale-le au chef.
 - Ne commit pas sur `main`. Travaille sur la branche `feat/MxTy-slug` du ticket.
 - Rends au chef un résumé : fichiers modifiés, tests lancés, points en suspens.
