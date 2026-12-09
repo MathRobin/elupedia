@@ -5,8 +5,11 @@
 import { describe, it, expect, vi } from 'vitest';
 import {
   fetchActivities,
+  fetchActivitiesForLegislature,
   QUESTIONS_ECRITES_URL,
   QUESTIONS_GOUVERNEMENT_URL,
+  QUESTIONS_HISTORY_SOURCES,
+  streamBundleQuestions,
 } from './an-activite.js';
 import AdmZip from 'adm-zip';
 
@@ -295,5 +298,131 @@ describe('AN activité client', () => {
     const urlMap = defaultUrlMap([], []);
     const result = await fetchActivities(mockFetch(urlMap));
     expect(result).toHaveLength(0);
+  });
+
+  it.each([15, 16])(
+    'non-régression : archives de la législature %i au format json/',
+    async (legislature) => {
+      const sources = QUESTIONS_HISTORY_SOURCES[legislature];
+      const urlMap = new Map<string, Buffer>([
+        [
+          sources.ecrites,
+          buildZipBuffer([
+            {
+              uid: 'QE1',
+              data: makeQuestionJson('QE1', 'PA100001', {}),
+            },
+          ]),
+        ],
+        [
+          sources.gouvernement,
+          buildZipBuffer([
+            {
+              uid: 'QG1',
+              data: makeQuestionJson('QG1', 'PA100002', {
+                type: 'QG',
+                useFallbackDate: true,
+              }),
+            },
+          ]),
+        ],
+      ]);
+
+      const result = await fetchActivitiesForLegislature(
+        legislature,
+        mockFetch(urlMap),
+      );
+
+      expect(result.map((d) => d.id_an).sort()).toEqual([
+        'PA100001',
+        'PA100002',
+      ]);
+    },
+  );
+});
+
+/** Bundle façon législature 14 : un tableau `question` par clé de premier niveau. */
+function makeBundle(): string {
+  const q = (uid: string, acteurRef: string, analyse: string) =>
+    (makeQuestionJson(uid, acteurRef, { analyse }) as { question: unknown })
+      .question;
+  return JSON.stringify({
+    questionsEcrites: {
+      question: [
+        q('QE1', 'PA100001', 'Texte "guillemets", { accolades } ] et é'),
+        q('QE2', 'PA100002', 'Ligne\navec retour \\ antislash'),
+      ],
+    },
+    autreCle: {
+      question: [q('QE3', 'PA100001', 'Troisième')],
+    },
+    sansQuestion: { question: null, numero: 3.5e2, actif: true },
+    tableauVide: { question: [] },
+  });
+}
+
+/** Découpe un texte en morceaux de `size` caractères (frontières d'octets). */
+async function* inChunks(text: string, size: number): AsyncGenerator<string> {
+  for (let i = 0; i < text.length; i += size) {
+    yield text.slice(i, i + size);
+  }
+}
+
+async function collect<T>(source: AsyncIterable<T>): Promise<T[]> {
+  const out: T[] = [];
+  for await (const item of source) out.push(item);
+  return out;
+}
+
+describe('streamBundleQuestions (législature 14)', () => {
+  it('yields every question of every wrapper, in order, whatever the chunking', async () => {
+    const bundle = makeBundle();
+    const expected = Object.values(
+      JSON.parse(bundle) as Record<string, { question?: unknown[] | null }>,
+    ).flatMap((w) => (Array.isArray(w?.question) ? w.question : []));
+
+    for (const size of [1, 7, 64, bundle.length]) {
+      const streamed: unknown[] = [];
+      for await (const question of streamBundleQuestions(
+        inChunks(bundle, size),
+      )) {
+        streamed.push(question);
+      }
+      expect(streamed).toEqual(expected);
+    }
+    expect(expected).toHaveLength(3);
+  });
+
+  it('throws on a truncated bundle instead of yielding partial data silently', async () => {
+    const bundle = makeBundle();
+    const truncated = bundle.slice(0, Math.floor(bundle.length * 0.6));
+    await expect(
+      collect(streamBundleQuestions(inChunks(truncated, 50))),
+    ).rejects.toThrow(/tronqué|mal formé/);
+  });
+
+  it('throws on an empty bundle', async () => {
+    await expect(
+      collect(streamBundleQuestions(inChunks('', 10))),
+    ).rejects.toThrow(/vide/);
+  });
+
+  it('reads the legislature 14 bundle archive end to end', async () => {
+    const zip = new AdmZip();
+    zip.addFile('Questions_ecrites_XIV.json', Buffer.from(makeBundle()));
+    const sources = QUESTIONS_HISTORY_SOURCES[14];
+    const urlMap = new Map<string, Buffer>([[sources.ecrites, zip.toBuffer()]]);
+
+    const result = await fetchActivitiesForLegislature(14, mockFetch(urlMap));
+
+    const dep1 = result.find((d) => d.id_an === 'PA100001');
+    expect(dep1!.activities.map((a) => a.title)).toEqual([
+      'Texte "guillemets", { accolades } ] et é',
+      'Troisième',
+    ]);
+    expect(dep1!.activities[0].type).toBe('written_question');
+    const dep2 = result.find((d) => d.id_an === 'PA100002');
+    expect(dep2!.activities[0].title).toBe('Ligne\navec retour \\ antislash');
+    expect(result).toHaveLength(2);
   });
 });
