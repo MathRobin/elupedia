@@ -83,6 +83,10 @@ yarn --cwd packages/ingest ingest:conseillers-reg
 # Ingestion conseillers d'arrondissement (RNE, Paris/Lyon/Marseille, voir docs/DOMAINS.md)
 yarn --cwd packages/ingest ingest:conseillers-arr
 
+# Ingestion conseillers municipaux (RNE, ~510 000 lignes, tous les conseillers ; --dry-run sans écriture, voir docs/DOMAINS.md)
+yarn --cwd packages/ingest ingest:conseillers-municipaux --dry-run
+yarn --cwd packages/ingest ingest:conseillers-municipaux
+
 # Ingestion membres des assemblées à statut particulier (RNE, Corse/Guyane/DOM-TOM/Métropole de Lyon, voir docs/DOMAINS.md)
 yarn --cwd packages/ingest ingest:membres-assemblee
 
