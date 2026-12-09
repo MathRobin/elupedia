@@ -6,6 +6,10 @@
  * décision. Actions serveur : listPendingLinks, moderateLink (./actions.ts,
  * rôles admin et moderator).
  *
+ * L'ordre de la file (nom puis prénom de l'élu, collation française) est fixé
+ * par listPendingLinks, côté serveur (./sort-links.ts). La page ne trie pas :
+ * elle affiche la liste reçue, y compris après une décision.
+ *
  * Pas de prévisualisation de la cible dans un tiroir : la seule chose utile à
  * voir pour décider est la page du réseau social, et elle n'est pas cadrable.
  * Mesuré le 04/12/2026 sur les plateformes réellement présentes dans la file
