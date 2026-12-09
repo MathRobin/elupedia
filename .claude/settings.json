@@ -7,6 +7,11 @@
       "Bash(yarn typecheck)",
       "Bash(yarn test:*)",
       "Bash(yarn db:check)",
+      "Bash(yarn db:generate)",
+      "Bash(yarn db:migrate)",
+      "Bash(yarn test:e2e)",
+      "Bash(yarn --cwd packages/site dev)",
+      "Bash(yarn --cwd packages/admin dev)",
       "Bash(yarn --cwd packages/ingest ingest:*)",
       "Bash(yarn --cwd packages/ingest reconcile:*)",
       "Bash(yarn --cwd packages/ingest check:coherence)",
@@ -18,9 +23,12 @@
       "Bash(git add:*)",
       "Bash(git commit:*)",
       "Bash(git push:*)",
+      "Bash(git fetch:*)",
+      "Bash(git pull:*)",
       "Bash(gh pr:*)",
       "Bash(gh issue:*)",
-      "Bash(gh project:*)"
+      "Bash(gh project:*)",
+      "Bash(gh api:*)"
     ]
   }
 }
