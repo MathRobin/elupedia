@@ -29,8 +29,8 @@
  */
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import { getDb } from '../../lib/db.js';
-import { officials, votes, ballots } from '@elupedia/shared';
-import { inArray, eq, min, max, sql } from 'drizzle-orm';
+import { officials, votes, ballots, candidates as candidatesTable, elections, slugifyText } from '@elupedia/shared';
+import { inArray, eq, and, min, max, sql } from 'drizzle-orm';
 import {
   DECLARED_CANDIDATES,
   FIRST_ROUND_DATE,
@@ -56,6 +56,20 @@ const existingRows = await db
   .where(inArray(officials.slug, slugs));
 const existingSlugs = new Set(existingRows.map((r) => r.slug));
 const photoBySlug = new Map(existingRows.map((r) => [r.slug, r.photoUrl]));
+
+// Section M23 (propositions / votes) : lien seulement si le candidat est saisi
+// dans la table candidates (slug = nom complet slugifié).
+const m23CandidateSlugs = new Set(
+  (
+    await db
+      .select({ slug: candidatesTable.slug })
+      .from(candidatesTable)
+      .innerJoin(elections, eq(candidatesTable.electionId, elections.id))
+      .where(and(eq(elections.type, 'presidentielle'), eq(elections.year, 2027)))
+  ).map((r) => r.slug),
+);
+const m23PageSlug = (firstName: string, lastName: string) =>
+  slugifyText(`${firstName} ${lastName}`);
 
 const chamberExpr = sql<string | null>`case
   when ${ballots.anId} like 'senat-scrutin-%' then 'senat'
@@ -242,7 +256,8 @@ const linkClass =
         <strong>Ce n’est pas la liste officielle.</strong> Elle recense {candidates.length} candidatures
         déclarées au {formatFrDate(LAST_UPDATED)}, vérifiées sur le site du candidat ou de son parti, ou
         attestées par la presse quand c’est la seule source. Seul le Conseil constitutionnel arrêtera la
-        liste officielle, après validation des parrainages.
+        liste officielle, après validation des parrainages. Campagne en cours : les programmes sont
+        susceptibles d’évoluer.
       </div>
 
       <ul class="mt-6 grid gap-4 sm:grid-cols-2">
@@ -297,6 +312,11 @@ const linkClass =
                   </>
                 ) : (
                   <p class="text-slate-500 dark:text-slate-400">Pas de fiche Élupedia.</p>
+                )}
+                {m23CandidateSlugs.has(m23PageSlug(c.firstName, c.lastName)) && (
+                  <a href={`/elections/presidentielle-2027/${m23PageSlug(c.firstName, c.lastName)}`} class={`mt-2 block ${linkClass}`}>
+                    Propositions et votes<span class="sr-only"> de {c.firstName} {c.lastName}</span>
+                  </a>
                 )}
               </div>
             </li>

@@ -1,0 +1,210 @@
+/**
+ * Page candidat de la présidentielle 2027 (route /elections/presidentielle-2027/[slug], M23T6).
+ *
+ * Présente, par thème, les propositions de programme publiées du candidat
+ * (table `proposals`, statut `published`) à côté de ses votes à l'Assemblée sur
+ * le même thème (`votes` ⨝ `ballot_themes`). Juxtaposition brute : mêmes
+ * colonnes et mêmes états vides pour tous, dates des deux côtés, aucun score.
+ *
+ * Rendu à la demande (`prerender = false`). Tout candidat inconnu redirige
+ * vers /404. Pas de drapeau de publication : la revue éditoriale M23T7 reste
+ * à faire (voir docs/M23-revue-editoriale.md).
+ *
+ * Limites affichées sur la page : un vote seul ne dit pas l'intention ; le
+ * classement thématique est automatique (mots-clés sur l'intitulé). La
+ * provenance détaillée (drawer M11) n'est pas encore branchée ici.
+ */
+export const prerender = false;
+
+import BaseLayout from '../../../layouts/BaseLayout.astro';
+import { getDb } from '../../../lib/db.js';
+import {
+  candidates,
+  elections,
+  officials,
+  proposals,
+  themes,
+  votes,
+  ballots,
+  ballotThemes,
+} from '@elupedia/shared';
+import { and, eq } from 'drizzle-orm';
+import { buildThemeColumns } from '../../../lib/m23-programmes.js';
+import { LAST_UPDATED, formatFrDate } from '../../../lib/presidentielle-2027.js';
+
+const { slug } = Astro.params;
+const db = getDb();
+
+const [candidate] = await db
+  .select({
+    id: candidates.id,
+    slug: candidates.slug,
+    firstName: candidates.firstName,
+    lastName: candidates.lastName,
+    party: candidates.party,
+    declarationNote: candidates.declarationNote,
+    officialId: candidates.officialId,
+    officialSlug: officials.slug,
+  })
+  .from(candidates)
+  .innerJoin(elections, eq(candidates.electionId, elections.id))
+  .leftJoin(officials, eq(candidates.officialId, officials.id))
+  .where(
+    and(
+      eq(elections.type, 'presidentielle'),
+      eq(elections.year, 2027),
+      eq(candidates.slug, slug ?? ''),
+    ),
+  )
+  .limit(1);
+
+if (!candidate) {
+  return Astro.redirect('/404');
+}
+
+const themeRows = await db
+  .select({ slug: themes.slug, label: themes.label, sortOrder: themes.sortOrder })
+  .from(themes);
+
+const proposalRows = await db
+  .select({
+    id: proposals.id,
+    themeSlug: themes.slug,
+    quote: proposals.quote,
+    quoteKind: proposals.quoteKind,
+    sourceUrl: proposals.sourceUrl,
+    publishedAt: proposals.publishedAt,
+  })
+  .from(proposals)
+  .innerJoin(themes, eq(proposals.themeId, themes.id))
+  .where(and(eq(proposals.candidateId, candidate.id), eq(proposals.status, 'published')));
+
+// Votes à l'Assemblée : uniquement si le candidate a une fiche élu (mandat en base).
+const voteRows = candidate.officialId
+  ? await db
+      .select({
+        ballotId: ballots.id,
+        title: ballots.title,
+        date: ballots.date,
+        position: votes.position,
+        themeSlug: themes.slug,
+      })
+      .from(votes)
+      .innerJoin(ballots, eq(votes.ballotId, ballots.id))
+      .innerJoin(ballotThemes, eq(ballotThemes.ballotId, ballots.id))
+      .innerJoin(themes, eq(ballotThemes.themeId, themes.id))
+      .where(eq(votes.officialId, candidate.officialId!))
+  : [];
+
+const columns = buildThemeColumns(themeRows, proposalRows, voteRows);
+const fullName = `${candidate.firstName} ${candidate.lastName}`;
+const title = `${fullName} : propositions et votes · Présidentielle 2027`;
+const description = `Propositions de programme et votes à l'Assemblée de ${fullName}, par thème, sans classement ni score.`;
+
+const kindLabel: Record<string, string> = {
+  exact: 'Citation exacte',
+  summary: 'Résumé (non citation)',
+};
+---
+
+<BaseLayout title={title} description={description}>
+  <nav class="text-sm text-slate-500 dark:text-slate-400" aria-label="Fil d'Ariane">
+    <a href="/elections" class="hover:text-indigo-600 dark:hover:text-indigo-400">Élections</a>
+    <span aria-hidden="true"> / </span>
+    <a href="/elections/presidentielle-2027" class="hover:text-indigo-600 dark:hover:text-indigo-400">Présidentielle 2027</a>
+    <span aria-hidden="true"> / </span>
+    <span aria-current="page">{fullName}</span>
+  </nav>
+
+  <header class="mt-6">
+    <h1 class="text-3xl font-bold text-slate-900 dark:text-white">{fullName}</h1>
+    {candidate.party && <p class="mt-1 text-slate-600 dark:text-slate-400">{candidate.party}</p>}
+    {candidate.declarationNote && (
+      <p class="mt-2 text-sm text-slate-500 dark:text-slate-400">Déclaration : {candidate.declarationNote}</p>
+    )}
+    {candidate.officialSlug && (
+      <p class="mt-2 text-sm">
+        <a href={`/elus/${candidate.officialSlug}`} class="text-indigo-600 hover:underline dark:text-indigo-400">Voir la fiche Élupedia</a>
+      </p>
+    )}
+  </header>
+
+  <div class="mt-6 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900 dark:border-amber-500/30 dark:bg-amber-900/20 dark:text-amber-200" role="note">
+    <p>
+      Campagne en cours : les programmes sont susceptibles d'évoluer. Données mises à jour le
+      <time datetime={LAST_UPDATED}>{formatFrDate(LAST_UPDATED)}</time>.
+    </p>
+    <p class="mt-2">
+      Un vote seul ne révèle pas l'intention : on peut voter contre un texte par opposition de principe ou parce qu'on le juge insuffisant.
+      Les dates des deux colonnes permettent de situer la chronologie.
+    </p>
+    <p class="mt-2">
+      Le classement par thème est automatique, à partir des intitulés de scrutins : un scrutin peut être mal classé ou ne l'être
+      sur aucun thème. Le thème sert à regrouper, il ne qualifie ni la proposition ni le vote.
+    </p>
+    {!candidate.officialId && (
+      <p class="mt-2">
+        Ce candidat n'a pas de mandat parlementaire dans Élupedia : la page ne montre que ses propositions, sans historique de vote à l'Assemblée.
+      </p>
+    )}
+  </div>
+
+  {columns.length === 0 && (
+    <p class="mt-8 text-slate-600 dark:text-slate-400">Aucune proposition publiée à ce jour, et aucun vote classé sur un thème.</p>
+  )}
+
+  <div class="mt-8 flex flex-col gap-8">
+    {columns.map((column) => (
+      <section aria-labelledby={`theme-${column.slug}`}>
+        <h2 id={`theme-${column.slug}`} class="text-xl font-semibold text-slate-900 dark:text-white">{column.label}</h2>
+        <div class="mt-3 grid gap-4 md:grid-cols-2">
+          <div class="rounded-2xl border border-slate-200 bg-white p-5 dark:border-slate-700 dark:bg-slate-800">
+            <h3 class="text-sm font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">Propositions de programme</h3>
+            {column.proposals.length === 0 ? (
+              <p class="mt-3 text-sm text-slate-600 dark:text-slate-400">Aucune proposition publiée à ce jour sur ce thème.</p>
+            ) : (
+              <ul class="mt-3 flex flex-col gap-4">
+                {column.proposals.map((p) => (
+                  <li class="text-sm text-slate-800 dark:text-slate-200">
+                    <p>{p.quote}</p>
+                    <p class="mt-1 text-xs text-slate-500 dark:text-slate-400">
+                      {kindLabel[p.quoteKind] ?? p.quoteKind}
+                      {p.publishedAt && <> · publiée le <time datetime={p.publishedAt}>{formatFrDate(p.publishedAt)}</time></>}
+                      {' · '}
+                      <a href={p.sourceUrl} rel="noopener noreferrer" class="text-indigo-600 hover:underline dark:text-indigo-400">source</a>
+                    </p>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+
+          <div class="rounded-2xl border border-slate-200 bg-white p-5 dark:border-slate-700 dark:bg-slate-800">
+            <h3 class="text-sm font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">Votes à l'Assemblée</h3>
+            {column.votes.length === 0 ? (
+              <p class="mt-3 text-sm text-slate-600 dark:text-slate-400">Aucun vote classé sur ce thème.</p>
+            ) : (
+              <>
+                <ul class="mt-3 flex flex-col gap-3">
+                  {column.votes.map((v) => (
+                    <li class="text-sm text-slate-800 dark:text-slate-200">
+                      <a href={`/scrutins/${v.ballotId}`} class="hover:underline">{v.title}</a>
+                      <p class="mt-1 text-xs text-slate-500 dark:text-slate-400">
+                        <time datetime={v.date}>{formatFrDate(v.date)}</time> · {v.positionLabel}
+                      </p>
+                    </li>
+                  ))}
+                </ul>
+                {column.votesTruncated && (
+                  <p class="mt-3 text-xs text-slate-500 dark:text-slate-400">
+                    Affichage des scrutins les plus récents : {column.votes.length} sur {column.votesTotal}.
+                  </p>
+                )}
+              </>
+            )}
+          </div>
+        </div>
+      </section>
+    ))}
+  </div>
+</BaseLayout>

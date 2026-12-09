@@ -66,11 +66,13 @@ export const NATURAL_KEYS: Record<string, readonly string[]> = {
   decorations: ['arko_ref', 'order_name'],
   official_aliases: ['alias_key'],
   europarl_attendance: ['sitting_date'],
-  // Candidats : `official_id` est un rattachement facultatif (sans FK) posé
-  // par reconcile ; une personne n'est candidate qu'une fois par scrutin.
+  // Candidats : `official_id` est un rattachement facultatif posé par
+  // reconcile (sans FK, sauf `candidates` qui en porte une) ; une personne
+  // n'est candidate qu'une fois par scrutin.
   municipal_candidates: ['election_id'],
   legislative_candidates: ['election_id'],
   senatorial_candidates: ['election_id'],
+  candidates: ['election_id'],
 };
 
 /** Une paire à fusionner : `kept` = fiche Sénat conservée, `dup` = fiche AN. */

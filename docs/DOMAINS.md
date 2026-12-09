@@ -654,3 +654,29 @@ Next.js 16 (webpack), Auth.js (comptes dans `users`, rôles `admin`/`moderator`)
   - **Méthode, arrêtée et à ne pas changer sans demande** : pas de taux de participation, pas de score, pas de classement — un pourcentage de « présence » n'aurait pas de sens (le registre se signe une fois par jour, les scrutins sont groupés, un élu peut être en mission officielle). Aucun seuil ne retire un élu de l'affichage : seul `insufficientData` (moins de `MIN_ROLLCALL_DAYS` = 10 jours de scrutin dans la fenêtre) remplace les compteurs par « pas assez de scrutins ». Un vote enregistré un jour **sans** signature est traité comme une anomalie de la source (signature manquante ou erreur de rapprochement), pas comme une absence : il ne compte nulle part et part dans le rapport d'anomalies. Libellé retenu : « écart de participation » ; ne jamais écrire « fantômes ». Les indemnités journalières ne sont pas mentionnées (lien non vérifié, retiré).
   - **Rapport d'anomalies** : `compute/mep-gap-report.ts`, lecture seule, journalisé par l'étape. Liste les mandats `eurodepute` sans `europarl_id` (exclus du calcul, nommés), les élus dont la fenêtre compte trop peu de scrutins, et les jours « vote sans signature » par élu.
   - **Affichage fiche élu** : section « Écart de participation » (`#participation`), deux compteurs et le total de référence, la méthode en clair dessous, la liste de présence du jour le plus récent citée en source. Recalculée à l'affichage depuis les mêmes tables, sans table de résultats intermédiaire.
+
+## Présidentielle 2027 : propositions et votes (M23, mise en œuvre)
+
+Suite de l'investigation M23T1 (section « Programmes présidentielle 2027 » ci-dessus). Les tickets M23T2 à T7 ont été implémentés sur demande explicite, sans décision du board consignée à ce jour. **La section reste non publique** tant que la revue M23T7 n'est pas close.
+
+**Schéma** (`packages/shared/src/schema/programmes.ts`, migration `drizzle/0048_m23_programmes.sql`, non appliquée en base à la rédaction) : `themes`, `elections`, `candidates`, `proposals` (citation exacte ou résumé, statut `draft` / `published` / `withdrawn`), `proposal_revisions` (journal des saisies), `ballot_themes` (rattachement scrutin → thème, méthode `keyword` ou `manual`). Un candidat sans proposition et un scrutin sans thème sont des états valides.
+
+**Référentiel de thèmes** (`packages/shared/src/themes.ts`) : 17 thèmes, dimensionnés sur les rubriques AN ingérées (`parliamentary_activity.rubrique`, 2 082 valeurs distinctes, les plus fréquentes sont santé, agriculture, environnement, collectivités, fiscalité, éducation, justice, logement, transports, énergie, emploi, outre-mer). Appariement par préfixe de mot, insensible aux accents.
+
+**Classification des scrutins (M23T4)** — mesure en lecture seule, base de production, le 9/12/2026 :
+
+| Chambre             | Scrutins | Classés au moins sur un thème |
+| ------------------- | -------- | ----------------------------- |
+| Assemblée nationale | 20 258   | 72 %                          |
+| Sénat               | 1 842    | 79 %                          |
+| Parlement européen  | 18 027   | 2 %                           |
+
+Constat : la majorité des intitulés AN et Sénat sont des amendements ou articles qui citent le texte, donc un mot-clé du texte suffit à classer la plupart des scrutins. Les intitulés PE (« A9-0018/2024 - Nom - Am 49 ») ne portent pas le sujet : la classification par mots-clés n'y est pas exploitable, et le périmètre PE ne sera pas affiché par thème tant qu'une autre source n'est pas branchée.
+
+Précision : un contrôle visuel sur un échantillon d'environ 40 intitulés AN et Sénat a relevé des faux positifs sur des mots trop larges, corrigés (« associations », « recherche »). Ce n'est pas une mesure formelle ; une relecture humaine d'un échantillon plus grand reste à faire avant publication (M23T7).
+
+**Saisie (M23T3)** : administration dans `packages/admin` (candidatures puis propositions). Chaque création, modification et changement de statut écrit une ligne `proposal_revisions`. L'extraction automatique depuis PDF ou page n'est pas implémentée : aucune source recensée en M23T1 n'a été testée et la saisie humaine reste le mode nominal.
+
+**Pages (M23T5, M23T6)** : `/elections/presidentielle-2027/[slug]` (propositions et votes par thème, deux colonnes, dates des deux côtés, états vides neutres). Lien depuis la liste présidentielle si le candidat est saisi en base. Pas de drapeau de publication : les pages sont servies dès qu'un candidat existe en base.
+
+**Revue (M23T7)** : checklist dans `docs/M23-revue-editoriale.md`. Non close à ce jour, et les pages ne sont plus conditionnées par cette revue.
