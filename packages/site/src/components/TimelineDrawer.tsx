@@ -1,6 +1,6 @@
 /**
  * Bouton « Chronologie complète » et tiroir latéral affichant la frise de
- * vie publique d'un élu : naissance, mandats, affiliations, commissions,
+ * vie publique d'un élu : mandats, affiliations, commissions,
  * élections, collaborateurs, parrainages, décès.
  *
  * Rendu sur `pages/elus/[slug]/index.astro` avec `client:load` (le bouton
@@ -8,7 +8,9 @@
  * construits par la page.
  *
  * Modèle d'affichage :
- * - les événements « ponctuels » (naissance, décès, élection, parrainage)
+ * - la page n'émet plus d'événement `birth` (dates de naissance masquées, revue
+ *   RGPD de la PR #434) ; le type reste accepté mais n'est pas alimenté ;
+ * - les événements « ponctuels » (décès, élection, parrainage)
  *   sont des cartes à une date ;
  * - les événements « à durée » (mandat, affiliation, commission,
  *   collaborateur) sont des couloirs verticaux (`assignLanes`) : chaque

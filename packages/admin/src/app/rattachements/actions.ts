@@ -14,6 +14,13 @@
  * maires de 2017 absents du RNE) en sont exclues, et seuls les candidats
  * sénatoriaux élus y figurent : un candidat battu n'a pas vocation à avoir
  * une fiche.
+ *
+ * Deux sorties, donc, pour une ligne de la file : la rattacher
+ * (`attachToOfficial`), ou constater qu'aucune fiche n'existe
+ * (`markNoOfficial`, annulable par `restoreToQueue`). Sans la seconde, une
+ * ligne qu'aucune fiche ne peut recevoir restait dans la file à chaque
+ * passage — c'est ce qui la rendait interminable : au 09/12/2026, 57 des 73
+ * lignes restantes n'avaient personne à qui être rattachées.
  */
 import { and, asc, desc, eq, ilike, isNull, or, sql } from 'drizzle-orm';
 import {
@@ -23,6 +30,7 @@ import {
   sponsorships,
   senatorialCandidates,
   senatorialElections,
+  MANUAL_NO_OFFICIAL,
 } from '@elupedia/shared';
 import { auth } from '@/lib/auth';
 
@@ -289,6 +297,72 @@ export async function attachToOfficial(
         and(
           eq(senatorialCandidates.id, id),
           isNull(senatorialCandidates.officialId),
+        ),
+      );
+  }
+}
+
+/**
+ * Constat qu'aucune fiche ne correspond : la ligne sort de la file sans être
+ * rattachée. N'écrit pas `official_id`, donc ne touche à aucune fiche
+ * publique ; `reconcile` ne recalculera pas ce verdict (voir
+ * MANUAL_NO_OFFICIAL dans @elupedia/shared), sinon la ligne reviendrait.
+ *
+ * Rôle admin comme le rattachement : la ligne disparaît de la file des
+ * autres modérateurs, et seul `restoreToQueue` la ramène.
+ */
+export async function markNoOfficial(
+  kind: UnresolvedRow['kind'],
+  id: string,
+): Promise<void> {
+  await requireAdmin();
+  if (kind === 'sponsorship') {
+    await db
+      .update(sponsorships)
+      .set({ resolution: MANUAL_NO_OFFICIAL })
+      .where(and(eq(sponsorships.id, id), isNull(sponsorships.officialId)));
+  } else {
+    await db
+      .update(senatorialCandidates)
+      .set({ resolution: MANUAL_NO_OFFICIAL })
+      .where(
+        and(
+          eq(senatorialCandidates.id, id),
+          isNull(senatorialCandidates.officialId),
+        ),
+      );
+  }
+}
+
+/**
+ * Annule un `markNoOfficial` : `resolution` repasse à `null`, donc la ligne
+ * revient dans la file et le prochain `reconcile` la réexamine. Ne remet en
+ * file que des lignes écartées à la main, pour qu'un clic de trop se répare
+ * sans ramener les `no_match` du résolveur.
+ */
+export async function restoreToQueue(
+  kind: UnresolvedRow['kind'],
+  id: string,
+): Promise<void> {
+  await requireAdmin();
+  if (kind === 'sponsorship') {
+    await db
+      .update(sponsorships)
+      .set({ resolution: null })
+      .where(
+        and(
+          eq(sponsorships.id, id),
+          eq(sponsorships.resolution, MANUAL_NO_OFFICIAL),
+        ),
+      );
+  } else {
+    await db
+      .update(senatorialCandidates)
+      .set({ resolution: null })
+      .where(
+        and(
+          eq(senatorialCandidates.id, id),
+          eq(senatorialCandidates.resolution, MANUAL_NO_OFFICIAL),
         ),
       );
   }

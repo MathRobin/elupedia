@@ -10,6 +10,12 @@
  *
  * Le numéro de page revient à 1 dès que la sélection change (type, année,
  * filtre), sinon on afficherait une page vide d'une sélection plus courte.
+ *
+ * Deux sorties par ligne : « Rattacher… » et « Aucune fiche ». La seconde
+ * existe parce que la plupart des lignes qui restent n'ont personne à qui
+ * être rattachées (élus de 2017 hors du RNE) : sans elle, on les relisait à
+ * chaque passage. Elle est annulable le temps de la visite — les lignes
+ * écartées restent listées sous le tableau avec un bouton « Annuler ».
  */
 import { useEffect, useState } from 'react';
 import {
@@ -30,6 +36,8 @@ import {
 import {
   attachToOfficial,
   listUnresolved,
+  markNoOfficial,
+  restoreToQueue,
   searchOfficials,
   unresolvedSummary,
   type OfficialHit,
@@ -70,6 +78,12 @@ export default function RattachementsPage() {
   const [search, setSearch] = useState('');
   const [hits, setHits] = useState<OfficialHit[]>([]);
   const [busy, setBusy] = useState(false);
+  // Lignes écartées pendant cette visite, pour pouvoir annuler un clic de
+  // trop. Volontairement non persisté : passé le rechargement, l'annulation
+  // se fait en base. La ligne en cours porte son identifiant, pour ne mettre
+  // en attente que son propre bouton.
+  const [dismissed, setDismissed] = useState<UnresolvedRow[]>([]);
+  const [dismissing, setDismissing] = useState<string | null>(null);
 
   async function loadSummary() {
     const s = await unresolvedSummary();
@@ -132,6 +146,31 @@ export default function RattachementsPage() {
     }
   }
 
+  async function dismiss(row: UnresolvedRow) {
+    setDismissing(row.id);
+    try {
+      await markNoOfficial(row.kind, row.id);
+      setDismissed((d) => [row, ...d]);
+      setTarget(null);
+      setReloadToken((t) => t + 1);
+      loadSummary();
+    } finally {
+      setDismissing(null);
+    }
+  }
+
+  async function undoDismiss(row: UnresolvedRow) {
+    setDismissing(row.id);
+    try {
+      await restoreToQueue(row.kind, row.id);
+      setDismissed((d) => d.filter((r) => r.id !== row.id));
+      setReloadToken((t) => t + 1);
+      loadSummary();
+    } finally {
+      setDismissing(null);
+    }
+  }
+
   const years =
     kind === 'sponsorship'
       ? (summary?.sponsorships ?? []).map((s) => ({
@@ -176,7 +215,9 @@ export default function RattachementsPage() {
       <Text size="sm" c="dimmed">
         Enregistrements que l&apos;ingestion n&apos;a pas su relier à une fiche
         (nom non retrouvé). Chercher la bonne fiche, vérifier ses mandats,
-        confirmer. Irréversible depuis cette page.
+        confirmer — un rattachement est irréversible depuis cette page. Si
+        aucune fiche n&apos;existe, « Aucune fiche » sort la ligne de la file
+        sans la rattacher ; cela s&apos;annule tant que la page reste ouverte.
       </Text>
       <Group>
         <SegmentedControl
@@ -236,15 +277,25 @@ export default function RattachementsPage() {
                   <Table.Td>{r.detail}</Table.Td>
                   <Table.Td>{r.context}</Table.Td>
                   <Table.Td>
-                    <Button
-                      size="xs"
-                      onClick={() => {
-                        setTarget(r);
-                        doSearch(firstWordOfName(r.name));
-                      }}
-                    >
-                      Rattacher…
-                    </Button>
+                    <Group gap="xs" wrap="nowrap" justify="flex-end">
+                      <Button
+                        size="xs"
+                        onClick={() => {
+                          setTarget(r);
+                          doSearch(firstWordOfName(r.name));
+                        }}
+                      >
+                        Rattacher…
+                      </Button>
+                      <Button
+                        size="xs"
+                        variant="default"
+                        loading={dismissing === r.id}
+                        onClick={() => dismiss(r)}
+                      >
+                        Aucune fiche
+                      </Button>
+                    </Group>
                   </Table.Td>
                 </Table.Tr>
               ))}
@@ -271,6 +322,36 @@ export default function RattachementsPage() {
           </Group>
         ) : null}
       </Paper>
+
+      {dismissed.length > 0 ? (
+        <Paper withBorder p="md">
+          <Stack gap="xs">
+            {/* Intitulé écrit, et non un simple encadré de couleur : il porte
+                seul l'information « ces lignes sont sorties de la file ». */}
+            <Text size="sm" fw={500}>
+              Écartées pendant cette visite, faute de fiche : {dismissed.length}
+            </Text>
+            {dismissed.map((r) => (
+              <Group key={r.id} gap="sm" wrap="nowrap">
+                <Text size="sm" style={{ flex: 1 }}>
+                  {r.name}{' '}
+                  <Text span size="xs" c="dimmed">
+                    {r.detail} · {r.context}
+                  </Text>
+                </Text>
+                <Button
+                  size="xs"
+                  variant="subtle"
+                  loading={dismissing === r.id}
+                  onClick={() => undoDismiss(r)}
+                >
+                  Annuler
+                </Button>
+              </Group>
+            ))}
+          </Stack>
+        </Paper>
+      ) : null}
 
       <Modal
         opened={target !== null}
@@ -322,6 +403,18 @@ export default function RattachementsPage() {
               </Group>
             ))
           )}
+          {/* Sortie de secours : c'est ici, après avoir cherché, qu'on
+              constate qu'aucune fiche ne convient — qu'il n'y ait aucun
+              résultat ou que les homonymes trouvés soient tous à écarter. */}
+          {target ? (
+            <Button
+              variant="default"
+              loading={dismissing === target.id}
+              onClick={() => dismiss(target)}
+            >
+              Aucune fiche ne correspond
+            </Button>
+          ) : null}
         </Stack>
       </Modal>
     </Stack>

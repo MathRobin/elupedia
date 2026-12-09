@@ -52,6 +52,7 @@ export { campaignAccounts } from './campaign-accounts.js';
 export {
   sponsorships,
   reconciliationResolutionEnum,
+  MANUAL_NO_OFFICIAL,
   type ReconciliationResolution,
 } from './sponsorships.js';
 export {

@@ -12,6 +12,9 @@
  * le JSON-LD Person et la chronologie.
  *
  * Pièges :
+ * - La date de naissance n'est ni lue, ni affichée, ni émise (JSON-LD,
+ *   chronologie, âge) : décision de masquage RGPD (revue de la PR #434). Elle
+ *   reste en base et dans l'admin. Ne pas la réintroduire sur le site public.
  * - `deputy` désigne l'élu quel que soit son mandat (député, sénateur, maire…),
  *   de même que le préfixe `deputyXxx` des jeux de données. Ces noms sont
  *   vérifiés tels quels par tests/site-deputy-page.test.js, ne pas renommer.
@@ -44,7 +47,6 @@ import BaseLayout from '../../../layouts/BaseLayout.astro';
 import { getDb } from '../../../lib/db.js';
 import { officials, mandates, votes, ballots, affiliations, staffers, interests, pressMentions, addresses, externalLinks, parliamentaryActivity, committees, electoralResults, declarationSnapshots, campaignAccounts, sponsorships, municipalElections, municipalCandidates, decorations, factChecks, communeTransparency, madadaRequests, europarlAttendance, DEPARTMENT_CODES, POLITICAL_GROUP_COLORS, POLITICAL_GROUP_URLS, buildHatvpUrl, slugifyText, MANDATE_TYPE_LABELS, MANDATE_TYPE_DESCRIPTIONS, GOVERNMENT_MANDATE_TYPES, pickPrimaryMandate, computeMepGap, isMandateCoveredByAttendance, MIN_ROLLCALL_DAYS } from '@elupedia/shared';
 import { eq, isNull, desc, and, isNotNull, or, inArray, gte, lte, sql, count } from 'drizzle-orm';
-import { differenceInYears } from 'date-fns';
 import { createHash } from 'node:crypto';
 import QuestionDetailDrawer from '../../../components/QuestionDetailDrawer.tsx';
 import InterestDetailDrawer from '../../../components/InterestDetailDrawer.tsx';
@@ -86,7 +88,6 @@ const mandateRows = await db
     slug: officials.slug,
     firstName: officials.firstName,
     lastName: officials.lastName,
-    birthDate: officials.birthDate,
     deathDate: officials.deathDate,
     photoUrl: officials.photoUrl,
     s3PhotoUrl: officials.s3PhotoUrl,
@@ -883,7 +884,6 @@ const personJsonLd: Record<string, unknown> = {
   nationality: { '@type': 'Country', name: 'France' },
   knowsLanguage: 'fr',
   ...(photo && { image: { '@type': 'ImageObject', url: photo, contentUrl: photo } }),
-  ...(deputy.birthDate && { birthDate: deputy.birthDate }),
   ...(typeof birthPlace?.villeNais === 'string' && birthPlace.villeNais && {
     birthPlace: {
       '@type': 'Place',
@@ -1074,10 +1074,6 @@ type TimelineEvent = {
 
 const timelineEvents: TimelineEvent[] = [];
 
-if (deputy.birthDate) {
-  timelineEvents.push({ type: 'birth', label: 'Naissance', startDate: deputy.birthDate });
-}
-
 for (const m of deputyMandates) {
   timelineEvents.push({
     type: 'mandate',
@@ -1204,11 +1200,6 @@ for (const sp of deputySponsorships) {
             {deputy.politicalGroup}
           </span>
         ) : null}
-        {deputy.birthDate && (
-          <p class="mt-2 text-xs text-slate-500 dark:text-slate-400">
-            Né{deputy.firstName.endsWith('e') ? 'e' : ''} le {new Date(deputy.birthDate).toLocaleDateString('fr-FR')} ({differenceInYears(new Date(), new Date(deputy.birthDate))} ans)
-          </p>
-        )}
       </div>
 
       <div class="flex flex-wrap gap-2 md:flex-col">

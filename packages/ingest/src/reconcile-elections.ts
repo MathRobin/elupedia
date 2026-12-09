@@ -16,6 +16,15 @@
  * Les lignes déjà rattachées ne sont jamais retouchées ; les verdicts sont
  * recalculés à chaque run (de nouvelles fiches peuvent lever une ambiguïté).
  *
+ * Seule exception à ce recalcul : `resolution = 'no_official'`, le constat
+ * humain qu'aucune fiche n'existe (MANUAL_NO_OFFICIAL, posé dans l'admin).
+ * Nos verdicts ne l'écrasent pas — sinon la ligne redeviendrait `ambiguous`
+ * au run suivant et reviendrait dans la file sans fin. Elle reste malgré tout
+ * confrontée au résolveur : si la fiche manquante est créée plus tard,
+ * `official_id` est posé et le constat devient caduc. Les compteurs du run
+ * comptent le verdict calculé, même quand l'UPDATE ne l'écrit pas : la file
+ * de l'admin, elle, exclut bien ces lignes.
+ *
  * Lancé par main-reconcile.ts (`yarn --cwd packages/ingest reconcile`),
  * typiquement après chaque ingestion d'élections ou de nouvelles fiches
  * (DAG `ingest-reconcile`). Écrit en base (UPDATE official_id / resolution).
@@ -26,7 +35,8 @@
  * reste l'écriture — le DAG appelle la commande sans option.
  */
 import { type NeonHttpDatabase } from 'drizzle-orm/neon-http';
-import { and, eq, gt, inArray, isNull, sql } from 'drizzle-orm';
+import { type PgColumn } from 'drizzle-orm/pg-core';
+import { and, eq, gt, inArray, isNull, ne, or, sql } from 'drizzle-orm';
 import {
   officials,
   mandates,
@@ -35,6 +45,7 @@ import {
   senatorialCandidates,
   senatorialElections,
   sponsorships,
+  MANUAL_NO_OFFICIAL,
   type ReconciliationResolution,
 } from '@elupedia/shared';
 import { logger } from './logger.js';
@@ -60,6 +71,24 @@ const BATCH_SIZE = 5000;
 
 /** Taille des lots d'UPDATE … WHERE id IN (…) pour poser les verdicts. */
 const RESOLUTION_CHUNK_SIZE = 500;
+
+/**
+ * Condition qui protège le verdict humain `no_official` (voir
+ * MANUAL_NO_OFFICIAL dans schema/sponsorships.ts) : un modérateur a constaté
+ * qu'aucune fiche n'existe, et nos propres verdicts, recalculés à chaque run,
+ * ne doivent pas le remplacer par `ambiguous` — la ligne reviendrait sans
+ * cesse dans la file de l'admin.
+ *
+ * `isNull` d'abord parce que `resolution <> 'no_official'` vaut NULL, donc
+ * faux, sur une ligne jamais examinée : sans ce membre, les lignes neuves
+ * (le cas courant) n'auraient jamais reçu leur verdict.
+ *
+ * Ne s'applique qu'aux verdicts. Poser `official_id` reste libre : si une
+ * fiche est créée après le constat, le rattachement l'emporte.
+ */
+export function keepsManualDismissal(column: PgColumn) {
+  return or(isNull(column), ne(column, MANUAL_NO_OFFICIAL));
+}
 
 type CandidateTable =
   | typeof municipalCandidates
@@ -194,7 +223,12 @@ async function reconcileTable(
           await db
             .update(senatorialCandidates)
             .set({ resolution, updatedAt: new Date() })
-            .where(inArray(senatorialCandidates.id, ids500));
+            .where(
+              and(
+                inArray(senatorialCandidates.id, ids500),
+                keepsManualDismissal(senatorialCandidates.resolution),
+              ),
+            );
         }
       }
     }
@@ -294,7 +328,12 @@ async function reconcileSponsorships(
         await db
           .update(sponsorships)
           .set({ resolution, updatedAt: new Date() })
-          .where(inArray(sponsorships.id, ids500));
+          .where(
+            and(
+              inArray(sponsorships.id, ids500),
+              keepsManualDismissal(sponsorships.resolution),
+            ),
+          );
       }
     }
   }
