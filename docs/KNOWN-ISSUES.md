@@ -186,6 +186,7 @@ Relevé lors de la vérification des chiffres du guide (`docs/livre-guide/02-chi
 - `mandates` : 34 parlementaires (11 députés, 23 sénateurs) ont un mandat de maire actif débuté entre le 15 et le 30 mars 2026, aucun maire délégué. Le cumul est interdit depuis 2017 : sans doute des mandats acquis aux municipales dont la date de fin n'est pas saisie.
 - `senatorial_elections` (2026) : le second tour annonce 26 sièges pour 14 départements, mais la base ne compte que 19 élus au second tour (159 au premier, 178 au total).
 - `parliamentary_activity` : `status` est vide pour les 17 367 questions écrites de l'Assemblée ; la réponse se déduit de `response_date`.
+- `mandates` (type `maire`) : `department` contredit parfois la commune de `district`. Repéré le 09/12/2026 en comparant les parrainages au RNE (`reconcile --dry-run`) : 37 rattachements par la commune tombaient sur une fiche au département discordant, et les trois vérifiés à la main donnaient tort à notre base — Berthelange et Le Moutherot (Doubs) classés en Haute-Saône, Anglefort (Ain) en Haute-Savoie, chaque fois sur un mandat unique. Le Conseil constitutionnel, lui, a le bon département. Volume total non mesuré, faute d'une table commune → département en base. Sans effet sur le rapprochement, qui compare la commune avant le département, mais le département affiché sur la fiche publique est faux.
 
 ## Sources
 

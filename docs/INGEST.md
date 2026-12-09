@@ -203,6 +203,7 @@ Rendement attendu : faible. Le périmètre restant est surtout composé de maire
 
 ```bash
 yarn --cwd packages/ingest reconcile                     # rattache candidats et parrainages aux élus ; marque le reste no_match / ambiguous
+yarn --cwd packages/ingest reconcile --dry-run           # idem sans rien écrire ; compte par règle (district, department, department_alias, sole_candidate) et par motif de rejet
 yarn --cwd packages/ingest dedupe:committees --dry-run   # fusionne « nom » et « nom (abrégé) »
 yarn --cwd packages/ingest check:coherence               # contrôles métier, lecture seule
 yarn --cwd packages/ingest merge:duplicate-officials     # dry-run : fiches en doublon (même nom + naissance)

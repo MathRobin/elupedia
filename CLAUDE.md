@@ -108,6 +108,7 @@ yarn --cwd packages/admin set-password <email> [--create --role admin]   # (re)d
 
 # Réconciliation candidats–élus (rattache les official_id manquants)
 yarn --cwd packages/ingest reconcile
+yarn --cwd packages/ingest reconcile --dry-run   # n'écrit rien ; compte ce qui changerait, par règle du résolveur
 
 # Ingestion décorations (Légion d'honneur, ONM, Médaille militaire) ; rattachement sur nom + date de naissance
 yarn --cwd packages/ingest ingest:decorations
