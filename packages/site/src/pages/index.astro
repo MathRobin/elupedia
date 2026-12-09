@@ -6,6 +6,11 @@
  * tournent à la génération du site, pas à chaque visite. Charge la liste des
  * élus en mandat pour la recherche instantanée (HeroSearch) et les compteurs du
  * bandeau. L'encart présidentielle renvoie vers /elections/presidentielle-2027.
+ *
+ * Pièges : `data-live-counter` marque les deux compteurs issus de la base. Le
+ * test de régression visuelle (packages/e2e/tests/visual.spec.ts) les retire du
+ * rendu, parce qu'un chiffre plus long déplace un retour à la ligne et change
+ * la hauteur de toute la page. Le garder si ce paragraphe est remanié.
  */
 import BaseLayout from '../layouts/BaseLayout.astro';
 import HeroSearch from '../components/HeroSearch';
@@ -74,12 +79,12 @@ const presidentialIsUpcoming = new Date(PRESIDENTIAL_DATE).getTime() > Date.now(
         Élupedia consolide en un lieu unique les données officielles éparpillées
         entre l'Assemblée nationale, le Sénat, la HATVP et data.gouv.fr.
         {totalOfficials > 0 && (
-          <span class="font-medium text-slate-700 dark:text-slate-300">
+          <span data-live-counter class="font-medium text-slate-700 dark:text-slate-300">
             {' '}{totalOfficials.toLocaleString('fr-FR')} élus
           </span>
         )}
         {totalBallots > 0 && (
-          <span class="font-medium text-slate-700 dark:text-slate-300">
+          <span data-live-counter class="font-medium text-slate-700 dark:text-slate-300">
             {' '}· {totalBallots.toLocaleString('fr-FR')} scrutins
           </span>
         )}
