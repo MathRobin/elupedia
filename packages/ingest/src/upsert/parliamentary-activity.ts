@@ -5,13 +5,16 @@
  *
  * Table écrite : `parliamentary_activity` (source `assemblee_nationale`).
  *
- * Clé de rapprochement : official + source + type + titre + date (pas d'id
- * stable côté AN pour tous les types d'activité). Un député sans fiche
- * `officials` (an_id inconnu) est ignoré silencieusement.
+ * Clé de rapprochement (`activityKey`) : official + source + type + titre + date
+ * pour les amendements et rapports. Pour les questions écrites et orales qui
+ * ont une `source_url`, la clé devient official + source + type + URL source :
+ * le titre (`analyse`, ou repli sur la rubrique) change d'une passe à l'autre,
+ * il ne doit pas faire recréer la question. Un député sans fiche `officials`
+ * (an_id inconnu) est ignoré silencieusement.
  *
  * Idempotent : une ligne existante n'est réécrite que si l'un de ses champs
- * a changé (typiquement l'arrivée d'une réponse ministérielle). Rien n'est
- * supprimé. Une erreur sur un député interrompt tout le lot.
+ * (titre et date compris) a changé. Rien n'est supprimé. Une erreur sur un
+ * député interrompt tout le lot.
  */
 import { type NeonHttpDatabase } from 'drizzle-orm/neon-http';
 import { officials, parliamentaryActivity } from '@elupedia/shared';
@@ -84,13 +87,26 @@ export async function upsertParliamentaryActivity(
   return summary;
 }
 
-/** Clé de rapprochement d'une activité, identique côté DB et côté source. */
-function activityKey(
+/** Types d'activité rapprochés par URL source quand elle existe. */
+export const QUESTION_TYPES: ReadonlySet<string> = new Set([
+  'written_question',
+  'oral_question',
+]);
+
+/**
+ * Clé de rapprochement d'une activité, identique côté DB et côté source.
+ * Questions avec URL : source|type|url|URL. Autres : source|type|titre|date.
+ */
+export function activityKey(
   source: string,
   type: string,
   title: string,
   date: string,
+  sourceUrl?: string | null,
 ): string {
+  if (QUESTION_TYPES.has(type) && sourceUrl) {
+    return `${source}|${type}|url|${sourceUrl}`;
+  }
   return `${source}|${type}|${title}|${date}`;
 }
 
@@ -116,6 +132,7 @@ async function processDeputeActivities(
         activity.type,
         activity.title,
         activity.date,
+        activity.sourceUrl,
       ),
       activity,
     ]),
@@ -124,7 +141,13 @@ async function processDeputeActivities(
   const newRows: (typeof parliamentaryActivity.$inferInsert)[] = [];
 
   for (const item of depute.activities) {
-    const key = activityKey(SOURCE, item.type, item.title, item.date);
+    const key = activityKey(
+      SOURCE,
+      item.type,
+      item.title,
+      item.date,
+      item.sourceUrl,
+    );
     const existing = existingByKey.get(key);
 
     if (!existing) {
@@ -147,6 +170,8 @@ async function processDeputeActivities(
     } else if (
       // Mise à jour seulement si un champ a changé, pour ne pas toucher
       // updated_at (et ne pas émettre des milliers d'UPDATE inutiles).
+      existing.title !== item.title ||
+      existing.date !== item.date ||
       existing.status !== (item.status ?? null) ||
       existing.questionText !== (item.questionText ?? null) ||
       existing.responseText !== (item.responseText ?? null) ||
@@ -160,6 +185,8 @@ async function processDeputeActivities(
       await db
         .update(parliamentaryActivity)
         .set({
+          title: item.title,
+          date: item.date,
           status: item.status ?? null,
           questionText: item.questionText ?? null,
           responseText: item.responseText ?? null,
