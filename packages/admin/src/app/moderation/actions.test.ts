@@ -1,7 +1,7 @@
 /**
  * Tests de listPendingLinks (actions.ts) sans base réelle : la base et la
  * session sont remplacées par des doubles. Vérifie que la file part triée par
- * nom puis prénom de l'élu, en collation française, quel que soit l'ordre
+ * prénom puis nom de l'élu, en collation française, quel que soit l'ordre
  * renvoyé par la base.
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -91,17 +91,17 @@ describe('listPendingLinks', () => {
     vi.clearAllMocks();
   });
 
-  it('renvoie la file triée par nom puis prénom de l’élu, accents et composés compris', async () => {
+  it('renvoie la file triée par prénom puis nom de l’élu, accents et composés compris', async () => {
     const links = await listPendingLinks();
 
     expect(
-      links.map((l) => `${l.officialLastName} ${l.officialFirstName}`),
+      links.map((l) => `${l.officialFirstName} ${l.officialLastName}`),
     ).toEqual([
-      'Dupont Zoé',
-      'Dupont-Aignan Nicolas',
-      'Élise Léa',
-      'Fabre Jean',
-      'Le Pen Marine',
+      'Jean Fabre',
+      'Léa Élise',
+      'Marine Le Pen',
+      'Nicolas Dupont-Aignan',
+      'Zoé Dupont',
     ]);
   });
 });

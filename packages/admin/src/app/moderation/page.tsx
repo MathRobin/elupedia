@@ -6,7 +6,7 @@
  * décision. Actions serveur : listPendingLinks, moderateLink (./actions.ts,
  * rôles admin et moderator).
  *
- * L'ordre de la file (nom puis prénom de l'élu, collation française) est fixé
+ * L'ordre de la file (prénom puis nom de l'élu, collation française) est fixé
  * par listPendingLinks, côté serveur (./sort-links.ts). La page ne trie pas :
  * elle affiche la liste reçue, y compris après une décision.
  *

@@ -1,5 +1,5 @@
 /**
- * Tests de sort-links.ts : ordre de la queue de modération (nom puis prénom
+ * Tests de sort-links.ts : ordre de la queue de modération (prénom puis nom
  * de l'élu, casse et accents ignorés, noms composés, départage par id).
  */
 import { describe, expect, it } from 'vitest';
@@ -14,11 +14,11 @@ function link(
 }
 
 describe('compareLinks', () => {
-  it('range par nom puis prénom, casse et accents ignorés', () => {
+  it('range par prénom puis nom, casse et accents ignorés', () => {
     const shuffled = [
       link('01', 'Fabre', 'Jean'),
       link('02', 'Élise', 'Camille'),
-      link('03', 'Dupont-Aignan', 'Nicolas'),
+      link('03', 'Dupont-Aignan', 'Alice'),
       link('04', 'dupont', 'Alice'),
       link('05', 'Dupont', 'Bernard'),
       link('06', 'Le Pen', 'Marine'),
@@ -30,42 +30,41 @@ describe('compareLinks', () => {
     const sorted = [...shuffled].sort(compareLinks).map((l) => l.id);
 
     expect(sorted).toEqual([
-      '04', // dupont Alice : même nom à la casse près, départage par id (04 < 09)
-      '09', // Dupont Alice
-      '05', // Dupont Bernard
-      '03', // Dupont-Aignan : « Dupont » est un préfixe, donc avant
-      '02', // Élise : É se range avec E, donc avant F
-      '08', // Fabre Anne
-      '01', // Fabre Jean
-      '06', // Le Pen : l'espace se range avant les lettres
-      '07', // Lecornu
+      '04', // Alice dupont : même prénom, même nom à la casse près, départage par id (04 < 09)
+      '09', // Alice Dupont
+      '03', // Alice Dupont-Aignan : « Dupont » est un préfixe, donc avant
+      '08', // Anne Fabre
+      '05', // Bernard Dupont
+      '02', // Camille Élise
+      '01', // Jean Fabre
+      '06', // Marine Le Pen
+      '07', // Sébastien Lecornu : É se range avec E
     ]);
   });
 
-  it('met « Élise » entre « Dupont » et « Fabre »', () => {
+  it('range « Émile » avec « Emile », entre « Dupont » et « Frédéric »', () => {
     const sorted = [
-      link('a', 'Fabre', 'Anne'),
-      link('b', 'Élise', 'Léa'),
-      link('c', 'Dupont', 'Zoé'),
+      link('a', 'Fabre', 'Frédéric'),
+      link('b', 'Dupont', 'Émile'),
+      link('c', 'Élise', 'Lucas'),
     ]
       .sort(compareLinks)
-      .map((l) => l.officialLastName);
+      .map((l) => l.officialFirstName);
 
-    expect(sorted).toEqual(['Dupont', 'Élise', 'Fabre']);
+    expect(sorted).toEqual(['Émile', 'Frédéric', 'Lucas']);
   });
 
-  it('départage par prénom quand le nom est identique, prénoms accentués compris', () => {
+  it('départage par nom quand le prénom est identique, noms accentués compris', () => {
     const sorted = [
-      link('a', 'Dupont', 'Éric'),
-      link('b', 'Dupont', 'Élodie'),
-      link('c', 'Dupont', 'Eric'),
+      link('a', 'Fabre', 'Marc'),
+      link('b', 'Dupont', 'Marc'),
+      link('c', 'Élise', 'Marc'),
     ]
       .sort(compareLinks)
       .map((l) => l.id);
 
-    // Éric et Eric sont égaux à la collation : départage par id ; Élodie
-    // vient avant Éric car « l » précède « r ».
-    expect(sorted).toEqual(['b', 'a', 'c']);
+    // Dupont < Élise (E) < Fabre (F) : É se range avec E.
+    expect(sorted).toEqual(['b', 'c', 'a']);
   });
 
   it('renvoie 0 pour deux liens identiques en nom, prénom et id', () => {
