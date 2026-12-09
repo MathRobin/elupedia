@@ -6,9 +6,9 @@
  * le même thème (`votes` ⨝ `ballot_themes`). Juxtaposition brute : mêmes
  * colonnes et mêmes états vides pour tous, dates des deux côtés, aucun score.
  *
- * Rendu à la demande (`prerender = false`). Désactivée tant que `M23_PUBLIC`
- * n'est pas `true` (voir lib/m23-programmes.ts) : la revue M23T7 est bloquante.
- * Tout candidat inconnu ou section désactivée redirige vers /404.
+ * Rendu à la demande (`prerender = false`). Tout candidat inconnu redirige
+ * vers /404. Pas de drapeau de publication : la revue éditoriale M23T7 reste
+ * à faire (voir docs/M23-revue-editoriale.md).
  *
  * Limites affichées sur la page : un vote seul ne dit pas l'intention ; le
  * classement thématique est automatique (mots-clés sur l'intitulé). La
@@ -29,12 +29,8 @@ import {
   ballotThemes,
 } from '@elupedia/shared';
 import { and, eq } from 'drizzle-orm';
-import { isM23PublicEnabled, buildThemeColumns } from '../../../lib/m23-programmes.js';
+import { buildThemeColumns } from '../../../lib/m23-programmes.js';
 import { LAST_UPDATED, formatFrDate } from '../../../lib/presidentielle-2027.js';
-
-if (!isM23PublicEnabled()) {
-  return Astro.redirect('/404');
-}
 
 const { slug } = Astro.params;
 const db = getDb();

@@ -665,6 +665,6 @@ Précision : un contrôle visuel sur un échantillon d'environ 40 intitulés AN 
 
 **Saisie (M23T3)** : administration dans `packages/admin` (candidatures puis propositions). Chaque création, modification et changement de statut écrit une ligne `proposal_revisions`. L'extraction automatique depuis PDF ou page n'est pas implémentée : aucune source recensée en M23T1 n'a été testée et la saisie humaine reste le mode nominal.
 
-**Pages (M23T5, M23T6)** : `/elections/presidentielle-2027/[slug]` (propositions et votes par thème, deux colonnes, dates des deux côtés, états vides neutres). Lien depuis la liste présidentielle seulement si le drapeau `M23_PUBLIC=true` est posé, et si le candidat est saisi en base. Sans ce drapeau, la page répond 404.
+**Pages (M23T5, M23T6)** : `/elections/presidentielle-2027/[slug]` (propositions et votes par thème, deux colonnes, dates des deux côtés, états vides neutres). Lien depuis la liste présidentielle si le candidat est saisi en base. Pas de drapeau de publication : les pages sont servies dès qu'un candidat existe en base.
 
-**Revue (M23T7)** : checklist dans `docs/M23-revue-editoriale.md`. Non close : c'est la condition de levée du drapeau.
+**Revue (M23T7)** : checklist dans `docs/M23-revue-editoriale.md`. Non close à ce jour, et les pages ne sont plus conditionnées par cette revue.

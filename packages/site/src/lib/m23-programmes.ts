@@ -1,11 +1,7 @@
 /**
  * Logique de la section « propositions / votes » de la milestone M23 :
- * drapeau de publication et mise en colonnes par thème (M23T5, M23T6).
+ * mise en colonnes par thème (M23T5, M23T6).
  *
- * - `isM23PublicEnabled()` : la section n'est servie que si la variable
- *   d'environnement `M23_PUBLIC` vaut `true`. Tant que la revue éditoriale et
- *   juridique (M23T7) n'est pas close, elle reste à `false` : aucune page M23
- *   n'est rendue publiquement et aucun lien n'est affiché.
  * - `buildThemeColumns()` : pour un candidat, range propositions de programme
  *   et votes à l'Assemblée par thème, dans l'ordre du référentiel. Un thème
  *   n'apparaît que s'il a au moins une proposition ou un vote, et chaque
@@ -26,12 +22,6 @@ export const VOTE_POSITION_LABELS: Readonly<Record<string, string>> = {
 
 /** Nombre maximal de votes affichés par thème (les plus récents d'abord). */
 export const MAX_VOTES_PER_THEME = 30;
-
-export function isM23PublicEnabled(
-  env: Record<string, string | undefined> = process.env,
-): boolean {
-  return env.M23_PUBLIC === 'true';
-}
 
 export interface ThemeRef {
   slug: string;

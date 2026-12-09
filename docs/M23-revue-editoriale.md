@@ -1,6 +1,6 @@
 # M23T7 : revue éditoriale et juridique avant publication
 
-**Statut : non close.** Le drapeau `M23_PUBLIC` doit rester à `false` (ou absent) en production tant que cette revue n'est pas signée. Les pages `/elections/presidentielle-2027/[slug]` et le lien depuis la liste présidentielle en dépendent (`packages/site/src/lib/m23-programmes.ts`).
+**Statut : non close.** Le drapeau `M23_PUBLIC` a été retiré du code : les pages `/elections/presidentielle-2027/[slug]` et le lien depuis la liste présidentielle ne sont plus conditionnés par cette revue. La revue reste à faire par une personne avant toute publication de contenu saisi.
 
 Cette checklist recense ce qui doit être vérifié. Elle ne tient lieu ni de validation éditoriale ni d'avis juridique : chaque point doit être tranché par une personne, et la décision consignée ici avec sa date.
 
@@ -44,6 +44,6 @@ Référence : [docs/DATA-LICENSES.md](DATA-LICENSES.md), section « Sites de cam
 
 ## Décision
 
-| Point                         | Décision | Par | Date |
-| ----------------------------- | -------- | --- | ---- |
-| Levée du drapeau `M23_PUBLIC` |          |     |      |
+| Point                                  | Décision | Par | Date |
+| -------------------------------------- | -------- | --- | ---- |
+| Publication des pages M23 sans drapeau |          |     |      |

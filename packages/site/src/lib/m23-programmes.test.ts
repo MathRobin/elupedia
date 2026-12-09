@@ -1,8 +1,7 @@
-/** Tests de m23-programmes.ts : drapeau M23 et mise en colonnes par thème. */
+/** Tests de m23-programmes.ts : mise en colonnes par thème. */
 import { describe, it, expect } from 'vitest';
 import {
   buildThemeColumns,
-  isM23PublicEnabled,
   MAX_VOTES_PER_THEME,
   type ThemeRef,
 } from './m23-programmes.js';
@@ -12,15 +11,6 @@ const themes: ThemeRef[] = [
   { slug: 'logement', label: 'Logement', sortOrder: 1 },
   { slug: 'numerique', label: 'Numérique', sortOrder: 2 },
 ];
-
-describe('isM23PublicEnabled', () => {
-  it('is off unless M23_PUBLIC is exactly "true"', () => {
-    expect(isM23PublicEnabled({})).toBe(false);
-    expect(isM23PublicEnabled({ M23_PUBLIC: 'false' })).toBe(false);
-    expect(isM23PublicEnabled({ M23_PUBLIC: 'TRUE' })).toBe(false);
-    expect(isM23PublicEnabled({ M23_PUBLIC: 'true' })).toBe(true);
-  });
-});
 
 describe('buildThemeColumns', () => {
   it('orders themes by the referential and skips themes with no content', () => {
