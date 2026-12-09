@@ -28,19 +28,39 @@
  * Idempotent : mandat inchangé -> aucune écriture ; district/département ou
  * date antérieure -> mise à jour en place ; date de début plus récente
  * (réélection) -> clôture + nouveau mandat dans un batch Neon, ligne à ligne ;
- * mandat actif dont le titulaire a disparu du RNE pour sa commune -> clôturé à
- * la date du run (sauf si le fichier est anormalement petit, voir
- * MIN_COVERAGE_FOR_CLOSURE). Une violation de l'index unique
- * (official_id, type, start_date) est absorbée (ON CONFLICT DO NOTHING) et
- * comptée en `skipped`.
+ * mandat clos dont la personne réapparaît dans la même commune avec la même
+ * date de début -> rouvert (end_date NULL), sinon l'index unique
+ * (official_id, type, start_date) la laisserait sans mandat actif. Une
+ * violation de cet index à l'insertion est absorbée (ON CONFLICT DO NOTHING)
+ * et comptée en `skipped`.
+ *
+ * Clôture automatique, volontairement prudente : un mandat actif n'est clos
+ * (end_date = date du run) que si (1) la personne figure dans le fichier, (2)
+ * la commune figure dans le fichier, (3) le couple (personne, commune) n'y
+ * figure plus. Une personne ou une commune absente du fichier n'est donc
+ * JAMAIS clôturée (fichier partiel, ligne rejetée, homonyme mal rapproché) ;
+ * contrepartie : un élu qui quitte tout conseil municipal garde son mandat
+ * ouvert, à traiter à part. Garde-fous en plus : fichier global sous 50 % des
+ * mandats actifs (MIN_COVERAGE_FOR_CLOSURE) ou département sous 50 % des
+ * siens -> aucune clôture (globale ou dans ce département) ; ligne rejetée
+ * par le parseur (`rejected`) -> pas de clôture pour la personne visée (ou
+ * toute clôture suspendue si la ligne est inattribuable).
+ *
  * Reprise : un checkpoint fichier (`utils/checkpoint.ts`) mémorise la
  * dernière clé de tri traitée ; un run interrompu reprend après elle (les
- * lignes sont triées par commune/nom pour rendre ce curseur stable).
+ * lignes sont triées en code-unit par commune/nom, avec le même comparateur
+ * pour le tri et la reprise). Le checkpoint est lié à une empreinte du fichier
+ * (`fingerprintRows` : effectif + contenu trié) : un fichier différent
+ * repart de zéro.
  */
+import { createHash } from 'node:crypto';
 import { type NeonHttpDatabase } from 'drizzle-orm/neon-http';
 import { officials, mandates, normalizePersonName } from '@elupedia/shared';
-import { eq, and, isNull, inArray } from 'drizzle-orm';
-import type { RneConseillerMunicipal } from '../sources/rne-conseillers-municipaux.js';
+import { eq, inArray } from 'drizzle-orm';
+import type {
+  RejectedRow,
+  RneConseillerMunicipal,
+} from '../sources/rne-conseillers-municipaux.js';
 import { logger } from '../logger.js';
 import {
   applyOfficialAliases,
@@ -56,7 +76,7 @@ const MANDATE_TYPE = 'conseiller_municipal' as const;
 // Lignes par lot : 1000 x 7 colonnes reste très en dessous des 65 535
 // paramètres d'une requête Postgres.
 const BATCH_SIZE = 1000;
-const CHECKPOINT_NAME = 'upsert-conseillers-municipaux';
+export const CHECKPOINT_NAME = 'upsert-conseillers-municipaux';
 // Pause entre deux lots pour limiter le débit vers Neon.
 const BATCH_PAUSE_MS = 300;
 // Taille des paquets d'identifiants pour la clôture en masse (inArray).
@@ -75,8 +95,14 @@ function slugify(firstName: string, lastName: string): string {
     .replace(/^-|-$/g, '');
 }
 
-// Clé d'identité d'une personne, faute d'identifiant RNE stable.
-function officialKey(
+// Clé d'identité d'une personne, faute d'identifiant RNE stable. Une fiche
+// sans date de naissance (`birthDate` NULL, ex. créée par une autre source) a
+// la clé « prénom|nom| » et ne correspond jamais à une ligne RNE, qui a
+// toujours une date : le conseiller reçoit alors une NOUVELLE fiche. C'est
+// voulu : rapprocher sur le nom seul est interdit (risque de fusionner des
+// homonymes) ; ces doublons se traitent par la modération des doublons ou un
+// alias `official_aliases`.
+export function officialKey(
   firstName: string,
   lastName: string,
   birthDate: string | null,
@@ -126,35 +152,148 @@ export function dedupeConseillers(
     }
   }
   return [...byKey.values()].sort((a, b) =>
-    sortKey(a).localeCompare(sortKey(b)),
+    compareKeys(sortKey(a), sortKey(b)),
   );
+}
+
+/**
+ * Comparaison en code-unit, indépendante de la locale. Le tri ET la reprise
+ * sur checkpoint passent par elle : avec `localeCompare` pour l'un et `>` pour
+ * l'autre, « MARTIN|ZOE » et « MARTINEAU » n'étaient pas dans le même ordre et
+ * la reprise sautait des lignes.
+ */
+export function compareKeys(a: string, b: string): number {
+  return a < b ? -1 : a > b ? 1 : 0;
+}
+
+/**
+ * Empreinte du contenu trié du fichier (effectif + clés de tri + début de
+ * mandat) : identité du fichier source pour le checkpoint.
+ */
+export function fingerprintRows(sorted: RneConseillerMunicipal[]): string {
+  const hash = createHash('sha1');
+  for (const row of sorted) {
+    hash.update(`${sortKey(row)}|${row.mandateStartDate}\n`);
+  }
+  return `${sorted.length}:${hash.digest('hex')}`;
+}
+
+interface ActiveMandateRow {
+  id: string;
+  officialId: string;
+  communeCode: string | null;
+  department: string | null;
+}
+
+/**
+ * Mandats actifs à clôturer (voir l'en-tête : personne ET commune présentes
+ * dans le fichier, couple absent), moins ceux protégés par un garde-fou
+ * départemental ou par une ligne rejetée. `nameOf` donne le nom normalisé
+ * (prénom, nom) d'une fiche pour confronter les lignes rejetées.
+ */
+export function selectMandatesToClose(params: {
+  active: ActiveMandateRow[];
+  filePairs: Set<string>;
+  filePersons: Set<string>;
+  fileCommunes: Set<string>;
+  fileCountByDepartment: Map<string, number>;
+  nameOf: (officialId: string) => { first: string; last: string } | undefined;
+  rejected: RejectedRow[];
+}): {
+  ids: string[];
+  keptByDepartment: number;
+  keptByRejection: number;
+} {
+  const activeByDepartment = new Map<string, number>();
+  for (const mandate of params.active) {
+    if (mandate.department) {
+      activeByDepartment.set(
+        mandate.department,
+        (activeByDepartment.get(mandate.department) ?? 0) + 1,
+      );
+    }
+  }
+  const sparseDepartments = new Set<string>();
+  for (const [department, count] of activeByDepartment) {
+    const inFile = params.fileCountByDepartment.get(department) ?? 0;
+    if (inFile < count * MIN_COVERAGE_FOR_CLOSURE) {
+      sparseDepartments.add(department);
+    }
+  }
+
+  const rejected = params.rejected.map((r) => ({
+    commune: r.communeCode,
+    first: normalizePersonName(r.firstName),
+    last: normalizePersonName(r.lastName),
+  }));
+
+  const ids: string[] = [];
+  let keptByDepartment = 0;
+  let keptByRejection = 0;
+  for (const mandate of params.active) {
+    const commune = mandate.communeCode ?? '';
+    if (
+      params.filePairs.has(`${mandate.officialId}|${commune}`) ||
+      !params.filePersons.has(mandate.officialId) ||
+      !params.fileCommunes.has(commune)
+    ) {
+      continue;
+    }
+    if (mandate.department && sparseDepartments.has(mandate.department)) {
+      keptByDepartment++;
+      continue;
+    }
+    if (rejected.length > 0) {
+      const name = params.nameOf(mandate.officialId);
+      // Un champ vide dans la ligne rejetée vaut joker : on préfère ne pas
+      // clôturer à tort. Une ligne sans rien d'exploitable protège tout.
+      const hit = rejected.some(
+        (r) =>
+          (!r.commune || r.commune === commune) &&
+          (!r.first || r.first === name?.first) &&
+          (!r.last || r.last === name?.last),
+      );
+      if (hit) {
+        keptByRejection++;
+        continue;
+      }
+    }
+    ids.push(mandate.id);
+  }
+  return { ids, keptByDepartment, keptByRejection };
 }
 
 /**
  * Crée les officials manquants puis synchronise les mandats de conseiller
  * municipal avec le RNE (écriture DB par lots, checkpoint fichier). Retourne
  * les compteurs officials créés / mandates insérés ou mis à jour / ended /
- * reelected / unchanged / skipped.
+ * reelected / reopened / unchanged / skipped. `options.rejected` : lignes
+ * écartées par le parseur, dont les titulaires ne sont pas clôturés.
  */
 export async function upsertConseillersMunicipaux(
   db: NeonHttpDatabase,
   conseillers: RneConseillerMunicipal[],
+  options: { rejected?: RejectedRow[] } = {},
 ) {
   const summary = {
     officials: 0,
     mandates: 0,
     ended: 0,
     reelected: 0,
+    reopened: 0,
     unchanged: 0,
     skipped: 0,
   };
 
   const sorted = dedupeConseillers(conseillers);
 
-  const checkpoint = loadCheckpoint(CHECKPOINT_NAME);
+  const source = fingerprintRows(sorted);
+  const checkpoint = loadCheckpoint(CHECKPOINT_NAME, source);
   let startIndex = 0;
   if (checkpoint) {
-    startIndex = sorted.findIndex((row) => sortKey(row) > checkpoint);
+    startIndex = sorted.findIndex(
+      (row) => compareKeys(sortKey(row), checkpoint) > 0,
+    );
     if (startIndex === -1) startIndex = sorted.length;
     logger.info(
       `  Checkpoint found — resuming after "${checkpoint}" (skipping ${startIndex}/${sorted.length})`,
@@ -192,18 +331,21 @@ export async function upsertConseillersMunicipaux(
       .map((official) => official.slug!),
   );
 
-  // Mandats actifs déjà en base, indexés par (fiche, commune).
-  const activeRows = await db
+  // Mandats du type déjà en base : actifs indexés par (fiche, commune), clos
+  // indexés par (fiche, commune, début) pour rouvrir un mandat qui réapparaît.
+  const mandateRows = await db
     .select({
       id: mandates.id,
       officialId: mandates.officialId,
       communeCode: mandates.communeCode,
       startDate: mandates.startDate,
+      endDate: mandates.endDate,
       district: mandates.district,
       department: mandates.department,
     })
     .from(mandates)
-    .where(and(eq(mandates.type, MANDATE_TYPE), isNull(mandates.endDate)));
+    .where(eq(mandates.type, MANDATE_TYPE));
+  const activeRows = mandateRows.filter((m) => m.endDate == null);
 
   const activeByPair = new Map<
     string,
@@ -217,25 +359,40 @@ export async function upsertConseillersMunicipaux(
   for (const mandate of activeRows) {
     activeByPair.set(`${mandate.officialId}|${mandate.communeCode}`, mandate);
   }
+  const closedByTriple = new Map<string, { id: string }>();
+  for (const mandate of mandateRows) {
+    if (mandate.endDate != null) {
+      closedByTriple.set(
+        `${mandate.officialId}|${mandate.communeCode}|${mandate.startDate}`,
+        mandate,
+      );
+    }
+  }
 
-  // Clôture des mandats dont le titulaire n'est plus listé pour sa commune.
-  // Exécuté à chaque run, y compris en reprise sur checkpoint. Une fiche
-  // absente de la base n'a pas de mandat actif : seules les fiches connues
-  // comptent pour construire l'ensemble « présent dans le RNE ».
+  // Clôture des mandats dont le titulaire n'est plus listé pour sa commune
+  // (règle complète dans l'en-tête). Exécutée à chaque run, y compris en
+  // reprise sur checkpoint. Une fiche absente de la base n'a pas de mandat
+  // actif : seules les fiches connues comptent.
   const today = new Date().toISOString().split('T')[0];
-  const currentPairs = new Set<string>();
+  const filePairs = new Set<string>();
+  const filePersons = new Set<string>();
+  const fileCommunes = new Set<string>();
+  const fileCountByDepartment = new Map<string, number>();
   for (const row of sorted) {
+    fileCommunes.add(row.communeCode);
+    fileCountByDepartment.set(
+      row.departmentName,
+      (fileCountByDepartment.get(row.departmentName) ?? 0) + 1,
+    );
     const known = officialByKey.get(
       officialKey(row.firstName, row.lastName, row.birthDate),
     );
-    if (known) currentPairs.add(`${known.id}|${row.communeCode}`);
+    if (known) {
+      filePersons.add(known.id);
+      filePairs.add(`${known.id}|${row.communeCode}`);
+    }
   }
-  const staleIds = activeRows
-    .filter(
-      (mandate) =>
-        !currentPairs.has(`${mandate.officialId}|${mandate.communeCode}`),
-    )
-    .map((mandate) => mandate.id);
+  const rejected = options.rejected ?? [];
 
   if (
     activeRows.length > 0 &&
@@ -245,16 +402,38 @@ export async function upsertConseillersMunicipaux(
       `  RNE file looks truncated (${sorted.length} rows for ${activeRows.length} active mandates): no mandate closed`,
     );
   } else {
-    for (let i = 0; i < staleIds.length; i += CLOSE_CHUNK_SIZE) {
+    const { ids, keptByDepartment, keptByRejection } = selectMandatesToClose({
+      active: activeRows,
+      filePairs,
+      filePersons,
+      fileCommunes,
+      fileCountByDepartment,
+      nameOf: (officialId) => {
+        const o = officialById.get(officialId);
+        return o
+          ? {
+              first: normalizePersonName(o.firstName),
+              last: normalizePersonName(o.lastName),
+            }
+          : undefined;
+      },
+      rejected,
+    });
+    if (keptByDepartment > 0 || keptByRejection > 0) {
+      logger.warn(
+        `  Closure held back: ${keptByDepartment} mandate(s) in departments under ${MIN_COVERAGE_FOR_CLOSURE * 100}% coverage, ${keptByRejection} tied to rejected file lines`,
+      );
+    }
+    for (let i = 0; i < ids.length; i += CLOSE_CHUNK_SIZE) {
       await db
         .update(mandates)
         .set({ endDate: today, updatedAt: new Date() })
-        .where(inArray(mandates.id, staleIds.slice(i, i + CLOSE_CHUNK_SIZE)));
+        .where(inArray(mandates.id, ids.slice(i, i + CLOSE_CHUNK_SIZE)));
     }
-    summary.ended = staleIds.length;
-    const staleSet = new Set(staleIds);
+    summary.ended = ids.length;
+    const closed = new Set(ids);
     for (const mandate of activeRows) {
-      if (staleSet.has(mandate.id)) {
+      if (closed.has(mandate.id)) {
         activeByPair.delete(`${mandate.officialId}|${mandate.communeCode}`);
       }
     }
@@ -326,7 +505,35 @@ export async function upsertConseillersMunicipaux(
         communeCode: row.communeCode,
       };
 
+      const label = `${row.firstName} ${row.lastName} (${row.communeName}, ${row.communeCode})`;
+
       if (!active) {
+        // Mandat clos, même début, même commune : la personne revient. L'index
+        // unique interdirait un nouvel INSERT, on rouvre le mandat existant.
+        const tripleKey = `${pair}|${row.mandateStartDate}`;
+        const closedMandate = closedByTriple.get(tripleKey);
+        if (closedMandate) {
+          await db
+            .update(mandates)
+            .set({
+              district: row.communeName,
+              department: row.departmentName,
+              endDate: null,
+              updatedAt: new Date(),
+            })
+            .where(eq(mandates.id, closedMandate.id));
+          closedByTriple.delete(tripleKey);
+          activeByPair.set(pair, {
+            id: '',
+            startDate: row.mandateStartDate,
+            district: row.communeName,
+            department: row.departmentName,
+          });
+          summary.reopened++;
+          summary.mandates++;
+          logger.info(`  Reopened closed mandate for ${label}`);
+          continue;
+        }
         toInsert.push(mandateValues);
         // Réserve la paire : un doublon résiduel dans le lot ne sera pas
         // inséré deux fois (l'id réel n'est pas utile ici).
@@ -338,8 +545,6 @@ export async function upsertConseillersMunicipaux(
         });
         continue;
       }
-
-      const label = `${row.firstName} ${row.lastName} (${row.communeName}, ${row.communeCode})`;
 
       if (row.mandateStartDate > active.startDate && active.id) {
         // Réélection : clôture de l'ancien mandat et ouverture du nouveau
@@ -420,14 +625,14 @@ export async function upsertConseillersMunicipaux(
       }
     }
 
-    saveCheckpoint(CHECKPOINT_NAME, sortKey(batch[batch.length - 1]));
+    saveCheckpoint(CHECKPOINT_NAME, sortKey(batch[batch.length - 1]), source);
     await new Promise((resolve) => setTimeout(resolve, BATCH_PAUSE_MS));
   }
 
   clearCheckpoint(CHECKPOINT_NAME);
 
   logger.info(
-    `Conseillers municipaux: ${summary.officials} officials created, ${summary.mandates} mandates upserted, ${summary.unchanged} unchanged, ${summary.ended} mandates ended, ${summary.reelected} re-elections historized, ${summary.skipped} skipped`,
+    `Conseillers municipaux: ${summary.officials} officials created, ${summary.mandates} mandates upserted, ${summary.unchanged} unchanged, ${summary.ended} mandates ended, ${summary.reelected} re-elections historized, ${summary.reopened} reopened, ${summary.skipped} skipped`,
   );
   return summary;
 }

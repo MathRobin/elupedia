@@ -164,7 +164,7 @@ yarn --cwd packages/ingest ingest:conseillers-municipaux --dry-run   # télécha
 yarn --cwd packages/ingest ingest:conseillers-municipaux             # écrit (branche Neon de dev uniquement tant que non validé)
 ```
 
-Une étape (`conseillers-municipaux`) : ~510 000 lignes, ~509 500 mandats `conseiller_municipal` après dédoublonnage (maire + maire délégué d'une commune nouvelle). Tous les conseillers sont ingérés, sans filtre de cumul ; les maires reçoivent un mandat de plus sur leur fiche. Écriture par lots de 1 000 lignes avec point de reprise (`~/.elupedia/checkpoints/upsert-conseillers-municipaux.json`) : un run interrompu se relance tel quel. Pas de DAG ni de passage dans `ingest` (run complet) : à lancer à la main. Détail et volumes dans `docs/DOMAINS.md`, « Source conseillers municipaux ».
+Une étape (`conseillers-municipaux`) : ~510 000 lignes, ~509 500 mandats `conseiller_municipal` après dédoublonnage (maire + maire délégué d'une commune nouvelle). Tous les conseillers sont ingérés, sans filtre de cumul ; les maires reçoivent un mandat de plus sur leur fiche. Écriture par lots de 1 000 lignes avec point de reprise (`~/.elupedia/checkpoints/upsert-conseillers-municipaux.json`) : un run interrompu se relance tel quel tant que le fichier source est inchangé (checkpoint lié à une empreinte du fichier ; un fichier différent repart du début). Les lignes rejetées (trop courtes, champ clé vide) sont comptées et journalisées, et leurs titulaires ne sont pas clôturés ; règles de clôture dans `docs/DOMAINS.md`. Pas de DAG ni de passage dans `ingest` (run complet) : à lancer à la main. Détail et volumes dans `docs/DOMAINS.md`, « Source conseillers municipaux ».
 
 ### `ingest:senat:candidacies`, `ingest:senat:resultats` — Sénatoriales 2026
 

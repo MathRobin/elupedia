@@ -10,7 +10,7 @@
  * relève de son propre calendrier, comme les conseillers communautaires.
  *
  * Mode `dryRun` : télécharge, parse et dédoublonne, journalise les volumes
- * (lignes, personnes, communes, fonctions) sans ouvrir de connexion DB ni
+ * (lignes, lignes rejetées, personnes, communes, fonctions) sans ouvrir de connexion DB ni
  * rien écrire. Sinon ouvre sa propre connexion via createDb() ; l'étape passe
  * par runStep() (fetch + upsert rejoués en cas d'échec, erreur consignée
  * dans le StepResult).
@@ -22,10 +22,12 @@ import { withRetry } from './utils/retry.js';
 import { type StepResult, runStep, printSummary } from './run-helpers.js';
 import {
   fetchRneConseillersMunicipaux,
+  type RejectedRow,
   type RneConseillerMunicipal,
 } from './sources/rne-conseillers-municipaux.js';
 import {
   dedupeConseillers,
+  officialKey,
   upsertConseillersMunicipaux,
 } from './upsert/conseillers-municipaux.js';
 
@@ -34,8 +36,10 @@ export interface ConseillersMunicipauxStats {
   rows: number;
   /** Couples (personne, commune) distincts : mandats qui seraient écrits. */
   mandates: number;
-  /** Personnes distinctes (prénom, nom, naissance). */
+  /** Personnes distinctes (prénom, nom normalisés, naissance), comme à l'écriture. */
   persons: number;
+  /** Lignes écartées du fichier (trop courtes ou champ clé vide). */
+  rejected: number;
   communes: number;
   /** Répartition par fonction (« adjoint au Maire » regroupe tous les rangs). */
   functions: Record<string, number>;
@@ -44,15 +48,14 @@ export interface ConseillersMunicipauxStats {
 /** Volumes d'un fichier parsé, sans écriture (utilisé par --dry-run). */
 export function computeStats(
   rows: RneConseillerMunicipal[],
+  rejected: RejectedRow[] = [],
 ): ConseillersMunicipauxStats {
   const unique = dedupeConseillers(rows);
   const persons = new Set<string>();
   const communes = new Set<string>();
   const functions: Record<string, number> = {};
   for (const row of unique) {
-    persons.add(
-      `${row.firstName}|${row.lastName}|${row.birthDate}`.toLowerCase(),
-    );
+    persons.add(officialKey(row.firstName, row.lastName, row.birthDate));
     communes.add(row.communeCode);
     const label =
       row.functionLabel.replace(/^\d+\s*(er|ère|ème|e)\s+/i, '') || '(aucune)';
@@ -62,6 +65,7 @@ export function computeStats(
     rows: rows.length,
     mandates: unique.length,
     persons: persons.size,
+    rejected: rejected.length,
     communes: communes.size,
     functions,
   };
@@ -82,15 +86,15 @@ export async function runConseillersMunicipaux(
     logger.info('[1/1] RNE conseillers municipaux...');
     results.push(
       await runStep('conseillers-municipaux', async () => {
-        const conseillers = await withRetry(
+        const { rows: conseillers, rejected } = await withRetry(
           () => fetchRneConseillersMunicipaux(),
           { source: 'rne-conseillers-municipaux' },
         );
 
         if (options.dryRun) {
-          const stats = computeStats(conseillers);
+          const stats = computeStats(conseillers, rejected);
           logger.info(
-            `  Dry-run : ${stats.rows} lignes, ${stats.mandates} mandats après dédoublonnage, ${stats.persons} personnes, ${stats.communes} communes`,
+            `  Dry-run : ${stats.rows} lignes, ${stats.mandates} mandats après dédoublonnage, ${stats.persons} personnes, ${stats.communes} communes, ${stats.rejected} lignes rejetées`,
           );
           logger.info(`  Fonctions : ${JSON.stringify(stats.functions)}`);
           return {
@@ -102,7 +106,9 @@ export async function runConseillersMunicipaux(
         }
 
         const db = createDb();
-        const upsert = await upsertConseillersMunicipaux(db, conseillers);
+        const upsert = await upsertConseillersMunicipaux(db, conseillers, {
+          rejected,
+        });
         // created = fiches officials créées, updated = mandats touchés.
         return {
           source: 'conseillers-municipaux',

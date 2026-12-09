@@ -3,9 +3,9 @@
  * (élu, type de mandat, date de début).
  *
  * Alimentée par les ingestions AN, Sénat, Parlement européen et les
- * fichiers RNE (maires, conseillers départementaux/régionaux/
- * d'arrondissement, assemblées à statut particulier, Français de
- * l'étranger). Un mandat en cours a `end_date` null ; les upserts
+ * fichiers RNE (maires, conseillers municipaux, communautaires,
+ * départementaux, régionaux, d'arrondissement, assemblées à statut
+ * particulier, Français de l'étranger). Un mandat en cours a `end_date` null ; les upserts
  * « ferment » l'ancien mandat (end_date) et en ouvrent un nouveau quand la
  * source change de ligne pour la même personne.
  *

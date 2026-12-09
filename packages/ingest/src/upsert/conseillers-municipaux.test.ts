@@ -1,8 +1,10 @@
 /**
  * Tests de upsertConseillersMunicipaux et dedupeConseillers sur un mock
  * Drizzle minimal : écriture par lots, dédoublonnage, idempotence,
- * réélection historisée, clôture des mandats disparus et garde-fou
- * « fichier tronqué ». Le checkpoint fichier est neutralisé par mock.
+ * réélection historisée, clôture prudente des mandats disparus (personne ET
+ * commune présentes, lignes rejetées, garde-fous), réouverture d'un mandat
+ * clos, alias, tri en code-unit et reprise sur checkpoint. Le checkpoint
+ * fichier est RÉEL, mais dans un HOME temporaire (aucun accès au vrai HOME).
  *
  * Le mock sert les SELECT dans l'ordre où le module les émet : 1. officials,
  * 2. mandats actifs du type (la lecture des alias est servie à part). Les
@@ -10,17 +12,21 @@
  * filtrage des conflits simulés) ; les INSERT mono-ligne (utilisés dans
  * `db.batch`) le sont dès la construction.
  */
-import { describe, it, expect, vi } from 'vitest';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { describe, it, expect, vi, afterAll } from 'vitest';
 import type { RneConseillerMunicipal } from '../sources/rne-conseillers-municipaux.js';
 
 vi.mock('../logger.js', () => ({
   logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() },
 }));
-vi.mock('../utils/checkpoint.js', () => ({
-  loadCheckpoint: vi.fn(() => null),
-  saveCheckpoint: vi.fn(),
-  clearCheckpoint: vi.fn(),
-}));
+
+// utils/checkpoint.ts fige son dossier à l'import (homedir()) : HOME doit être
+// posé avant le premier import dynamique de l'upsert.
+const fakeHome = mkdtempSync(join(tmpdir(), 'elupedia-cp-'));
+process.env.HOME = fakeHome;
+afterAll(() => rmSync(fakeHome, { recursive: true, force: true }));
 
 const DRIZZLE_NAME = Symbol.for('drizzle:Name');
 const tableName = (table: unknown): string =>
@@ -28,7 +34,10 @@ const tableName = (table: unknown): string =>
 
 function createMockDb(
   selectQueue: unknown[][],
-  options: { conflict?: (row: Record<string, unknown>) => boolean } = {},
+  options: {
+    conflict?: (row: Record<string, unknown>) => boolean;
+    aliases?: Array<{ aliasKey: string; officialId: string }>;
+  } = {},
 ) {
   const store: Record<string, Record<string, unknown>[]> = {
     officials: [],
@@ -46,7 +55,7 @@ function createMockDb(
       from: (table: unknown) => {
         const rows =
           tableName(table) === 'official_aliases'
-            ? []
+            ? (options.aliases ?? [])
             : (selectQueue[selectIndex++] ?? []);
         const promise = Promise.resolve(rows);
         return Object.assign(promise, { where: () => Promise.resolve(rows) });
@@ -307,33 +316,156 @@ describe('upsertConseillersMunicipaux', () => {
     expect(store.mandates[0]).toMatchObject({ startDate: '2026-03-15' });
   });
 
-  it('closes active mandates whose holder left the RNE file', async () => {
-    const departed = {
-      ...activeMandate,
-      id: 'mandate-2',
-      officialId: 'official-2',
-    };
+  const parti = {
+    id: 'official-2',
+    firstName: 'Jean',
+    lastName: 'PARTI',
+    birthDate: '1950-01-01',
+    slug: 'jean-parti',
+  };
+  const partiRow = (overrides: Partial<RneConseillerMunicipal> = {}) =>
+    row({
+      firstName: 'Jean',
+      lastName: 'PARTI',
+      birthDate: '1950-01-01',
+      communeCode: '01002',
+      communeName: 'Autre',
+      ...overrides,
+    });
+  const partiMandate = {
+    ...activeMandate,
+    id: 'mandate-2',
+    officialId: 'official-2',
+  };
+
+  it('closes a mandate when the person and the commune are still in the file but the pair is gone', async () => {
     const { db, updates } = createMockDb([
-      [
-        existingOfficial,
-        {
-          id: 'official-2',
-          firstName: 'Jean',
-          lastName: 'PARTI',
-          birthDate: '1950-01-01',
-          slug: 'jean-parti',
-        },
-      ],
-      [activeMandate, departed],
+      [existingOfficial, parti],
+      [activeMandate, partiMandate],
+    ]);
+    const { upsertConseillersMunicipaux } =
+      await import('./conseillers-municipaux.js');
+
+    // Jean PARTI siège toujours (commune 01002) mais plus en 01001, où
+    // ARMANDO est toujours listée.
+    const summary = await upsertConseillersMunicipaux(db as never, [
+      row(),
+      partiRow(),
+    ]);
+
+    expect(summary.ended).toBe(1);
+    expect(updates).toHaveLength(1);
+    expect(updates[0].set).toHaveProperty('endDate');
+  });
+
+  it('never closes the mandates of a person absent from the file', async () => {
+    const { db, updates } = createMockDb([
+      [existingOfficial, parti],
+      [activeMandate, partiMandate],
     ]);
     const { upsertConseillersMunicipaux } =
       await import('./conseillers-municipaux.js');
 
     const summary = await upsertConseillersMunicipaux(db as never, [row()]);
 
+    expect(summary.ended).toBe(0);
+    expect(updates).toHaveLength(0);
+  });
+
+  it('never closes a mandate in a commune absent from the file', async () => {
+    const { db, updates } = createMockDb([
+      [existingOfficial, parti],
+      [
+        activeMandate,
+        { ...partiMandate, communeCode: '01005', id: 'mandate-3' },
+      ],
+    ]);
+    const { upsertConseillersMunicipaux } =
+      await import('./conseillers-municipaux.js');
+
+    // Jean est dans le fichier (01002) mais la commune 01005 n'y est pas.
+    const summary = await upsertConseillersMunicipaux(db as never, [
+      row(),
+      partiRow(),
+    ]);
+
+    expect(summary.ended).toBe(0);
+    expect(updates).toHaveLength(0);
+  });
+
+  it('does not close the mandates of a person whose file line was rejected', async () => {
+    const { db, updates } = createMockDb([
+      [existingOfficial, parti],
+      [activeMandate, partiMandate],
+    ]);
+    const { upsertConseillersMunicipaux } =
+      await import('./conseillers-municipaux.js');
+
+    const summary = await upsertConseillersMunicipaux(
+      db as never,
+      [row(), partiRow()],
+      {
+        rejected: [
+          {
+            reason: 'missing_field',
+            communeCode: '01001',
+            // graphie différente : la comparaison est normalisée
+            firstName: 'jean',
+            lastName: 'Parti',
+          },
+        ],
+      },
+    );
+
+    expect(summary.ended).toBe(0);
+    expect(updates).toHaveLength(0);
+  });
+
+  it('still closes other people when an unrelated line was rejected', async () => {
+    const { db } = createMockDb([
+      [existingOfficial, parti],
+      [activeMandate, partiMandate],
+    ]);
+    const { upsertConseillersMunicipaux } =
+      await import('./conseillers-municipaux.js');
+
+    const summary = await upsertConseillersMunicipaux(
+      db as never,
+      [row(), partiRow()],
+      {
+        rejected: [
+          {
+            reason: 'missing_field',
+            communeCode: '01001',
+            firstName: 'Paul',
+            lastName: 'AUTRE',
+          },
+        ],
+      },
+    );
+
     expect(summary.ended).toBe(1);
-    expect(updates).toHaveLength(1);
-    expect(updates[0].set).toHaveProperty('endDate');
+  });
+
+  it('suspends every closure when a rejected line cannot be attributed', async () => {
+    const { db } = createMockDb([
+      [existingOfficial, parti],
+      [activeMandate, partiMandate],
+    ]);
+    const { upsertConseillersMunicipaux } =
+      await import('./conseillers-municipaux.js');
+
+    const summary = await upsertConseillersMunicipaux(
+      db as never,
+      [row(), partiRow()],
+      {
+        rejected: [
+          { reason: 'short', communeCode: '', firstName: '', lastName: '' },
+        ],
+      },
+    );
+
+    expect(summary.ended).toBe(0);
   });
 
   it('closes nothing when the file looks truncated', async () => {
@@ -363,5 +495,363 @@ describe('upsertConseillersMunicipaux', () => {
 
     expect(summary).toMatchObject({ mandates: 0, skipped: 1 });
     expect(store.mandates).toHaveLength(0);
+  });
+});
+
+describe('dedupeConseillers: start date', () => {
+  it('keeps the oldest mandate start date, whatever the line order', async () => {
+    const { dedupeConseillers } = await import('./conseillers-municipaux.js');
+    const recent = row({
+      functionLabel: 'Maire',
+      mandateStartDate: '2026-03-15',
+    });
+    const old = row({
+      functionLabel: 'Maire délégué',
+      mandateStartDate: '2020-05-18',
+    });
+
+    expect(dedupeConseillers([recent, old])).toEqual([old]);
+    expect(dedupeConseillers([old, recent])).toEqual([old]);
+  });
+});
+
+describe('sort order and checkpoint resume', () => {
+  // Même commune ; « MARTIN|ZOE » face à « MARTINEAU » : en code-unit, « | »
+  // (0x7C) passe après « E », donc MARTINEAU précède MARTIN.
+  const martin = row({ lastName: 'MARTIN', firstName: 'ZOE' });
+  const martineau = row({
+    lastName: 'MARTINEAU',
+    firstName: 'ALAIN',
+    birthDate: '1960-01-01',
+  });
+  const zed = row({
+    lastName: 'ZED',
+    firstName: 'ABEL',
+    birthDate: '1961-01-01',
+  });
+  const abel = row({
+    lastName: 'ABEL',
+    firstName: 'ZOE',
+    birthDate: '1962-01-01',
+  });
+
+  it('sorts in code-unit order, MARTINEAU before MARTIN|ZOE', async () => {
+    const { dedupeConseillers } = await import('./conseillers-municipaux.js');
+    const sorted = dedupeConseillers([zed, martin, abel, martineau]);
+    expect(sorted.map((r) => r.lastName)).toEqual([
+      'ABEL',
+      'MARTINEAU',
+      'MARTIN',
+      'ZED',
+    ]);
+  });
+
+  it('resuming after any row processes exactly the rows that follow it', async () => {
+    const {
+      dedupeConseillers,
+      sortKey,
+      fingerprintRows,
+      CHECKPOINT_NAME,
+      upsertConseillersMunicipaux,
+    } = await import('./conseillers-municipaux.js');
+    const { saveCheckpoint } = await import('../utils/checkpoint.js');
+    const all = [zed, martin, abel, martineau];
+    const sorted = dedupeConseillers(all);
+    const source = fingerprintRows(sorted);
+
+    for (let i = 0; i < sorted.length; i++) {
+      saveCheckpoint(CHECKPOINT_NAME, sortKey(sorted[i]), source);
+      const { db, store } = createMockDb([[], []]);
+      await upsertConseillersMunicipaux(db as never, all);
+      expect(store.officials.map((o) => o.lastName)).toEqual(
+        sorted.slice(i + 1).map((r) => r.lastName),
+      );
+    }
+  });
+
+  it('does not skip MARTIN after MARTINEAU, nor re-run MARTINEAU after MARTIN|ZOE', async () => {
+    const {
+      dedupeConseillers,
+      sortKey,
+      fingerprintRows,
+      CHECKPOINT_NAME,
+      upsertConseillersMunicipaux,
+    } = await import('./conseillers-municipaux.js');
+    const { saveCheckpoint } = await import('../utils/checkpoint.js');
+    const all = [martin, martineau];
+    const source = fingerprintRows(dedupeConseillers(all));
+
+    saveCheckpoint(CHECKPOINT_NAME, sortKey(martin), source);
+    const afterMartin = createMockDb([[], []]);
+    await upsertConseillersMunicipaux(afterMartin.db as never, all);
+    expect(afterMartin.store.officials).toHaveLength(0);
+
+    saveCheckpoint(CHECKPOINT_NAME, sortKey(martineau), source);
+    const afterMartineau = createMockDb([[], []]);
+    await upsertConseillersMunicipaux(afterMartineau.db as never, all);
+    expect(afterMartineau.store.officials.map((o) => o.lastName)).toEqual([
+      'MARTIN',
+    ]);
+  });
+
+  it('ignores a checkpoint written for another source file and starts over', async () => {
+    const { sortKey, CHECKPOINT_NAME, upsertConseillersMunicipaux } =
+      await import('./conseillers-municipaux.js');
+    const { saveCheckpoint, loadCheckpoint } =
+      await import('../utils/checkpoint.js');
+
+    saveCheckpoint(CHECKPOINT_NAME, sortKey(zed), 'ancien-fichier');
+    const { db, store } = createMockDb([[], []]);
+    await upsertConseillersMunicipaux(db as never, [martin, zed]);
+
+    expect(store.officials).toHaveLength(2);
+    expect(loadCheckpoint(CHECKPOINT_NAME)).toBeNull();
+  });
+
+  it('ignores a legacy checkpoint without source', async () => {
+    const { sortKey, CHECKPOINT_NAME, upsertConseillersMunicipaux } =
+      await import('./conseillers-municipaux.js');
+    const { saveCheckpoint } = await import('../utils/checkpoint.js');
+
+    saveCheckpoint(CHECKPOINT_NAME, sortKey(zed));
+    const { db, store } = createMockDb([[], []]);
+    await upsertConseillersMunicipaux(db as never, [martin, zed]);
+
+    expect(store.officials).toHaveLength(2);
+  });
+
+  it('runs the closure on resume too, over the whole file', async () => {
+    const {
+      dedupeConseillers,
+      sortKey,
+      fingerprintRows,
+      CHECKPOINT_NAME,
+      upsertConseillersMunicipaux,
+    } = await import('./conseillers-municipaux.js');
+    const { saveCheckpoint } = await import('../utils/checkpoint.js');
+    const all = [
+      row({ lastName: 'ABEL', firstName: 'ZOE', birthDate: '1962-01-01' }),
+      row({
+        firstName: 'Jean',
+        lastName: 'PARTI',
+        birthDate: '1950-01-01',
+        communeCode: '01002',
+      }),
+    ];
+    const sorted = dedupeConseillers(all);
+    saveCheckpoint(
+      CHECKPOINT_NAME,
+      sortKey(sorted[0]),
+      fingerprintRows(sorted),
+    );
+    const { db, updates } = createMockDb([
+      [
+        {
+          id: 'official-2',
+          firstName: 'Jean',
+          lastName: 'PARTI',
+          birthDate: '1950-01-01',
+          slug: 'jean-parti',
+        },
+        {
+          id: 'official-3',
+          firstName: 'Zoe',
+          lastName: 'ABEL',
+          birthDate: '1962-01-01',
+          slug: 'zoe-abel',
+        },
+      ],
+      [
+        { ...activeMandate, id: 'm-j', officialId: 'official-2' },
+        { ...activeMandate, id: 'm-z', officialId: 'official-3' },
+      ],
+    ]);
+
+    const summary = await upsertConseillersMunicipaux(db as never, all);
+
+    // Jean est listé en 01002 mais plus en 01001, où Zoe ABEL est listée.
+    expect(summary.ended).toBe(1);
+    expect(updates[0].set).toHaveProperty('endDate');
+  });
+});
+
+describe('aliases', () => {
+  const aliases = [
+    { aliasKey: 'chantale|armando|1972-06-02', officialId: 'official-1' },
+  ];
+
+  it('attaches a line to the alias target instead of creating an official', async () => {
+    const { db, store } = createMockDb([[existingOfficial], []], { aliases });
+    const { upsertConseillersMunicipaux } =
+      await import('./conseillers-municipaux.js');
+
+    const summary = await upsertConseillersMunicipaux(db as never, [
+      row({ firstName: 'Chantale' }),
+    ]);
+
+    expect(summary).toMatchObject({ officials: 0, mandates: 1 });
+    expect(store.officials).toHaveLength(0);
+    expect(store.mandates[0]).toMatchObject({ officialId: 'official-1' });
+  });
+
+  it('leaves the target mandate untouched when the aliased spelling is in the file', async () => {
+    const { db, updates } = createMockDb(
+      [[existingOfficial], [activeMandate]],
+      {
+        aliases,
+      },
+    );
+    const { upsertConseillersMunicipaux } =
+      await import('./conseillers-municipaux.js');
+
+    const summary = await upsertConseillersMunicipaux(db as never, [
+      row({ firstName: 'Chantale' }),
+    ]);
+
+    expect(summary).toMatchObject({ unchanged: 1, ended: 0 });
+    expect(updates).toHaveLength(0);
+  });
+});
+
+describe('reappearing mandate after closure', () => {
+  it('reopens the closed mandate instead of hitting the unique index', async () => {
+    const closed = { ...activeMandate, endDate: '2026-09-01' };
+    const { db, store, updates } = createMockDb([[existingOfficial], [closed]]);
+    const { upsertConseillersMunicipaux } =
+      await import('./conseillers-municipaux.js');
+
+    const summary = await upsertConseillersMunicipaux(db as never, [row()]);
+
+    expect(summary).toMatchObject({
+      reopened: 1,
+      mandates: 1,
+      skipped: 0,
+      ended: 0,
+    });
+    expect(store.mandates).toHaveLength(0);
+    expect(updates).toHaveLength(1);
+    expect(updates[0].set).toMatchObject({ endDate: null });
+  });
+
+  it('opens a new mandate when the closed one has another start date', async () => {
+    const closed = {
+      ...activeMandate,
+      startDate: '2020-05-18',
+      endDate: '2026-03-14',
+    };
+    const { db, store, updates } = createMockDb([[existingOfficial], [closed]]);
+    const { upsertConseillersMunicipaux } =
+      await import('./conseillers-municipaux.js');
+
+    const summary = await upsertConseillersMunicipaux(db as never, [row()]);
+
+    expect(summary).toMatchObject({ reopened: 0, mandates: 1 });
+    expect(updates).toHaveLength(0);
+    expect(store.mandates).toHaveLength(1);
+  });
+
+  it('close then reappear across two runs ends with an active mandate', async () => {
+    const { upsertConseillersMunicipaux } =
+      await import('./conseillers-municipaux.js');
+    const jean = {
+      id: 'official-2',
+      firstName: 'Jean',
+      lastName: 'PARTI',
+      birthDate: '1950-01-01',
+      slug: 'jean-parti',
+    };
+    const jeanAt = (communeCode: string) =>
+      row({
+        firstName: 'Jean',
+        lastName: 'PARTI',
+        birthDate: '1950-01-01',
+        communeCode,
+      });
+    const jeanMandate = {
+      ...activeMandate,
+      id: 'm-jean',
+      officialId: 'official-2',
+    };
+
+    // Run 1 : Jean n'est plus listé qu'en 01002 -> son mandat 01001 est clos.
+    const run1 = createMockDb([
+      [existingOfficial, jean],
+      [activeMandate, jeanMandate],
+    ]);
+    const first = await upsertConseillersMunicipaux(run1.db as never, [
+      row(),
+      jeanAt('01002'),
+    ]);
+    expect(first.ended).toBe(1);
+
+    // Run 2 : il est de nouveau listé en 01001 avec la même date de début.
+    const run2 = createMockDb([
+      [existingOfficial, jean],
+      [
+        activeMandate,
+        { ...jeanMandate, endDate: '2026-12-09' },
+        { ...jeanMandate, id: 'm-jean-2', communeCode: '01002' },
+      ],
+    ]);
+    const second = await upsertConseillersMunicipaux(run2.db as never, [
+      row(),
+      jeanAt('01001'),
+      jeanAt('01002'),
+    ]);
+    expect(second).toMatchObject({ reopened: 1, skipped: 0 });
+    expect(run2.updates.some((u) => u.set.endDate === null)).toBe(true);
+  });
+});
+
+describe('official without birth date', () => {
+  it('is not matched by name alone: a new official is created', async () => {
+    const { db, store } = createMockDb([
+      [{ ...existingOfficial, birthDate: null }],
+      [],
+    ]);
+    const { upsertConseillersMunicipaux } =
+      await import('./conseillers-municipaux.js');
+
+    const summary = await upsertConseillersMunicipaux(db as never, [row()]);
+
+    // Limite documentée (docs/DOMAINS.md) : jamais de rapprochement sur le
+    // nom seul ; le doublon se traite par fusion ou alias.
+    expect(summary.officials).toBe(1);
+    expect(store.officials[0]).toMatchObject({ slug: 'chantal-armando-1' });
+  });
+});
+
+describe('selectMandatesToClose: department guard', () => {
+  it('closes nothing in a department the file covers under 50%', async () => {
+    const { selectMandatesToClose } =
+      await import('./conseillers-municipaux.js');
+    const active = [1, 2, 3, 4].map((n) => ({
+      id: `m${n}`,
+      officialId: `o${n}`,
+      communeCode: '01001',
+      department: 'Ain',
+    }));
+    const base = {
+      active,
+      // o1 est toujours à 01001 ; o2..o4 sont listés ailleurs (autre commune).
+      filePairs: new Set(['o1|01001', 'o2|69001', 'o3|69001', 'o4|69001']),
+      filePersons: new Set(['o1', 'o2', 'o3', 'o4']),
+      fileCommunes: new Set(['01001', '69001']),
+      nameOf: () => undefined,
+      rejected: [],
+    };
+
+    const sparse = selectMandatesToClose({
+      ...base,
+      fileCountByDepartment: new Map([['Ain', 1]]),
+    });
+    expect(sparse.ids).toEqual([]);
+    expect(sparse.keptByDepartment).toBe(3);
+
+    const covered = selectMandatesToClose({
+      ...base,
+      fileCountByDepartment: new Map([['Ain', 4]]),
+    });
+    expect(covered.ids).toEqual(['m2', 'm3', 'm4']);
   });
 });

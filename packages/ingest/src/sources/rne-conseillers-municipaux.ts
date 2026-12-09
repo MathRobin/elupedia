@@ -18,7 +18,8 @@
  * `maire`) et liste deux fois un maire de commune nouvelle (« Maire » puis
  * « Maire délégué ») : le dédoublonnage par (personne, commune) est fait par
  * `dedupeConseillers`. Les lignes incomplètes (champ clé ou début de mandat
- * vide) sont ignorées silencieusement. Mise à jour trimestrielle, pas de
+ * vide, ou moins de 16 colonnes) sont écartées mais comptées et journalisées
+ * (`rejected`) : l'upsert ne clôture pas les mandats de leurs titulaires. Mise à jour trimestrielle, pas de
  * pagination. Appelé par run-conseillers-municipaux.ts, consommé par
  * upsert/conseillers-municipaux.ts. Voir docs/DOMAINS.md.
  */
@@ -45,17 +46,43 @@ export interface RneConseillerMunicipal {
 }
 
 /**
- * Parse une ligne de données (hors en-tête). Retourne undefined si la ligne
- * est trop courte ou si un champ clé (commune, nom, prénom, naissance, début
- * de mandat) est vide. Tout code sexe autre que « F » est lu comme « M ».
+ * Ligne écartée du fichier, avec ce qu'on peut en lire (chaîne vide si la
+ * colonne manque). Sert à ne pas clôturer les mandats de la personne concernée
+ * (voir upsert/conseillers-municipaux.ts) : une ligne rejetée n'est pas une
+ * disparition.
  */
-export function parseCsvRow(line: string): RneConseillerMunicipal | undefined {
-  const cols = line.split(';');
-  if (cols.length < EXPECTED_COLUMNS) return undefined;
+export interface RejectedRow {
+  reason: 'short' | 'missing_field';
+  communeCode: string;
+  lastName: string;
+  firstName: string;
+}
 
-  const communeCode = cols[4]?.trim();
-  const lastName = cols[6]?.trim();
-  const firstName = cols[7]?.trim();
+export interface ParsedRneFile {
+  rows: RneConseillerMunicipal[];
+  rejected: RejectedRow[];
+}
+
+/**
+ * Parse une ligne de données (hors en-tête) et, si elle est écartée, dit
+ * pourquoi et pour qui. Rejet : ligne trop courte, ou champ clé (commune, nom,
+ * prénom, naissance, début de mandat) vide. Tout code sexe autre que « F » est
+ * lu comme « M ».
+ */
+export function parseCsvRowDetailed(
+  line: string,
+): { row: RneConseillerMunicipal } | { rejected: RejectedRow } {
+  const cols = line.split(';');
+  const communeCode = cols[4]?.trim() ?? '';
+  const lastName = cols[6]?.trim() ?? '';
+  const firstName = cols[7]?.trim() ?? '';
+
+  if (cols.length < EXPECTED_COLUMNS) {
+    return {
+      rejected: { reason: 'short', communeCode, lastName, firstName },
+    };
+  }
+
   const birthDate = cols[9]?.trim();
   const mandateStartDate = cols[12]?.trim();
 
@@ -66,51 +93,68 @@ export function parseCsvRow(line: string): RneConseillerMunicipal | undefined {
     !birthDate ||
     !mandateStartDate
   ) {
-    return undefined;
+    return {
+      rejected: { reason: 'missing_field', communeCode, lastName, firstName },
+    };
   }
 
   return {
-    departmentCode: cols[0]?.trim() ?? '',
-    departmentName: cols[1]?.trim() ?? '',
-    communeCode,
-    communeName: cols[5]?.trim() ?? '',
-    lastName,
-    firstName,
-    gender: cols[8]?.trim() === 'F' ? 'F' : 'M',
-    birthDate,
-    mandateStartDate,
-    functionLabel: cols[13]?.trim() ?? '',
-    functionStartDate: cols[14]?.trim() ?? '',
+    row: {
+      departmentCode: cols[0]?.trim() ?? '',
+      departmentName: cols[1]?.trim() ?? '',
+      communeCode,
+      communeName: cols[5]?.trim() ?? '',
+      lastName,
+      firstName,
+      gender: cols[8]?.trim() === 'F' ? 'F' : 'M',
+      birthDate,
+      mandateStartDate,
+      functionLabel: cols[13]?.trim() ?? '',
+      functionStartDate: cols[14]?.trim() ?? '',
+    },
   };
 }
 
+/** Parse une ligne ; undefined si elle est écartée (voir parseCsvRowDetailed). */
+export function parseCsvRow(line: string): RneConseillerMunicipal | undefined {
+  const result = parseCsvRowDetailed(line);
+  return 'row' in result ? result.row : undefined;
+}
+
 /**
- * Parse le texte complet du CSV (ligne 0 = en-tête) et retourne les lignes
- * valides. Séparée du fetch pour être testable sans réseau.
+ * Parse le texte complet du CSV (ligne 0 = en-tête) : lignes valides et lignes
+ * rejetées (les lignes vides ne comptent pas). Séparée du fetch pour être
+ * testable sans réseau.
  */
-export function parseCsv(text: string): RneConseillerMunicipal[] {
+export function parseCsvDetailed(text: string): ParsedRneFile {
   const lines = text.split('\n');
-  const results: RneConseillerMunicipal[] = [];
+  const rows: RneConseillerMunicipal[] = [];
+  const rejected: RejectedRow[] = [];
 
   for (let i = 1; i < lines.length; i++) {
     const line = lines[i].trim();
     if (!line) continue;
 
-    const conseiller = parseCsvRow(line);
-    if (conseiller) {
-      results.push(conseiller);
-    }
+    const result = parseCsvRowDetailed(line);
+    if ('row' in result) rows.push(result.row);
+    else rejected.push(result.rejected);
   }
-  return results;
+  return { rows, rejected };
+}
+
+/** Lignes valides seules (voir parseCsvDetailed pour les rejets). */
+export function parseCsv(text: string): RneConseillerMunicipal[] {
+  return parseCsvDetailed(text).rows;
 }
 
 /**
  * Télécharge le CSV complet (un GET, ~65 Mo en mémoire) et retourne les
- * lignes valides. Lève une erreur sur réponse HTTP non 2xx.
+ * lignes valides et les lignes rejetées (comptées et journalisées). Lève une
+ * erreur sur réponse HTTP non 2xx.
  */
 export async function fetchRneConseillersMunicipaux(
   fetchFn: typeof fetch = fetch,
-): Promise<RneConseillerMunicipal[]> {
+): Promise<ParsedRneFile> {
   const response = await fetchFn(RNE_CONSEILLERS_MUNICIPAUX_URL);
   if (!response.ok) {
     throw new Error(
@@ -118,10 +162,16 @@ export async function fetchRneConseillersMunicipaux(
     );
   }
 
-  const results = parseCsv(await response.text());
+  const parsed = parseCsvDetailed(await response.text());
 
   logger.info(
-    `RNE conseillers municipaux: ${results.length} conseillers parsed`,
+    `RNE conseillers municipaux: ${parsed.rows.length} conseillers parsed`,
   );
-  return results;
+  if (parsed.rejected.length > 0) {
+    const short = parsed.rejected.filter((r) => r.reason === 'short').length;
+    logger.warn(
+      `RNE conseillers municipaux: ${parsed.rejected.length} lignes rejetées (${short} trop courtes, ${parsed.rejected.length - short} à champ clé vide) ; leurs titulaires ne sont pas clôturés`,
+    );
+  }
+  return parsed;
 }

@@ -4,6 +4,8 @@ import { describe, it, expect, vi } from 'vitest';
 import {
   parseCsvRow,
   parseCsv,
+  parseCsvDetailed,
+  parseCsvRowDetailed,
   fetchRneConseillersMunicipaux,
 } from './rne-conseillers-municipaux.js';
 
@@ -96,6 +98,41 @@ describe('parseCsv', () => {
   });
 });
 
+describe('parseCsvDetailed', () => {
+  it('counts rejected lines with what can be read of them', () => {
+    const noBirth = SIMPLE.replace('1972-06-02', '');
+    const { rows, rejected } = parseCsvDetailed(
+      [HEADER, SIMPLE, noBirth, '', '01;Ain;;;01001;X;DUPONT;Jean'].join('\n'),
+    );
+    expect(rows).toHaveLength(1);
+    expect(rejected).toEqual([
+      {
+        reason: 'missing_field',
+        communeCode: '01001',
+        lastName: 'ARMANDO',
+        firstName: 'Chantal',
+      },
+      {
+        reason: 'short',
+        communeCode: '01001',
+        lastName: 'DUPONT',
+        firstName: 'Jean',
+      },
+    ]);
+  });
+
+  it('leaves empty strings for columns a short line does not have', () => {
+    expect(parseCsvRowDetailed('a;b')).toEqual({
+      rejected: {
+        reason: 'short',
+        communeCode: '',
+        lastName: '',
+        firstName: '',
+      },
+    });
+  });
+});
+
 describe('fetchRneConseillersMunicipaux', () => {
   it('parses the CSV response', async () => {
     const mockFetch = vi.fn().mockResolvedValue({
@@ -104,8 +141,32 @@ describe('fetchRneConseillersMunicipaux', () => {
     }) as unknown as typeof fetch;
 
     const result = await fetchRneConseillersMunicipaux(mockFetch);
-    expect(result).toHaveLength(2);
-    expect(result[1].functionLabel).toBe('2ème adjoint au Maire');
+    expect(result.rows).toHaveLength(2);
+    expect(result.rejected).toHaveLength(0);
+    expect(result.rows[1].functionLabel).toBe('2ème adjoint au Maire');
+  });
+
+  it('returns and logs the rejected lines', async () => {
+    const mockFetch = vi.fn().mockResolvedValue({
+      ok: true,
+      text: () =>
+        Promise.resolve(
+          [HEADER, SIMPLE, SIMPLE.replace('1972-06-02', ''), 'a;b'].join(
+            '\r\n',
+          ),
+        ),
+    }) as unknown as typeof fetch;
+
+    const result = await fetchRneConseillersMunicipaux(mockFetch);
+    expect(result.rows).toHaveLength(1);
+    expect(result.rejected.map((r) => r.reason)).toEqual([
+      'missing_field',
+      'short',
+    ]);
+    const { logger } = await import('../logger.js');
+    expect(logger.warn).toHaveBeenCalledWith(
+      expect.stringContaining('2 lignes rejetées'),
+    );
   });
 
   it('throws on HTTP error', async () => {

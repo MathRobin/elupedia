@@ -81,6 +81,41 @@ describe('computeStats', () => {
     expect(stats.functions['adjoint au Maire']).toBe(1);
     expect(stats.functions['(aucune)']).toBe(1);
   });
+
+  it('counts persons with normalized names, like the upsert key', async () => {
+    const { computeStats } = await import('./run-conseillers-municipaux.js');
+    // Même personne, graphie différente (accent, tiret, casse) : une seule fiche
+    // à l'écriture, donc une seule personne en dry-run.
+    const stats = computeStats([
+      {
+        ...rows[3],
+        communeCode: '01001',
+        firstName: 'Anne-Laure',
+        lastName: 'ÉLU',
+      },
+      {
+        ...rows[3],
+        communeCode: '01002',
+        firstName: 'anne laure',
+        lastName: 'Elu',
+      },
+    ]);
+    expect(stats.mandates).toBe(2);
+    expect(stats.persons).toBe(1);
+  });
+
+  it('reports the number of rejected lines', async () => {
+    const { computeStats } = await import('./run-conseillers-municipaux.js');
+    const rejected = [
+      {
+        reason: 'short' as const,
+        communeCode: '',
+        lastName: '',
+        firstName: '',
+      },
+    ];
+    expect(computeStats(rows, rejected).rejected).toBe(1);
+  });
 });
 
 describe('runConseillersMunicipaux --dry-run', () => {
