@@ -2,7 +2,7 @@
 
 /**
  * Navigation latérale de l'admin : sections (Élus, Vidéos, Données,
- * Modération, Utilisateurs) et liens déclarés dans `navItems`, seul endroit
+ * Modération, Présidentielle 2027, Utilisateurs) et liens déclarés dans `navItems`, seul endroit
  * à modifier pour ajouter une page. Le lien actif est calculé sur
  * usePathname : égalité ou préfixe du chemin, sauf si un autre lien de la
  * même section est un préfixe plus précis (/videos vs /videos/derive).
@@ -38,6 +38,10 @@ const navItems = [
   {
     label: 'Modération',
     children: [{ label: 'Queue de modération', href: '/moderation' }],
+  },
+  {
+    label: 'Présidentielle 2027',
+    children: [{ label: 'Candidatures et propositions', href: '/programmes' }],
   },
   {
     label: 'Utilisateurs',

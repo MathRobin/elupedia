@@ -32,6 +32,8 @@
     "ingest:hatvp-status": "tsx --env-file-if-exists=../../.env src/main-hatvp-status.ts",
     "ingest:decorations": "tsx --env-file-if-exists=../../.env src/main-decorations.ts",
     "ingest:factchecks": "tsx --env-file-if-exists=../../.env src/main-factchecks.ts",
+    "ballot-themes": "tsx --env-file-if-exists=../../.env src/main-ballot-themes.ts",
+    "ballot-themes:seed": "tsx --env-file-if-exists=../../.env src/main-ballot-themes.ts --seed",
     "ingest:madada": "tsx --env-file-if-exists=../../.env src/main-madada.ts",
     "ingest:wikipedia": "tsx --env-file-if-exists=../../.env src/main-wikipedia.ts",
     "reconcile": "tsx --env-file-if-exists=../../.env src/main-reconcile.ts",

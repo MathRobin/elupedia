@@ -57,3 +57,9 @@ export {
   type MepDays,
   type MepAttendanceGap,
 } from './attendance-gap.js';
+export {
+  THEME_REFERENTIAL,
+  matchThemes,
+  normalizeForThemes,
+  type ThemeDefinition,
+} from './themes.js';

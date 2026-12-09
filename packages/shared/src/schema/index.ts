@@ -84,3 +84,19 @@ export {
   type OfficialAliasSource,
 } from './official-aliases.js';
 export { europarlAttendance } from './europarl-attendance.js';
+export {
+  themes,
+  elections,
+  candidates,
+  proposals,
+  proposalRevisions,
+  ballotThemes,
+  proposalStatusEnum,
+  proposalQuoteKindEnum,
+  candidateDeclarationEnum,
+  ballotThemeMethodEnum,
+  type ProposalStatus,
+  type ProposalQuoteKind,
+  type CandidateDeclaration,
+  type BallotThemeMethod,
+} from './programmes.js';
