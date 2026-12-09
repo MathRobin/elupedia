@@ -19,9 +19,14 @@
  * Lancé par main-reconcile.ts (`yarn --cwd packages/ingest reconcile`),
  * typiquement après chaque ingestion d'élections ou de nouvelles fiches
  * (DAG `ingest-reconcile`). Écrit en base (UPDATE official_id / resolution).
+ *
+ * `--dry-run` n'écrit rien et compte ce qui changerait, détaillé par règle du
+ * résolveur (`[district 103, department_alias 46, …]`) : de quoi juger l'effet
+ * d'un changement de règle avant de l'appliquer à la base partagée. Le défaut
+ * reste l'écriture — le DAG appelle la commande sans option.
  */
 import { type NeonHttpDatabase } from 'drizzle-orm/neon-http';
-import { and, eq, gt, inArray, isNotNull, isNull, sql } from 'drizzle-orm';
+import { and, eq, gt, inArray, isNull, sql } from 'drizzle-orm';
 import {
   officials,
   mandates,
@@ -35,9 +40,13 @@ import {
 import { logger } from './logger.js';
 import {
   buildOfficialIndex,
+  isMatch,
   resolveOfficial,
   splitUppercaseLastName,
+  type MatchRule,
+  type NoMatchReason,
   type OfficialIndex,
+  type Resolution,
 } from './official-resolver.js';
 
 // Certaines tables (municipal_candidates) dépassent le million de lignes non
@@ -58,13 +67,44 @@ type CandidateTable =
   | typeof senatorialCandidates;
 
 export interface ReconcileCounts {
-  /** Lignes rattachées pendant ce run. */
+  /** Lignes rattachées pendant ce run (ou qui l'auraient été, en dry-run). */
   updated: number;
   /** Lignes sans official_id parcourues. */
   total: number;
   /** Verdicts posés (0 pour les tables sans colonne `resolution`). */
   noMatch: number;
   ambiguous: number;
+  /** Rattachements par règle du résolveur, pour juger d'un run avant de l'appliquer. */
+  byRule: Record<MatchRule, number>;
+  /** Verdicts `no_match` par motif. */
+  byReason: Record<NoMatchReason, number>;
+}
+
+function emptyCounts(): ReconcileCounts {
+  return {
+    updated: 0,
+    total: 0,
+    noMatch: 0,
+    ambiguous: 0,
+    byRule: {
+      district: 0,
+      department: 0,
+      department_alias: 0,
+      sole_candidate: 0,
+    },
+    byReason: { unknown_name: 0, district_mismatch: 0 },
+  };
+}
+
+/** Détail des règles, pour les lignes de log de fin de run. */
+function formatRules(counts: ReconcileCounts): string {
+  const parts = [
+    ...Object.entries(counts.byRule),
+    ...Object.entries(counts.byReason),
+  ].filter(([, n]) => n > 0);
+  return parts.length === 0
+    ? ''
+    : ` [${parts.map(([k, n]) => `${k} ${n}`).join(', ')}]`;
 }
 
 function chunk<T>(items: T[], size: number): T[][] {
@@ -89,14 +129,10 @@ async function reconcileTable(
   options: {
     departmentOf?: (electionId: string) => string | null;
     withResolution?: boolean;
+    dryRun?: boolean;
   } = {},
 ): Promise<ReconcileCounts> {
-  const counts: ReconcileCounts = {
-    updated: 0,
-    total: 0,
-    noMatch: 0,
-    ambiguous: 0,
-  };
+  const counts = emptyCounts();
   const verdicts: Record<ReconciliationResolution, string[]> = {
     no_match: [],
     ambiguous: [],
@@ -130,14 +166,19 @@ async function reconcileTable(
         candidate.prenom,
         options.departmentOf?.(candidate.electionId) ?? null,
       );
-      if (typeof resolution === 'string') {
-        verdicts[resolution].push(candidate.id);
+      if (!isMatch(resolution)) {
+        verdicts[resolution.verdict].push(candidate.id);
+        if (resolution.verdict === 'no_match')
+          counts.byReason[resolution.reason]++;
         continue;
       }
-      await db
-        .update(table)
-        .set({ officialId: resolution.officialId, updatedAt: new Date() })
-        .where(eq(table.id, candidate.id));
+      counts.byRule[resolution.rule]++;
+      if (!options.dryRun) {
+        await db
+          .update(table)
+          .set({ officialId: resolution.officialId, updatedAt: new Date() })
+          .where(eq(table.id, candidate.id));
+      }
       counts.updated++;
     }
 
@@ -147,12 +188,14 @@ async function reconcileTable(
   if (options.withResolution && table === senatorialCandidates) {
     counts.noMatch = verdicts.no_match.length;
     counts.ambiguous = verdicts.ambiguous.length;
-    for (const [resolution, ids] of Object.entries(verdicts)) {
-      for (const ids500 of chunk(ids, RESOLUTION_CHUNK_SIZE)) {
-        await db
-          .update(senatorialCandidates)
-          .set({ resolution, updatedAt: new Date() })
-          .where(inArray(senatorialCandidates.id, ids500));
+    if (!options.dryRun) {
+      for (const [resolution, ids] of Object.entries(verdicts)) {
+        for (const ids500 of chunk(ids, RESOLUTION_CHUNK_SIZE)) {
+          await db
+            .update(senatorialCandidates)
+            .set({ resolution, updatedAt: new Date() })
+            .where(inArray(senatorialCandidates.id, ids500));
+        }
       }
     }
   }
@@ -161,7 +204,8 @@ async function reconcileTable(
     `  ${label}: ${counts.updated} linked / ${counts.total} unlinked` +
       (options.withResolution
         ? ` (${counts.noMatch} no_match, ${counts.ambiguous} ambiguous)`
-        : ''),
+        : '') +
+      formatRules(counts),
   );
   return counts;
 }
@@ -175,13 +219,9 @@ async function reconcileTable(
 async function reconcileSponsorships(
   db: NeonHttpDatabase,
   index: OfficialIndex,
+  options: { dryRun?: boolean } = {},
 ): Promise<ReconcileCounts> {
-  const counts: ReconcileCounts = {
-    updated: 0,
-    total: 0,
-    noMatch: 0,
-    ambiguous: 0,
-  };
+  const counts = emptyCounts();
   const verdicts: Record<ReconciliationResolution, string[]> = {
     no_match: [],
     ambiguous: [],
@@ -194,6 +234,7 @@ async function reconcileSponsorships(
         id: sponsorships.id,
         rawElectedName: sponsorships.rawElectedName,
         rawDepartment: sponsorships.rawDepartment,
+        rawCircumscription: sponsorships.rawCircumscription,
       })
       .from(sponsorships)
       .where(
@@ -209,27 +250,36 @@ async function reconcileSponsorships(
     for (const row of page) {
       counts.total++;
       const name = splitUppercaseLastName(row.rawElectedName);
-      const resolution = name
+      // `raw_circumscription` porte la commune du maire, la région du
+      // conseiller régional, le poste du président de conseil consulaire :
+      // le territoire le plus précis que donne la source.
+      const resolution: Resolution = name
         ? resolveOfficial(
             index,
             name.lastName,
             name.firstName,
             row.rawDepartment,
+            row.rawCircumscription,
           )
-        : 'ambiguous';
-      if (typeof resolution === 'string') {
-        verdicts[resolution].push(row.id);
+        : { verdict: 'ambiguous' };
+      if (!isMatch(resolution)) {
+        verdicts[resolution.verdict].push(row.id);
+        if (resolution.verdict === 'no_match')
+          counts.byReason[resolution.reason]++;
         continue;
       }
-      await db
-        .update(sponsorships)
-        .set({
-          officialId: resolution.officialId,
-          matched: true,
-          resolution: null,
-          updatedAt: new Date(),
-        })
-        .where(eq(sponsorships.id, row.id));
+      counts.byRule[resolution.rule]++;
+      if (!options.dryRun) {
+        await db
+          .update(sponsorships)
+          .set({
+            officialId: resolution.officialId,
+            matched: true,
+            resolution: null,
+            updatedAt: new Date(),
+          })
+          .where(eq(sponsorships.id, row.id));
+      }
       counts.updated++;
     }
 
@@ -238,17 +288,20 @@ async function reconcileSponsorships(
 
   counts.noMatch = verdicts.no_match.length;
   counts.ambiguous = verdicts.ambiguous.length;
-  for (const [resolution, ids] of Object.entries(verdicts)) {
-    for (const ids500 of chunk(ids, RESOLUTION_CHUNK_SIZE)) {
-      await db
-        .update(sponsorships)
-        .set({ resolution, updatedAt: new Date() })
-        .where(inArray(sponsorships.id, ids500));
+  if (!options.dryRun) {
+    for (const [resolution, ids] of Object.entries(verdicts)) {
+      for (const ids500 of chunk(ids, RESOLUTION_CHUNK_SIZE)) {
+        await db
+          .update(sponsorships)
+          .set({ resolution, updatedAt: new Date() })
+          .where(inArray(sponsorships.id, ids500));
+      }
     }
   }
 
   logger.info(
-    `  Sponsorships: ${counts.updated} linked / ${counts.total} unlinked (${counts.noMatch} no_match, ${counts.ambiguous} ambiguous)`,
+    `  Sponsorships: ${counts.updated} linked / ${counts.total} unlinked (${counts.noMatch} no_match, ${counts.ambiguous} ambiguous)` +
+      formatRules(counts),
   );
   return counts;
 }
@@ -258,8 +311,16 @@ async function reconcileSponsorships(
  * le taux de couverture final. Renvoie les compteurs par table (`muni`,
  * `legi`, `sena`, `sponsorships` ; noms figés, utilisés par les tests).
  */
-export async function reconcileElections(db: NeonHttpDatabase) {
-  logger.info('=== Election candidate reconciliation ===\n');
+export async function reconcileElections(
+  db: NeonHttpDatabase,
+  options: { dryRun?: boolean } = {},
+) {
+  const { dryRun = false } = options;
+  logger.info('=== Election candidate reconciliation ===');
+  if (dryRun) {
+    logger.info('DRY RUN: nothing is written, counts are what would change.');
+  }
+  logger.info('');
 
   const allOfficials = await db
     .select({
@@ -269,16 +330,20 @@ export async function reconcileElections(db: NeonHttpDatabase) {
     })
     .from(officials);
 
-  // Départements des mandats, pour départager les homonymes.
-  const mandateDepartments = await db
+  // Territoires des mandats, pour départager les homonymes : le département,
+  // et la circonscription (commune, région, poste consulaire) qui tranche là
+  // où le département ne suffit pas. Pas de filtre SQL sur la nullité —
+  // buildOfficialIndex écarte lui-même les valeurs vides, et un mandat peut
+  // n'avoir que l'une des deux.
+  const mandateTerritories = await db
     .select({
       officialId: mandates.officialId,
       department: mandates.department,
+      district: mandates.district,
     })
-    .from(mandates)
-    .where(isNotNull(mandates.department));
+    .from(mandates);
 
-  const index = buildOfficialIndex(allOfficials, mandateDepartments);
+  const index = buildOfficialIndex(allOfficials, mandateTerritories);
   logger.info(`${allOfficials.length} officials loaded for matching\n`);
 
   // Département de chaque scrutin sénatorial, par id d'élection.
@@ -298,12 +363,14 @@ export async function reconcileElections(db: NeonHttpDatabase) {
     municipalCandidates,
     'Municipal',
     index,
+    { dryRun },
   );
   const legi = await reconcileTable(
     db,
     legislativeCandidates,
     'Legislative',
     index,
+    { dryRun },
   );
   const sena = await reconcileTable(
     db,
@@ -314,9 +381,10 @@ export async function reconcileElections(db: NeonHttpDatabase) {
       departmentOf: (electionId) =>
         senatorialDepartments.get(electionId) ?? null,
       withResolution: true,
+      dryRun,
     },
   );
-  const sponsorshipCounts = await reconcileSponsorships(db, index);
+  const sponsorshipCounts = await reconcileSponsorships(db, index, { dryRun });
 
   const totalUpdated =
     muni.updated + legi.updated + sena.updated + sponsorshipCounts.updated;
@@ -340,7 +408,11 @@ export async function reconcileElections(db: NeonHttpDatabase) {
       ? '0.0'
       : ((Number(linked) / Number(total)) * 100).toFixed(1);
   logger.info(`\n=== Summary ===`);
-  logger.info(`Newly linked: ${totalUpdated}`);
+  logger.info(
+    dryRun
+      ? `Would link: ${totalUpdated} (coverage below is the CURRENT state, unchanged)`
+      : `Newly linked: ${totalUpdated}`,
+  );
   logger.info(
     `Municipal:    ${row.muni_linked}/${row.muni_total} linked (${percent(row.muni_linked, row.muni_total)}%)`,
   );

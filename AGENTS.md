@@ -1,0 +1,169 @@
+# Elupedia
+
+Encyclopédie ouverte des élus français.
+
+Ce fichier contient les règles du projet, valables pour tout agent de code (Claude Code, Codex, Cursor, Copilot…) comme pour un contributeur humain. Les consignes propres à Claude Code sont dans `CLAUDE.md`, qui importe ce fichier.
+
+## Stack
+
+- **Site** : Astro / React / Tailwind CSS
+- **Base de données** : PostgreSQL hébergé sur Neon, ORM Drizzle
+- **Runtime** : Node.js, monorepo Yarn 4 workspaces
+- **Langage** : TypeScript (strict)
+- **CI** : GitHub Actions
+
+## Structure du monorepo
+
+```
+elupedia/
+├── packages/
+│   ├── admin/     # Interface d'administration (Next.js + Auth.js + Mantine, port 3001) : modération des liens, fiches et doublons d'élus, rattachements, ingestions, journaux Dagu (runs et sorties par étape), cohérence, comptes, vidéos (revue, publication, pipeline)
+│   ├── shared/    # Types, helpers et schéma DB partagés
+│   ├── ingest/    # Scripts de collecte de données (APIs ouvertes)
+│   ├── shorts/    # Pipeline de shorts vidéo (sélection, script LLM, voix off ElevenLabs ou enregistrée, rendu Remotion, puis publication)
+│   ├── site/      # Site public Astro/React
+│   ├── book/      # Livre imprimé : tableaux depuis la base (data.json) et gabarit Typst, brouillons des chapitres dans docs/livre/
+│   └── e2e/       # Tests end-to-end (Playwright)
+├── docs/          # Documentation projet
+└── tests/         # Tests racine (structure, intégration)
+```
+
+## Conventions base de données
+
+- Noms de tables et colonnes **en anglais**, snake_case
+- Clés primaires : `id` (UUID ou serial selon le contexte)
+- Timestamps : `created_at`, `updated_at`
+- Les migrations sont gérées par Drizzle Kit
+- Changement de schéma : `yarn db:generate`, puis commit du `.sql`, du journal et du snapshot, puis `yarn db:migrate`
+- Ne jamais utiliser `drizzle-kit push` sur une base partagée, ni modifier un fichier de migration déjà appliqué
+- Une nouvelle entrée du journal doit avoir un `when` supérieur à toutes les précédentes : sinon le migrator la saute en prod
+- `scripts/check-migrations.mjs` contrôle journal, fichiers, snapshots et registre prod ; il tourne avant `db:migrate` dans `vercel.json`
+
+## Commandes
+
+```bash
+yarn install          # Installer les dépendances
+yarn lint             # ESLint sur tout le repo
+yarn lint:fix         # ESLint avec auto-fix
+yarn format           # Vérifier le formatage Prettier
+yarn format:fix       # Appliquer le formatage Prettier
+yarn typecheck        # Vérification TypeScript (tsc --build)
+yarn db:check         # Contrôle des migrations contre DATABASE_URL (lecture seule)
+yarn test             # Lancer les tests (Vitest)
+yarn test:e2e         # Tests end-to-end (Playwright, navigateur réel) — nécessite le site en dev sur :4321
+yarn test:e2e:ui      # Idem, avec l'UI interactive Playwright
+yarn workspace @elupedia/e2e exec playwright install chromium   # à faire une fois après yarn install (navigateur non téléchargé par défaut)
+
+# Scrutins AN des législatures 14 à 16 (2012-2024), ingestion one-shot hors DAG (voir docs/INGEST.md)
+yarn --cwd packages/ingest ingest:an:votes-history --dry-run   # parse sans écrire ; sans --dry-run : écrit ; législatures en arguments (14 15 16)
+yarn --cwd packages/ingest ingest:europe:history --dry-run   # votes PE des législatures passées : compte sans écrire ; sans --dry-run : écrit ; législatures en arguments (8 9)
+
+# Ingestion presse (Google Actualités) — deux périmètres distincts, voir docs/DOMAINS.md
+yarn --cwd packages/ingest ingest:press          # parlementaires (députés, sénateurs, eurodéputés)
+yarn --cwd packages/ingest ingest:press:maires   # 1500 élus (tous mandats), --limit <n> pour changer la taille du lot
+yarn --cwd packages/ingest ingest:press:maires --department 94   # limiter à un département (code INSEE, ex. 94, 33, 2A)
+yarn --cwd packages/ingest ingest:press:maires --type <type>   # limiter à un type de mandat (voir MANDATE_TYPE_LABELS dans packages/shared/src/mandate-labels.ts, sauf "president"), combinable avec --department
+yarn --cwd packages/ingest ingest:press:conseillers-dep   # raccourci pour --type conseiller_departemental
+
+# Candidatures sénatoriales 2026 (pré-scrutin, voir docs/DOMAINS.md)
+yarn --cwd packages/ingest ingest:senat:candidacies
+
+# Résultats sénatoriales 2026 (post-scrutin : résultats, nouvelles fiches, mandats — voir docs/DOMAINS.md)
+yarn --cwd packages/ingest ingest:senat:resultats
+
+# Ingestion conseillers départementaux (RNE, voir docs/DOMAINS.md)
+yarn --cwd packages/ingest ingest:conseillers-dep
+
+# Ingestion conseillers communautaires (EPCI, RNE, voir docs/DOMAINS.md)
+yarn --cwd packages/ingest ingest:conseillers-epci
+
+# Ingestion conseillers régionaux (RNE, voir docs/DOMAINS.md)
+yarn --cwd packages/ingest ingest:conseillers-reg
+
+# Ingestion conseillers d'arrondissement (RNE, Paris/Lyon/Marseille, voir docs/DOMAINS.md)
+yarn --cwd packages/ingest ingest:conseillers-arr
+
+# Ingestion conseillers municipaux (RNE, ~510 000 lignes, tous les conseillers ; --dry-run sans écriture, voir docs/DOMAINS.md)
+yarn --cwd packages/ingest ingest:conseillers-municipaux --dry-run
+yarn --cwd packages/ingest ingest:conseillers-municipaux
+
+# Ingestion membres des assemblées à statut particulier (RNE, Corse/Guyane/DOM-TOM/Métropole de Lyon, voir docs/DOMAINS.md)
+yarn --cwd packages/ingest ingest:membres-assemblee
+
+# Sélection des scrutins candidats à un short vidéo (voir docs/DOMAINS.md)
+yarn --cwd packages/shorts select --dry-run   # classement seul, rien écrit ; --days, --max-shorts, --min-score, --min-score-floor (seuil dégressif : sans scrutin au-dessus de --min-score, il redescend par paliers de 10 jusqu'au plancher et retient 1 short, s'il est encore d'actualité pour son score : 120 h à partir de 40 points, 72 h à partir de 30, 36 h sinon ; défaut 0)
+yarn --cwd packages/shorts script --dry-run   # script LLM des shorts candidate (ANTHROPIC_API_KEY requise) ; --id, --force, --model
+yarn --cwd packages/shorts make <id>   # un short de bout en bout : script (si absent) → voix (ElevenLabs si ELEVENLABS_* posées, sinon prises enregistrées) → rendu ; sans synthèse, s'arrête avec la fiche de lecture si des prises manquent ; --rescript, --reimport, --recorded, --force, --silent, --draft, --dry-run
+yarn --cwd packages/shorts voiceover generate   # voix ElevenLabs des shorts draft sans voix (ELEVENLABS_API_KEY, ELEVENLABS_VOICE_ID) : prises synthétisées puis importées ; --id, --force, --dry-run
+yarn --cwd packages/shorts voiceover sheet   # fiche de lecture des shorts draft sans voix (voix enregistrée par l'équipe, une prise par scène)
+yarn --cwd packages/shorts voiceover import --id <uuid>   # recadre, normalise et horodate les prises recordings/scene-<id>.wav
+yarn --cwd packages/shorts render   # rendu Remotion (1080×1920, CRF 18) des shorts au statut draft qui ont une voix importée, dans packages/shorts/out/<id>/ ; --id, --force (réécrit une vidéo déjà rendue), --draft (aperçu rapide, échelle 0.5 et CRF 32 : à ne pas publier), --silent, --out, --dry-run
+yarn --cwd packages/shorts preview   # Remotion Studio pour retoucher la composition (src/remotion/)
+yarn --cwd packages/shorts review   # revue humaine : liste les draft ; review approve <id> / review reject <id> --note "…"
+yarn --cwd packages/shorts youtube-auth   # autorisation OAuth YouTube, affiche YOUTUBE_REFRESH_TOKEN ; à relancer après le 24/11/2026 (scope youtube.force-ssl ajouté pour commenter)
+yarn --cwd packages/shorts publish --dry-run   # met en ligne les shorts approved puis recopie la description en commentaire (YOUTUBE_*) ; --id, --max, --privacy, --no-comment
+yarn --cwd packages/shorts stats   # relève vues, likes et commentaires des shorts en ligne (YOUTUBE_*, aucun scope de plus) ; un relevé par jour et par short dans video_short_stats ; --list (affiche score et vues côte à côte, sans réseau), --id, --force, --dry-run
+
+# Livre (tableaux depuis la base en lecture seule, puis PDF Typst ; le binaire `typst` est requis pour build)
+yarn --cwd packages/book data    # écrit packages/book/out/data.json (date de gel = date du jour)
+yarn --cwd packages/book build   # data.json + texte des brouillons docs/livre/ (out/chapitres/), puis compilation de typst/main.typ en out/livre.pdf ; --sans-notes retire les sections de travail
+
+# Interface d'administration (http://localhost:3001, compte dans la table users ; webpack imposé, .env de la racine chargé par scripts/next.mjs)
+yarn --cwd packages/admin dev
+yarn --cwd packages/admin set-password <email> [--create --role admin]   # (re)définit le mot de passe d'un compte, saisi au clavier sans écho
+
+# Réconciliation candidats–élus (rattache les official_id manquants)
+yarn --cwd packages/ingest reconcile
+yarn --cwd packages/ingest reconcile --dry-run   # n'écrit rien ; compte ce qui changerait, par règle du résolveur
+
+# Ingestion décorations (Légion d'honneur, ONM, Médaille militaire) ; rattachement sur nom + date de naissance
+yarn --cwd packages/ingest ingest:decorations
+yarn --cwd packages/ingest reconcile:decorations   # revérifie les rattachements existants : dry-run, --apply (avec --backup), --restore <fichier>
+
+# Dédoublonnage des commissions (fusionne « nom » et « nom (abrégé) »)
+yarn --cwd packages/ingest dedupe:committees --dry-run
+
+# Contrôles de cohérence métier (mandats qui se recoupent, parrainages sans mandat couvrant, etc.), lecture seule
+yarn --cwd packages/ingest check:coherence
+```
+
+## Conventions de code
+
+- Chaque fichier source porte un commentaire d'en-tête (rôle, source des données, appelants, pièges). Le maintenir à jour quand le fichier change.
+- Ingest : `main-*.ts` (CLI) → `run-*.ts` (orchestration testable) → `sources/` (lecture) → `upsert/` (écriture idempotente). Détail dans `docs/ARCHITECTURE.md`, « Guide de lecture du code ».
+- Les tests racine (`tests/`) lisent le code source de certaines pages et composants du site et vérifient des chaînes exactes : lancer `yarn vitest run` à la racine après tout renommage.
+- Les anomalies connues sont listées dans `docs/KNOWN-ISSUES.md` ; retirer une entrée quand elle est corrigée.
+
+## Documentation
+
+La documentation se trouve dans `docs/` :
+
+- `ARCHITECTURE.md` — architecture technique
+- `DOMAINS.md` — domaines métier et sources de données
+- `DATA-LICENSES.md` — licences des données utilisées
+- `INGEST.md` — scripts d'ingestion et leurs options
+- `INGESTION-SCHEDULE.md` — calendrier des DAGs Dagu d'ingestion
+- `KNOWN-ISSUES.md` — anomalies et dettes connues
+- `ADMIN-VERCEL.md` — hébergement de l'admin sur Vercel (admin.elupedia.fr), todolist de mise en place
+
+## Workflow d'un ticket
+
+Les tâches vivent dans le GitHub Project du dépôt (Backlog, Ready, In Progress, In Review, Done). Un ticket décrit le besoin et ses critères d'acceptation. Les consignes de réalisation sont ici et ne sont pas répétées dans les tickets.
+
+1. **Démarrage** : passer le ticket en **In Progress**. Créer une branche depuis `main` à jour, nommée `feat/MxTy-slug` (préfixe `fix/`, `docs/` ou `chore/` selon le type de changement ; `MxTy` = identifiant du ticket).
+2. **Journal** : commenter le ticket au fil du travail : hypothèses retenues, choix, impasses, résultats de vérification.
+3. **Code et tests** : écrire les tests avec le code, dans le même ticket.
+4. **Documentation** : mettre à jour `docs/` dans le même ticket quand le changement touche une source, une table, une commande, un DAG ou un comportement visible. Mettre à jour aussi l'en-tête des fichiers source modifiés.
+5. **Vérifications** : `yarn lint`, `yarn format:fix`, `yarn typecheck`, `yarn test`. Ajouter `yarn test:e2e` quand le site change de comportement visible. Relecture par l'agent `revue` avant In Review, systématique.
+6. **Livraison** : commit au format Conventional Commits, push de la branche, PR vers `main`. Ne jamais pousser directement sur `main`. Passer le ticket en **In Review**.
+7. **Fin** : Mathieu merge la PR. Le ticket passe en **Done** au merge.
+8. **Blocage** : arrêter le ticket et poser la question à Mathieu. Ne pas contourner.
+9. **Tickets « manuel »** : ne pas les exécuter à la place de Mathieu. Donner les étapes exactes, une par une.
+
+## Règles de la session de travail
+
+- **Nouvelle source de données** : avant tout code, présenter à Mathieu la licence, la base légale RGPD, la volumétrie et la fréquence de mise à jour. Pas de code de collecte sans sa validation.
+- **Base de développement** : travailler sur la branche Neon de dev, jamais sur la prod. Elle est recopiée depuis la prod au début de chaque session.
+- **Migrations** : `yarn db:migrate` et les changements de schéma suivent la section « Conventions base de données ».
+- **Secrets et contenu public** : ne jamais écrire de clé, de mot de passe ou de chaîne de connexion dans le dépôt ni dans `ETAT.md`. `ETAT.md` est public : pas d'informations personnelles ni de jugement sur un élu.
+- **Périmètre** : pas de comparateur ni de classement d'élus, pas de notation ni de commentaires citoyens sur les fiches.

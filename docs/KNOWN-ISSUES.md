@@ -186,6 +186,7 @@ Relevé lors de la vérification des chiffres du guide (`docs/livre-guide/02-chi
 - `mandates` : 34 parlementaires (11 députés, 23 sénateurs) ont un mandat de maire actif débuté entre le 15 et le 30 mars 2026, aucun maire délégué. Le cumul est interdit depuis 2017 : sans doute des mandats acquis aux municipales dont la date de fin n'est pas saisie.
 - `senatorial_elections` (2026) : le second tour annonce 26 sièges pour 14 départements, mais la base ne compte que 19 élus au second tour (159 au premier, 178 au total).
 - `parliamentary_activity` : `status` est vide pour les 17 367 questions écrites de l'Assemblée ; la réponse se déduit de `response_date`.
+- `mandates` (type `maire`) : `department` contredit parfois la commune de `district`. Repéré le 09/12/2026 en comparant les parrainages au RNE (`reconcile --dry-run`) : 37 rattachements par la commune tombaient sur une fiche au département discordant, et les trois vérifiés à la main donnaient tort à notre base — Berthelange et Le Moutherot (Doubs) classés en Haute-Saône, Anglefort (Ain) en Haute-Savoie, chaque fois sur un mandat unique. Le Conseil constitutionnel, lui, a le bon département. Volume total non mesuré, faute d'une table commune → département en base. Sans effet sur le rapprochement, qui compare la commune avant le département, mais le département affiché sur la fiche publique est faux.
 
 ## Sources
 
@@ -248,26 +249,17 @@ Relevé lors de la vérification des chiffres du guide (`docs/livre-guide/02-chi
 - `lib/static-map.ts` : vestige sans appelant (doublon de `packages/ingest/src/services/static-map.ts`).
 - `lib/election-types.ts` : `PanoramaCandidate` mélange champs français (`nom`, `prenom`, `liste`, `sortant`) et anglais.
 
-## Régression visuelle : la barre d'outils d'Astro dans les bases committées
+## Régression visuelle : le bloc « Mandat en cours » dépend encore de l'ingestion
 
-Le site est servi par `astro dev` pendant les tests Playwright (voir `webServer`
-dans `packages/e2e/playwright.config.ts`), et ce serveur injecte la barre
-d'outils de développement d'Astro (élément `astro-dev-toolbar`). Elle se monte
-après le chargement de la page : elle tombe donc dans la capture ou non selon le
-temps que la page a mis, et à un endroit qui dépend du défilement.
+`packages/e2e/tests/visual.spec.ts` capture le bloc `#mandat` de la fiche de
+Françoise Rossignol. Les lignes de ce bloc (circonscription, département, code
+postal, code INSEE, groupe politique) ne sont rendues que si la donnée existe :
+une ingestion RNE qui en ajoute ou en retire une change la hauteur du bloc, donc
+la taille de l'image, et le masque sur la date de récupération n'y peut rien.
 
-Plusieurs bases committées la contiennent. Vérifié le 08/12/2026 sur
-`a-propos-chromium-linux.png`, où elle recouvre le paragraphe « Feuille de
-route ». C'est une source de faux échecs dans les deux sens : une capture sans
-la barre ne correspond plus à une base qui l'a, et inversement.
-
-Le bandeau de consentement tarteaucitron pose le même problème : chargé en
-`defer` par `BaseLayout.astro`, il affiche une icône flottante en position fixe,
-donc à une hauteur qui dépend du défilement dans une capture `fullPage`. Observé
-en CI le 08/12/2026 : l'icône était dans la capture obtenue et pas dans la base,
-pour 446 pixels d'écart, au-dessus du seuil de 150.
-
-Le test « présidentielle 2027 » masque désormais les deux
-(`astro-dev-toolbar` et `#tarteaucitronRoot` et consorts, dans `visual.spec.ts`).
-Les cinq autres tests ne le font pas, et leurs bases sont à régénérer pour les
-enlever, dans l'image Docker de la CI (voir `packages/e2e/README.md`).
+C'est le dernier des sept tests visuels à dépendre des données : les six autres
+capturent du texte éditorial, un contenu figé par le test, ou des zones sorties
+du flux. Celui-ci résiste parce qu'il vérifie précisément le rendu d'un vrai
+mandat ; le rendre insensible reviendrait à ne plus rien vérifier. À reprendre
+le jour où il échoue pour de bon, avec une fiche figée ou un jeu de données de
+test.

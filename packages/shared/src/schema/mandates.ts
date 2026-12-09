@@ -3,9 +3,9 @@
  * (élu, type de mandat, date de début).
  *
  * Alimentée par les ingestions AN, Sénat, Parlement européen et les
- * fichiers RNE (maires, conseillers départementaux/régionaux/
- * d'arrondissement, assemblées à statut particulier, Français de
- * l'étranger). Un mandat en cours a `end_date` null ; les upserts
+ * fichiers RNE (maires, conseillers municipaux, communautaires,
+ * départementaux, régionaux, d'arrondissement, assemblées à statut
+ * particulier, Français de l'étranger). Un mandat en cours a `end_date` null ; les upserts
  * « ferment » l'ancien mandat (end_date) et en ouvrent un nouveau quand la
  * source change de ligne pour la même personne.
  *
@@ -46,7 +46,7 @@ export const mandates = pgTable(
     politicalGroup: varchar('political_group', { length: 255 }),
     // Numéro de législature (ex. 10 pour le Parlement européen 2024-2029). Non renseigné pour AN/Sénat, où les dates suffisent.
     legislature: integer('legislature'),
-    // Renseigné pour type = 'maire' (code INSEE de la commune),
+    // Renseigné pour type = 'maire' et 'conseiller_municipal' (code INSEE de la commune),
     // 'conseiller_arrondissement' (code de la ville entière, pas d'arrondissement
     // dédié dans le RNE) et 'conseiller_communautaire' (commune de rattachement ;
     // le libellé de l'EPCI est dans `district`). Pour 'conseiller_departemental'/'conseiller_regional',

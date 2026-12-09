@@ -26,6 +26,7 @@ export const MANDATE_TYPE_LABELS: Record<string, string> = {
   conseiller_communautaire: 'Conseiller communautaire',
   conseiller_regional: 'Conseiller régional',
   conseiller_arrondissement: "Conseiller d'arrondissement",
+  conseiller_municipal: 'Conseiller municipal',
   membre_assemblee_statut_particulier: "Membre d'assemblée territoriale",
   conseiller_francais_etranger: "Conseiller des Français de l'étranger",
   membre_afe: "Membre de l'Assemblée des Français de l'étranger",
@@ -55,6 +56,8 @@ export const MANDATE_TYPE_DESCRIPTIONS: Record<string, string> = {
     "Élu siégeant au conseil de l'intercommunalité (métropole, communauté urbaine, d'agglomération ou de communes) dont dépend sa commune ; désigné lors des élections municipales.",
   conseiller_arrondissement:
     "Élu d'un conseil d'arrondissement de Paris, Lyon ou Marseille, instance de proximité de la commune.",
+  conseiller_municipal:
+    'Élu du conseil municipal de sa commune, désigné lors des élections municipales ; le maire et ses adjoints sont issus de ce conseil.',
   membre_assemblee_statut_particulier:
     "Membre d'une assemblée de collectivité à statut particulier (Corse, Guyane, Martinique, Métropole de Lyon, collectivités d'outre-mer).",
   conseiller_francais_etranger:
@@ -99,6 +102,7 @@ export const MANDATE_TYPE_PRIORITY: readonly string[] = [
   'conseiller_francais_etranger',
   'conseiller_communautaire',
   'conseiller_arrondissement',
+  'conseiller_municipal',
 ];
 
 /**

@@ -215,6 +215,18 @@ describe('fetchScrutins', () => {
     });
   });
 
+  // Garde le passage de `unzipper.Extract` à `Open.buffer` (utils/zip.ts) :
+  // la lecture en flux des en-têtes locaux n'extrayait que 2 121 à 2 186
+  // scrutins sur 4 417, sans erreur et sans deux fois le même nombre. Les
+  // 3 000 entrées sont calibrées sur cette échelle réelle : ne pas les
+  // baisser, le défaut ne se montrait qu'au volume.
+  //
+  // D'où un test lourd — 3 000 fichiers vraiment écrits puis relus : 2,3 s
+  // seul, et il dépassait le délai par défaut de 5 s dès que les workers
+  // Vitest se disputaient le processeur (échecs intermittents sur `main`,
+  // 5 154 et 5 219 ms). Alléger la charge utile ne sert à rien, le coût est
+  // l'extraction : à charge minimale, les 3 000 entrées prennent toujours
+  // 3,5 s. D'où un délai propre à ce test, large pour tenir sous charge.
   it('lit tous les scrutins d’une grosse archive (extraction par répertoire central)', async () => {
     const zip = new AdmZip();
     const count = 3000;
@@ -229,7 +241,7 @@ describe('fetchScrutins', () => {
     const results = await fetchScrutins(fetchFn, 15);
 
     expect(results).toHaveLength(count);
-  });
+  }, 30_000);
 
   it('lève sur une archive tronquée plutôt que d’ingérer une partie des scrutins', async () => {
     const zip = new AdmZip();

@@ -29,6 +29,7 @@ import {
 } from '../sources/europeennes-2024.js';
 import {
   buildOfficialIndex,
+  isMatch,
   resolveOfficial,
   splitUppercaseLastName,
   type OfficialIndex,
@@ -127,11 +128,12 @@ export function planEuropeanResults(
       name.firstName,
       null,
     );
-    if (resolution === 'no_match' || resolution === 'ambiguous') {
+    if (!isMatch(resolution)) {
       plan.unresolved.push({
         panneau: tete.panneau,
         teteDeListe: tete.teteDeListe,
-        reason: resolution === 'no_match' ? 'aucune fiche' : 'homonymes',
+        reason:
+          resolution.verdict === 'no_match' ? 'aucune fiche' : 'homonymes',
       });
       continue;
     }

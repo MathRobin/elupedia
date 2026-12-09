@@ -4,6 +4,11 @@
  * dont `official_id` est encore vide (voir reconcile-elections.ts).
  *
  * Commande : `yarn --cwd packages/ingest reconcile`
+ *            `yarn --cwd packages/ingest reconcile --dry-run`
+ *
+ * `--dry-run` n'écrit rien : il compte ce qui changerait, par règle du
+ * résolveur. Le défaut écrit, car le DAG `ingest-reconcile` appelle la
+ * commande sans option — ne pas inverser ce défaut.
  *
  * Ouvre la connexion DB ici et l'injecte, pour garder reconcile-elections.ts
  * testable avec un faux `db`.
@@ -16,13 +21,18 @@ import {
   writeChangeReport,
 } from './utils/change-detector.js';
 
-reconcileElections(createDb())
+const dryRun = process.argv.includes('--dry-run');
+
+reconcileElections(createDb(), { dryRun })
   .then(({ totalUpdated }) => {
     // Date et résultat du dernier run, lus par l'admin (page Ingestions).
-    writeChangeReport(
-      reportFromCounts('reconcile', { created: totalUpdated }),
-      'ingest-report-reconcile.json',
-    );
+    // Rien n'ayant été écrit en dry-run, ne pas le faire passer pour un run.
+    if (!dryRun) {
+      writeChangeReport(
+        reportFromCounts('reconcile', { created: totalUpdated }),
+        'ingest-report-reconcile.json',
+      );
+    }
     process.exit(0);
   })
   .catch((error) => {

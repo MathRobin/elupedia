@@ -21,6 +21,7 @@
     "ingest:conseillers-epci": "tsx --env-file-if-exists=../../.env src/main-conseillers-epci.ts",
     "ingest:conseillers-reg": "tsx --env-file-if-exists=../../.env src/main-conseillers-reg.ts",
     "ingest:conseillers-arr": "tsx --env-file-if-exists=../../.env src/main-conseillers-arr.ts",
+    "ingest:conseillers-municipaux": "tsx --env-file-if-exists=../../.env src/main-conseillers-municipaux.ts",
     "ingest:membres-assemblee": "tsx --env-file-if-exists=../../.env src/main-membres-assemblee.ts",
     "ingest:conseillers-fde": "tsx --env-file-if-exists=../../.env src/main-conseillers-fde.ts",
     "ingest:membres-afe": "tsx --env-file-if-exists=../../.env src/main-membres-afe.ts",
