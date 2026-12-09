@@ -9,8 +9,8 @@
  * jamais dans la couleur seule (utilisateur daltonien) : l'icône est
  * décorative (`aria-hidden`), le libellé porte l'information.
  *
- * Icônes Font Awesome 6.7.2 (brands), chargées une fois par la racine de
- * l'app (app/layout.tsx), comme sur le site. Pas de dépendance npm.
+ * Icônes Font Awesome 6.7.2 (brands, repli en solid), chargées une fois par la
+ * racine de l'app (app/layout.tsx), comme sur le site. Pas de dépendance npm.
  *
  * Données : `links` vient de `listPendingLinks` (./actions.ts), lecture
  * seule. Les liens dont l'URL n'est pas http(s) ne sont pas rendus.
@@ -23,7 +23,7 @@ import {
 } from './published-links';
 
 /** Classe Font Awesome par plateforme connue. */
-const platformIconClasses: Record<string, string> = {
+const platformIconClasses: Readonly<Record<string, string>> = {
   instagram: 'fa-brands fa-instagram',
   tiktok: 'fa-brands fa-tiktok',
   youtube: 'fa-brands fa-youtube',
@@ -35,8 +35,14 @@ const platformIconClasses: Record<string, string> = {
 /** Icône de repli : Wikipédia, fiche officielle, site personnel, MaDada… */
 const FALLBACK_ICON_CLASS = 'fa-solid fa-link';
 
+/**
+ * `Object.hasOwn` : une plateforme comme « constructor » ne doit pas renvoyer
+ * une propriété du prototype au lieu du repli.
+ */
 function platformIconClass(platform: string): string {
-  return platformIconClasses[platform] ?? FALLBACK_ICON_CLASS;
+  return Object.hasOwn(platformIconClasses, platform)
+    ? platformIconClasses[platform]
+    : FALLBACK_ICON_CLASS;
 }
 
 export function PublishedLinkIcons({ links }: { links: PublishedLink[] }) {

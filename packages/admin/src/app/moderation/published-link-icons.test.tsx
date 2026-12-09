@@ -88,6 +88,11 @@ describe('PublishedLinkIcons', () => {
     }
   });
 
+  it('ne prend pas une propriété du prototype pour une plateforme (constructor, toString)', () => {
+    expect(iconClassFor('constructor')).toBe('fa-solid fa-link');
+    expect(iconClassFor('toString')).toBe('fa-solid fa-link');
+  });
+
   it('cache l’icône aux lecteurs d’écran : le libellé du lien porte l’information', () => {
     const html = render([
       { id: 'l-1', platform: 'linkedin', url: 'https://linkedin.test/x' },
