@@ -12,6 +12,20 @@ const db = vi.hoisted(() => ({
   pending: [] as Array<Record<string, unknown>>,
   published: [] as Array<Record<string, unknown>>,
   selectCalls: 0,
+  // Conditions passées à `.where(...)`, dans l'ordre des requêtes.
+  wheres: [] as unknown[],
+}));
+
+// `eq`, `and` et `inArray` enregistrent leurs arguments : les tests lisent
+// ainsi la condition réellement construite pour chaque requête.
+vi.mock('drizzle-orm', () => ({
+  eq: (column: string, value: unknown) => ({ op: 'eq', column, value }),
+  and: (...conds: unknown[]) => ({ op: 'and', conds }),
+  inArray: (column: string, values: unknown[]) => ({
+    op: 'inArray',
+    column,
+    values,
+  }),
 }));
 
 vi.mock('@elupedia/shared', () => ({
@@ -23,10 +37,16 @@ vi.mock('@elupedia/shared', () => ({
         from: () => ({
           // Première requête : liens en attente, jointure sur les élus.
           innerJoin: () => ({
-            where: async () => db.pending.map((row) => ({ ...row })),
+            where: async (cond: unknown) => {
+              db.wheres.push(cond);
+              return db.pending.map((row) => ({ ...row }));
+            },
           }),
           // Seconde requête : liens publiés (pas de jointure).
-          where: async () => db.published.map((row) => ({ ...row })),
+          where: async (cond: unknown) => {
+            db.wheres.push(cond);
+            return db.published.map((row) => ({ ...row }));
+          },
         }),
       };
     },
@@ -75,6 +95,7 @@ describe('listPendingLinks', () => {
     ];
     db.published = [];
     db.selectCalls = 0;
+    db.wheres = [];
   });
 
   it('renvoie la file triée par prénom puis nom de l’élu, accents et composés compris', async () => {
@@ -111,8 +132,8 @@ describe('listPendingLinks', () => {
         platform: 'youtube',
         url: 'https://youtube.test/jean',
       },
-      // Élu absent de la file : la requête ne le renverrait pas, le tri non
-      // plus ; le regroupement l'ignore de toute façon.
+      // Élu absent de la file : la condition `inArray` ci-dessous l'exclut
+      // (test « filtre de la seconde requête »), et le regroupement l'ignore.
       {
         id: 'p-9',
         officialId: 'o-9',
@@ -143,5 +164,49 @@ describe('listPendingLinks', () => {
 
     expect(links).toEqual([]);
     expect(db.selectCalls).toBe(1);
+  });
+
+  it('filtre la seconde requête sur status = published et les officialIds de la file, sans élu hors file', async () => {
+    db.published = [
+      {
+        id: 'p-9',
+        officialId: 'o-9',
+        platform: 'tiktok',
+        url: 'https://tiktok.test/hors-file',
+      },
+    ];
+
+    await listPendingLinks();
+
+    // Ordre des requêtes : 1 = liens en attente, 2 = liens publiés.
+    expect(db.wheres).toHaveLength(2);
+    const publishedCond = db.wheres[1] as {
+      op: string;
+      conds: Array<{
+        op: string;
+        column: string;
+        value?: unknown;
+        values?: unknown[];
+      }>;
+    };
+    expect(publishedCond.op).toBe('and');
+    expect(publishedCond.conds).toHaveLength(2);
+
+    const [statusCond, idsCond] = publishedCond.conds;
+    expect(statusCond).toEqual({
+      op: 'eq',
+      column: 'status',
+      value: 'published',
+    });
+    expect(idsCond.op).toBe('inArray');
+    expect(idsCond.column).toBe('official_id');
+    expect([...(idsCond.values ?? [])].sort()).toEqual([
+      'o-1',
+      'o-2',
+      'o-3',
+      'o-4',
+      'o-5',
+    ]);
+    expect(idsCond.values).not.toContain('o-9');
   });
 });
