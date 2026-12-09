@@ -13,7 +13,7 @@ Mémoire du chef de projet Claude Code. Lu au démarrage, mis à jour par `/clot
 
 ## PR en attente de merge
 
-- `feat/orga-agents` : organisation agents (à ouvrir / à merger)
+- PR #428 (brouillon) : `feat/orga-agents`, organisation agents, à relire puis merger
 
 ## Décisions
 
