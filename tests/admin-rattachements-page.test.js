@@ -64,3 +64,74 @@ describe('Pagination de la file de rattachements', () => {
     expect(page).toContain('setPage((p) => Math.max(1, p - 1))');
   });
 });
+
+/**
+ * Deuxième sortie de la file : constater qu'aucune fiche n'existe. Sans elle,
+ * une ligne que personne ne peut recevoir restait dans la file à chaque
+ * passage — le vrai coût de la revue, pas la recherche de fiche.
+ */
+describe('Sortie « aucune fiche » de la file de rattachements', () => {
+  const actions = read('src/app/rattachements/actions.ts');
+  const page = read('src/app/rattachements/page.tsx');
+  const schema = readFileSync(
+    resolve(root, 'packages/shared/src/schema/sponsorships.ts'),
+    'utf-8',
+  );
+  const reconcile = readFileSync(
+    resolve(root, 'packages/ingest/src/reconcile-elections.ts'),
+    'utf-8',
+  );
+
+  it('l’action écarte la ligne sans toucher à official_id', () => {
+    expect(actions).toContain('export async function markNoOfficial');
+    expect(actions).toContain('MANUAL_NO_OFFICIAL');
+    // Écrire un official_id engagerait une fiche publique : ce constat ne
+    // doit poser que `resolution`.
+    const body = actions.slice(actions.indexOf('markNoOfficial'));
+    expect(body.slice(0, body.indexOf('restoreToQueue'))).not.toContain(
+      'officialId,',
+    );
+  });
+
+  // Un clic de trop ferait disparaître la ligne sans recours : la page garde
+  // les lignes écartées et `restoreToQueue` les remet en file.
+  it('l’action est annulable', () => {
+    expect(actions).toContain('export async function restoreToQueue');
+    expect(page).toContain('restoreToQueue');
+    expect(page).toContain('Annuler');
+  });
+
+  // Ne remettre en file que ce qui a été écarté à la main : repasser un
+  // `no_match` du résolveur à null ramènerait des lignes sans fiche.
+  it('l’annulation ne ramène que les lignes écartées à la main', () => {
+    const body = actions.slice(actions.indexOf('restoreToQueue'));
+    expect(body).toContain('MANUAL_NO_OFFICIAL');
+  });
+
+  // `reconcile` recalcule ses verdicts à chaque run : écrit en `no_match`, le
+  // constat humain redeviendrait `ambiguous` et la ligne reviendrait sans fin.
+  it('le constat humain est une valeur à part, que reconcile n’écrase pas', () => {
+    expect(schema).toContain("MANUAL_NO_OFFICIAL = 'no_official'");
+    expect(schema).not.toContain(
+      "reconciliationResolutionEnum = ['no_match', 'ambiguous', 'no_official']",
+    );
+    expect(reconcile).toContain('keepsManualDismissal');
+    expect(
+      reconcile.match(/keepsManualDismissal\(/g)?.length,
+    ).toBeGreaterThanOrEqual(3);
+  });
+
+  // L'utilisateur est daltonien : les deux boutons d'une ligne et l'encadré
+  // des lignes écartées doivent se distinguer par leur texte.
+  it('les deux sorties portent un intitulé, pas une couleur', () => {
+    expect(page).toContain('Rattacher…');
+    expect(page).toContain('Aucune fiche');
+    expect(page).toContain('Écartées pendant cette visite');
+  });
+
+  // C'est après avoir cherché, dans la fenêtre de recherche, qu'on constate
+  // qu'aucune fiche ne convient : la sortie doit y être aussi.
+  it('la sortie est aussi offerte depuis la fenêtre de recherche', () => {
+    expect(page).toContain('Aucune fiche ne correspond');
+  });
+});
