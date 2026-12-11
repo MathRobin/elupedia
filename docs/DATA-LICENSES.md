@@ -202,6 +202,16 @@ Inventaire des sources de données utilisées par Elupedia et de leurs condition
 - **URL** : https://www.bursae.fr
 - **Données collectées** : aucune. Seule la réponse oEmbed (titre, HTML d'iframe, dimensions) est récupérée, et mise en cache côté Elupedia.
 
+### Font Awesome (icônes du site et de l'admin)
+
+- **Éditeur** : Fonticons, Inc.
+- **Licence** : Font Awesome Free 6.7.2 : icônes CC BY 4.0, polices SIL OFL 1.1, code MIT. Les logos de marque (icônes « brands » : Instagram, TikTok, YouTube, X, Facebook, LinkedIn) restent la propriété de leurs titulaires.
+- **Obligations** :
+  - Attribution obligatoire (CC BY 4.0) : « Font Awesome Free 6.7.2 de Fonticons, Inc. » à mentionner
+  - Pas de modification des icônes sous leur nom
+- **URL** : https://fontawesome.com
+- **Utilisation** : feuille de style chargée depuis cdnjs (`cdnjs.cloudflare.com`, version 6.7.2, avec intégrité SRI) sur le site public (`packages/site`, `BaseLayout.astro`) et sur l'admin (`packages/admin`, `app/layout.tsx`)
+
 ## Sources prévues (non encore actives)
 
 ### data.gouv.fr (résultats électoraux AN)
@@ -260,6 +270,7 @@ Inventaire des sources de données utilisées par Elupedia et de leurs condition
 | Google Fact Check    | Google APIs ToS          | N/A                | Métadonnées only      | ✅ active             |
 | Parlement européen   | CC BY 4.0                | Oui                | Autorisé              | ⏳ à câbler           |
 | Annuaires de groupes | Aucune (pages publiques) | Oui (page source)  | Liens + nom seulement | ✅ active (mensuel)   |
+| Font Awesome         | CC BY 4.0 (icônes)       | Oui                | Autorisé              | ✅ active             |
 | Sites de campagne    | Droit d'auteur           | Oui (extrait daté) | Courte citation       | ⏸ investigation M23T1 |
 
 ## Licence du code source
