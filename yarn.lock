@@ -952,6 +952,15 @@ __metadata:
   languageName: node
   linkType: hard
 
+"@commitizen/config@npm:1.0.1":
+  version: 1.0.1
+  resolution: "@commitizen/config@npm:1.0.1"
+  dependencies:
+    strip-json-comments: "npm:^5.1.0"
+  checksum: 10c0/46d28e61073c4cf7880a03e1a94eabdbfff5c9a245f16f84cbef0687432742ca35221b3fc0b090744fa9bad2244bf2f2080eb0e9192cddb8417e31084b398dfd
+  languageName: node
+  linkType: hard
+
 "@commitlint/cli@npm:^21.3.0":
   version: 21.3.0
   resolution: "@commitlint/cli@npm:21.3.0"
@@ -6734,23 +6743,21 @@ __metadata:
   languageName: node
   linkType: hard
 
-"commitizen@npm:^5.0.0":
-  version: 5.0.0
-  resolution: "commitizen@npm:5.0.0"
+"commitizen@npm:^6.0.0":
+  version: 6.0.0
+  resolution: "commitizen@npm:6.0.0"
   dependencies:
+    "@commitizen/config": "npm:1.0.1"
     cachedir: "npm:2.4.0"
-    cz-conventional-changelog: "npm:3.3.0"
     dedent: "npm:1.7.2"
     detect-indent: "npm:7.0.2"
-    glob: "npm:15.0.0"
     inquirer: "npm:8.2.7"
     minimist: "npm:1.2.8"
-    strip-json-comments: "npm:5.1.0"
   bin:
     commitizen: bin/commitizen
     cz: bin/git-cz
     git-cz: bin/git-cz
-  checksum: 10c0/fd41a624a2841cce940960ed0512b84fbf9dfa835328dcccaf9f0881d371df1139ce14344bfdd75764938c32e2b98a234fda2d6ed8c69485fe2e948c32c41747
+  checksum: 10c0/f7983d05246cbea18420a2a210726315a9df4ddd7bc7fd3bc8ffa0b31c7d74f1c1dfce53d85270230d73147f29ffd46f75eb465c57e5e2860e48ea54de817c9e
   languageName: node
   linkType: hard
 
@@ -7446,7 +7453,7 @@ __metadata:
     "@types/js-yaml": "npm:^4.0.9"
     "@types/node": "npm:^26.6.11"
     "@types/unzipper": "npm:^0.10.11"
-    commitizen: "npm:^5.0.0"
+    commitizen: "npm:^6.0.0"
     cz-conventional-changelog: "npm:^3.3.0"
     drizzle-kit: "npm:^0.31.11"
     eslint: "npm:^10.16.0"
@@ -8549,16 +8556,6 @@ __metadata:
   version: 0.4.1
   resolution: "glob-to-regexp@npm:0.4.1"
   checksum: 10c0/0486925072d7a916f052842772b61c3e86247f0a80cc0deb9b5a3e8a1a9faad5b04fb6f58986a09f34d3e96cd2a22a24b7e9882fb1cf904c31e9a310de96c429
-  languageName: node
-  linkType: hard
-
-"glob@npm:15.0.0":
-  version: 15.0.0
-  resolution: "glob@npm:15.0.0"
-  dependencies:
-    minimatch: "npm:^11.0.5"
-    path-scurry: "npm:^4.1.0"
-  checksum: 10c0/b31eb85d626c005aa511974780dfd720e733339fff38387571d60bc70ae925fe9e7084516df37ef465eec6f1271d0450a3eeaf9ad2b952d612ddeb9d9dbe38ca
   languageName: node
   linkType: hard
 
@@ -10392,13 +10389,6 @@ __metadata:
   languageName: node
   linkType: hard
 
-"path-scurry@npm:^4.1.0":
-  version: 4.1.0
-  resolution: "path-scurry@npm:4.1.0"
-  checksum: 10c0/005c184e0271763b85d2a2a8bcc0b87a2881d3af56401484f960681b517e8f76f7d7a6b683ff6922d756a232ac48b11fb8f075080e97ef62708f3fd36349f204
-  languageName: node
-  linkType: hard
-
 "path-to-regexp-updated@npm:path-to-regexp@6.3.0":
   version: 6.3.0
   resolution: "path-to-regexp@npm:6.3.0"
@@ -11793,7 +11783,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"strip-json-comments@npm:5.1.0":
+"strip-json-comments@npm:^5.1.0":
   version: 5.1.0
   resolution: "strip-json-comments@npm:5.1.0"
   checksum: 10c0/71d4d692bc5fd3a717787cfeae7cd0468c0607c2dd22c0e7ffbafad1bc71aa14c8f817cdcf6d0e217b670d386ce8f1451391fc4e880a3cd46b8f562b4c58aa34
