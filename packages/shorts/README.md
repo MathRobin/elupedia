@@ -23,7 +23,7 @@ auto     auto     manuel       auto     manuel        auto          auto
 3. **Voix** (à la main) : tu lis le script et enregistres une prise par scène.
 4. **Rendu** : vidéo 1080×1920 avec sous-titres, hémicycle, barres par groupe.
 5. **Revue** (à la main) : seul gate avant publication.
-6. **Publication** (DAG `publish-shorts`, toutes les heures) : YouTube, dans l'heure qui suit l'approbation, puis la description recopiée en commentaire de la chaîne.
+6. **Publication** (DAG `publish-shorts`, toutes les 8 h) : YouTube, au plus 8 h après l'approbation, puis la description recopiée en commentaire de la chaîne.
 7. **Audience** (DAG `collect-shorts-stats`, quotidien) : vues, likes et
    commentaires relevés dans `video_short_stats`, un point par jour et par
    short. `yarn --cwd packages/shorts stats --list` confronte le score de

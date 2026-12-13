@@ -2,7 +2,8 @@
 
 /**
  * Liste des shorts vidéo, filtrable par statut ; chaque ligne mène au détail
- * (/videos/[id]). Lecture seule.
+ * (/videos/[id]). Ctrl+clic (cmd+clic sur macOS) l'ouvre dans un nouvel onglet.
+ * Lecture seule.
  */
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
@@ -82,7 +83,17 @@ export default function VideosPage() {
               <Table.Tr
                 key={v.id}
                 style={{ cursor: 'pointer' }}
-                onClick={() => router.push(`/videos/${v.id}`)}
+                onClick={(e) => {
+                  if (e.ctrlKey || e.metaKey) {
+                    window.open(
+                      `/videos/${v.id}`,
+                      '_blank',
+                      'noopener,noreferrer',
+                    );
+                  } else {
+                    router.push(`/videos/${v.id}`);
+                  }
+                }}
               >
                 <Table.Td>
                   <Text fw={500}>

@@ -192,8 +192,8 @@ generate` (voix off ElevenLabs des shorts draft sans voix, `ELEVENLABS_API_KEY`
   une voix enregistrée, `voiceover sheet` / `voiceover import`) puis `render`
   (rendu Remotion : Chrome headless, quelques minutes par short, CPU seulement)
   des shorts dont la voix est en base. Voir `docs/DOMAINS.md`. Le short est
-  ensuite relu dans l'admin, puis publié dans l'heure qui suit l'approbation
-  (DAG horaire `publish-shorts`).
+  ensuite relu dans l'admin, puis publié à la prochaine échéance du DAG
+  `publish-shorts` (toutes les 8 h, après l'approbation).
 - Le créneau cherche une vidéo par jour, sans garantie d'en sortir une.
   `select` redescend son seuil par paliers de 10 (`--min-score-floor`, 0 par
   défaut) tant qu'un scrutin reste à prendre, à condition qu'il soit encore
@@ -219,15 +219,16 @@ generate` (voix off ElevenLabs des shorts draft sans voix, `ELEVENLABS_API_KEY`
 
 - `yarn --cwd packages/shorts publish --max 1` (DAG `publish-shorts.yaml`) —
   met en ligne sur YouTube un short au statut `approved` (revue humaine faite),
-  le plus ancien d'abord : un short approuvé dans l'admin part dans l'heure.
+  le plus ancien d'abord : un short approuvé dans l'admin part à la prochaine
+  échéance (00 h, 08 h ou 16 h UTC).
   Un seul par exécution, même quand plusieurs attendent : deux shorts approuvés
-  le même jour sortent à une heure d'intervalle plutôt que coup sur coup, ce qui
+  le même jour sortent à huit heures d'intervalle plutôt que coup sur coup, ce qui
   étale la publication sur la chaîne et laisse le temps d'annuler le second.
   Ne lit que `video_shorts` : aucune contention avec les ingestions.
   Sans short approuvé, le job ne fait rien (quelques secondes, `git pull` et
   `yarn install --immutable` compris). Dagu n'empile pas deux exécutions du
   même DAG : une publication longue décale simplement le tick suivant.
-- Cron `0 * * * *`.
+- Cron `0 */8 * * *` (00 h, 08 h, 16 h UTC) : au plus trois publications par jour.
 
 ## Créneau quotidien — 05:30 UTC, audience des shorts
 
