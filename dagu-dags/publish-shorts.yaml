@@ -1,13 +1,13 @@
 # Publication YouTube des shorts approuvés lors de la revue (packages/shorts),
-# le plus ancien d'abord, un seul par exécution — soit un short par heure quand
-# plusieurs attendent, pour ne pas en mettre deux en ligne coup sur coup. Cron en
+# le plus ancien d'abord, un seul par exécution — soit un short toutes les 8 h
+# quand plusieurs attendent, pour ne pas en mettre deux en ligne coup sur coup. Cron en
 # UTC — voir docs/INGESTION-SCHEDULE.md. Aucun accès aux tables d'ingestion.
 # YOUTUBE_PRIVACY_STATUS et SHORTS_OUTPUT_DIR (optionnelles) ne sont pas déclarées
 # ici : Dagu laisse « ${VAR} » littéral quand la variable est absente, et le
 # script échouait sur « --privacy invalide ». Il lit lui-même le .env de la racine.
 name: publish-shorts
-description: Publish — un short YouTube approuvé, toutes les heures
-schedule: '0 * * * *'
+description: Publish — un short YouTube approuvé, toutes les 8 h
+schedule: '0 */8 * * *'
 env:
   - DATABASE_URL: ${DATABASE_URL}
   - YOUTUBE_CLIENT_ID: ${YOUTUBE_CLIENT_ID}
