@@ -34,6 +34,14 @@ describe('Section Vidéos (shorts) de l’admin', () => {
     expect(page).toContain('Aucune vidéo');
   });
 
+  it('ctrl+clic ou cmd+clic sur une ligne ouvre le détail dans un nouvel onglet', () => {
+    const page = readFileSync(list, 'utf-8');
+    expect(page).toMatch(/e\.ctrlKey \|\| e\.metaKey/);
+    expect(page).toMatch(/window\.open\(\s*`\/videos\/\$\{v\.id\}`/);
+    expect(page).toContain("'_blank'");
+    expect(page).toContain("'noopener,noreferrer'");
+  });
+
   it('le détail montre script, texte, scrutin, miniature et vidéo', () => {
     const page = readFileSync(detail, 'utf-8');
     for (const s of [
