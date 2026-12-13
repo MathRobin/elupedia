@@ -48,6 +48,9 @@ jobs:
     runs-on: ubuntu-latest
     # Image officielle Playwright : même rendu de police que les baselines
     # committées (générées via cette même image, voir packages/e2e/README.md).
+    # Seuls les tests tagués @cle tournent ici ; la suite complète tourne chaque
+    # jour sur le serveur Dagu (dagu-dags/visual-regression.yaml), pour limiter
+    # la consommation des minutes Actions.
     container:
       image: mcr.microsoft.com/playwright:v1.65.1-noble
     permissions:
@@ -95,7 +98,7 @@ jobs:
       - name: Run visual regression tests
         id: visual
         working-directory: packages/e2e
-        run: npx playwright test visual
+        run: npx playwright test visual --grep @cle
 
       - name: Upload Playwright report
         if: always()
@@ -117,9 +120,9 @@ jobs:
             if (config === 'failure') {
               body = `⚠️ Régression visuelle non vérifiée : \`DATABASE_URL\` est absente de ce run, le serveur du site n'a pas pu démarrer. Aucune capture n'a été comparée — ce n'est pas une régression visuelle.\n\nSur une PR Dependabot, les secrets Actions ne sont pas exposés : enregistrer le secret côté Dependabot (\`gh secret set DATABASE_URL --app dependabot\`).`;
             } else if (visual === 'success') {
-              body = `✅ Régression visuelle : aucune différence détectée.`;
+              body = `✅ Régression visuelle (tests clés @cle) : aucune différence détectée.`;
             } else {
-              body = `❌ Régression visuelle : la suite a échoué (captures différentes des baselines, ou site qui n'a pas démarré).\n\nTélécharger le rapport (\`visual-regression-report\`) depuis [ce run](${runUrl}) pour voir le diff avant/après. Si le changement est voulu, régénère les baselines (voir packages/e2e/README.md) et committe-les.`;
+              body = `❌ Régression visuelle (tests clés @cle) : la suite a échoué (captures différentes des baselines, ou site qui n'a pas démarré).\n\nTélécharger le rapport (\`visual-regression-report\`) depuis [ce run](${runUrl}) pour voir le diff avant/après. Si le changement est voulu, régénère les baselines (voir packages/e2e/README.md) et committe-les.`;
             }
             const marker = '<!-- visual-regression-comment -->';
             const { data: comments } = await github.rest.issues.listComments({

@@ -7,6 +7,9 @@ import { test, expect, type Page } from '@playwright/test';
 // baselines dans le même environnement que la CI (sinon des différences de
 // rendu de police entre systèmes produisent de faux positifs).
 //
+// Les tests tagués @cle forment le sous-ensemble que la CI GitHub relance sur
+// chaque PR (`--grep @cle`) ; la suite complète tourne chaque jour sur Dagu.
+//
 // Deux sources de faux échecs à traiter séparément :
 //
 // 1. Le contenu qui change au fil de l'ingestion (dates de mise à jour,
@@ -49,7 +52,7 @@ async function hideFloatingChrome(page: Page): Promise<void> {
 }
 
 test.describe('Régression visuelle', () => {
-  test('page d’accueil', async ({ page }) => {
+  test('page d’accueil', { tag: '@cle' }, async ({ page }) => {
     await page.goto('/');
     await page.waitForLoadState('networkidle');
     await hideFloatingChrome(page);
@@ -131,14 +134,18 @@ test.describe('Régression visuelle', () => {
   // politique, circonscription, code INSEE…) dépendent de ce que le RNE
   // publie pour cette élue, et une ligne qui apparaît change la hauteur du
   // bloc. Suivi dans docs/KNOWN-ISSUES.md.
-  test('bloc "Mandat en cours" d’une fiche élu', async ({ page }) => {
-    await page.goto('/elus/francoise-rossignol');
-    await hideFloatingChrome(page);
-    const mandat = page.locator('#mandat');
-    await expect(mandat).toHaveScreenshot('elu-mandat-en-cours.png', {
-      mask: [mandat.getByText(/dernière récupération le/)],
-    });
-  });
+  test(
+    'bloc "Mandat en cours" d’une fiche élu',
+    { tag: '@cle' },
+    async ({ page }) => {
+      await page.goto('/elus/francoise-rossignol');
+      await hideFloatingChrome(page);
+      const mandat = page.locator('#mandat');
+      await expect(mandat).toHaveScreenshot('elu-mandat-en-cours.png', {
+        mask: [mandat.getByText(/dernière récupération le/)],
+      });
+    },
+  );
 
   // Intérêt fictif : le tiroir affiche la déclaration HATVP sur laquelle on
   // clique, donc capturer la première de la fiche revenait à committer une
@@ -166,27 +173,31 @@ test.describe('Régression visuelle', () => {
     ],
   };
 
-  test('tiroir de détail d’un intérêt déclaré', async ({ page }) => {
-    await page.goto('/elus/anne-marie-nedelec-1');
-    await hideFloatingChrome(page);
+  test(
+    'tiroir de détail d’un intérêt déclaré',
+    { tag: '@cle' },
+    async ({ page }) => {
+      await page.goto('/elus/anne-marie-nedelec-1');
+      await hideFloatingChrome(page);
 
-    const drawer = page.getByRole('dialog', {
-      name: /détail de l.intérêt déclaré/i,
-    });
+      const drawer = page.getByRole('dialog', {
+        name: /détail de l.intérêt déclaré/i,
+      });
 
-    // Le tiroir est monté en `client:idle` : tant que l'île React n'est pas
-    // hydratée, personne n'écoute l'événement et il est perdu sans erreur.
-    // On réémet jusqu'à ce que le tiroir s'ouvre plutôt que d'attendre un
-    // délai arbitraire.
-    await expect(async () => {
-      await page.evaluate((detail) => {
-        window.dispatchEvent(
-          new CustomEvent('open-interest-detail', { detail }),
-        );
-      }, INTEREST_FIXTURE);
-      await expect(drawer).toBeVisible({ timeout: 500 });
-    }).toPass({ timeout: 15_000 });
+      // Le tiroir est monté en `client:idle` : tant que l'île React n'est pas
+      // hydratée, personne n'écoute l'événement et il est perdu sans erreur.
+      // On réémet jusqu'à ce que le tiroir s'ouvre plutôt que d'attendre un
+      // délai arbitraire.
+      await expect(async () => {
+        await page.evaluate((detail) => {
+          window.dispatchEvent(
+            new CustomEvent('open-interest-detail', { detail }),
+          );
+        }, INTEREST_FIXTURE);
+        await expect(drawer).toBeVisible({ timeout: 500 });
+      }).toPass({ timeout: 15_000 });
 
-    await expect(drawer).toHaveScreenshot('interest-detail-drawer.png');
-  });
+      await expect(drawer).toHaveScreenshot('interest-detail-drawer.png');
+    },
+  );
 });

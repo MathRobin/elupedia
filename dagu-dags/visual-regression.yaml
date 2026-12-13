@@ -1,0 +1,20 @@
+# Régression visuelle complète (packages/e2e, tests/visual.spec.ts) sur le serveur
+# Dagu, à intervalle régulier : toutes les pages capturées, pas seulement le
+# sous-ensemble @cle que la CI GitHub relance sur chaque PR. Ce DAG évite de
+# consommer les minutes Actions. Le script exécute la suite dans l'image Playwright
+# officielle (même rendu de police que les baselines) — voir
+# scripts/visual-regression-docker.sh. Un échec apparaît dans l'historique du DAG ;
+# le rapport HTML reste dans packages/e2e/playwright-report/ (non versionné).
+# Cron en UTC — voir docs/INGESTION-SCHEDULE.md. Aucun accès aux tables d'ingestion.
+name: visual-regression
+description: Visual — régression visuelle complète des pages publiques, chaque jour
+schedule: '0 4 * * *'
+env:
+  - DATABASE_URL: ${DATABASE_URL}
+steps:
+  - name: git-pull
+    command: flock /tmp/elupedia-git-pull.lock sh -c 'git fetch --no-write-fetch-head origin main && git merge --ff-only origin/main'
+  - name: visual-regression
+    command: sh scripts/visual-regression-docker.sh
+    depends:
+      - git-pull
