@@ -54,6 +54,19 @@ viennent du système de l'image, donc le rendu reste comparable aux baselines
 quelques pixels : régénérer les baselines dans l'image correspondant à la
 nouvelle version.
 
+### Deux passes
+
+- **CI GitHub** (`ci.yml`, job `visual-regression`) : sur chaque PR et sur
+  `main`, `npx playwright test visual --grep @cle`, soit les tests tagués `@cle`.
+- **Dagu** (`dagu-dags/visual-regression.yaml`, chaque jour à 04:00 UTC) : la
+  suite complète, dans la même image, via `scripts/visual-regression-docker.sh`.
+  À la main : `sh scripts/visual-regression-docker.sh` (ou
+  `sh scripts/visual-regression-docker.sh --grep @cle` pour le sous-ensemble).
+
+Un test qui doit aussi tourner sur chaque PR reçoit `{ tag: '@cle' }` comme
+second argument de `test(...)`. Ne pas mettre le tag dans le titre : le nom de
+la capture en dérive, et la baseline ne serait plus retrouvée.
+
 ### Ajouter un nouveau test visuel
 
 Appeler `hideFloatingChrome(page)` juste après le `goto`. Le site est servi

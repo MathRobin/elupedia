@@ -230,6 +230,16 @@ generate` (voix off ElevenLabs des shorts draft sans voix, `ELEVENLABS_API_KEY`
   même DAG : une publication longue décale simplement le tick suivant.
 - Cron `0 */8 * * *` (00 h, 08 h, 16 h UTC) : au plus trois publications par jour.
 
+## Créneau quotidien — 04:00 UTC, régression visuelle
+
+- `sh scripts/visual-regression-docker.sh` (DAG `visual-regression.yaml`) — suite
+  complète `packages/e2e/tests/visual.spec.ts` dans l'image Playwright officielle,
+  comme la CI. Lecture seule sur le site via `DATABASE_URL`. Un échec fait
+  échouer le run dans Dagu ; le rapport HTML reste dans
+  `packages/e2e/playwright-report/`.
+- La CI GitHub ne relance que les tests `@cle` sur chaque PR ; ce DAG lance tout.
+- Cron `0 4 * * *`.
+
 ## Créneau quotidien — 05:30 UTC, audience des shorts
 
 - `yarn --cwd packages/shorts stats` (DAG `collect-shorts-stats.yaml`) — relève
