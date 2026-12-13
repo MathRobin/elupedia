@@ -15,6 +15,9 @@
  * - Une question sans date exploitable ou sans auteur est ignorée.
  * - Les ZIP sont extraits dans un répertoire temporaire supprimé en fin de
  *   traitement, même en cas d'erreur.
+ * - La législature 14 est un bundle JSON unique, trop gros pour JSON.parse
+ *   (« Invalid string length ») : lu en flux par `streamBundleQuestions`,
+ *   une question à la fois.
  *
  * Appelé par run-an.ts / run-an-partial.ts (via upsert/parliamentary-activity).
  * Le type `ActivityItem` est partagé avec senat-activite.ts, d'où les valeurs
@@ -24,6 +27,7 @@ import { Readable } from 'node:stream';
 import { Extract } from 'unzipper';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { createReadStream } from 'node:fs';
 import { readdir, readFile, mkdir, rm } from 'node:fs/promises';
 import { logger } from '../logger.js';
 
@@ -274,22 +278,188 @@ async function loadQuestions(
     }
 
     // Archive « bundle » (législature 14) : un seul JSON à la racine,
-    // { <cle>: { question: [ {...}, ... ] } }.
+    // { <cle>: { question: [ {...}, ... ] } }. Trop gros pour JSON.parse
+    // (« Invalid string length ») : lu en flux, une question à la fois.
     const rootFiles = (await readdir(extractDir)).filter((f) =>
       f.endsWith('.json'),
     );
     for (const file of rootFiles) {
-      const bundle = JSON.parse(
-        await readFile(join(extractDir, file), 'utf-8'),
-      ) as Record<string, { question?: RawQuestion[] } | undefined>;
-      for (const wrapper of Object.values(bundle)) {
-        for (const question of wrapper?.question ?? []) {
-          addQuestion(question, type, activitiesByDepute);
-        }
+      const stream = createReadStream(join(extractDir, file), {
+        encoding: 'utf-8',
+      });
+      for await (const question of streamBundleQuestions(stream)) {
+        addQuestion(question, type, activitiesByDepute);
       }
     }
   } finally {
     await rm(extractDir, { recursive: true, force: true });
+  }
+}
+
+/** Cadre d'un objet ou d'un tableau JSON en cours de lecture. */
+interface JsonFrame {
+  type: 'object' | 'array';
+  /** Objet : clé dont la valeur est en cours de lecture. */
+  key: string | null;
+  /** Prochain jeton attendu dans ce conteneur. */
+  expect: 'key' | 'colon' | 'value' | 'comma';
+}
+
+/**
+ * Lit en flux un bundle `{ <cle>: { question: [ {...}, ... ] } }` et renvoie
+ * chaque élément de chaque tableau `question`, un par un. Seule une question
+ * est désérialisée à la fois ; le reste du fichier n'est jamais en mémoire.
+ * Lève une erreur si le JSON est mal formé ou tronqué.
+ */
+export async function* streamBundleQuestions(
+  chunks: AsyncIterable<string>,
+): AsyncGenerator<RawQuestion> {
+  const stack: JsonFrame[] = [];
+  let offset = 0; // position du début du bloc courant, pour les messages d'erreur
+  let sawRoot = false;
+  let inString = false;
+  let escaped = false;
+  let inPrimitive = false; // nombre, true, false ou null
+  let keyBuf: string | null = null; // texte brut de la clé en cours
+  let capture: string | null = null; // texte brut de la question en cours
+  let captureFrom = -1;
+
+  function fail(i: number, detail: string): never {
+    throw new Error(
+      `Bundle AN : JSON mal formé à l'octet ${offset + i} (${detail})`,
+    );
+  }
+
+  for await (const chunk of chunks) {
+    if (capture !== null) captureFrom = 0;
+    for (let i = 0; i < chunk.length; i++) {
+      const c = chunk[i];
+      const top = stack[stack.length - 1];
+
+      if (inPrimitive) {
+        if (/[\s,\]}]/.test(c)) inPrimitive = false;
+        else continue;
+      }
+
+      if (inString) {
+        if (escaped) {
+          escaped = false;
+          if (keyBuf !== null) keyBuf += c;
+        } else if (c === '\\') {
+          escaped = true;
+          if (keyBuf !== null) keyBuf += c;
+        } else if (c === '"') {
+          inString = false;
+          if (keyBuf !== null) {
+            if (!top) fail(i, 'clé hors objet');
+            top.key = JSON.parse(`"${keyBuf}"`) as string;
+            top.expect = 'colon';
+            keyBuf = null;
+          }
+        } else if (keyBuf !== null) {
+          keyBuf += c;
+        }
+        continue;
+      }
+
+      if (c === ' ' || c === '\n' || c === '\r' || c === '\t' || c === '﻿') {
+        continue;
+      }
+
+      switch (c) {
+        case '"': {
+          inString = true;
+          if (top?.type === 'object' && top.expect === 'key') {
+            keyBuf = '';
+          } else {
+            if (top) {
+              if (top.expect !== 'value') fail(i, 'valeur inattendue');
+              top.expect = 'comma';
+            }
+          }
+          break;
+        }
+        case '{':
+        case '[': {
+          if (top) {
+            if (top.expect !== 'value') fail(i, 'valeur inattendue');
+            top.expect = 'comma';
+          }
+          // Élément d'un tableau « question », à la profondeur 3 du bundle.
+          if (
+            c === '{' &&
+            stack.length === 3 &&
+            stack[1].key === 'question' &&
+            stack[2].type === 'array'
+          ) {
+            capture = '';
+            captureFrom = i;
+          }
+          sawRoot = true;
+          stack.push(
+            c === '{'
+              ? { type: 'object', key: null, expect: 'key' }
+              : { type: 'array', key: null, expect: 'value' },
+          );
+          break;
+        }
+        case '}':
+        case ']': {
+          const closing = stack.pop();
+          const wanted = c === '}' ? 'object' : 'array';
+          const emptyExpect = wanted === 'object' ? 'key' : 'value';
+          if (
+            !closing ||
+            closing.type !== wanted ||
+            (closing.expect !== 'comma' && closing.expect !== emptyExpect)
+          ) {
+            fail(i, `« ${c} » inattendu`);
+          }
+          if (capture !== null && stack.length === 3) {
+            capture += chunk.slice(captureFrom, i + 1);
+            captureFrom = -1;
+            const question = JSON.parse(capture) as RawQuestion;
+            capture = null;
+            yield question;
+          }
+          break;
+        }
+        case ',': {
+          if (!top || top.expect !== 'comma') fail(i, 'virgule inattendue');
+          if (top.type === 'object') {
+            top.key = null;
+            top.expect = 'key';
+          } else {
+            top.expect = 'value';
+          }
+          break;
+        }
+        case ':': {
+          if (top?.type !== 'object' || top.expect !== 'colon') {
+            fail(i, 'deux-points inattendu');
+          }
+          top.expect = 'value';
+          break;
+        }
+        default: {
+          // Nombre ou littéral (true, false, null) : consommé jusqu'au délimiteur.
+          if (!top && sawRoot) fail(i, 'contenu après la racine');
+          if (top) {
+            if (top.expect !== 'value') fail(i, 'valeur inattendue');
+            top.expect = 'comma';
+          }
+          inPrimitive = true;
+          sawRoot = true;
+        }
+      }
+    }
+    if (capture !== null) capture += chunk.slice(captureFrom);
+    offset += chunk.length;
+  }
+
+  if (!sawRoot) throw new Error('Bundle AN : fichier vide');
+  if (stack.length > 0 || inString) {
+    throw new Error(`Bundle AN : JSON tronqué à l'octet ${offset}`);
   }
 }
 
