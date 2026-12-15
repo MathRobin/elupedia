@@ -1,0 +1,126 @@
+---
+/**
+ * Membres du Gouvernement dont le mandat est en cours (route /gouvernement).
+ *
+ * Rendu à la demande (SSR, `prerender = false`, cache CDN 1 h) : une page
+ * prérendue ne suivrait pas les mises à jour sans rebuild. Lit uniquement la
+ * table `mandates` (end_date IS NULL, types GOVERNMENT_MANDATE_TYPES) jointe à
+ * `officials`. Aucune déduction, aucun appel externe. Tri, libellés et date de
+ * mise à jour (max de `mandates.updated_at`) dans lib/government.ts.
+ *
+ * Pièges :
+ * - Erreur de lecture : message « données indisponibles », distinct de l'état
+ *   « aucun mandat en cours », et réponse `no-store` pour ne pas figer
+ *   l'incident dans le cache CDN.
+ * - Le lien vers la fiche élu passe par `officialHref` (slug, sinon UUID).
+ */
+import BaseLayout from '../layouts/BaseLayout.astro';
+import { getDb } from '../lib/db.js';
+import { officials, mandates, GOVERNMENT_MANDATE_TYPES } from '@elupedia/shared';
+import { and, eq, inArray, isNull } from 'drizzle-orm';
+import {
+  formatIsoDateFr,
+  formatTimestampFr,
+  governmentRoleLabel,
+  latestUpdatedAt,
+  officialHref,
+  sortGovernmentMandates,
+  type GovernmentMandateRow,
+} from '../lib/government.js';
+
+export const prerender = false;
+
+let rows: GovernmentMandateRow[] = [];
+let loadError = false;
+
+try {
+  const db = getDb();
+  rows = await db
+    .select({
+      officialId: officials.id,
+      slug: officials.slug,
+      firstName: officials.firstName,
+      lastName: officials.lastName,
+      type: mandates.type,
+      district: mandates.district,
+      startDate: mandates.startDate,
+      updatedAt: mandates.updatedAt,
+    })
+    .from(mandates)
+    .innerJoin(officials, eq(officials.id, mandates.officialId))
+    .where(and(isNull(mandates.endDate), inArray(mandates.type, [...GOVERNMENT_MANDATE_TYPES])));
+} catch (e) {
+  loadError = true;
+  console.error('[gouvernement] lecture des mandats impossible', e);
+}
+
+const members = sortGovernmentMandates(rows);
+const lastUpdated = latestUpdatedAt(rows);
+
+if (loadError) {
+  Astro.response.headers.set('Cache-Control', 'no-store');
+} else {
+  Astro.response.headers.set('Cache-Control', 'public, s-maxage=3600, stale-while-revalidate=86400');
+}
+
+const breadcrumbJsonLd = {
+  '@context': 'https://schema.org',
+  '@type': 'BreadcrumbList',
+  itemListElement: [
+    { '@type': 'ListItem', position: 1, name: 'Accueil', item: 'https://www.elupedia.fr/' },
+    { '@type': 'ListItem', position: 2, name: 'Gouvernement', item: 'https://www.elupedia.fr/gouvernement' },
+  ],
+};
+---
+
+<BaseLayout
+  title="Gouvernement"
+  description="Membres du Gouvernement dont le mandat est en cours, tel qu'enregistré dans la base Élupedia."
+  jsonLd={breadcrumbJsonLd}
+>
+  <div class="max-w-3xl">
+    <h1 class="text-2xl font-bold tracking-tight dark:text-white">Gouvernement</h1>
+    <p class="mt-2 text-sm text-slate-600 dark:text-slate-400">
+      Membres du Gouvernement dont le mandat est en cours, tels qu'enregistrés dans la base Élupedia.
+      Les données viennent des mandats enregistrés, sans complément ni déduction.
+    </p>
+
+    {!loadError && lastUpdated && (
+      <p class="mt-2 text-sm text-slate-500 dark:text-slate-400">
+        Dernière mise à jour des données : {formatTimestampFr(lastUpdated)}
+      </p>
+    )}
+
+    {loadError && (
+      <p role="status" class="mt-8 rounded-xl bg-white p-6 text-slate-700 shadow-sm ring-1 ring-slate-900/5 dark:bg-slate-800 dark:text-slate-300 dark:ring-slate-700">
+        Les données du Gouvernement ne sont pas disponibles pour le moment. Réessayez plus tard.
+      </p>
+    )}
+
+    {!loadError && members.length === 0 && (
+      <p role="status" class="mt-8 rounded-xl bg-white p-6 text-slate-700 shadow-sm ring-1 ring-slate-900/5 dark:bg-slate-800 dark:text-slate-300 dark:ring-slate-700">
+        Aucun membre du Gouvernement n'a de mandat en cours enregistré dans la base.
+      </p>
+    )}
+
+    {!loadError && members.length > 0 && (
+      <ul aria-label="Membres du Gouvernement en mandat" class="mt-8 space-y-3">
+        {members.map((m) => (
+          <li class="rounded-xl bg-white p-4 shadow-sm ring-1 ring-slate-900/5 dark:bg-slate-800 dark:ring-slate-700">
+            <a href={officialHref(m)} class="font-semibold text-slate-900 no-underline hover:text-indigo-600 dark:text-white dark:hover:text-indigo-400">
+              {m.firstName} {m.lastName}
+            </a>
+            <dl class="mt-2 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-sm">
+              <dt class="text-slate-500 dark:text-slate-400">Type</dt>
+              <dd class="text-slate-800 dark:text-slate-200">{governmentRoleLabel(m.type)}</dd>
+              <dt class="text-slate-500 dark:text-slate-400">Portefeuille</dt>
+              <dd class="text-slate-800 dark:text-slate-200">{m.district ?? 'Non renseigné'}</dd>
+              <dt class="text-slate-500 dark:text-slate-400">Depuis le</dt>
+              <dd class="text-slate-800 dark:text-slate-200">{formatIsoDateFr(m.startDate)}</dd>
+            </dl>
+          </li>
+        ))}
+      </ul>
+    )}
+  </div>
+</BaseLayout>
