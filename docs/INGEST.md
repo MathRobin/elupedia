@@ -81,9 +81,9 @@ L'ingestion n'écrit jamais dans `mandates` pour les mandats gouvernementaux. L'
 
 Idempotence : une seule proposition par (`kind`, `mandate_id`), quel que soit son statut. Une proposition en attente n'est pas doublée ; une proposition refusée n'est pas reproposée (insertion avec `ON CONFLICT DO NOTHING`). Le dry-run marque les propositions déjà présentes (« déjà proposé : non réécrit »).
 
-Les élus absents du jeu AN ne sont pas concernés. Le calcul est `planGovernmentChanges` (`upsert/government-closure.ts`), le même pour le dry-run et l'écriture. Détail dans `docs/DOMAINS.md`, « Élus et mandats ».
+Une fin publiée par la source sur un mandat gouvernemental ouvert rapproché donne aussi une proposition de fermeture, à la date publiée (`endDate` n'est pas écrite). Les élus absents du jeu AN ne sont pas concernés. Le calcul est `planGovernmentChanges` (`upsert/government-closure.ts`), le même pour le dry-run et l'écriture. Détail dans `docs/DOMAINS.md`, « Élus et mandats ».
 
-Ordre de déploiement : les migrations `0049` et `0050` (table `mandate_proposals`, `mandate_id` NOT NULL) doivent être appliquées sur la base de prod avant le premier `ingest:an` qui intègre ce code. Sinon l'étape `deputes` échoue à l'insertion (table absente) et le lot s'interrompt. L'application en prod est une action de Mathieu, hors de ce ticket ; le DAG Dagu n'est pas modifié.
+Migrations : `0049` (table `mandate_proposals`) et `0050` (`mandate_id` NOT NULL) sont appliquées par le job `deploy` de `.github/workflows/ci.yml` (`yarn db:check` puis `yarn db:migrate`, avec le secret `DATABASE_URL` de production) au merge sur `main`, avant le déploiement. Avant le premier `ingest:an` qui intègre ce code, vérifier que ce job a réussi : sans les tables, l'étape `deputes` échoue à l'insertion et le lot s'interrompt. Le DAG Dagu n'est pas modifié.
 
 Les propositions sont journalisées par `ingest:an` (« Proposition de fermeture … » / « Proposition de réouverture … ») ; le total figure dans la ligne « Officials: … proposition(s) gouvernementale(s) créée(s) ».
 

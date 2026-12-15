@@ -477,6 +477,46 @@ describe('upsertOfficials — propositions gouvernementales (#475)', () => {
     });
   });
 
+  it('proposes closing at the published end date instead of writing endDate on an open government mandate (B1)', async () => {
+    const { db, inserts, updates } = createQueueMockDb([
+      [],
+      [existingOfficial],
+      [ministreOuvert],
+      [],
+    ]);
+    const deputeFin: Depute = {
+      ...deputeSansMinistere,
+      allMandates: [
+        {
+          type: 'ministre',
+          nom_circo: '',
+          num_deptmt: '',
+          num_circo: 0,
+          mandat_debut: '2025-10-13',
+          mandat_fin: '2026-02-21',
+          intitule: 'Ministre de l’économie',
+        },
+      ],
+    };
+
+    const { upsertOfficials } = await import('./officials.js');
+    await upsertOfficials(db as never, [deputeFin], {
+      runDate: '2026-12-15',
+    });
+
+    // Le mandat reste ouvert dans mandates : la fin n'est écrite que par une validation.
+    const mandateUpdates = updates.filter((u) => u.table === 'mandates');
+    expect(mandateUpdates).toHaveLength(1);
+    expect(mandateUpdates[0].set.endDate).toBeNull();
+    const proposals = proposalInserts(inserts);
+    expect(proposals).toHaveLength(1);
+    expect(proposals[0].values).toMatchObject({
+      kind: 'closure',
+      mandateId: 'mandate-ministre',
+      proposedDate: '2026-02-21',
+    });
+  });
+
   it('keeps an open ministerial mandate protected when the source publishes an ongoing one of the same type (règle A)', async () => {
     const { db, inserts } = createQueueMockDb([
       [],

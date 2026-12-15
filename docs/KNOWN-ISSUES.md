@@ -186,7 +186,7 @@ Limites connues de `mandate_proposals`, à traiter avec la page admin des propos
 - une proposition en attente n'est jamais retirée ni marquée obsolète : si la source republie le mandat après la proposition, elle reste `pending` et peut être acceptée à tort ;
 - l'idempotence porte sur (`kind`, `mandate_id`) : un mandat dont la fermeture a déjà été proposée puis acceptée, republié puis retiré de nouveau, ne reçoit pas de nouvelle proposition (conflit silencieux) ;
 - la règle A protège par type de mandat, pas par mandat : un doublon ouvert ancien du même type reste ouvert, sans proposition ni journal ;
-- une fin publiée par la source sur un mandat gouvernemental ouvert est écrite directement dans `mandates` par l'upsert (rapprochement normal, `matchMandate`). Décision en attente : la garder, ou la transformer en proposition.
+- un mandat gouvernemental absent de la base et publié clos par la source est inséré clos directement : ce n'est pas la fermeture d'un mandat existant. Une fin publiée sur un mandat ouvert rapproché n'est jamais écrite directement : elle devient une proposition de fermeture à la date publiée (décision de Mathieu, option B).
 
 Anomalie de données distincte, hors de ce ticket : une fiche gouvernementale partagée avec le Sénat voit son `officials.full` écrasé par le JSON Sénat à chaque run de `senators.ts` (même `an_id` et `senat_id`). Le JSON AN reste dans `data_provenance`. À traiter dans un ticket dédié.
 

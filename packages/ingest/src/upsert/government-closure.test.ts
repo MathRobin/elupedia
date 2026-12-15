@@ -41,7 +41,7 @@ describe('planGovernmentChanges — fermetures', () => {
     expect(r.closures).toEqual([]);
   });
 
-  it('does not propose closing a mandate the source now closes with a date', () => {
+  it('proposes closing at the published end date when the source closes an open mandate it matches', () => {
     const r = planGovernmentChanges(
       [ministreOuvert],
       [
@@ -53,6 +53,22 @@ describe('planGovernmentChanges — fermetures', () => {
       ],
     );
     expect(r.closures).toEqual([]);
+    expect(r.endDates).toEqual([
+      { mandate: ministreOuvert, proposedDate: '2026-02-21' },
+    ]);
+    expect(r.openings).toEqual([]);
+  });
+
+  it('does not mutate the open mandate when a published end date is proposed', () => {
+    const existing = [{ ...ministreOuvert }];
+    planGovernmentChanges(existing, [
+      {
+        type: 'ministre',
+        mandat_debut: '2025-10-13',
+        mandat_fin: '2026-02-21',
+      },
+    ]);
+    expect(existing).toEqual([ministreOuvert]);
   });
 
   it('ignores mandates that are already closed in the database', () => {
@@ -74,6 +90,7 @@ describe('planGovernmentChanges — fermetures', () => {
     };
     expect(planGovernmentChanges([depute], [])).toEqual({
       closures: [],
+      endDates: [],
       openings: [],
     });
   });

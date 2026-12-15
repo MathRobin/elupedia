@@ -22,9 +22,10 @@
  * propositions dans `mandate_proposals` (règle et simulation dans
  * `government-closure.ts`, écriture dans `mandate-proposals.ts`) :
  * fermeture d'un mandat ouvert absent de la source (sauf règle A : mandat
- * ministériel remplacé par un mandat en cours du même type), réouverture d'un
- * mandat clos que la source publie en cours. `planGovernmentProposals` fait le même
- * calcul en lecture seule (dry-run, `ingest:an:gov-proposals`).
+ * ministériel remplacé par un mandat en cours du même type), fermeture à la date
+ * publiée quand la source publie la fin d'un mandat ouvert rapproché, réouverture
+ * d'un mandat clos que la source publie en cours. `planGovernmentProposals` fait le
+ * même calcul en lecture seule (dry-run, `ingest:an:gov-proposals`).
  */
 import { type NeonHttpDatabase } from 'drizzle-orm/neon-http';
 import {
@@ -40,6 +41,7 @@ import { matchMandate, type ExistingMandate } from './mandate-match.js';
 import { planGovernmentChanges } from './government-closure.js';
 import {
   closureProposal,
+  endDateProposal,
   openingProposal,
   insertMandateProposals,
 } from './mandate-proposals.js';
@@ -238,14 +240,15 @@ export async function upsertOfficials(
             : `${m.num_circo}e circonscription`;
         const politicalGroup = isGovernment ? null : (m.groupe_sigle ?? null);
 
-        // Mandat gouvernemental clos en base que la source publie en cours : la
-        // réouverture est proposée (mandate_proposals), la fin en base est gardée.
-        const reopenBlocked =
+        // Mandat gouvernemental dont le statut ouvert/clos diffère de la source :
+        // la base garde son statut, l'écart devient une proposition
+        // (mandate_proposals). Réouverture : fin existante gardée. Fermeture
+        // publiée : fin non écrite, proposée à la date publiée.
+        const statusBlocked =
           isGovernment &&
           target !== null &&
-          target.endDate !== null &&
-          endDate === null;
-        const writtenEndDate = reopenBlocked ? target.endDate : endDate;
+          (target.endDate === null) !== (endDate === null);
+        const writtenEndDate = statusBlocked ? target.endDate : endDate;
 
         if (!target) {
           const [inserted] = await db
@@ -292,10 +295,18 @@ export async function upsertOfficials(
         ...governmentChanges.closures.map((r) =>
           closureProposal(officialId, r, runDate),
         ),
+        ...governmentChanges.endDates.map((r) =>
+          endDateProposal(officialId, r.mandate, r.proposedDate, runDate),
+        ),
         ...governmentChanges.openings.map((r) =>
           openingProposal(officialId, r, runDate),
         ),
       ];
+      for (const r of governmentChanges.endDates) {
+        logger.info(
+          `  Proposition de fermeture au ${r.proposedDate} (fin publiée par l'AN) : ${depute.prenom} ${depute.nom}, ${r.mandate.type} débuté le ${r.mandate.startDate}`,
+        );
+      }
       for (const r of governmentChanges.closures) {
         logger.info(
           `  Proposition de fermeture au ${runDate} (absent de la source AN) : ${depute.prenom} ${depute.nom}, ${r.type} débuté le ${r.startDate}`,
@@ -431,6 +442,19 @@ export async function planGovernmentProposals(
         mandateType: r.type,
         startDate: r.startDate,
         proposedDate: runDate,
+        alreadyProposed: proposedKeys.has(`closure:${r.id}`),
+      });
+    }
+    for (const e of changes.endDates) {
+      const r = e.mandate;
+      plan.push({
+        kind: 'closure',
+        mandateId: r.id,
+        officialId,
+        anId,
+        mandateType: r.type,
+        startDate: r.startDate,
+        proposedDate: e.proposedDate,
         alreadyProposed: proposedKeys.has(`closure:${r.id}`),
       });
     }

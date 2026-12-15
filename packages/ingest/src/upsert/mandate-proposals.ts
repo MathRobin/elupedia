@@ -52,6 +52,28 @@ export function closureProposal(
 }
 
 /**
+ * Construit une proposition de fermeture d'un mandat gouvernemental ouvert
+ * rapproché dont la source publie la fin : la date proposée est celle publiée.
+ */
+export function endDateProposal(
+  officialId: string,
+  mandate: ExistingMandate,
+  proposedDate: string,
+  runDate: string,
+): MandateProposalInput {
+  return {
+    kind: 'closure',
+    mandateId: mandate.id,
+    officialId,
+    mandateType: mandate.type,
+    portfolio: mandate.district ?? null,
+    proposedDate,
+    reason: `La source AN publie la fin de ce mandat au ${proposedDate}, alors que la base le tient ouvert.`,
+    snapshotDate: runDate,
+  };
+}
+
+/**
  * Construit une proposition de réouverture d'un mandat gouvernemental clos en
  * base que la source publie en cours.
  */
