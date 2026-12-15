@@ -333,6 +333,29 @@ describe('Fiche élu — section liens extérieurs (#60)', () => {
     const content = readFileSync(pagePath, 'utf-8');
     expect(content).toContain('Aucun lien externe enregistré');
   });
+
+  it('shows Instagram as a card, not a pill (#472)', () => {
+    const content = readFileSync(pagePath, 'utf-8');
+    // Le jeu de cartes doit contenir Instagram, sinon il retombe dans les pastilles.
+    expect(content).toMatch(/new Set\(\[[^\]]*'instagram'[^\]]*\]\)/);
+    // Carte : même structure que les autres (icône de marque, libellé, URL).
+    expect(content).toContain('fa-brands fa-instagram h-5 w-5');
+    expect(content).toContain("label: 'Instagram'");
+  });
+
+  it('gives every card platform a config entry (#472)', () => {
+    const content = readFileSync(pagePath, 'utf-8');
+    const setMatch = content.match(
+      /const cardPlatforms = new Set\(\[([^\]]*)\]\)/,
+    );
+    expect(setMatch).not.toBeNull();
+    const platforms = [...setMatch[1].matchAll(/'([a-z_]+)'/g)].map(
+      (m) => m[1],
+    );
+    for (const platform of platforms) {
+      expect(content).toMatch(new RegExp(`^\\s+${platform}: \\{`, 'm'));
+    }
+  });
 });
 
 describe('Fiche élu — activité parlementaire (#62)', () => {
