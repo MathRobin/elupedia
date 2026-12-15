@@ -21,8 +21,13 @@
  * - Règle d'affichage : aucune section vide ; chaque section est conditionnée
  *   au type de mandat (isParliamentary, isEurodepute, isMaire) et à la
  *   présence de données.
- * - Types d'organes (section « Commissions & groupes ») : libellés dans `committeeTypeLabels`, lien vers le glossaire via `committeeTypeGlossarySlug` (lib/glossary.ts). Tout type ajouté en base doit recevoir un libellé et une entrée glossaire ; sans entrée, le type reste en texte simple. Les filtres par type ne sont pas liés (un lien dans un `<label>` de case à cocher serait invalide).
- - Le sommaire est écrit deux fois : `#toc-inline` (libellés entiers) et
+ * - Types d'organes (section « Commissions & groupes ») : libellés dans
+ *   `committeeTypeLabels`, lien vers le glossaire via
+ *   `committeeTypeGlossarySlug` (lib/glossary.ts). Tout type ajouté en base doit
+ *   recevoir un libellé et une entrée glossaire ; sans entrée, le type reste en
+ *   texte simple. Les filtres par type ne sont pas liés (un lien dans un `<label>`
+ *   de case à cocher serait invalide).
+ * - Le sommaire est écrit deux fois : `#toc-inline` (libellés entiers) et
  *   `#toc-sticky` (libellés abrégés, barre collante). Toute section ajoutée
  *   doit entrer dans les deux, dans l'ordre du document, avec la même
  *   condition d'affichage que la section elle-même — sinon le sommaire

@@ -98,7 +98,7 @@ const SOURCE_CONSTITUTION = {
 };
 const SOURCE_ORDONNANCE = {
   name: 'Ordonnance n° 58-1100 du 17 novembre 1958 relative au fonctionnement des assemblées parlementaires (texte reproduit sur senat.fr)',
-  url: 'https://www.senat.fr/reglement/reglement142.html',
+  url: 'https://www.senat.fr/reglement/reglement145.html',
 };
 const SOURCE_AN_ORGANES = {
   name: 'Assemblée nationale : types de commissions et autres organes',
@@ -109,7 +109,7 @@ const SOURCE_REGLEMENT_AN = {
   url: 'https://www.assemblee-nationale.fr/connaissance/reglement.pdf',
 };
 const SOURCE_REGLEMENT_SENAT = {
-  name: 'Règlement du Sénat',
+  name: 'Règlement du Sénat et Instruction générale du Bureau',
   url: 'https://www.senat.fr/reglement/reglement.pdf',
 };
 
@@ -626,7 +626,7 @@ export const glossaryEntries: GlossaryEntry[] = [
       {
         heading: 'Durée',
         paragraphs: [
-          "Ce sont des organes permanents : ils ne disparaissent pas à la fin de l'examen d'un texte. Leur composition n'est pas figée, des élus y entrent et en sortent au fil des renouvellements et des changements de mandat. Le Sénat se renouvelle par moitié tous les trois ans.",
+          "Ce sont des organes permanents : ils ne disparaissent pas à la fin de l'examen d'un texte. À l'Assemblée nationale, les membres sont nommés au début de la législature, puis chaque année suivante, sauf l'année qui précède le renouvellement (article 37, alinéa 1, du Règlement) ; un député ne siège que dans une commission permanente (article 38). Au Sénat, les membres sont nommés après chaque renouvellement partiel (article 7 du Règlement) ; le Sénat se renouvelle par moitié tous les trois ans.",
         ],
       },
       {
@@ -702,13 +702,13 @@ export const glossaryEntries: GlossaryEntry[] = [
         heading: 'Rôle',
         paragraphs: [
           "La Constitution prévoit que des commissions d'enquête peuvent être créées au sein de chaque assemblée, dans le cadre des missions de contrôle et d'évaluation, pour recueillir des éléments d'information. La loi fixe leurs règles d'organisation et de fonctionnement ; le règlement de chaque assemblée précise leurs conditions de création.",
-          "À l'Assemblée nationale, une commission d'enquête porte sur des faits ne donnant pas lieu à des poursuites judiciaires, ou sur la gestion de services ou d'entreprises publics.",
+          "Une commission d'enquête porte sur des faits précis ou sur la gestion de services ou d'entreprises publics. Elle ne peut pas porter sur des faits ayant donné lieu à des poursuites judiciaires tant que celles-ci sont en cours (article 6, I de l'ordonnance n° 58-1100 ; article 139, alinéa 2, du Règlement de l'Assemblée nationale).",
         ],
       },
       {
         heading: 'Qui peut en être membre',
         paragraphs: [
-          "À l'Assemblée nationale, les membres sont désignés à la proportionnelle des groupes politiques. Les groupes d'opposition ou minoritaires disposent d'un droit de tirage, qui leur permet d'obtenir la création d'une commission. Le président et le rapporteur reviennent de droit à un membre d'un groupe d'opposition.",
+          "À l'Assemblée nationale, les membres sont désignés à la proportionnelle des groupes politiques. Les groupes d'opposition ou minoritaires disposent d'un droit de tirage, qui leur permet d'obtenir la création d'une commission. Le président et le rapporteur reviennent de droit à un membre d'un groupe d'opposition ; par dérogation, pour une commission créée sur droit de tirage, le groupe d'origine désigne le président ou le rapporteur (article 143, alinéa 3, du Règlement de l'Assemblée nationale).",
         ],
       },
       {
@@ -729,6 +729,7 @@ export const glossaryEntries: GlossaryEntry[] = [
       SOURCE_CONSTITUTION,
       SOURCE_ORDONNANCE,
       SOURCE_AN_ORGANES,
+      SOURCE_REGLEMENT_AN,
       SOURCE_REGLEMENT_SENAT,
     ],
     related: ['mission-information', 'commission-permanente'],
@@ -746,7 +747,7 @@ export const glossaryEntries: GlossaryEntry[] = [
         heading: 'Rôle',
         paragraphs: [
           "À l'Assemblée nationale, une mission d'information peut être confiée par une commission permanente, être commune à plusieurs commissions, ou être créée par la Conférence des présidents à l'initiative de sa présidence. Au Sénat, on parle de mission commune d'information.",
-          "Une mission d'information peut recevoir les prérogatives d'une commission d'enquête, pour une durée limitée à six mois, en vertu de l'ordonnance n° 58-1100.",
+          "Une commission permanente, une commission spéciale ou une autre instance permanente peut demander, pour une mission déterminée et au plus six mois, que cette mission reçoive les prérogatives d'une commission d'enquête (article 5 ter, I, de l'ordonnance n° 58-1100 ; article 145-1 du Règlement de l'Assemblée nationale). La mission d'information est alors le bénéficiaire de ces prérogatives, non l'organe qui les accorde.",
         ],
       },
       {
@@ -758,7 +759,7 @@ export const glossaryEntries: GlossaryEntry[] = [
       {
         heading: 'Durée',
         paragraphs: [
-          "La mission est temporaire. Lorsqu'elle reçoit les prérogatives d'une commission d'enquête, sa durée est limitée à six mois.",
+          "La mission est temporaire et se termine avec la remise de son rapport. Lorsqu'elle reçoit les prérogatives d'une commission d'enquête, sa durée ne peut excéder six mois.",
         ],
       },
       {
@@ -773,6 +774,7 @@ export const glossaryEntries: GlossaryEntry[] = [
       SOURCE_CONSTITUTION,
       SOURCE_ORDONNANCE,
       SOURCE_AN_ORGANES,
+      SOURCE_REGLEMENT_AN,
       SOURCE_REGLEMENT_SENAT,
     ],
     related: ['commission-enquete', 'commission-permanente'],
@@ -796,13 +798,13 @@ export const glossaryEntries: GlossaryEntry[] = [
       {
         heading: 'Qui peut en être membre',
         paragraphs: [
-          "À l'Assemblée nationale, les groupes d'études sont constitués à la demande de députés, après agrément du Bureau. Un député peut appartenir à plusieurs groupes. Un groupe ne peut pas défendre des intérêts particuliers, locaux ou professionnels (article 23 du Règlement).",
+          "À l'Assemblée nationale, les groupes d'études sont constitués à la demande de députés, après agrément du Bureau. Un député peut appartenir à plusieurs groupes. L'article 23 du Règlement de l'Assemblée nationale interdit à tout groupe de défendre des intérêts particuliers, locaux ou professionnels.",
         ],
       },
       {
         heading: 'Durée',
         paragraphs: [
-          "Les textes consultés ne fixent pas de durée propre à ces groupes : leur existence dépend de l'agrément du Bureau. Pour les groupes de travail du Sénat, le délai est fixé pour leurs conclusions.",
+          "À l'Assemblée nationale, les groupes d'études sont constitués sans durée fixée : leur existence dépend de l'agrément du Bureau. Au Sénat, les groupes d'études sont dissous de plein droit à chaque renouvellement partiel, sauf décision expresse du Bureau, et le Bureau peut les dissoudre après trois ans sans activité (Instruction générale du Bureau, chapitre XVII quater). Pour les groupes de travail du Sénat, le délai est fixé pour leurs conclusions.",
         ],
       },
       {
@@ -813,7 +815,14 @@ export const glossaryEntries: GlossaryEntry[] = [
         ],
       },
     ],
-    sources: [SOURCE_AN_ORGANES, SOURCE_REGLEMENT_AN, SOURCE_REGLEMENT_SENAT],
+    sources: [
+      SOURCE_AN_ORGANES,
+      SOURCE_REGLEMENT_AN,
+      {
+        name: "Instruction générale du Bureau du Sénat, chapitre XVII quater (groupes d'études)",
+        url: 'https://www.senat.fr/reglement/reglement.pdf',
+      },
+    ],
     related: ['groupe-amitie'],
   },
   {
@@ -836,7 +845,7 @@ export const glossaryEntries: GlossaryEntry[] = [
         heading: 'Qui peut en être membre',
         paragraphs: [
           "À l'Assemblée nationale, aucun groupe ne peut se constituer avant son agrément par le Bureau. Les membres sont des députés : les parlementaires étrangers, diplomates, chercheurs ou responsables d'associations sont des personnalités invitées, et non des membres. Un député ne peut présider qu'un seul groupe.",
-          "Au Sénat, un ou plusieurs sénateurs sont à l'origine d'un groupe, qui n'existe qu'après sa reconnaissance par le Bureau. Le Règlement ne précise pas explicitement qui peut y adhérer.",
+          "Au Sénat, un ou plusieurs sénateurs sont à l'origine d'un groupe, qui n'existe qu'après sa reconnaissance par le Bureau. L'Instruction générale du Bureau ne précise pas explicitement qui peut y adhérer.",
         ],
       },
       {
@@ -860,8 +869,12 @@ export const glossaryEntries: GlossaryEntry[] = [
         url: 'https://www.assemblee-nationale.fr/dyn/17/organes/europe-international/les-groupes-d-amitie-parlementaires/charte-des-groupes-d-amitie-et-groupes-d-etudes-a-vocation-internationale',
       },
       {
-        name: "Règlement du Sénat, chapitre XXII (groupes interparlementaires d'amitié)",
-        url: 'https://www.senat.fr/reglement/reglement85.html',
+        name: "Assemblée nationale : rôle et fonctionnement des groupes d'amitié (constitution par législature, présidences)",
+        url: 'https://www.assemblee-nationale.fr/dyn/17/organes/europe-international/les-groupes-d-amitie-parlementaires/role-et-fonctionnement-des-groupes-d-amitie',
+      },
+      {
+        name: "Instruction générale du Bureau du Sénat, chapitre XXII (groupes interparlementaires d'amitié)",
+        url: 'https://www.senat.fr/reglement/reglement.pdf',
       },
     ],
     related: ['groupe-etudes'],
@@ -898,7 +911,7 @@ export const glossaryEntries: GlossaryEntry[] = [
         heading: 'Où trouver ses membres sur Élupedia',
         paragraphs: [
           "Une délégation apparaît sur la fiche d'un élu avec le type « Délégation » et son nom.",
-          "Sur Élupedia, le type « Délégation » regroupe aussi les organes du Sénat dont le libellé n'est pas reconnu à l'import : une fiche classée ici peut donc relever d'une autre nature. Vérifier le nom de l'organe.",
+          "Sur Élupedia, le type « Délégation » regroupe aussi des organes du Sénat dont le libellé n'est pas reconnu à l'import, comme l'Office parlementaire, le Comité de suivi ou le Comité de contrôle : une fiche classée ici peut donc relever d'une autre nature. Vérifier le nom de l'organe.",
           ...ORGANE_OU_TROUVER_MEMBRES,
         ],
       },
