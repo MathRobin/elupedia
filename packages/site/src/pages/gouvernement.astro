@@ -13,6 +13,12 @@
  *   « aucun mandat en cours », et réponse `no-store` pour ne pas figer
  *   l'incident dans le cache CDN.
  * - Le lien vers la fiche élu passe par `officialHref` (slug, sinon UUID).
+ * - Pas de déduplication : une personne qui a deux mandats gouvernementaux en
+ *   cours (deux lignes `mandates`) apparaît deux fois, une fois par mandat.
+ *   C'est voulu à ce stade, à trancher avec Mathieu.
+ * - Date de mise à jour : elle est calculée sur les lignes affichées. Quand
+ *   aucune ligne n'est affichée (plus aucun mandat en cours), elle est absente.
+ *   La règle (fins de mandat incluses ou non) n'est pas tranchée.
  */
 import BaseLayout from '../layouts/BaseLayout.astro';
 import { getDb } from '../lib/db.js';

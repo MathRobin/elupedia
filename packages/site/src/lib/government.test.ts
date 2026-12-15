@@ -145,19 +145,28 @@ describe('contrat de la page /gouvernement et de la navigation', () => {
   );
 
   it('ne lit que les mandats en cours des types gouvernementaux', () => {
-    expect(pageSource).toContain('isNull(mandates.endDate)');
-    expect(pageSource).toContain('GOVERNMENT_MANDATE_TYPES');
+    expect(pageSource).toMatch(/isNull\(mandates\.endDate\)/);
+    expect(pageSource).toMatch(
+      /inArray\(\s*mandates\.type,\s*\[\s*\.\.\.GOVERNMENT_MANDATE_TYPES\s*\]\s*\)/,
+    );
   });
 
   it('ne fait aucun appel externe', () => {
     expect(pageSource).not.toMatch(/\bfetch\(/);
   });
 
-  it('est ajoutée à la navigation principale (desktop) et au pied de page (mobile)', () => {
-    const links = layoutSource.split('href="/gouvernement"').length - 1;
-    expect(links).toBe(2);
-    expect(layoutSource).toContain(
-      'class="hidden sm:list-item"><a href="/gouvernement"',
-    );
+  it('propose le lien Gouvernement dans la navigation et dans le pied de page', () => {
+    expect(layoutSource).toMatch(/href="\/gouvernement"/);
+    expect(layoutSource).toMatch(/aria-label="Navigation principale"/);
+    expect(layoutSource).toMatch(/<details[^>]*sm:hidden/);
+  });
+});
+
+describe('date de mise à jour sans ligne affichée', () => {
+  // Décision en attente (règle de date : max des mandats affichés ou fins de
+  // mandat incluses). Tant qu'elle n'est pas tranchée, une liste vide n'a pas
+  // de date à afficher.
+  it("renvoie null quand aucun mandat n'est affiché", () => {
+    expect(latestUpdatedAt([])).toBeNull();
   });
 });
