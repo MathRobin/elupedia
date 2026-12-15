@@ -1,0 +1,91 @@
+/**
+ * Cohérence du contenu du glossaire (`lib/glossary.ts`) : slugs uniques, liens
+ * « voir aussi » valides, exemples chiffrés pour les termes électoraux, et pour
+ * les organes parlementaires des sections obligatoires et des sources
+ * officielles. Vérifie aussi que chaque type d'organe de `committeeTypeEnum`
+ * (packages/shared) a une fiche glossaire, sinon le lien depuis les fiches élus
+ * et commissions serait absent.
+ */
+import { describe, it, expect } from 'vitest';
+import { committeeTypeEnum } from '@elupedia/shared';
+import {
+  glossaryEntries,
+  getGlossaryEntry,
+  committeeTypeGlossarySlug,
+} from './glossary';
+
+const ORGANE_CATEGORY = 'Organes parlementaires';
+const REQUIRED_ORGANE_HEADINGS = [
+  'Rôle',
+  'Qui peut en être membre',
+  'Durée',
+  'Où trouver ses membres sur Élupedia',
+];
+
+const organeEntries = glossaryEntries.filter(
+  (e) => e.category === ORGANE_CATEGORY,
+);
+const electoralEntries = glossaryEntries.filter(
+  (e) => e.category !== ORGANE_CATEGORY,
+);
+
+describe('glossaryEntries : structure', () => {
+  it('a des slugs uniques', () => {
+    const slugs = glossaryEntries.map((e) => e.slug);
+    expect(new Set(slugs).size).toBe(slugs.length);
+  });
+
+  it('ne référence que des entrées existantes dans « voir aussi »', () => {
+    for (const entry of glossaryEntries) {
+      for (const related of entry.related ?? []) {
+        expect(
+          getGlossaryEntry(related),
+          `${entry.slug} → ${related}`,
+        ).toBeDefined();
+      }
+    }
+  });
+
+  it('donne deux exemples aux termes électoraux', () => {
+    for (const entry of electoralEntries) {
+      expect(entry.examples, entry.slug).toHaveLength(2);
+    }
+  });
+});
+
+describe('glossaryEntries : organes parlementaires', () => {
+  it('compte une fiche par type de la catégorie', () => {
+    expect(organeEntries.length).toBe(committeeTypeEnum.length);
+  });
+
+  for (const entry of organeEntries) {
+    it(`${entry.slug} : pas d'exemples chiffrés, sections obligatoires, sources officielles`, () => {
+      expect(entry.examples).toBeUndefined();
+      const headings = entry.sections.map((s) => s.heading);
+      for (const heading of REQUIRED_ORGANE_HEADINGS) {
+        expect(headings, heading).toContain(heading);
+      }
+      expect(entry.sources?.length ?? 0).toBeGreaterThan(0);
+      for (const source of entry.sources ?? []) {
+        expect(source.url).toMatch(/^https:\/\//);
+      }
+    });
+  }
+});
+
+describe('committeeTypeGlossarySlug', () => {
+  it('couvre chaque type de committeeTypeEnum avec une fiche existante', () => {
+    for (const type of committeeTypeEnum) {
+      const slug = committeeTypeGlossarySlug[type];
+      expect(slug, type).toBeDefined();
+      expect(getGlossaryEntry(slug), `${type} → ${slug}`).toBeDefined();
+    }
+  });
+
+  it('ne mappe que des types connus de committeeTypeEnum', () => {
+    const known = new Set<string>(committeeTypeEnum);
+    for (const type of Object.keys(committeeTypeGlossarySlug)) {
+      expect(known.has(type), type).toBe(true);
+    }
+  });
+});

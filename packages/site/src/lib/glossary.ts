@@ -1,12 +1,18 @@
 /**
- * Contenu éditorial du glossaire électoral (`/glossaire` et
- * `/glossaire/[slug]`), rédigé en dur ici plutôt qu'en base : quelques
- * entrées, mises à jour par commit. Consommé par `pages/glossaire/*.astro`,
- * `GlossaryExampleCard.astro` et `sitemap-static.xml.ts` (une URL par entrée).
+ * Contenu éditorial du glossaire (`/glossaire` et `/glossaire/[slug]`), rédigé
+ * en dur ici plutôt qu'en base : quelques entrées, mises à jour par commit.
+ * Consommé par `pages/glossaire/*.astro`, `GlossaryExampleCard.astro`,
+ * `sitemap-static.xml.ts` (une URL par entrée) et les fiches élus / commissions
+ * (lien depuis le type d'organe, voir `committeeTypeGlossarySlug`).
  *
- * Chaque entrée a exactement deux exemples réels et sourcés (`examples`), ce
- * que le type impose via un tuple. `related` référence d'autres `slug` du
- * glossaire : à maintenir à la main, rien ne vérifie leur existence.
+ * Deux familles d'entrées :
+ * - termes électoraux : exactement deux exemples réels et sourcés (`examples`),
+ *   ce que le type impose via un tuple ;
+ * - organes parlementaires (catégorie « Organes parlementaires ») : pas
+ *   d'exemples chiffrés, `examples` absent, et `sources` (textes officiels).
+ *
+ * `related` référence d'autres `slug` du glossaire : à maintenir à la main,
+ * rien ne vérifie leur existence (sauf le test `glossary.test.ts`).
  */
 
 /** Chiffre clé affiché en tête d'un exemple (ex. « Population » → « ≈ 1 670 hab. »). */
@@ -40,6 +46,12 @@ export interface GlossarySection {
   paragraphs: string[];
 }
 
+/** Texte officiel cité en bas de page (Constitution, règlement, ordonnance). */
+export interface GlossarySource {
+  name: string;
+  url: string;
+}
+
 export interface GlossaryEntry {
   /** Segment d'URL : `/glossaire/[slug]`. */
   slug: string;
@@ -50,11 +62,56 @@ export interface GlossaryEntry {
   shortDefinition: string;
   intro: string;
   sections: GlossarySection[];
-  /** Toujours deux exemples, affichés côte à côte. */
-  examples: [GlossaryExample, GlossaryExample];
+  /** Deux exemples chiffrés, affichés côte à côte (termes électoraux seulement). */
+  examples?: [GlossaryExample, GlossaryExample];
+  /** Sources officielles, affichées en bas de page (organes parlementaires). */
+  sources?: GlossarySource[];
   /** Slugs d'autres entrées proposées en « voir aussi ». */
   related?: string[];
 }
+
+/**
+ * Type d'organe (`committees.type`) → slug de sa fiche glossaire. Couvre les
+ * sept valeurs de `committeeTypeEnum` (packages/shared). Les fiches élus et
+ * commissions affichent le libellé du type en lien vers cette entrée.
+ */
+export const committeeTypeGlossarySlug: Record<string, string> = {
+  standing_committee: 'commission-permanente',
+  special_committee: 'commission-speciale',
+  information_mission: 'mission-information',
+  inquiry_committee: 'commission-enquete',
+  delegation: 'delegation-parlementaire',
+  study_group: 'groupe-etudes',
+  friendship_group: 'groupe-amitie',
+};
+
+/** Paragraphes communs à toutes les fiches d'organes : où trouver les membres sur Élupedia. */
+const ORGANE_OU_TROUVER_MEMBRES: string[] = [
+  "Sur la fiche d'un parlementaire, la section « Commissions & groupes » liste ses adhésions, avec le type d'organe, son rôle et ses dates. Le nom de chaque organe mène à sa page, qui affiche ses membres actuels et passés.",
+  "Élupedia ne propose pas de liste par type d'organe : on passe par la fiche d'un élu ou par le nom de l'organe. Les données viennent de l'open data de l'Assemblée nationale et du Sénat ; elles peuvent être incomplètes ou en retard.",
+];
+
+/** Sources officielles récurrentes, reprises d'une fiche à l'autre. */
+const SOURCE_CONSTITUTION = {
+  name: 'Constitution du 4 octobre 1958',
+  url: 'https://www.conseil-constitutionnel.fr/le-bloc-de-constitutionnalite/texte-integral-de-la-constitution-du-4-octobre-1958-en-vigueur',
+};
+const SOURCE_ORDONNANCE = {
+  name: 'Ordonnance n° 58-1100 du 17 novembre 1958 relative au fonctionnement des assemblées parlementaires (texte reproduit sur senat.fr)',
+  url: 'https://www.senat.fr/reglement/reglement142.html',
+};
+const SOURCE_AN_ORGANES = {
+  name: 'Assemblée nationale : types de commissions et autres organes',
+  url: 'https://www.assemblee-nationale.fr/dyn/commissions-et-autres-organes',
+};
+const SOURCE_REGLEMENT_AN = {
+  name: "Règlement de l'Assemblée nationale",
+  url: 'https://www.assemblee-nationale.fr/connaissance/reglement.pdf',
+};
+const SOURCE_REGLEMENT_SENAT = {
+  name: 'Règlement du Sénat',
+  url: 'https://www.senat.fr/reglement/reglement.pdf',
+};
 
 export const glossaryEntries: GlossaryEntry[] = [
   {
@@ -542,6 +599,317 @@ export const glossaryEntries: GlossaryEntry[] = [
       },
     ],
     related: ['secteurs-plm'],
+  },
+  {
+    slug: 'commission-permanente',
+    term: 'Commission permanente',
+    category: 'Organes parlementaires',
+    shortDefinition:
+      "Commission spécialisée par domaine d'action publique, qui examine en premier les projets et propositions de loi et contrôle l'action du Gouvernement.",
+    intro:
+      "Les commissions permanentes sont les organes de travail principaux de chaque assemblée. Leur nombre est limité par la Constitution, et chacune couvre un domaine de l'action publique. Un projet ou une proposition de loi leur est en principe envoyé avant d'être débattu en séance publique.",
+    sections: [
+      {
+        heading: 'Rôle',
+        paragraphs: [
+          "Une commission permanente examine les textes inscrits à l'ordre du jour, les amende et désigne un rapporteur qui présente ses conclusions en séance publique.",
+          "Elle contrôle aussi l'action du Gouvernement, par des auditions et des missions d'information, et participe à l'évaluation des politiques publiques de son domaine.",
+        ],
+      },
+      {
+        heading: 'Qui peut en être membre',
+        paragraphs: [
+          "À l'Assemblée nationale, tout député siège dans une commission permanente. Chaque commission est dirigée par un bureau qui reflète la configuration politique de l'Assemblée.",
+          'Au Sénat, les sénateurs siègent également dans une commission permanente, selon les règles du Règlement du Sénat.',
+        ],
+      },
+      {
+        heading: 'Durée',
+        paragraphs: [
+          "Ce sont des organes permanents : ils ne disparaissent pas à la fin de l'examen d'un texte. Leur composition n'est pas figée, des élus y entrent et en sortent au fil des renouvellements et des changements de mandat. Le Sénat se renouvelle par moitié tous les trois ans.",
+        ],
+      },
+      {
+        heading: 'Où trouver ses membres sur Élupedia',
+        paragraphs: [...ORGANE_OU_TROUVER_MEMBRES],
+      },
+    ],
+    sources: [
+      SOURCE_CONSTITUTION,
+      SOURCE_AN_ORGANES,
+      SOURCE_REGLEMENT_AN,
+      SOURCE_REGLEMENT_SENAT,
+    ],
+    related: [
+      'commission-speciale',
+      'mission-information',
+      'delegation-parlementaire',
+    ],
+  },
+  {
+    slug: 'commission-speciale',
+    term: 'Commission spéciale',
+    category: 'Organes parlementaires',
+    shortDefinition:
+      'Commission créée pour examiner un texte précis, à la place de la commission permanente qui le recevrait en principe.',
+    intro:
+      "Une commission spéciale examine un projet ou une proposition de loi donné, à la place de la commission permanente qui le recevrait en principe. La Constitution prévoit cette possibilité à la demande du Gouvernement ou de l'assemblée saisie. En pratique, elle est peu fréquente.",
+    sections: [
+      {
+        heading: 'Rôle',
+        paragraphs: [
+          'Une commission spéciale examine le texte pour lequel elle a été désignée, puis en rapporte les conclusions en séance publique. Sa mission est liée à ce texte.',
+        ],
+      },
+      {
+        heading: 'Qui peut en être membre',
+        paragraphs: [
+          "Ses membres sont désignés par leur assemblée pour l'examen de ce texte. Au Sénat, leur désignation relève du chapitre IV du Règlement, qui traite aussi des commissions d'enquête et des commissions mixtes paritaires. À l'Assemblée nationale, les règles figurent dans le Règlement de l'Assemblée.",
+        ],
+      },
+      {
+        heading: 'Durée',
+        paragraphs: [
+          "Une commission spéciale n'a pas de durée propre : elle existe le temps de l'examen du texte qui motive sa création et prend fin avec lui.",
+        ],
+      },
+      {
+        heading: 'Où trouver ses membres sur Élupedia',
+        paragraphs: [
+          "Une commission spéciale apparaît sur la fiche d'un élu avec le type « Commission spéciale » et son nom.",
+          ...ORGANE_OU_TROUVER_MEMBRES,
+        ],
+      },
+    ],
+    sources: [
+      SOURCE_CONSTITUTION,
+      SOURCE_AN_ORGANES,
+      SOURCE_REGLEMENT_AN,
+      SOURCE_REGLEMENT_SENAT,
+    ],
+    related: ['commission-permanente'],
+  },
+  {
+    slug: 'commission-enquete',
+    term: "Commission d'enquête",
+    category: 'Organes parlementaires',
+    shortDefinition:
+      "Organe temporaire créé pour enquêter sur des faits précis, avec des pouvoirs d'investigation : citation directe, examen de pièces, visites sur place.",
+    intro:
+      "Une commission d'enquête recueille des éléments d'information sur des faits précis ou sur la gestion de services publics ou d'entreprises publiques. Elle se distingue des autres organes par ses pouvoirs d'investigation et par sa durée très limitée.",
+    sections: [
+      {
+        heading: 'Rôle',
+        paragraphs: [
+          "La Constitution prévoit que des commissions d'enquête peuvent être créées au sein de chaque assemblée, dans le cadre des missions de contrôle et d'évaluation, pour recueillir des éléments d'information. La loi fixe leurs règles d'organisation et de fonctionnement ; le règlement de chaque assemblée précise leurs conditions de création.",
+          "À l'Assemblée nationale, une commission d'enquête porte sur des faits ne donnant pas lieu à des poursuites judiciaires, ou sur la gestion de services ou d'entreprises publics.",
+        ],
+      },
+      {
+        heading: 'Qui peut en être membre',
+        paragraphs: [
+          "À l'Assemblée nationale, les membres sont désignés à la proportionnelle des groupes politiques. Les groupes d'opposition ou minoritaires disposent d'un droit de tirage, qui leur permet d'obtenir la création d'une commission. Le président et le rapporteur reviennent de droit à un membre d'un groupe d'opposition.",
+        ],
+      },
+      {
+        heading: 'Durée',
+        paragraphs: [
+          "La mission d'une commission d'enquête est limitée à six mois au maximum, à compter de l'adoption de la résolution qui la crée. Elle prend fin au dépôt de son rapport.",
+        ],
+      },
+      {
+        heading: 'Où trouver ses membres sur Élupedia',
+        paragraphs: [
+          "Une commission d'enquête apparaît sur la fiche d'un élu avec le type « Commission d'enquête » et ses dates, la durée de sa mission étant limitée.",
+          ...ORGANE_OU_TROUVER_MEMBRES,
+        ],
+      },
+    ],
+    sources: [
+      SOURCE_CONSTITUTION,
+      SOURCE_ORDONNANCE,
+      SOURCE_AN_ORGANES,
+      SOURCE_REGLEMENT_SENAT,
+    ],
+    related: ['mission-information', 'commission-permanente'],
+  },
+  {
+    slug: 'mission-information',
+    term: "Mission d'information",
+    category: 'Organes parlementaires',
+    shortDefinition:
+      "Étude temporaire d'un sujet confiée à un ou plusieurs parlementaires, qui aboutit à un rapport d'information.",
+    intro:
+      "Une mission d'information permet à une assemblée d'étudier un sujet précis, de préparer l'examen d'un texte ou de contrôler l'application d'une loi. Elle est temporaire et se termine par la remise d'un rapport d'information.",
+    sections: [
+      {
+        heading: 'Rôle',
+        paragraphs: [
+          "À l'Assemblée nationale, une mission d'information peut être confiée par une commission permanente, être commune à plusieurs commissions, ou être créée par la Conférence des présidents à l'initiative de sa présidence. Au Sénat, on parle de mission commune d'information.",
+          "Une mission d'information peut recevoir les prérogatives d'une commission d'enquête, pour une durée limitée à six mois, en vertu de l'ordonnance n° 58-1100.",
+        ],
+      },
+      {
+        heading: 'Qui peut en être membre',
+        paragraphs: [
+          "À l'Assemblée nationale, une mission d'information compte un ou plusieurs députés. Au Sénat, ses membres sont des sénateurs.",
+        ],
+      },
+      {
+        heading: 'Durée',
+        paragraphs: [
+          "La mission est temporaire. Lorsqu'elle reçoit les prérogatives d'une commission d'enquête, sa durée est limitée à six mois.",
+        ],
+      },
+      {
+        heading: 'Où trouver ses membres sur Élupedia',
+        paragraphs: [
+          "Une mission d'information apparaît sur la fiche d'un élu avec le type « Mission d'information » et le nom de la mission.",
+          ...ORGANE_OU_TROUVER_MEMBRES,
+        ],
+      },
+    ],
+    sources: [
+      SOURCE_CONSTITUTION,
+      SOURCE_ORDONNANCE,
+      SOURCE_AN_ORGANES,
+      SOURCE_REGLEMENT_SENAT,
+    ],
+    related: ['commission-enquete', 'commission-permanente'],
+  },
+  {
+    slug: 'groupe-etudes',
+    term: "Groupe d'études",
+    category: 'Organes parlementaires',
+    shortDefinition:
+      "Groupe de parlementaires réunis autour d'un sujet spécialisé, à l'Assemblée nationale constitué avec l'agrément du Bureau.",
+    intro:
+      "Un groupe d'études rassemble des parlementaires sur un sujet trop spécialisé pour une commission permanente. Il sert d'espace d'échanges et de veille juridique. Il ne remplace ni une commission ni un groupe politique.",
+    sections: [
+      {
+        heading: 'Rôle',
+        paragraphs: [
+          "À l'Assemblée nationale, un groupe d'études est un lieu d'échanges entre députés et de veille juridique sur un sujet donné.",
+          'Sur Élupedia, ce type regroupe aussi, pour le Sénat, les groupes de travail : des structures créées par décision du Bureau sur un objet précis, avec un délai fixé pour leurs conclusions.',
+        ],
+      },
+      {
+        heading: 'Qui peut en être membre',
+        paragraphs: [
+          "À l'Assemblée nationale, les groupes d'études sont constitués à la demande de députés, après agrément du Bureau. Un député peut appartenir à plusieurs groupes. Un groupe ne peut pas défendre des intérêts particuliers, locaux ou professionnels (article 23 du Règlement).",
+        ],
+      },
+      {
+        heading: 'Durée',
+        paragraphs: [
+          "Les textes consultés ne fixent pas de durée propre à ces groupes : leur existence dépend de l'agrément du Bureau. Pour les groupes de travail du Sénat, le délai est fixé pour leurs conclusions.",
+        ],
+      },
+      {
+        heading: 'Où trouver ses membres sur Élupedia',
+        paragraphs: [
+          "Un groupe d'études apparaît sur la fiche d'un élu avec le type « Groupe d'études » et son nom.",
+          ...ORGANE_OU_TROUVER_MEMBRES,
+        ],
+      },
+    ],
+    sources: [SOURCE_AN_ORGANES, SOURCE_REGLEMENT_AN, SOURCE_REGLEMENT_SENAT],
+    related: ['groupe-amitie'],
+  },
+  {
+    slug: 'groupe-amitie',
+    term: "Groupe d'amitié",
+    category: 'Organes parlementaires',
+    shortDefinition:
+      "Groupe parlementaire qui entretient les relations avec les parlements d'un pays ou d'un groupe de pays, agréé par le Bureau de l'assemblée.",
+    intro:
+      "Un groupe d'amitié développe les échanges entre le Parlement français et les parlements d'un pays donné. Il complète l'activité des commissions permanentes sans leur faire concurrence, et donne une dimension parlementaire aux relations diplomatiques.",
+    sections: [
+      {
+        heading: 'Rôle',
+        paragraphs: [
+          "À l'Assemblée nationale, un groupe d'amitié informe les députés sur un pays ou un groupe de pays et développe les échanges avec les parlements concernés, par des auditions, des missions et des réceptions. Les groupes d'études à vocation internationale suivent le même régime, pour des pays qui ne remplissent pas les critères d'un groupe d'amitié.",
+          "Au Sénat, on parle de groupes interparlementaires d'amitié. Ils développent les relations avec les assemblées de pays liés à la France par des relations officielles.",
+        ],
+      },
+      {
+        heading: 'Qui peut en être membre',
+        paragraphs: [
+          "À l'Assemblée nationale, aucun groupe ne peut se constituer avant son agrément par le Bureau. Les membres sont des députés : les parlementaires étrangers, diplomates, chercheurs ou responsables d'associations sont des personnalités invitées, et non des membres. Un député ne peut présider qu'un seul groupe.",
+          "Au Sénat, un ou plusieurs sénateurs sont à l'origine d'un groupe, qui n'existe qu'après sa reconnaissance par le Bureau. Le Règlement ne précise pas explicitement qui peut y adhérer.",
+        ],
+      },
+      {
+        heading: 'Durée',
+        paragraphs: [
+          "À l'Assemblée nationale, les groupes sont constitués à chaque législature : le Bureau reprend la liste des groupes agréés de la législature précédente, puis la confirme ou la modifie. Au Sénat, les groupes et leur bureau sont reconstitués après chaque renouvellement triennal. Le Bureau du Sénat peut dissoudre un groupe en cas de manquement ou d'inactivité prolongée.",
+        ],
+      },
+      {
+        heading: 'Où trouver ses membres sur Élupedia',
+        paragraphs: [
+          "Un groupe d'amitié apparaît sur la fiche d'un parlementaire avec le type « Groupe d'amitié » et son nom.",
+          ...ORGANE_OU_TROUVER_MEMBRES,
+        ],
+      },
+    ],
+    sources: [
+      SOURCE_AN_ORGANES,
+      {
+        name: "Assemblée nationale : charte des groupes d'amitié et groupes d'études à vocation internationale",
+        url: 'https://www.assemblee-nationale.fr/dyn/17/organes/europe-international/les-groupes-d-amitie-parlementaires/charte-des-groupes-d-amitie-et-groupes-d-etudes-a-vocation-internationale',
+      },
+      {
+        name: "Règlement du Sénat, chapitre XXII (groupes interparlementaires d'amitié)",
+        url: 'https://www.senat.fr/reglement/reglement85.html',
+      },
+    ],
+    related: ['groupe-etudes'],
+  },
+  {
+    slug: 'delegation-parlementaire',
+    term: 'Délégation parlementaire',
+    category: 'Organes parlementaires',
+    shortDefinition:
+      "Organe permanent d'une assemblée qui suit un thème transversal, comme les droits des femmes, les outre-mer ou le renseignement, par des auditions et des rapports.",
+    intro:
+      "Une délégation réunit des parlementaires autour d'un thème qui traverse plusieurs politiques publiques. Elle informe l'assemblée et contrôle l'action publique sur ce thème, sans être une commission permanente.",
+    sections: [
+      {
+        heading: 'Rôle',
+        paragraphs: [
+          "Une délégation exerce une mission d'information et de contrôle sur son thème, par des auditions et des rapports. Elle peut présenter des recommandations en séance publique.",
+          "La délégation parlementaire au renseignement relève d'un régime particulier, prévu par l'ordonnance n° 58-1100.",
+        ],
+      },
+      {
+        heading: 'Qui peut en être membre',
+        paragraphs: [
+          "Une délégation réunit des parlementaires de l'assemblée qui la crée : des députés à l'Assemblée nationale, des sénateurs au Sénat. Les règles de désignation de ses membres figurent dans le Règlement de chaque assemblée.",
+        ],
+      },
+      {
+        heading: 'Durée',
+        paragraphs: [
+          "À l'Assemblée nationale, les délégations sont classées parmi les organes permanents, à la différence des missions d'information et des commissions d'enquête, qui sont temporaires.",
+        ],
+      },
+      {
+        heading: 'Où trouver ses membres sur Élupedia',
+        paragraphs: [
+          "Une délégation apparaît sur la fiche d'un élu avec le type « Délégation » et son nom.",
+          "Sur Élupedia, le type « Délégation » regroupe aussi les organes du Sénat dont le libellé n'est pas reconnu à l'import : une fiche classée ici peut donc relever d'une autre nature. Vérifier le nom de l'organe.",
+          ...ORGANE_OU_TROUVER_MEMBRES,
+        ],
+      },
+    ],
+    sources: [
+      SOURCE_AN_ORGANES,
+      SOURCE_ORDONNANCE,
+      SOURCE_REGLEMENT_AN,
+      SOURCE_REGLEMENT_SENAT,
+    ],
+    related: ['commission-permanente'],
   },
 ];
 
