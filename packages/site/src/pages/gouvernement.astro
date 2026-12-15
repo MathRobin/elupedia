@@ -4,9 +4,9 @@
  *
  * Rendu à la demande (SSR, `prerender = false`, cache CDN 1 h) : une page
  * prérendue ne suivrait pas les mises à jour sans rebuild. Lit uniquement la
- * table `mandates` (end_date IS NULL, types GOVERNMENT_MANDATE_TYPES) jointe à
- * `officials`. Aucune déduction, aucun appel externe. Tri, libellés et date de
- * mise à jour (max de `mandates.updated_at`) dans lib/government.ts.
+ * table `mandates` (types GOVERNMENT_MANDATE_TYPES) jointe à `officials`, puis
+ * filtrée sur end_date IS NULL. Aucune déduction, aucun appel externe. Tri,
+ * libellés et date de mise à jour dans lib/government.ts.
  *
  * Pièges :
  * - Erreur de lecture : message « données indisponibles », distinct de l'état
@@ -16,14 +16,14 @@
  * - Pas de déduplication : une personne qui a deux mandats gouvernementaux en
  *   cours (deux lignes `mandates`) apparaît deux fois, une fois par mandat.
  *   C'est voulu à ce stade, à trancher avec Mathieu.
- * - Date de mise à jour : elle est calculée sur les lignes affichées. Quand
- *   aucune ligne n'est affichée (plus aucun mandat en cours), elle est absente.
- *   La règle (fins de mandat incluses ou non) n'est pas tranchée.
+ * - Date de mise à jour : max de `updated_at` sur tous les mandats
+ *   gouvernementaux, fins de mandat incluses (règle A). Elle reste donc affichée
+ *   même quand aucun mandat n'est en cours.
  */
 import BaseLayout from '../layouts/BaseLayout.astro';
 import { getDb } from '../lib/db.js';
 import { officials, mandates, GOVERNMENT_MANDATE_TYPES } from '@elupedia/shared';
-import { and, eq, inArray, isNull } from 'drizzle-orm';
+import { eq, inArray } from 'drizzle-orm';
 import {
   formatIsoDateFr,
   formatTimestampFr,
@@ -37,11 +37,14 @@ import {
 export const prerender = false;
 
 let rows: GovernmentMandateRow[] = [];
+let allRows: (GovernmentMandateRow & { endDate: string | null })[] = [];
 let loadError = false;
 
 try {
   const db = getDb();
-  rows = await db
+  // Tous les mandats gouvernementaux, fins incluses : la date de mise à jour
+  // les couvre. Seuls ceux sans fin de mandat sont affichés.
+  allRows = await db
     .select({
       officialId: officials.id,
       slug: officials.slug,
@@ -50,18 +53,20 @@ try {
       type: mandates.type,
       district: mandates.district,
       startDate: mandates.startDate,
+      endDate: mandates.endDate,
       updatedAt: mandates.updatedAt,
     })
     .from(mandates)
     .innerJoin(officials, eq(officials.id, mandates.officialId))
-    .where(and(isNull(mandates.endDate), inArray(mandates.type, [...GOVERNMENT_MANDATE_TYPES])));
+    .where(inArray(mandates.type, [...GOVERNMENT_MANDATE_TYPES]));
+  rows = allRows.filter((r) => r.endDate === null);
 } catch (e) {
   loadError = true;
   console.error('[gouvernement] lecture des mandats impossible', e);
 }
 
 const members = sortGovernmentMandates(rows);
-const lastUpdated = latestUpdatedAt(rows);
+const lastUpdated = latestUpdatedAt(allRows);
 
 if (loadError) {
   Astro.response.headers.set('Cache-Control', 'no-store');

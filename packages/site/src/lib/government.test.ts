@@ -144,8 +144,9 @@ describe('contrat de la page /gouvernement et de la navigation', () => {
     'utf-8',
   );
 
-  it('ne lit que les mandats en cours des types gouvernementaux', () => {
-    expect(pageSource).toMatch(/isNull\(mandates\.endDate\)/);
+  it('lit les mandats gouvernementaux et n’affiche que ceux sans fin', () => {
+    expect(pageSource).toMatch(/endDate: mandates\.endDate/);
+    expect(pageSource).toMatch(/r\.endDate === null/);
     expect(pageSource).toMatch(
       /inArray\(\s*mandates\.type,\s*\[\s*\.\.\.GOVERNMENT_MANDATE_TYPES\s*\]\s*\)/,
     );
@@ -162,11 +163,20 @@ describe('contrat de la page /gouvernement et de la navigation', () => {
   });
 });
 
-describe('date de mise à jour sans ligne affichée', () => {
-  // Décision en attente (règle de date : max des mandats affichés ou fins de
-  // mandat incluses). Tant qu'elle n'est pas tranchée, une liste vide n'a pas
-  // de date à afficher.
-  it("renvoie null quand aucun mandat n'est affiché", () => {
+describe('date de mise à jour sans mandat en cours', () => {
+  // Règle A : la page passe à latestUpdatedAt tous les mandats gouvernementaux,
+  // fins incluses. Une liste d'affichage vide ne retire donc pas la date.
+  it('renvoie la date du mandat clos le plus récent quand aucun mandat n’est en cours', () => {
+    const closed = [
+      { updatedAt: new Date('2026-04-02T09:00:00Z') },
+      { updatedAt: new Date('2026-05-10T09:00:00Z') },
+    ];
+    expect(latestUpdatedAt(closed)?.toISOString()).toBe(
+      '2026-05-10T09:00:00.000Z',
+    );
+  });
+
+  it("renvoie null quand il n'y a aucune ligne du tout", () => {
     expect(latestUpdatedAt([])).toBeNull();
   });
 });
