@@ -300,6 +300,110 @@ describe('Assemblée nationale client', () => {
     expect(deputes).toHaveLength(2);
   });
 
+  it('ignores MINISTERE missions (qualité « en mission ») : pas un mandat gouvernemental', async () => {
+    // Cas réel : une députée confiée en mission par le Premier ministre a une
+    // ligne MINISTERE « en mission » sur l'organe du Premier ministre. Elle ne
+    // doit ni devenir `ministre`, ni apparaître dans allMandates.
+    const acteur = {
+      acteur: {
+        uid: { '#text': 'PA774954' },
+        etatCivil: {
+          ident: { civ: 'Mme', prenom: 'Anne-Laure', nom: 'Blin' },
+          infoNaissance: { dateNais: '1984-01-01' },
+        },
+        mandats: {
+          mandat: [
+            {
+              uid: 'PM1',
+              typeOrgane: 'ASSEMBLEE',
+              dateDebut: '2024-07-07',
+              dateFin: null,
+              infosQualite: { libQualite: 'membre' },
+              organes: { organeRef: 'PO838901' },
+              election: {
+                lieu: {
+                  departement: 'Maine-et-Loire',
+                  numDepartement: '49',
+                  numCirco: '3',
+                },
+              },
+            },
+            {
+              uid: 'PM2',
+              typeOrgane: 'MINISTERE',
+              dateDebut: '2026-10-16',
+              dateFin: null,
+              infosQualite: { libQualite: 'en mission' },
+              organes: { organeRef: 'PO873635' },
+            },
+          ],
+        },
+      },
+    };
+    const zipBuffer = buildZipBuffer(
+      [{ uid: 'PA774954', data: acteur }],
+      [
+        {
+          uid: 'PO873635',
+          data: makeOrganeJson(
+            'PO873635',
+            'PM',
+            'Premier ministre',
+            'MINISTERE',
+          ),
+        },
+      ],
+    );
+
+    const deputes = await fetchDeputes(mockFetch(zipBuffer));
+    expect(deputes).toHaveLength(1);
+    expect(deputes[0].mandat_type).toBe('depute');
+    expect(
+      deputes[0].allMandates.filter((m) =>
+        ['premier_ministre', 'ministre', 'secretaire_etat'].includes(m.type),
+      ),
+    ).toEqual([]);
+  });
+
+  it('ignores an actor whose only MINISTERE line is a mission', async () => {
+    const acteur = {
+      acteur: {
+        uid: { '#text': 'PA999999' },
+        etatCivil: {
+          ident: { civ: 'M.', prenom: 'Jean', nom: 'Test' },
+          infoNaissance: { dateNais: '1970-01-01' },
+        },
+        mandats: {
+          mandat: {
+            uid: 'PM1',
+            typeOrgane: 'MINISTERE',
+            dateDebut: '2026-10-16',
+            dateFin: null,
+            infosQualite: { libQualite: 'en mission' },
+            organes: { organeRef: 'PO873635' },
+          },
+        },
+      },
+    };
+    const zipBuffer = buildZipBuffer(
+      [{ uid: 'PA999999', data: acteur }],
+      [
+        {
+          uid: 'PO873635',
+          data: makeOrganeJson(
+            'PO873635',
+            'PM',
+            'Premier ministre',
+            'MINISTERE',
+          ),
+        },
+      ],
+    );
+
+    const deputes = await fetchDeputes(mockFetch(zipBuffer));
+    expect(deputes).toHaveLength(0);
+  });
+
   it('includes government members, with the portfolio as mandate label', async () => {
     const acteur = {
       acteur: {
