@@ -23,7 +23,7 @@
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "satori": "^0.64.3",
-    "tarteaucitronjs": "^1.38.0"
+    "tarteaucitronjs": "^1.39.0"
   },
   "devDependencies": {
     "@tailwindcss/vite": "^4.3.5",
