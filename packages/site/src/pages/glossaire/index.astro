@@ -1,6 +1,7 @@
 ---
 /**
- * Index du glossaire électoral (route /glossaire).
+ * Index du glossaire (route /glossaire) : termes électoraux et organes
+ * parlementaires (commissions, missions, délégations, groupes).
  *
  * Page statique prérendue au build. Les entrées viennent de
  * lib/glossary.ts (pas de base de données) ; la liste filtrable est rendue par
@@ -32,9 +33,9 @@ const breadcrumbJsonLd = {
 const definedTermSetJsonLd = {
   '@context': 'https://schema.org',
   '@type': 'DefinedTermSet',
-  name: 'Glossaire électoral — Elupedia',
+  name: 'Glossaire — Elupedia',
   description:
-    "Définitions des mécanismes électoraux français peu connus : panachage, prime majoritaire, triangulaires, communes nouvelles...",
+    "Définitions des mécanismes électoraux français peu connus (panachage, prime majoritaire, triangulaires, communes nouvelles...) et des organes parlementaires (commissions, missions, délégations, groupes).",
   url: 'https://www.elupedia.fr/glossaire',
   hasDefinedTerm: entries.map((e) => ({
     '@type': 'DefinedTerm',
@@ -46,8 +47,8 @@ const definedTermSetJsonLd = {
 ---
 
 <BaseLayout
-  title="Glossaire électoral"
-  description="Comprendre les mécanismes électoraux français peu connus — panachage, prime majoritaire, triangulaires, communes nouvelles, secteurs PLM — avec des exemples réels chiffrés."
+  title="Glossaire"
+  description="Comprendre les mécanismes électoraux français peu connus — panachage, prime majoritaire, triangulaires, communes nouvelles, secteurs PLM — et les organes parlementaires : commissions, missions, délégations, groupes."
   jsonLd={breadcrumbJsonLd}
 >
   <Fragment slot="head">
@@ -56,13 +57,18 @@ const definedTermSetJsonLd = {
 
   <div class="max-w-3xl">
     <h1 class="text-3xl sm:text-4xl font-extrabold tracking-tight text-slate-900 dark:text-white">
-      Glossaire électoral
+      Glossaire
     </h1>
     <p class="mt-3 text-lg text-slate-600 dark:text-slate-400">
       Le droit électoral français a ses subtilités : panachage, prime majoritaire,
       triangulaires, communes nouvelles... Des mécanismes réels qui peuvent
-      surprendre à la lecture des résultats. Chaque terme est expliqué avec des
-      exemples chiffrés issus de vrais scrutins.
+      surprendre à la lecture des résultats. Les termes électoraux sont expliqués avec
+      des exemples chiffrés issus de vrais scrutins.
+    </p>
+    <p class="mt-3 text-lg text-slate-600 dark:text-slate-400">
+      La catégorie « Organes parlementaires » explique les commissions, missions,
+      délégations et groupes : leur rôle, qui peut en être membre, leur durée et
+      leurs sources officielles.
     </p>
   </div>
 

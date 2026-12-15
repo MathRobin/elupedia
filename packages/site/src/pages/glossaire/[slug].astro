@@ -3,8 +3,11 @@
  * Fiche d'un terme du glossaire (route /glossaire/[slug]).
  *
  * Page statique : getStaticPaths() énumère les slugs de lib/glossary.ts. Rend
- * la définition, les sections détaillées, les exemples (GlossaryExampleCard)
- * et les termes liés, plus un JSON-LD DefinedTerm.
+ * la définition, les sections détaillées, les termes liés et un JSON-LD
+ * DefinedTerm. Deux blocs sont conditionnels : les exemples chiffrés
+ * (GlossaryExampleCard, termes électoraux seulement) et les sources officielles
+ * (organes parlementaires). Une entrée sans l'un ni l'autre n'affiche pas le
+ * titre correspondant.
  */
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import GlossaryExampleCard from '../../components/GlossaryExampleCard.astro';
@@ -84,13 +87,30 @@ const definedTermJsonLd = {
     ))}
   </div>
 
-  <section class="mt-10 max-w-3xl">
-    <h2 class="text-xl font-semibold text-slate-900 dark:text-white">Exemples réels</h2>
-    <div class="mt-4 grid gap-5 sm:grid-cols-2">
-      <GlossaryExampleCard example={entry.examples[0]} />
-      <GlossaryExampleCard example={entry.examples[1]} />
-    </div>
-  </section>
+  {entry.examples && (
+    <section class="mt-10 max-w-3xl">
+      <h2 class="text-xl font-semibold text-slate-900 dark:text-white">Exemples réels</h2>
+      <div class="mt-4 grid gap-5 sm:grid-cols-2">
+        <GlossaryExampleCard example={entry.examples[0]} />
+        <GlossaryExampleCard example={entry.examples[1]} />
+      </div>
+    </section>
+  )}
+
+  {entry.sources && (
+    <section class="mt-10 max-w-3xl border-t border-slate-200 pt-8 dark:border-slate-700">
+      <h2 class="text-sm font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+        Sources officielles
+      </h2>
+      <ul class="mt-3 list-disc space-y-2 pl-5 text-sm text-slate-700 dark:text-slate-300">
+        {entry.sources.map((source) => (
+          <li>
+            <a href={source.url} target="_blank" rel="noopener noreferrer" class="text-indigo-600 hover:text-indigo-700 dark:text-indigo-400">{source.name}</a>
+          </li>
+        ))}
+      </ul>
+    </section>
+  )}
 
   {relatedEntries.length > 0 && (
     <section class="mt-10 max-w-3xl border-t border-slate-200 pt-8 dark:border-slate-700">

@@ -402,6 +402,14 @@ describe('Fiche élu — commissions & groupes (#63)', () => {
     expect(content).toContain("Commission d'enquête");
   });
 
+  it('links each committee type to its glossary entry', () => {
+    const content = readFileSync(pagePath, 'utf-8');
+    expect(content).toContain('committeeTypeGlossarySlug');
+    expect(content).toContain(
+      'href={`/glossaire/${committeeTypeGlossarySlug[c.type]}`}',
+    );
+  });
+
   it('displays the role within the organe', () => {
     const content = readFileSync(pagePath, 'utf-8');
     expect(content).toContain('role: committees.role');
