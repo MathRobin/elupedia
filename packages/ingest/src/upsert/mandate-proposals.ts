@@ -11,6 +11,7 @@
  * Source : l'AN (jeu AMO30 de la 17e législature), voir `sources/assemblee-nationale.ts`.
  */
 import { type NeonHttpDatabase } from 'drizzle-orm/neon-http';
+import { eq, sql } from 'drizzle-orm';
 import { mandateProposals, type MandateProposalKind } from '@elupedia/shared';
 import type { ExistingMandate } from './mandate-match.js';
 
@@ -28,6 +29,12 @@ export interface MandateProposalInput {
   proposedDate: string | null;
   reason: string;
   snapshotDate: string;
+  /**
+   * Vrai : une proposition déjà en attente sur le même mandat (quelle que soit
+   * sa nature) est remplacée par celle-ci. Sert à la fin publiée, plus précise
+   * qu'une fermeture pour absence. Une proposition déjà décidée n'est pas touchée.
+   */
+  replacePending?: boolean;
 }
 
 /**
@@ -62,6 +69,7 @@ export function endDateProposal(
   runDate: string,
 ): MandateProposalInput {
   return {
+    replacePending: true,
     kind: 'closure',
     mandateId: mandate.id,
     officialId,
@@ -104,25 +112,40 @@ export async function insertMandateProposals(
 ): Promise<number> {
   let created = 0;
   for (const p of proposals) {
-    const inserted = await db
-      .insert(mandateProposals)
-      .values({
-        kind: p.kind,
-        mandateId: p.mandateId,
-        officialId: p.officialId,
-        mandateType: p.mandateType,
-        portfolio: p.portfolio,
-        proposedDate: p.proposedDate,
-        reason: p.reason,
-        source: PROPOSAL_SOURCE,
-        dataset: PROPOSAL_DATASET,
-        snapshotDate: p.snapshotDate,
-        status: 'pending',
-      })
-      .onConflictDoNothing({
-        target: [mandateProposals.kind, mandateProposals.mandateId],
-      })
-      .returning({ id: mandateProposals.id });
+    const values = {
+      kind: p.kind,
+      mandateId: p.mandateId,
+      officialId: p.officialId,
+      mandateType: p.mandateType,
+      portfolio: p.portfolio,
+      proposedDate: p.proposedDate,
+      reason: p.reason,
+      source: PROPOSAL_SOURCE,
+      dataset: PROPOSAL_DATASET,
+      snapshotDate: p.snapshotDate,
+      status: 'pending',
+    } as const;
+    const target = [mandateProposals.kind, mandateProposals.mandateId];
+    const inserted = await (
+      p.replacePending
+        ? db
+            .insert(mandateProposals)
+            .values(values)
+            .onConflictDoUpdate({
+              target,
+              set: {
+                proposedDate: p.proposedDate,
+                reason: p.reason,
+                snapshotDate: p.snapshotDate,
+                updatedAt: sql`now()`,
+              },
+              where: eq(mandateProposals.status, 'pending'),
+            })
+        : db
+            .insert(mandateProposals)
+            .values(values)
+            .onConflictDoNothing({ target })
+    ).returning({ id: mandateProposals.id });
     created += inserted.length;
   }
   return created;

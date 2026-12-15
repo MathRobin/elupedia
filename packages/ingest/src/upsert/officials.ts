@@ -409,10 +409,11 @@ export async function planGovernmentProposals(
     .select({
       kind: mandateProposals.kind,
       mandateId: mandateProposals.mandateId,
+      status: mandateProposals.status,
     })
     .from(mandateProposals);
-  const proposedKeys = new Set(
-    proposalRows.map((p) => `${p.kind}:${p.mandateId}`),
+  const proposedStatus = new Map(
+    proposalRows.map((p) => [`${p.kind}:${p.mandateId}`, p.status]),
   );
 
   const plan: PlannedGovernmentProposal[] = [];
@@ -442,7 +443,7 @@ export async function planGovernmentProposals(
         mandateType: r.type,
         startDate: r.startDate,
         proposedDate: runDate,
-        alreadyProposed: proposedKeys.has(`closure:${r.id}`),
+        alreadyProposed: proposedStatus.has(`closure:${r.id}`),
       });
     }
     for (const e of changes.endDates) {
@@ -455,7 +456,11 @@ export async function planGovernmentProposals(
         mandateType: r.type,
         startDate: r.startDate,
         proposedDate: e.proposedDate,
-        alreadyProposed: proposedKeys.has(`closure:${r.id}`),
+        // Une fin publiée remplace une proposition en attente : seule une
+        // proposition déjà décidée la rend « déjà proposée ».
+        alreadyProposed:
+          proposedStatus.has(`closure:${r.id}`) &&
+          proposedStatus.get(`closure:${r.id}`) !== 'pending',
       });
     }
     for (const r of changes.openings) {
@@ -467,7 +472,7 @@ export async function planGovernmentProposals(
         mandateType: r.type,
         startDate: r.startDate,
         proposedDate: null,
-        alreadyProposed: proposedKeys.has(`opening:${r.id}`),
+        alreadyProposed: proposedStatus.has(`opening:${r.id}`),
       });
     }
   }

@@ -74,7 +74,7 @@ const cadicPair = {
   dup_europarl_id: null as string | null,
 };
 
-function createMockDb(pair = cadicPair) {
+function createMockDb(pair = cadicPair, blockingProposals = 0) {
   const statements: string[] = [];
   const db = {
     execute: vi.fn(async (query: Parameters<PgDialect['sqlToQuery']>[0]) => {
@@ -85,6 +85,9 @@ function createMockDb(pair = cadicPair) {
         text.includes('join ranked dup')
       ) {
         return { rows: [pair] };
+      }
+      if (text.includes('from mandate_proposals p')) {
+        return { rows: [{ n: blockingProposals }] };
       }
       if (text.includes('count(*) filter')) {
         return { rows: [{ dropped: 1, moved: 1 }] };
@@ -143,6 +146,18 @@ describe('mergeDuplicateOfficials', () => {
     expect(summary.moved).toBe(Object.keys(NATURAL_KEYS).length);
     expect(summary.dropped).toBe(Object.keys(NATURAL_KEYS).length);
     expect(statements.some((s) => /^\s*(delete|update)/.test(s))).toBe(false);
+  });
+
+  it('skips the pair and writes nothing when a proposal points at a duplicate mandate', async () => {
+    const { db, statements } = createMockDb(cadicPair, 1);
+    const summary = await mergeDuplicateOfficials(db as never, {
+      dryRun: false,
+    });
+    expect(summary.skipped).toBe(1);
+    expect(summary.pairs).toBe(0);
+    expect(statements.some((s) => s.startsWith('delete from officials'))).toBe(
+      false,
+    );
   });
 
   it('with --apply, drops duplicates before moving rows, then transfers an_id and deletes the AN official', async () => {

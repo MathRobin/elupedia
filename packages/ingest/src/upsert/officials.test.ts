@@ -410,6 +410,7 @@ describe('upsertOfficials — propositions gouvernementales (#475)', () => {
           return {
             returning,
             onConflictDoNothing: () => ({ returning }),
+            onConflictDoUpdate: () => ({ returning }),
           };
         },
       }),
