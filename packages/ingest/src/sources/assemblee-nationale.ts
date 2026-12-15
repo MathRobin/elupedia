@@ -8,7 +8,9 @@
  *
  * Extrait : un `Depute` par acteur ayant au moins un mandat ASSEMBLEE, SENAT
  * ou MINISTERE (membres du Gouvernement, parlementaires ou non : l'AN les
- * suit pour les questions au gouvernement). Le mandat parlementaire le plus
+ * suit pour les questions au gouvernement). Une ligne MINISTERE de qualité
+ * « en mission » (chargé de mission) n'est pas un mandat gouvernemental et
+ * est ignorée (voir `isGovernmentQuality`). Le mandat parlementaire le plus
  * récent fixe le type (`depute` / `senateur`), la circonscription et les
  * dates ; `allMandates` conserve
  * l'historique complet des mandats parlementaires. Le groupe est celui du
@@ -228,9 +230,25 @@ function resolveDepartmentName(lieu: ElectionLieu | undefined): string {
 }
 
 /**
+ * Qualités AN d'un membre du Gouvernement, sur l'organe MINISTERE. Une autre
+ * qualité, notamment « en mission » (chargé de mission confié par le Premier
+ * ministre ou un ministre, sans appartenance au Gouvernement), n'est pas un
+ * mandat gouvernemental. Liste relevée sur AMO30 (historique) : Ministre,
+ * Ministre délégué, Ministre d'État, Garde des sceaux, Premier ministre,
+ * Secrétaire d'État, Haut-commissaire.
+ */
+const GOVERNMENT_QUALITY = /ministre|secr[ée]taire d.[ée]tat|haut-commissaire/i;
+
+/** Vrai si la qualité AN désigne un membre du Gouvernement. */
+function isGovernmentQuality(libQualite: string | null | undefined): boolean {
+  return GOVERNMENT_QUALITY.test(libQualite ?? '');
+}
+
+/**
  * Type Elupedia d'un mandat MINISTERE d'après sa qualité AN : « Premier
  * ministre » ; « Secrétaire d'État » ; tout le reste (ministre, ministre
  * d'État, ministre délégué, haut-commissaire…) est rangé en `ministre`.
+ * À n'appeler que si `isGovernmentQuality` est vrai.
  */
 function governmentMandateType(
   libQualite: string | null | undefined,
@@ -279,9 +297,14 @@ async function loadActeurs(
         mandat.typeOrgane === 'ASSEMBLEE' || mandat.typeOrgane === 'SENAT',
     );
     // Membres du Gouvernement : une ligne MINISTERE par portefeuille (les
-    // lignes GOUVERNEMENT, appartenance à une équipe, sont redondantes).
+    // lignes GOUVERNEMENT, appartenance à une équipe, sont redondantes). Les
+    // missions (qualité « en mission ») ne sont pas des mandats gouvernementaux.
     const gouvMandats = sortNewestFirst(
-      allMandats.filter((mandat) => mandat.typeOrgane === 'MINISTERE'),
+      allMandats.filter(
+        (mandat) =>
+          mandat.typeOrgane === 'MINISTERE' &&
+          isGovernmentQuality(mandat.infosQualite?.libQualite),
+      ),
     );
 
     // Collaborateurs, membres d'organes extra-parlementaires… : hors périmètre.
