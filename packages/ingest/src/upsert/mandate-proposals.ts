@@ -33,8 +33,9 @@ export interface MandateProposalInput {
   snapshotDate: string;
   /**
    * Vrai : une proposition en attente de fermeture sur le même mandat est
-   * remplacée par celle-ci (date et motif), si l'un des deux change. Sert à la fin publiée, plus précise
-   * qu'une fermeture pour absence. Une proposition déjà décidée n'est pas touchée.
+   * remplacée par celle-ci (date et motif), si l'un des deux change. Sert à la
+   * fin publiée, plus précise qu'une fermeture pour absence. Une proposition
+   * déjà décidée n'est pas touchée.
    */
   replacePending?: boolean;
 }
@@ -105,8 +106,9 @@ export function openingProposal(
 }
 
 /**
- * Insère les propositions qui ne le sont pas encore. Renvoie le nombre de
- * propositions effectivement créées (les conflits ne comptent pas).
+ * Écrit les propositions : insertion, ou mise à jour d'une fin publiée en attente
+ * quand sa date ou son motif change. Renvoie le nombre de propositions écrites
+ * (les conflits sans écriture ne comptent pas).
  */
 export async function insertMandateProposals(
   db: NeonHttpDatabase,

@@ -154,4 +154,17 @@ describe('mandate-proposals', () => {
       0,
     );
   });
+
+  it('a published end date counts as written only when the pending proposal actually changes', async () => {
+    const p = endDateProposal(
+      'official-1',
+      mandate,
+      '2026-02-21',
+      '2026-12-15',
+    );
+    const changed = fakeDb([false]);
+    expect(await insertMandateProposals(changed.db as never, [p])).toBe(1);
+    const unchanged = fakeDb([true]);
+    expect(await insertMandateProposals(unchanged.db as never, [p])).toBe(0);
+  });
 });

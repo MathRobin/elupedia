@@ -1,6 +1,6 @@
-import { endDateProposal } from './mandate-proposals.js';
 import { describe, it, expect } from 'vitest';
 import type { Depute } from '../sources/assemblee-nationale.js';
+import { endDateProposal } from './mandate-proposals.js';
 
 const mockDepute: Depute = {
   id_an: 'PA100001',
@@ -666,19 +666,34 @@ describe('upsertOfficials — propositions gouvernementales (#475)', () => {
   });
 
   it.each([
-    ['pending with the same date and reason', 'pending', '2026-02-21', true],
-    ['pending with another date', 'pending', '2026-03-01', false],
-    ['rejected', 'rejected', '2026-02-21', true],
-    ['accepted', 'accepted', '2026-02-21', true],
+    [
+      'pending with the same date and reason',
+      'pending',
+      '2026-02-21',
+      null,
+      true,
+    ],
+    ['pending with another date', 'pending', '2026-03-01', null, false],
+    [
+      'pending with the same date but another reason',
+      'pending',
+      '2026-02-21',
+      'autre motif',
+      false,
+    ],
+    ['rejected', 'rejected', '2026-02-21', null, true],
+    ['accepted', 'accepted', '2026-02-21', null, true],
   ])(
     'dry-run marks an end-date proposal as already written only when the write would change nothing (%s)',
-    async (_label, status, storedDate, expected) => {
-      const reason = endDateProposal(
-        'official-gov',
-        ministreOuvert,
-        '2026-02-21',
-        '2026-12-15',
-      ).reason;
+    async (_label, status, storedDate, storedReason, expected) => {
+      const reason =
+        storedReason ??
+        endDateProposal(
+          'official-gov',
+          ministreOuvert,
+          '2026-02-21',
+          '2026-12-15',
+        ).reason;
       const { db } = createQueueMockDb([
         [{ id: 'official-gov', anId: 'PA721134' }],
         [{ ...ministreOuvert, officialId: 'official-gov' }],

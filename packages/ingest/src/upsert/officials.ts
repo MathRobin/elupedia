@@ -346,7 +346,7 @@ export async function upsertOfficials(
   }
 
   logger.info(
-    `Officials: ${results.length} deputes processed, ${proposalsCreated} proposition(s) gouvernementale(s) créée(s)`,
+    `Officials: ${results.length} deputes processed, ${proposalsCreated} proposition(s) gouvernementale(s) écrite(s) (créée(s) ou mise(s) à jour)`,
   );
   return results;
 }
