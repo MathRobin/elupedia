@@ -20,6 +20,13 @@ export {
 } from './ballots.js';
 export { votes, votePositionEnum } from './votes.js';
 export { staffers } from './staffers.js';
+export {
+  mandateProposals,
+  MANDATE_PROPOSAL_KINDS,
+  MANDATE_PROPOSAL_STATUSES,
+  type MandateProposalKind,
+  type MandateProposalStatus,
+} from './mandate-proposals.js';
 export { affiliations } from './affiliations.js';
 export {
   interests,

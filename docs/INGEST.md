@@ -66,6 +66,27 @@ yarn --cwd packages/ingest ingest:europe:history 9           # seulement celle-c
 
 Pour chaque législature : étape `eurodeputes-l{N}` (eurodéputés français de la législature, rattachés aux fiches existantes par `europarl_id`, sinon nom + date de naissance exacte, ou nouvelle fiche ; un mandat `eurodepute` daté avec sa législature, sans affiliation), puis `eurodeputes-votes-l{N}` (scrutins par appel nominal des séances de la législature et positions des eurodéputés français, comme l'étape `eurodeputes-votes`). Législature 9 : 90 eurodéputés, 273 séances (dry-run du 08/12/2026) ; ~21 200 scrutins et ~400 appels à 700 ms. Législature 8 : l'API ne publie pas les décisions, les votes sont lus dans les fichiers RCV des procès-verbaux (deux variantes XML) et leurs `MepId` internes rattachés aux eurodéputés par une correspondance journalisée (ambiguïtés, MepId réattribués, noms partiels) ; 81 eurodéputés, ~10 300 scrutins, ~600 appels à chaque run, dry-run compris. Ingestion unique, hors DAG : une législature close ne change plus. Idempotent. Une séance dont l'API renvoie 404 n'est pas marquée : relancer la commande la reprend. Code de sortie 1 si une étape échoue. Détail dans `docs/DOMAINS.md`, « Eurodéputés », « Votes des législatures passées ».
 
+### `ingest:an:gov-proposals` — dry-run des propositions gouvernementales (#475)
+
+```bash
+yarn --cwd packages/ingest ingest:an:gov-proposals --dry-run   # télécharge le jeu AN, lit la base, journalise les propositions qui seraient écrites ; n'écrit rien
+```
+
+Le `--dry-run` est obligatoire : sans lui, la commande sort en erreur et ne fait rien. Lecture seule de la base et téléchargement du jeu AN (même source que `ingest:an --only deputes`).
+
+L'ingestion n'écrit jamais dans `mandates` pour les mandats gouvernementaux. L'étape `deputes` de `ingest:an` (`upsert/officials.ts`) enregistre des **propositions** dans la table `mandate_proposals`, que Mathieu accepte ou refuse dans l'admin (page à venir) :
+
+- **fermeture** (`kind = closure`) : un mandat gouvernemental ouvert, pour un élu présent dans le jeu AN, que la source ne rapproche plus. Date proposée = date du run. Règle A : un mandat ministériel ouvert est protégé quand la source publie un mandat en cours du même type (renouvellement) ;
+- **ouverture** (`kind = opening`) : un mandat gouvernemental clos en base que la source publie en cours. Date proposée vide.
+
+Idempotence : une seule proposition par (`kind`, `mandate_id`), quel que soit son statut. Une proposition en attente n'est pas doublée ; une proposition refusée n'est pas reproposée (insertion avec `ON CONFLICT DO NOTHING`). Le dry-run marque les propositions déjà présentes (« déjà proposé : non réécrit »).
+
+Les élus absents du jeu AN ne sont pas concernés. Le calcul est `planGovernmentChanges` (`upsert/government-closure.ts`), le même pour le dry-run et l'écriture. Détail dans `docs/DOMAINS.md`, « Élus et mandats ».
+
+Ordre de déploiement : les migrations `0049` et `0050` (table `mandate_proposals`, `mandate_id` NOT NULL) doivent être appliquées sur la base de prod avant le premier `ingest:an` qui intègre ce code. Sinon l'étape `deputes` échoue à l'insertion (table absente) et le lot s'interrompt. L'application en prod est une action de Mathieu, hors de ce ticket ; le DAG Dagu n'est pas modifié.
+
+Les propositions sont journalisées par `ingest:an` (« Proposition de fermeture … » / « Proposition de réouverture … ») ; le total figure dans la ligne « Officials: … proposition(s) gouvernementale(s) créée(s) ».
+
 ### `ingest:an:partial` — AN partielle (activité)
 
 ```bash

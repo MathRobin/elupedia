@@ -175,6 +175,21 @@ Hooks, branche `main`).
 - `seed.ts` non idempotent (`an_id` unique) ; ses groupes politiques ne correspondent à aucune clé de `POLITICAL_GROUP_COLORS`.
 - `department-codes.ts` : Saint-Pierre-et-Miquelon (975), Métropole de Lyon et Corse absents, alors que `DOMAINS.md` renvoie à `DEPARTMENT_CODES` pour ces collectivités.
 
+## Mandats gouvernementaux restés ouverts alors que la source AN les publie ouverts (#475)
+
+Constat sur la base de dev, snapshot AN du 14/12/2026 (`data_provenance`) : 47 mandats `ministre` / `premier_ministre` / `secretaire_etat` sont ouverts en base. 11 n'ont qu'une entrée AN « en mission », non gouvernementale : le correctif `5fd4522` les rend éligibles à une proposition de fermeture (`mandate_proposals`) au premier run qui l'intègre, sous réserve que l'élu reste présent dans le jeu AN (voir `DOMAINS.md`). Non vérifié en base. Les 36 autres ont une entrée gouvernementale ouverte côté AN (sans date de fin dans le JSON AN) : aucune proposition ne les vise, la source ne les a pas retirés. À trancher : faire confiance à l'AN (ce qui est en place), ou ajouter une règle de fin de gouvernement qui ne vient pas de la source. Aucun mandat de ce groupe n'a été fermé à la main.
+
+Renouvellement : si la source republie comme « en cours » un mandat ministériel ancien, clos en base, le mandat ouvert plus récent du même type est protégé (règle A) : aucune proposition de fermeture ne le vise tant que la source publie un mandat en cours du même type.
+
+Limites connues de `mandate_proposals`, à traiter avec la page admin des propositions :
+
+- une proposition en attente n'est jamais retirée ni marquée obsolète : si la source republie le mandat après la proposition, elle reste `pending` et peut être acceptée à tort ;
+- l'idempotence porte sur (`kind`, `mandate_id`) : un mandat dont la fermeture a déjà été proposée puis acceptée, republié puis retiré de nouveau, ne reçoit pas de nouvelle proposition (conflit silencieux) ;
+- la règle A protège par type de mandat, pas par mandat : un doublon ouvert ancien du même type reste ouvert, sans proposition ni journal ;
+- une fin publiée par la source sur un mandat gouvernemental ouvert est écrite directement dans `mandates` par l'upsert (rapprochement normal, `matchMandate`). Décision en attente : la garder, ou la transformer en proposition.
+
+Anomalie de données distincte, hors de ce ticket : une fiche gouvernementale partagée avec le Sénat voit son `officials.full` écrasé par le JSON Sénat à chaque run de `senators.ts` (même `an_id` et `senat_id`). Le JSON AN reste dans `data_provenance`. À traiter dans un ticket dédié.
+
 ## Contenu de la base (constaté le 9 novembre 2026)
 
 Relevé lors de la vérification des chiffres du guide (`docs/livre-guide/02-chiffres.md`). Comme plus haut : des pistes, pas des diagnostics.

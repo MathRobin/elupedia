@@ -23,6 +23,8 @@ export interface ExistingMandate {
   startDate: string;
   endDate: string | null;
   department: string | null;
+  /** Portefeuille (mandats gouvernementaux) ou circonscription ; facultatif, pour les propositions. */
+  district?: string | null;
 }
 
 export interface SourceMandate {

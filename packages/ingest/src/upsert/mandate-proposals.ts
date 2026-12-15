@@ -1,0 +1,107 @@
+/**
+ * Écriture des propositions de changement d'un mandat gouvernemental (#475) dans
+ * la table `mandate_proposals`. Appelée par `upsert/officials.ts` pour chaque
+ * élu présent dans le jeu AN, avec les résultats de `government-closure.ts`.
+ *
+ * Idempotence : `onConflictDoNothing` sur (kind, mandate_id), clé unique de la
+ * table. Une proposition déjà présente, quel que soit son statut, n'est pas
+ * réécrite : pas de doublon en attente, pas de nouvelle proposition après un refus.
+ *
+ * Tables écrites : `mandate_proposals` uniquement. Aucune écriture dans `mandates`.
+ * Source : l'AN (jeu AMO30 de la 17e législature), voir `sources/assemblee-nationale.ts`.
+ */
+import { type NeonHttpDatabase } from 'drizzle-orm/neon-http';
+import { mandateProposals, type MandateProposalKind } from '@elupedia/shared';
+import type { ExistingMandate } from './mandate-match.js';
+
+export const PROPOSAL_SOURCE = 'Assemblée nationale - Open Data';
+export const PROPOSAL_DATASET =
+  'AMO30 tous acteurs, tous mandats, tous organes, historique (XVIIe législature)';
+
+export interface MandateProposalInput {
+  kind: MandateProposalKind;
+  mandateId: string;
+  officialId: string;
+  mandateType: string;
+  portfolio: string | null;
+  /** Date de fin proposée (fermeture) ; null pour une réouverture. */
+  proposedDate: string | null;
+  reason: string;
+  snapshotDate: string;
+}
+
+/**
+ * Construit une proposition de fermeture d'un mandat gouvernemental ouvert
+ * absent de la source.
+ */
+export function closureProposal(
+  officialId: string,
+  mandate: ExistingMandate,
+  runDate: string,
+): MandateProposalInput {
+  return {
+    kind: 'closure',
+    mandateId: mandate.id,
+    officialId,
+    mandateType: mandate.type,
+    portfolio: mandate.district ?? null,
+    proposedDate: runDate,
+    reason: `Absent de la source AN au ${runDate} : aucun mandat en cours de ce type n'est publié pour cet élu.`,
+    snapshotDate: runDate,
+  };
+}
+
+/**
+ * Construit une proposition de réouverture d'un mandat gouvernemental clos en
+ * base que la source publie en cours.
+ */
+export function openingProposal(
+  officialId: string,
+  mandate: ExistingMandate,
+  runDate: string,
+): MandateProposalInput {
+  return {
+    kind: 'opening',
+    mandateId: mandate.id,
+    officialId,
+    mandateType: mandate.type,
+    portfolio: mandate.district ?? null,
+    proposedDate: null,
+    reason: `La source AN publie ce mandat en cours (début ${mandate.startDate}), alors que la base le tient clos.`,
+    snapshotDate: runDate,
+  };
+}
+
+/**
+ * Insère les propositions qui ne le sont pas encore. Renvoie le nombre de
+ * propositions effectivement créées (les conflits ne comptent pas).
+ */
+export async function insertMandateProposals(
+  db: NeonHttpDatabase,
+  proposals: MandateProposalInput[],
+): Promise<number> {
+  let created = 0;
+  for (const p of proposals) {
+    const inserted = await db
+      .insert(mandateProposals)
+      .values({
+        kind: p.kind,
+        mandateId: p.mandateId,
+        officialId: p.officialId,
+        mandateType: p.mandateType,
+        portfolio: p.portfolio,
+        proposedDate: p.proposedDate,
+        reason: p.reason,
+        source: PROPOSAL_SOURCE,
+        dataset: PROPOSAL_DATASET,
+        snapshotDate: p.snapshotDate,
+        status: 'pending',
+      })
+      .onConflictDoNothing({
+        target: [mandateProposals.kind, mandateProposals.mandateId],
+      })
+      .returning({ id: mandateProposals.id });
+    created += inserted.length;
+  }
+  return created;
+}

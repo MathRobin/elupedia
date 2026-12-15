@@ -1,0 +1,1 @@
+ALTER TABLE "mandate_proposals" ALTER COLUMN "mandate_id" SET NOT NULL;

@@ -3,7 +3,7 @@
  * partir de l'open data de l'Assemblée nationale
  * (`sources/assemblee-nationale.ts`), appelé par `run-an.ts` (`ingest:an`).
  *
- * Tables écrites : `officials`, `mandates` et `data_provenance`.
+ * Tables écrites : `officials`, `mandates`, `mandate_proposals` et `data_provenance`.
  *
  * Clés de rapprochement :
  * - official : `an_id` ; sinon nom + prénom + date de naissance parmi les
@@ -16,17 +16,33 @@
  * `photo_url` Sénat quand l'AN n'en a pas, le `department` d'un mandat déjà
  * connu, et une `end_date` posée par une source plus à jour.
  * Une erreur sur un député interrompt tout le lot (throw).
+ *
+ * Mandats gouvernementaux (#475) : l'ingestion n'écrit ni fermeture ni réouverture
+ * dans `mandates`. Pour un élu présent dans le jeu AN, elle enregistre des
+ * propositions dans `mandate_proposals` (règle et simulation dans
+ * `government-closure.ts`, écriture dans `mandate-proposals.ts`) :
+ * fermeture d'un mandat ouvert absent de la source (sauf règle A : mandat
+ * ministériel remplacé par un mandat en cours du même type), réouverture d'un
+ * mandat clos que la source publie en cours. `planGovernmentProposals` fait le même
+ * calcul en lecture seule (dry-run, `ingest:an:gov-proposals`).
  */
 import { type NeonHttpDatabase } from 'drizzle-orm/neon-http';
 import {
   officials,
   mandates,
+  mandateProposals,
   GOVERNMENT_MANDATE_TYPES,
 } from '@elupedia/shared';
-import { eq, and, isNull } from 'drizzle-orm';
+import { eq, and, isNull, isNotNull, inArray } from 'drizzle-orm';
 import type { Depute } from '../sources/assemblee-nationale.js';
 import { writeProvenance } from './provenance.js';
-import { matchMandate } from './mandate-match.js';
+import { matchMandate, type ExistingMandate } from './mandate-match.js';
+import { planGovernmentChanges } from './government-closure.js';
+import {
+  closureProposal,
+  openingProposal,
+  insertMandateProposals,
+} from './mandate-proposals.js';
 import { logger } from '../logger.js';
 
 /** Un log d'avancement tous les N députés. */
@@ -46,13 +62,27 @@ const SOURCE_NAME = 'Assemblée nationale - Open Data';
 const LEGAL_BASIS =
   'Données publiques de mandat parlementaire (art. L311-1 CRPA)';
 
+/** Date du run au format `YYYY-MM-DD` (UTC : le DAG tourne à 01:30 UTC). */
+function todayIsoDate(): string {
+  return new Date().toISOString().slice(0, 10);
+}
+
 /**
  * Upsert de chaque député : fiche `officials`, tous ses mandats, provenance.
  * Retourne `{ officialId, anId }` par député traité. Lève à la première
  * erreur après l'avoir loguée avec sa cause Postgres.
+ *
+ * `options.runDate` : date proposée pour la fermeture des mandats gouvernementaux
+ * absents de la source, et date du snapshot (défaut : aujourd'hui, UTC).
  */
-export async function upsertOfficials(db: NeonHttpDatabase, deputes: Depute[]) {
+export async function upsertOfficials(
+  db: NeonHttpDatabase,
+  deputes: Depute[],
+  options: { runDate?: string } = {},
+) {
+  const runDate = options.runDate ?? todayIsoDate();
   const results = [];
+  let proposalsCreated = 0;
 
   const allSlugs = await db.select({ slug: officials.slug }).from(officials);
   const takenSlugs = new Set(
@@ -173,9 +203,17 @@ export async function upsertOfficials(db: NeonHttpDatabase, deputes: Depute[]) {
           startDate: mandates.startDate,
           endDate: mandates.endDate,
           department: mandates.department,
+          district: mandates.district,
         })
         .from(mandates)
         .where(eq(mandates.officialId, officialId));
+
+      // Propositions gouvernementales calculées avant la boucle, sur l'état en
+      // base : même ordre de rapprochement que la boucle ci-dessous.
+      const governmentChanges = planGovernmentChanges(
+        existingMandates,
+        depute.allMandates,
+      );
 
       for (const m of depute.allMandates) {
         const { target, endDate } = matchMandate(existingMandates, m);
@@ -200,6 +238,15 @@ export async function upsertOfficials(db: NeonHttpDatabase, deputes: Depute[]) {
             : `${m.num_circo}e circonscription`;
         const politicalGroup = isGovernment ? null : (m.groupe_sigle ?? null);
 
+        // Mandat gouvernemental clos en base que la source publie en cours : la
+        // réouverture est proposée (mandate_proposals), la fin en base est gardée.
+        const reopenBlocked =
+          isGovernment &&
+          target !== null &&
+          target.endDate !== null &&
+          endDate === null;
+        const writtenEndDate = reopenBlocked ? target.endDate : endDate;
+
         if (!target) {
           const [inserted] = await db
             .insert(mandates)
@@ -219,6 +266,7 @@ export async function upsertOfficials(db: NeonHttpDatabase, deputes: Depute[]) {
             startDate: m.mandat_debut,
             endDate,
             department,
+            district,
           });
         } else {
           await db
@@ -227,16 +275,38 @@ export async function upsertOfficials(db: NeonHttpDatabase, deputes: Depute[]) {
               district,
               department,
               startDate: m.mandat_debut,
-              endDate,
+              endDate: writtenEndDate,
               politicalGroup,
               updatedAt: new Date(),
             })
             .where(eq(mandates.id, target.id));
           target.startDate = m.mandat_debut;
-          target.endDate = endDate;
+          target.endDate = writtenEndDate;
           target.department = department;
         }
       }
+
+      // Propositions (#475) : aucune écriture dans `mandates` pour la fermeture
+      // ou la réouverture d'un mandat gouvernemental.
+      const proposals = [
+        ...governmentChanges.closures.map((r) =>
+          closureProposal(officialId, r, runDate),
+        ),
+        ...governmentChanges.openings.map((r) =>
+          openingProposal(officialId, r, runDate),
+        ),
+      ];
+      for (const r of governmentChanges.closures) {
+        logger.info(
+          `  Proposition de fermeture au ${runDate} (absent de la source AN) : ${depute.prenom} ${depute.nom}, ${r.type} débuté le ${r.startDate}`,
+        );
+      }
+      for (const r of governmentChanges.openings) {
+        logger.info(
+          `  Proposition de réouverture : ${depute.prenom} ${depute.nom}, ${r.type} débuté le ${r.startDate} (publié en cours par l'AN)`,
+        );
+      }
+      proposalsCreated += await insertMandateProposals(db, proposals);
 
       await writeProvenance(db, {
         sourceTable: 'officials',
@@ -264,6 +334,118 @@ export async function upsertOfficials(db: NeonHttpDatabase, deputes: Depute[]) {
     }
   }
 
-  logger.info(`Officials: ${results.length} deputes processed`);
+  logger.info(
+    `Officials: ${results.length} deputes processed, ${proposalsCreated} proposition(s) gouvernementale(s) créée(s)`,
+  );
   return results;
+}
+
+/** Une proposition gouvernementale que le prochain run écrirait. */
+export interface PlannedGovernmentProposal {
+  kind: 'closure' | 'opening';
+  mandateId: string;
+  officialId: string;
+  anId: string;
+  mandateType: string;
+  startDate: string;
+  /** Date proposée (fermeture) ; null pour une réouverture. */
+  proposedDate: string | null;
+  /** Vrai si une proposition existe déjà pour ce mandat (quel que soit son statut). */
+  alreadyProposed: boolean;
+}
+
+/**
+ * Dry-run des propositions gouvernementales (#475) : lit la base, n'écrit rien.
+ * Même calcul que `upsertOfficials` : même fonction (`planGovernmentChanges`),
+ * même état de départ pour les mandats gouvernementaux (clos et ouverts).
+ *
+ * Périmètre : les fiches ayant déjà un `an_id`. Un mandat gouvernemental n'est
+ * écrit que par l'étape AN, qui pose l'`an_id` de la fiche dans le même passage :
+ * une fiche sans `an_id` ne porte donc pas de mandat gouvernemental.
+ */
+export async function planGovernmentProposals(
+  db: NeonHttpDatabase,
+  deputes: Depute[],
+  runDate: string = todayIsoDate(),
+): Promise<PlannedGovernmentProposal[]> {
+  const deputeByAnId = new Map(deputes.map((d) => [d.id_an, d]));
+
+  const officialRows = await db
+    .select({ id: officials.id, anId: officials.anId })
+    .from(officials)
+    .where(isNotNull(officials.anId));
+  const officialIdByAnId = new Map<string, string>();
+  for (const o of officialRows) {
+    if (o.anId && deputeByAnId.has(o.anId)) officialIdByAnId.set(o.anId, o.id);
+  }
+
+  // Tous les mandats gouvernementaux, clos inclus : la boucle d'écriture voit
+  // aussi les clos (renouvellement, réouverture, voir matchMandate).
+  const governmentRows = await db
+    .select({
+      id: mandates.id,
+      officialId: mandates.officialId,
+      type: mandates.type,
+      startDate: mandates.startDate,
+      endDate: mandates.endDate,
+      department: mandates.department,
+      district: mandates.district,
+    })
+    .from(mandates)
+    .where(inArray(mandates.type, [...GOVERNMENT_MANDATE_TYPES]));
+
+  const proposalRows = await db
+    .select({
+      kind: mandateProposals.kind,
+      mandateId: mandateProposals.mandateId,
+    })
+    .from(mandateProposals);
+  const proposedKeys = new Set(
+    proposalRows.map((p) => `${p.kind}:${p.mandateId}`),
+  );
+
+  const plan: PlannedGovernmentProposal[] = [];
+  for (const [anId, officialId] of officialIdByAnId) {
+    const existing: ExistingMandate[] = governmentRows
+      .filter((r) => r.officialId === officialId)
+      .map((r) => ({
+        id: r.id,
+        type: r.type,
+        startDate: r.startDate,
+        endDate: r.endDate,
+        department: r.department,
+        district: r.district,
+      }));
+    if (existing.length === 0) continue;
+
+    const changes = planGovernmentChanges(
+      existing,
+      deputeByAnId.get(anId)!.allMandates,
+    );
+    for (const r of changes.closures) {
+      plan.push({
+        kind: 'closure',
+        mandateId: r.id,
+        officialId,
+        anId,
+        mandateType: r.type,
+        startDate: r.startDate,
+        proposedDate: runDate,
+        alreadyProposed: proposedKeys.has(`closure:${r.id}`),
+      });
+    }
+    for (const r of changes.openings) {
+      plan.push({
+        kind: 'opening',
+        mandateId: r.id,
+        officialId,
+        anId,
+        mandateType: r.type,
+        startDate: r.startDate,
+        proposedDate: null,
+        alreadyProposed: proposedKeys.has(`opening:${r.id}`),
+      });
+    }
+  }
+  return plan;
 }

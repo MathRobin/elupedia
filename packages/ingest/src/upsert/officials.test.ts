@@ -371,3 +371,367 @@ describe('upsertOfficials — mandat en cours cross-source (AN + Sénat)', () =>
     });
   });
 });
+
+describe('upsertOfficials — propositions gouvernementales (#475)', () => {
+  function makeThenable(rows: unknown[]) {
+    const promise = Promise.resolve(rows);
+    return Object.assign(promise, {
+      limit: (n: number) => Promise.resolve(rows.slice(0, n)),
+    });
+  }
+
+  /**
+   * Mock à file d'attente : chaque select consomme la prochaine entrée. Les
+   * insertions sont enregistrées avec leur table ; `onConflictDoNothing` est
+   * supporté (l'idempotence est testée dans mandate-proposals.test.ts).
+   */
+  function createQueueMockDb(selectQueue: unknown[][]) {
+    const DRIZZLE_NAME = Symbol.for('drizzle:Name');
+    const getTableName = (table: unknown): string =>
+      (table as Record<symbol, string>)[DRIZZLE_NAME] ?? 'unknown';
+    let i = 0;
+    const inserts: { table: string; values: Record<string, unknown> }[] = [];
+    const updates: { table: string; set: Record<string, unknown> }[] = [];
+    const db = {
+      select: () => ({
+        from: () => {
+          const rows = selectQueue[i++] ?? [];
+          return Object.assign(Promise.resolve(rows), {
+            where: () => makeThenable(rows),
+          });
+        },
+      }),
+      insert: (table: unknown) => ({
+        values: (values: Record<string, unknown>) => {
+          const name = getTableName(table);
+          inserts.push({ table: name, values });
+          const row = { id: crypto.randomUUID(), ...values };
+          const returning = () => Promise.resolve([row]);
+          return {
+            returning,
+            onConflictDoNothing: () => ({ returning }),
+          };
+        },
+      }),
+      update: (table: unknown) => ({
+        set: (values: Record<string, unknown>) => {
+          updates.push({ table: getTableName(table), set: values });
+          return { where: () => Promise.resolve() };
+        },
+      }),
+    };
+    return { db, inserts, updates };
+  }
+
+  const existingOfficial = { id: 'official-gov', slug: 'roland-lescure' };
+  const ministreOuvert = {
+    id: 'mandate-ministre',
+    type: 'ministre',
+    startDate: '2025-10-13',
+    endDate: null,
+    department: null,
+    district: 'Ministère de l’économie',
+  };
+
+  /** Élu présent dans le jeu AN, sans mandat gouvernemental dans la source. */
+  const deputeSansMinistere: Depute = {
+    ...mockDepute,
+    id_an: 'PA721134',
+    prenom: 'Roland',
+    nom: 'Lescure',
+    allMandates: [],
+  };
+
+  function proposalInserts(
+    inserts: { table: string; values: Record<string, unknown> }[],
+  ) {
+    return inserts.filter((i) => i.table === 'mandate_proposals');
+  }
+
+  it('proposes closing an open government mandate absent from the source, without writing mandates', async () => {
+    const { db, inserts, updates } = createQueueMockDb([
+      [], // officials.slug (uniqueSlug pool)
+      [existingOfficial], // officials by anId
+      [ministreOuvert], // mandates de l'élu
+      [], // data_provenance
+    ]);
+
+    const { upsertOfficials } = await import('./officials.js');
+    await upsertOfficials(db as never, [deputeSansMinistere], {
+      runDate: '2026-12-15',
+    });
+
+    expect(inserts.filter((i) => i.table === 'mandates')).toHaveLength(0);
+    expect(updates.filter((u) => u.table === 'mandates')).toHaveLength(0);
+    const proposals = proposalInserts(inserts);
+    expect(proposals).toHaveLength(1);
+    expect(proposals[0].values).toMatchObject({
+      kind: 'closure',
+      mandateId: 'mandate-ministre',
+      officialId: 'official-gov',
+      mandateType: 'ministre',
+      portfolio: 'Ministère de l’économie',
+      proposedDate: '2026-12-15',
+      snapshotDate: '2026-12-15',
+      status: 'pending',
+    });
+  });
+
+  it('keeps an open ministerial mandate protected when the source publishes an ongoing one of the same type (règle A)', async () => {
+    const { db, inserts } = createQueueMockDb([
+      [],
+      [existingOfficial],
+      [
+        {
+          id: 'gov-2023',
+          type: 'ministre',
+          startDate: '2023-01-01',
+          endDate: '2024-01-01',
+          department: null,
+        },
+        ministreOuvert,
+      ],
+      [],
+    ]);
+    const republished: Depute = {
+      ...deputeSansMinistere,
+      allMandates: [
+        {
+          type: 'ministre',
+          nom_circo: '',
+          num_deptmt: '',
+          num_circo: 0,
+          mandat_debut: '2023-01-01',
+          intitule: 'Ministre',
+        },
+      ],
+    };
+
+    const { upsertOfficials } = await import('./officials.js');
+    await upsertOfficials(db as never, [republished], {
+      runDate: '2026-12-15',
+    });
+
+    expect(proposalInserts(inserts)).toHaveLength(0);
+  });
+
+  it('proposes reopening a mandate closed in the database when the source publishes it ongoing, without rewriting its end date', async () => {
+    const { db, inserts, updates } = createQueueMockDb([
+      [],
+      [existingOfficial],
+      [
+        {
+          id: 'mandate-closed',
+          type: 'ministre',
+          startDate: '2024-01-12',
+          endDate: '2024-09-05',
+          department: null,
+          district: 'Ministère X',
+        },
+      ],
+      [],
+    ]);
+    const deputeReopen: Depute = {
+      ...deputeSansMinistere,
+      allMandates: [
+        {
+          type: 'ministre',
+          nom_circo: '',
+          num_deptmt: '',
+          num_circo: 0,
+          mandat_debut: '2024-01-12',
+          intitule: 'Ministre X',
+        },
+      ],
+    };
+
+    const { upsertOfficials } = await import('./officials.js');
+    await upsertOfficials(db as never, [deputeReopen], {
+      runDate: '2026-12-15',
+    });
+
+    const proposals = proposalInserts(inserts);
+    expect(proposals).toHaveLength(1);
+    expect(proposals[0].values).toMatchObject({
+      kind: 'opening',
+      mandateId: 'mandate-closed',
+      proposedDate: null,
+    });
+    // La fin existante n'est pas réécrite à null ; seule la mise à jour
+    // habituelle du mandat rapproché a lieu.
+    const mandateUpdates = updates.filter((u) => u.table === 'mandates');
+    expect(mandateUpdates).toHaveLength(1);
+    expect(mandateUpdates[0].set.endDate).toBe('2024-09-05');
+  });
+
+  it('proposes nothing when the source still lists the open government mandate', async () => {
+    const { db, inserts } = createQueueMockDb([
+      [],
+      [existingOfficial],
+      [ministreOuvert],
+      [],
+    ]);
+    const deputeMinistre: Depute = {
+      ...deputeSansMinistere,
+      allMandates: [
+        {
+          type: 'ministre',
+          nom_circo: '',
+          num_deptmt: '',
+          num_circo: 0,
+          mandat_debut: '2025-10-13',
+          intitule: 'Ministre de l’économie',
+        },
+      ],
+    };
+
+    const { upsertOfficials } = await import('./officials.js');
+    await upsertOfficials(db as never, [deputeMinistre], {
+      runDate: '2026-12-15',
+    });
+
+    expect(proposalInserts(inserts)).toHaveLength(0);
+  });
+
+  it('dry-run lists closure and opening proposals from the database and writes nothing', async () => {
+    const { db, inserts, updates } = createQueueMockDb([
+      [{ id: 'official-gov', anId: 'PA721134' }], // officials avec anId
+      [{ ...ministreOuvert, officialId: 'official-gov' }], // mandats gouvernementaux
+      [], // mandate_proposals existantes
+    ]);
+
+    const { planGovernmentProposals } = await import('./officials.js');
+    const plan = await planGovernmentProposals(
+      db as never,
+      [deputeSansMinistere],
+      '2026-12-15',
+    );
+
+    expect(plan).toEqual([
+      {
+        kind: 'closure',
+        mandateId: 'mandate-ministre',
+        officialId: 'official-gov',
+        anId: 'PA721134',
+        mandateType: 'ministre',
+        startDate: '2025-10-13',
+        proposedDate: '2026-12-15',
+        alreadyProposed: false,
+      },
+    ]);
+    expect(inserts).toHaveLength(0);
+    expect(updates).toHaveLength(0);
+  });
+
+  it('dry-run ignores an official whose anId is absent from the source', async () => {
+    const { db } = createQueueMockDb([
+      [
+        { id: 'official-gov', anId: 'PA721134' },
+        { id: 'official-absent', anId: 'PA999999' }, // absent du jeu AN
+      ],
+      [
+        { ...ministreOuvert, officialId: 'official-gov' },
+        {
+          id: 'mandate-absent',
+          officialId: 'official-absent',
+          type: 'ministre',
+          startDate: '2024-01-01',
+          endDate: null,
+          department: null,
+        },
+      ],
+      [],
+    ]);
+
+    const { planGovernmentProposals } = await import('./officials.js');
+    const plan = await planGovernmentProposals(
+      db as never,
+      [deputeSansMinistere],
+      '2026-12-15',
+    );
+
+    expect(plan.map((p) => p.mandateId)).toEqual(['mandate-ministre']);
+  });
+
+  it('dry-run flags a mandate that already has a proposal, whatever its status', async () => {
+    const { db } = createQueueMockDb([
+      [{ id: 'official-gov', anId: 'PA721134' }],
+      [{ ...ministreOuvert, officialId: 'official-gov' }],
+      [{ kind: 'closure', mandateId: 'mandate-ministre' }],
+    ]);
+
+    const { planGovernmentProposals } = await import('./officials.js');
+    const plan = await planGovernmentProposals(
+      db as never,
+      [deputeSansMinistere],
+      '2026-12-15',
+    );
+
+    expect(plan).toHaveLength(1);
+    expect(plan[0].alreadyProposed).toBe(true);
+  });
+
+  it('dry-run and write agree when a closed mandate of the same type drives the match', async () => {
+    const closed2023 = {
+      id: 'gov-2023',
+      type: 'ministre',
+      startDate: '2023-01-01',
+      endDate: '2024-01-01',
+      department: null,
+    };
+    const open2026 = {
+      id: 'gov-2026',
+      type: 'ministre',
+      startDate: '2026-01-01',
+      endDate: null,
+      department: null,
+    };
+    // Source : le ministre de 2023 publié comme clos (aucun mandat en cours du
+    // type). Le ministre ouvert de 2026 n'est donc pas rapproché et doit être
+    // proposé en fermeture, en écriture comme en dry-run.
+    const republishedClosed: Depute = {
+      ...deputeSansMinistere,
+      allMandates: [
+        {
+          type: 'ministre',
+          nom_circo: '',
+          num_deptmt: '',
+          num_circo: 0,
+          mandat_debut: '2023-01-01',
+          mandat_fin: '2024-01-01',
+          intitule: 'Ministre',
+        },
+      ],
+    };
+
+    const write = createQueueMockDb([
+      [],
+      [existingOfficial],
+      [closed2023, open2026],
+      [],
+    ]);
+    const { upsertOfficials, planGovernmentProposals } =
+      await import('./officials.js');
+    await upsertOfficials(write.db as never, [republishedClosed], {
+      runDate: '2026-12-15',
+    });
+    const written = proposalInserts(write.inserts).map(
+      (i) => i.values.mandateId,
+    );
+    expect(written).toEqual(['gov-2026']);
+
+    const plan = await planGovernmentProposals(
+      createQueueMockDb([
+        [{ id: 'official-gov', anId: 'PA721134' }],
+        [
+          { ...closed2023, officialId: 'official-gov' },
+          { ...open2026, officialId: 'official-gov' },
+        ],
+        [],
+      ]).db as never,
+      [republishedClosed],
+      '2026-12-15',
+    );
+    expect(plan.map((p) => p.mandateId)).toEqual(['gov-2026']);
+  });
+});
