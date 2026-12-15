@@ -1,18 +1,25 @@
 /**
- * Tests de lib/government.ts (ordre, date de mise à jour, libellés) sur un jeu
- * factice, et garde-fous sur la page /gouvernement : requête limitée aux
- * mandats en cours, lien depuis la navigation principale. La base n'est pas
+ * Tests de lib/government.ts (ordre, regroupement par portefeuille, photo et
+ * initiales, date de mise à jour, libellés) sur un jeu factice, et garde-fous
+ * sur la page /gouvernement : requête limitée aux mandats en cours, photo et
+ * texte alternatif, lien depuis la navigation principale. La base n'est pas
  * disponible dans ces tests : la requête SQL réelle n'est donc vérifiée que
  * par lecture du source.
  */
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import {
+  NO_PORTFOLIO_LABEL,
   formatIsoDateFr,
   formatTimestampFr,
   governmentRoleLabel,
+  groupGovernmentByPortfolio,
   latestUpdatedAt,
+  officialFullName,
   officialHref,
+  officialInitials,
+  officialPhotoUrl,
+  portfolioName,
   sortGovernmentMandates,
   type GovernmentMandateRow,
 } from './government';
@@ -25,6 +32,8 @@ function row(
     officialId: `id-${overrides.lastName}`,
     slug: overrides.lastName.toLowerCase(),
     firstName: 'Prénom',
+    photoUrl: null,
+    s3PhotoUrl: null,
     district: null,
     startDate: '2026-05-21',
     updatedAt: new Date('2026-06-01T10:00:00Z'),
@@ -96,6 +105,150 @@ describe('latestUpdatedAt', () => {
   });
 });
 
+describe('groupGovernmentByPortfolio', () => {
+  it('regroupe par portefeuille, portefeuilles en ordre alphabétique français', () => {
+    const groups = groupGovernmentByPortfolio([
+      row({
+        type: 'ministre',
+        lastName: 'Z',
+        district: 'Transition écologique',
+      }),
+      row({ type: 'ministre', lastName: 'A', district: 'Économie' }),
+      row({ type: 'ministre', lastName: 'B', district: 'Armées' }),
+      row({ type: 'ministre', lastName: 'C', district: 'Éducation' }),
+    ]);
+
+    // Ordre français : « Économie » avant « Éducation » (c avant d), accents ignorés au premier niveau.
+    expect(groups.map((g) => g.label)).toEqual([
+      'Armées',
+      'Économie',
+      'Éducation',
+      'Transition écologique',
+    ]);
+    expect(groups.map((g) => g.portfolio)).toEqual([
+      'Armées',
+      'Économie',
+      'Éducation',
+      'Transition écologique',
+    ]);
+  });
+
+  it('trie les membres de chaque portefeuille par rang puis par nom', () => {
+    const groups = groupGovernmentByPortfolio([
+      row({ type: 'secretaire_etat', lastName: 'Bernard', district: 'Santé' }),
+      row({ type: 'ministre', lastName: 'Zola', district: 'Santé' }),
+      row({ type: 'premier_ministre', lastName: 'Martin', district: 'Santé' }),
+      row({ type: 'ministre', lastName: 'Albert', district: 'Santé' }),
+    ]);
+
+    expect(groups).toHaveLength(1);
+    expect(groups[0].members.map((m) => `${m.type}:${m.lastName}`)).toEqual([
+      'premier_ministre:Martin',
+      'ministre:Albert',
+      'ministre:Zola',
+      'secretaire_etat:Bernard',
+    ]);
+  });
+
+  it(`place les membres sans portefeuille (null ou vide) dans « ${NO_PORTFOLIO_LABEL} » en fin de liste`, () => {
+    const groups = groupGovernmentByPortfolio([
+      row({ type: 'ministre', lastName: 'Sans', district: null }),
+      row({ type: 'ministre', lastName: 'Vide', district: '   ' }),
+      row({ type: 'ministre', lastName: 'Armes', district: 'Armées' }),
+    ]);
+
+    expect(groups.map((g) => g.label)).toEqual(['Armées', NO_PORTFOLIO_LABEL]);
+    expect(groups[1].portfolio).toBeNull();
+    expect(groups[1].members.map((m) => m.lastName)).toEqual(['Sans', 'Vide']);
+  });
+
+  it("n'ajoute pas de groupe « non renseigné » quand tout a un portefeuille", () => {
+    const groups = groupGovernmentByPortfolio([
+      row({ type: 'ministre', lastName: 'A', district: 'Santé' }),
+    ]);
+    expect(groups.map((g) => g.label)).toEqual(['Santé']);
+  });
+
+  it('fusionne les portefeuilles qui ne diffèrent que par les espaces en bord', () => {
+    const groups = groupGovernmentByPortfolio([
+      row({ type: 'ministre', lastName: 'A', district: ' Santé ' }),
+      row({ type: 'ministre', lastName: 'B', district: 'Santé' }),
+    ]);
+    expect(groups).toHaveLength(1);
+    expect(groups[0].label).toBe('Santé');
+    expect(groups[0].members).toHaveLength(2);
+  });
+
+  it('renvoie une liste vide pour une liste vide', () => {
+    expect(groupGovernmentByPortfolio([])).toEqual([]);
+  });
+});
+
+describe('portfolioName', () => {
+  it('renvoie null pour null, vide ou espaces seuls', () => {
+    expect(portfolioName(null)).toBeNull();
+    expect(portfolioName('')).toBeNull();
+    expect(portfolioName('  ')).toBeNull();
+  });
+
+  it('renvoie le nom sans espaces en bord', () => {
+    expect(portfolioName('  Armées ')).toBe('Armées');
+  });
+});
+
+describe('photo et initiales', () => {
+  it('préfère la copie S3 à la photo d’origine', () => {
+    expect(
+      officialPhotoUrl({
+        s3PhotoUrl: 'https://cdn.example/s3.jpg',
+        photoUrl: 'https://source.example/origine.jpg',
+      }),
+    ).toBe('https://cdn.example/s3.jpg');
+  });
+
+  it("retombe sur la photo d'origine sans copie S3", () => {
+    expect(
+      officialPhotoUrl({
+        s3PhotoUrl: null,
+        photoUrl: 'https://source.example/origine.jpg',
+      }),
+    ).toBe('https://source.example/origine.jpg');
+  });
+
+  it('traite une chaîne vide comme une absence de photo', () => {
+    expect(officialPhotoUrl({ s3PhotoUrl: '', photoUrl: '' })).toBeNull();
+    expect(
+      officialPhotoUrl({
+        s3PhotoUrl: '',
+        photoUrl: 'https://source.example/a.jpg',
+      }),
+    ).toBe('https://source.example/a.jpg');
+  });
+
+  it('renvoie null sans aucune photo', () => {
+    expect(officialPhotoUrl({ s3PhotoUrl: null, photoUrl: null })).toBeNull();
+  });
+
+  it('donne les initiales : première lettre du prénom et du nom, en majuscules', () => {
+    expect(officialInitials({ firstName: 'jean', lastName: 'dupont' })).toBe(
+      'JD',
+    );
+    expect(officialInitials({ firstName: 'Élise', lastName: 'Ébrard' })).toBe(
+      'ÉÉ',
+    );
+  });
+
+  it('renvoie « ? » quand le prénom et le nom sont vides', () => {
+    expect(officialInitials({ firstName: ' ', lastName: '' })).toBe('?');
+  });
+
+  it('forme le nom complet utilisé comme texte alternatif', () => {
+    expect(officialFullName({ firstName: 'Jean', lastName: 'Dupont' })).toBe(
+      'Jean Dupont',
+    );
+  });
+});
+
 describe('officialHref', () => {
   it("pointe vers le slug de l'élu", () => {
     expect(officialHref({ slug: 'jean-dupont', officialId: 'uuid-1' })).toBe(
@@ -158,6 +311,23 @@ describe('contrat de la page /gouvernement et de la navigation', () => {
 
   it('ne fait aucun appel externe', () => {
     expect(pageSource).not.toMatch(/\bfetch\(/);
+  });
+
+  it('sélectionne les deux colonnes photo et passe par officialPhotoUrl', () => {
+    expect(pageSource).toMatch(/photoUrl: officials\.photoUrl/);
+    expect(pageSource).toMatch(/s3PhotoUrl: officials\.s3PhotoUrl/);
+    expect(pageSource).toMatch(/officialPhotoUrl\(m\)/);
+    expect(pageSource).toMatch(/groupGovernmentByPortfolio\(rows\)/);
+  });
+
+  it('donne à chaque photo le nom de l’élu comme texte alternatif, sans img sans alt', () => {
+    expect(pageSource).toMatch(/alt=\{nom\}/);
+    expect(pageSource).not.toMatch(/<img(?![^>]*\balt=)[^>]*>/);
+  });
+
+  it('affiche les initiales quand il n’y a pas de photo, sans couleur seule', () => {
+    expect(pageSource).toMatch(/officialInitials\(m\)/);
+    expect(pageSource).toMatch(/aria-hidden="true"/);
   });
 
   it('propose le lien Gouvernement dans la navigation et dans le pied de page', () => {

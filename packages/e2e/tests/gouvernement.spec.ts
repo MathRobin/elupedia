@@ -1,9 +1,13 @@
 import { test, expect } from '@playwright/test';
 
-// Page /gouvernement : membres du Gouvernement dont le mandat est en cours.
+// Page /gouvernement : membres du Gouvernement dont le mandat est en cours,
+// regroupés par portefeuille (une section par portefeuille, titre h2).
 // Le contenu dépend de la base (mandats en cours), donc le test accepte les
-// trois états possibles : liste, aucun mandat en cours, données indisponibles.
-// Il vérifie aussi le lien depuis la navigation principale.
+// trois états possibles : sections, aucun mandat en cours, données indisponibles.
+// Il vérifie aussi les photos (ou initiales), le lien vers la fiche et le
+// lien depuis la navigation principale.
+
+const MEMBRES = 'section[aria-labelledby] li';
 
 test.describe('Page Gouvernement', () => {
   test('se charge et affiche un des trois états attendus', async ({ page }) => {
@@ -13,27 +17,41 @@ test.describe('Page Gouvernement', () => {
       page.getByRole('heading', { level: 1, name: 'Gouvernement' }),
     ).toBeVisible();
 
-    const liste = page.getByRole('list', {
-      name: 'Membres du Gouvernement en mandat',
-    });
+    const portefeuilles = page.locator('section[aria-labelledby]');
     const vide = page.getByText(
       "Aucun membre du Gouvernement n'a de mandat en cours",
     );
     const indisponible = page.getByText(
       'ne sont pas disponibles pour le moment',
     );
-    await expect(liste.or(vide).or(indisponible)).toBeVisible();
+    await expect(portefeuilles.first().or(vide).or(indisponible)).toBeVisible();
+  });
+
+  test('chaque membre a une photo avec texte alternatif, ou des initiales', async ({
+    page,
+  }) => {
+    await page.goto('/gouvernement');
+    const membres = page.locator(MEMBRES);
+    const nbMembres = await membres.count();
+    if (nbMembres === 0)
+      test.skip(true, 'Aucun mandat gouvernemental en cours en base');
+
+    const photos = page.locator(`${MEMBRES} img`);
+    const initiales = page.locator(`${MEMBRES} span[aria-hidden="true"]`);
+    expect((await photos.count()) + (await initiales.count())).toBe(nbMembres);
+
+    for (let i = 0; i < (await photos.count()); i++) {
+      await expect(photos.nth(i)).toHaveAttribute('alt', /\S/);
+    }
   });
 
   test('chaque membre renvoie vers sa fiche élu', async ({ page }) => {
     await page.goto('/gouvernement');
-    const liste = page.getByRole('list', {
-      name: 'Membres du Gouvernement en mandat',
-    });
-    if ((await liste.count()) === 0)
+    const membres = page.locator(MEMBRES);
+    if ((await membres.count()) === 0)
       test.skip(true, 'Aucun mandat gouvernemental en cours en base');
 
-    const premierLien = liste.locator('li a').first();
+    const premierLien = membres.first().locator('a').first();
     await expect(premierLien).toHaveAttribute('href', /^\/elus\/.+/);
   });
 

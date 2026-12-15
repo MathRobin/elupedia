@@ -1,6 +1,7 @@
 /**
  * Logique pure de la page /gouvernement : ordre d'affichage des membres du
- * Gouvernement, libellés de dates et date de dernière mise à jour.
+ * Gouvernement, regroupement par portefeuille, photo ou initiales, libellés de
+ * dates et date de dernière mise à jour.
  *
  * Aucune lecture de base ici : la page `pages/gouvernement.astro` lit
  * `mandates` (end_date IS NULL, types GOVERNMENT_MANDATE_TYPES) jointe à
@@ -9,7 +10,14 @@
  *
  * Pièges :
  * - Aucune déduction : pas de remplaçant, pas de date inférée. Un portefeuille
- *   absent (`district` null) reste absent, la page l'indique sans le combler.
+ *   absent (`district` null ou vide) n'est pas comblé : il forme le groupe
+ *   « Portefeuille non renseigné », placé en fin de page.
+ * - Les portefeuilles sont triés en ordre alphabétique français (localeCompare
+ *   « fr ») ; à l'intérieur d'un portefeuille, l'ordre est celui de
+ *   `sortGovernmentMandates` (rang, nom, prénom, date de début).
+ * - Photo : `s3PhotoUrl` d'abord, sinon `photoUrl` (même priorité que
+ *   embed.astro). Une chaîne vide compte comme absente, pour ne jamais rendre une
+ *   balise img sans source. Sans photo, la page affiche les initiales.
  * - `startDate` est une colonne `date` : Drizzle la renvoie en chaîne
  *   « AAAA-MM-JJ ». `formatIsoDateFr` la formate en UTC pour éviter le décalage
  *   d'un jour selon le fuseau du serveur.
@@ -24,11 +32,27 @@ export interface GovernmentMandateRow {
   slug: string | null;
   firstName: string;
   lastName: string;
+  /** URL d'origine de la photo (AN, Sénat...), ou null. */
+  photoUrl: string | null;
+  /** Copie S3 de la photo, préférée à `photoUrl` quand elle existe. */
+  s3PhotoUrl: string | null;
   type: string;
   district: string | null;
   /** Date de début, au format « AAAA-MM-JJ ». */
   startDate: string;
   updatedAt: Date;
+}
+
+/** Libellé du groupe des mandats sans portefeuille renseigné. */
+export const NO_PORTFOLIO_LABEL = 'Portefeuille non renseigné';
+
+/** Un portefeuille et ses membres, dans l'ordre d'affichage. */
+export interface PortfolioGroup<T> {
+  /** Nom du portefeuille tel qu'enregistré (sans espaces en bord), ou null pour le groupe non renseigné. */
+  portfolio: string | null;
+  /** Libellé affiché : le nom du portefeuille, ou NO_PORTFOLIO_LABEL. */
+  label: string;
+  members: T[];
 }
 
 /** Rang d'affichage des types gouvernementaux (plus petit = plus haut). */
@@ -48,6 +72,36 @@ export function officialHref(
   row: Pick<GovernmentMandateRow, 'slug' | 'officialId'>,
 ): string {
   return `/elus/${row.slug || row.officialId}`;
+}
+
+/** Nom complet affiché et utilisé comme texte alternatif de la photo. */
+export function officialFullName(
+  row: Pick<GovernmentMandateRow, 'firstName' | 'lastName'>,
+): string {
+  return `${row.firstName} ${row.lastName}`.trim();
+}
+
+/**
+ * URL de la photo à afficher : copie S3 d'abord, puis URL d'origine. Une
+ * chaîne vide compte comme absente. Renvoie null sans photo utilisable.
+ */
+export function officialPhotoUrl(
+  row: Pick<GovernmentMandateRow, 'photoUrl' | 's3PhotoUrl'>,
+): string | null {
+  return row.s3PhotoUrl || row.photoUrl || null;
+}
+
+/**
+ * Initiales affichées à la place de la photo : première lettre du prénom et du
+ * nom, en majuscules. « ? » si les deux sont vides.
+ */
+export function officialInitials(
+  row: Pick<GovernmentMandateRow, 'firstName' | 'lastName'>,
+): string {
+  const first = Array.from(row.firstName.trim())[0] ?? '';
+  const last = Array.from(row.lastName.trim())[0] ?? '';
+  const initials = `${first}${last}`.toLocaleUpperCase('fr-FR');
+  return initials || '?';
 }
 
 /**
@@ -73,6 +127,55 @@ export function sortGovernmentMandates<
     if (byFirstName !== 0) return byFirstName;
     return a.startDate.localeCompare(b.startDate);
   });
+}
+
+/** Nom de portefeuille nettoyé, ou null si vide ou absent. */
+export function portfolioName(district: string | null): string | null {
+  const name = district?.trim();
+  return name ? name : null;
+}
+
+/**
+ * Regroupe les membres par portefeuille (`district`). Portefeuilles triés en
+ * ordre alphabétique français ; le groupe « non renseigné » vient en dernier,
+ * et seulement s'il n'est pas vide. Chaque groupe garde l'ordre de
+ * `sortGovernmentMandates`. Renvoie une nouvelle liste.
+ */
+export function groupGovernmentByPortfolio<
+  T extends Pick<
+    GovernmentMandateRow,
+    'district' | 'type' | 'lastName' | 'firstName' | 'startDate'
+  >,
+>(rows: readonly T[]): PortfolioGroup<T>[] {
+  const byPortfolio = new Map<string, T[]>();
+  const withoutPortfolio: T[] = [];
+  for (const row of rows) {
+    const name = portfolioName(row.district);
+    if (name === null) {
+      withoutPortfolio.push(row);
+      continue;
+    }
+    const bucket = byPortfolio.get(name);
+    if (bucket) bucket.push(row);
+    else byPortfolio.set(name, [row]);
+  }
+
+  const groups: PortfolioGroup<T>[] = [...byPortfolio.keys()]
+    .sort((a, b) => a.localeCompare(b, 'fr'))
+    .map((name) => ({
+      portfolio: name,
+      label: name,
+      members: sortGovernmentMandates(byPortfolio.get(name) ?? []),
+    }));
+
+  if (withoutPortfolio.length > 0) {
+    groups.push({
+      portfolio: null,
+      label: NO_PORTFOLIO_LABEL,
+      members: sortGovernmentMandates(withoutPortfolio),
+    });
+  }
+  return groups;
 }
 
 /**
