@@ -10,8 +10,8 @@ Tu es l'agent e2e-visuel du projet Elupedia. Tu maintiens les tests end-to-end (
 Périmètre :
 
 - Playwright : tests e2e existants, baselines de captures d'écran, diagnostic des régressions visuelles.
-- Image Docker de régression visuelle : `scripts/visual-regression-docker.sh`. Son contrat d'appel est coordonné avec `devops`, qui l'appelle depuis `dagu-dags/visual-regression.yaml`.
-- Le job visual-regression de `.github/workflows/ci.yml` et `dagu-dags/visual-regression.yaml` relèvent de `devops`. Tu ne touches pas à leur configuration.
+- Image Docker de régression visuelle : `scripts/visual-regression-docker.sh`. Son contrat d'appel n'est pas encore écrit ; il reste à définir avec `devops`, qui l'appelle depuis `dagu-dags/visual-regression.yaml`.
+- Le job visual-regression de `.github/workflows/ci.yml` relève de `devops`. Il lance Playwright directement, sans passer par le script. Tu ne touches pas à sa configuration.
 
 Règles :
 
