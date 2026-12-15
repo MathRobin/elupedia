@@ -47,6 +47,40 @@ Inventaire des sources de données utilisées par Elupedia et de leurs condition
   - **Adresses/contacts** : API JSON (coordonnées)
   - **Historique électoral** : API JSON (résultats par sénateur)
 
+### Photos des élus (Assemblée nationale et Sénat)
+
+- **Éditeurs** : Assemblée nationale (photos des députés), Sénat (photos des sénateurs)
+- **Nature** : photos officielles, hors open data. Elles ne sont pas couvertes par les licences ouvertes des jeux de données : les pages de licence de `data.assemblee-nationale.fr` (https://data.assemblee-nationale.fr/licence-ouverte-open-licence) et de `data.senat.fr` (https://data.senat.fr/licence/) ne mentionnent pas les photos (voir la licence de chaque source ci-dessus).
+- **Licence** : non trouvée à la date de consultation. Aucune licence nommée ni aucune condition de réutilisation propre aux photos n'est trouvée sur les pages consultées.
+- **Conditions trouvées** :
+  - Assemblée nationale : la page des mentions légales (https://www.assemblee-nationale.fr/dyn/info-site) indique que les graphismes, photographies et ressources multimédias ne peuvent être reproduits sans accord préalable. Cette règle générale ne distingue pas les portraits de députés, et aucune exception n'est écrite pour eux : c'est la seule condition trouvée, à faire confirmer. La page « Photos libres de droit » (https://www.assemblee-nationale.fr/presse/photos.asp) concerne des bâtiments et des salles, pas des élus : elle prévoit une réutilisation libre, sauf adaptation, recadrage ou retouche soumis à accord écrit préalable. Cette dernière règle n'est pas confirmée pour les portraits de députés.
+  - Sénat : la page « Crédits photographiques » (https://www.senat.fr/credits-photographiques.html) indique que les photos proviennent des photographes du Sénat ou de banques d'images (Adobe Stock, Shutterstock) et que les autres contenus sont couverts par le droit d'auteur. Pour les questions de droits, elle renvoie à cellule-internet@senat.fr. La page des mentions légales (https://www.senat.fr/mentions-legales.html) indique que les travaux parlementaires ne sont couverts par aucun droit d'auteur : elle ne précise pas si cela vaut pour les photos.
+- **Obligations** :
+  - Attribution : non trouvée à la date de consultation pour les photos des deux sources (aucune obligation de crédit photo n'est mentionnée).
+  - Usage commercial : non trouvé à la date de consultation.
+  - AN (photothèque) : les photos ne doivent pas être modifiées ni recadrées sans accord écrit préalable. Condition relevée sur la photothèque libre, non confirmée pour les portraits de députés.
+  - Les photos d'agences (Adobe Stock, Shutterstock) ont leur propre licence, qui peut restreindre la copie. L'origine ne peut pas être identifiée photo par photo.
+- **Origine technique** (code, `packages/ingest`) :
+  - AN : `https://www.assemblee-nationale.fr/dyn/static/tribun/{législature}/photos/[carre/]{id}.jpg`, `{id}` sans le préfixe `PA`, dossier `carre/` pour les 16e et 17e législatures seulement (`src/sources/assemblee-nationale.ts`, `photoUrl()`).
+  - Sénat : `https://www.senat.fr/senimg/{nom}_{prenom}{matricule}_carre.jpg` en minuscules ASCII avec underscores (normalisation dans `senatSlug()`). URL reconstruite par convention, non garantie d'exister (`src/sources/senat.ts`, `photoUrl()`).
+- **Statut dans Élupedia** :
+  - `officials.photo_url` : URL d'origine (AN ou Sénat).
+  - `officials.s3_photo_url` : copie sur S3 (`elus/pp/<id>.jpg`, bucket `MAPS_S3_BUCKET`), écrite par `src/upsert/upload-photos.ts` (étape `photos`, `ingest:photos`). Ce script copie tout `photo_url` non nul, sans filtre par source : le périmètre réel est plus large que AN et Sénat (voir « À valider »).
+  - Le site affiche `s3_photo_url` en priorité, sinon `photo_url`. La copie S3 est donc une reproduction hébergée par Élupedia. La carte OG des fiches (`packages/site/src/pages/api/og/official/[slug].png.ts`) affiche la photo recadrée en carré de 240 px (`objectFit: 'cover'`).
+- **Consultations** (15/12/2026) :
+  - https://www.assemblee-nationale.fr/dyn/info-site (mentions légales AN)
+  - https://www.assemblee-nationale.fr/presse/photos.asp (photothèque libre AN)
+  - https://www.assemblee-nationale.fr/ (pied de page AN)
+  - https://data.assemblee-nationale.fr/licence-ouverte-open-licence (licence AN)
+  - https://www.senat.fr/credits-photographiques.html (crédits photos Sénat)
+  - https://www.senat.fr/mentions-legales.html (mentions légales Sénat)
+  - https://data.senat.fr/licence/ (licence données Sénat)
+  - Aucune de ces pages n'affiche de date de mise à jour.
+- **Données personnelles** : une photo est une donnée personnelle (image d'une personne identifiable). La base légale, le droit d'opposition et la procédure de retrait ne sont pas traités ici. La copie S3 n'est jamais rafraîchie (`docs/KNOWN-ISSUES.md`).
+- **À valider par Mathieu** :
+  - accord écrit ou licence à demander à l'AN (dim@assemblee-nationale.fr, relevée sur la photothèque libre ; communication@assemblee-nationale.fr, relevée sur les mentions légales) et au Sénat (cellule-internet@senat.fr), au regard de la copie S3 et du recadrage des cartes OG ;
+  - la section Wikidata ci-dessus affirme qu'Élupedia n'héberge pas les images Commons, ce que contredit le code : `upload-photos.ts` copie aussi les photos de maires (`mayor-photos.ts`) et du Parlement européen (`meps.ts`). À corriger ici ou par un ticket de restriction de `upload-photos`.
+
 ### Google Actualités (presse)
 
 - **Éditeur** : Google
@@ -252,26 +286,27 @@ Inventaire des sources de données utilisées par Elupedia et de leurs condition
 
 ## Résumé des obligations
 
-| Source               | Licence                  | Attribution        | Usage commercial      | Statut                |
-| -------------------- | ------------------------ | ------------------ | --------------------- | --------------------- |
-| Assemblée nationale  | Licence Ouverte 2.0      | Oui                | Autorisé              | ✅ active             |
-| HATVP                | Licence Ouverte 2.0      | Oui                | Autorisé              | ✅ active             |
-| Sénat                | Licence Ouverte 2.0      | Oui                | Autorisé              | ✅ active             |
-| Google Actualités    | RSS public               | N/A                | Titres + liens        | ✅ active             |
-| Wikidata/Commons     | CC0 / CC BY-SA           | Non / Oui          | Autorisé              | ✅ active             |
-| OpenStreetMap        | ODbL / CC BY-SA 2.0      | Oui                | Autorisé              | ✅ active             |
-| API Adresse          | Licence Ouverte 2.0      | Oui                | Autorisé              | ✅ active             |
-| CNCCFP               | Licence Ouverte 2.0      | Oui                | Autorisé              | ✅ active             |
-| Conseil constit.     | Domaine Public           | Non                | Autorisé              | ✅ active             |
-| INSEE                | Licence Ouverte 2.0      | Oui                | Autorisé              | ✅ active             |
-| data.gouv.fr (élec)  | Licence Ouverte 2.0      | Oui                | Autorisé              | ✅ active             |
-| Légion d'honneur     | Données publiques        | Oui                | Non précisé           | ✅ active             |
-| MaDada.fr            | Données publiques        | Oui                | Non précisé           | ✅ active             |
-| Google Fact Check    | Google APIs ToS          | N/A                | Métadonnées only      | ✅ active             |
-| Parlement européen   | CC BY 4.0                | Oui                | Autorisé              | ⏳ à câbler           |
-| Annuaires de groupes | Aucune (pages publiques) | Oui (page source)  | Liens + nom seulement | ✅ active (mensuel)   |
-| Font Awesome         | CC BY 4.0 (icônes)       | Oui                | Autorisé              | ✅ active             |
-| Sites de campagne    | Droit d'auteur           | Oui (extrait daté) | Courte citation       | ⏸ investigation M23T1 |
+| Source               | Licence                             | Attribution        | Usage commercial      | Statut                   |
+| -------------------- | ----------------------------------- | ------------------ | --------------------- | ------------------------ |
+| Assemblée nationale  | Licence Ouverte 2.0                 | Oui                | Autorisé              | ✅ active                |
+| HATVP                | Licence Ouverte 2.0                 | Oui                | Autorisé              | ✅ active                |
+| Sénat                | Licence Ouverte 2.0                 | Oui                | Autorisé              | ✅ active                |
+| Google Actualités    | RSS public                          | N/A                | Titres + liens        | ✅ active                |
+| Wikidata/Commons     | CC0 / CC BY-SA                      | Non / Oui          | Autorisé              | ✅ active                |
+| OpenStreetMap        | ODbL / CC BY-SA 2.0                 | Oui                | Autorisé              | ✅ active                |
+| API Adresse          | Licence Ouverte 2.0                 | Oui                | Autorisé              | ✅ active                |
+| CNCCFP               | Licence Ouverte 2.0                 | Oui                | Autorisé              | ✅ active                |
+| Conseil constit.     | Domaine Public                      | Non                | Autorisé              | ✅ active                |
+| INSEE                | Licence Ouverte 2.0                 | Oui                | Autorisé              | ✅ active                |
+| data.gouv.fr (élec)  | Licence Ouverte 2.0                 | Oui                | Autorisé              | ✅ active                |
+| Légion d'honneur     | Données publiques                   | Oui                | Non précisé           | ✅ active                |
+| MaDada.fr            | Données publiques                   | Oui                | Non précisé           | ✅ active                |
+| Google Fact Check    | Google APIs ToS                     | N/A                | Métadonnées only      | ✅ active                |
+| Parlement européen   | CC BY 4.0                           | Oui                | Autorisé              | ⏳ à câbler              |
+| Annuaires de groupes | Aucune (pages publiques)            | Oui (page source)  | Liens + nom seulement | ✅ active (mensuel)      |
+| Font Awesome         | CC BY 4.0 (icônes)                  | Oui                | Autorisé              | ✅ active                |
+| Photos élus AN/Sénat | Non trouvée (aucune licence nommée) | Non trouvée        | Non trouvé            | ⚠️ à valider par Mathieu |
+| Sites de campagne    | Droit d'auteur                      | Oui (extrait daté) | Courte citation       | ⏸ investigation M23T1    |
 
 ## Licence du code source
 
