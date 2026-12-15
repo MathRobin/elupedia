@@ -356,6 +356,43 @@ describe('Fiche élu — section liens extérieurs (#60)', () => {
       expect(content).toMatch(new RegExp(`^\\s+${platform}: \\{`, 'm'));
     }
   });
+
+  it('shows YouTube as a card, not a pill (#473)', () => {
+    const content = readFileSync(pagePath, 'utf-8');
+    // Le jeu de cartes doit contenir YouTube, sinon il retombe dans les pastilles.
+    expect(content).toMatch(/new Set\(\[[^\]]*'youtube'[^\]]*\]\)/);
+    // Carte : icône de marque Font Awesome, libellé, URL affichée sans protocole.
+    expect(content).toContain('fa-brands fa-youtube h-5 w-5');
+    expect(content).toContain("label: 'YouTube'");
+  });
+
+  it('sorts all grid cards, institutions included, by label in French order (#473)', () => {
+    const content = readFileSync(pagePath, 'utf-8');
+    // Les cartes institutionnelles (AN, Sénat, PE, mairie) et les cartes
+    // plateforme passent par une seule liste, triée avant le rendu.
+    expect(content).toContain(
+      "cardItems.sort((a, b) => a.label.localeCompare(b.label, 'fr'))",
+    );
+    expect(content).toContain("label: 'Assemblée nationale'");
+    expect(content).toContain("label: 'Sénat'");
+    expect(content).toContain("label: 'Parlement européen'");
+    expect(content).toContain("label: 'Mairie'");
+    // Le tri doit précéder le rendu, sinon l'ordre affiché reste celui des données.
+    const sortAt = content.indexOf('cardItems.sort(');
+    const renderAt = content.indexOf('cardItems.map(');
+    expect(sortAt).toBeGreaterThan(-1);
+    expect(renderAt).toBeGreaterThan(sortAt);
+    // Aucune carte institutionnelle ne doit encore être rendue en JSX hors de la liste.
+    expect(content).not.toMatch(
+      /\{deputy\.(anId|photoUrl|europarlId) && \(\s*<a/,
+    );
+    expect(content).not.toMatch(/\{maireOfficialLink && \(\s*<a/);
+  });
+
+  it('no longer lists YouTube as a text pill label (#473)', () => {
+    const content = readFileSync(pagePath, 'utf-8');
+    expect(content).not.toMatch(/^\s+youtube: 'YouTube',/m);
+  });
 });
 
 describe('Fiche élu — activité parlementaire (#62)', () => {
