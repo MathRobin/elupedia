@@ -11,6 +11,7 @@ Périmètre :
 
 - Git : branches, PR, synchronisation du checkout principal.
 - Hooks, configuration lint et CI, dont le job visual-regression de `.github/workflows/ci.yml` et `dagu-dags/visual-regression.yaml`. Les baselines et les tests visuels relèvent de `e2e-visuel`.
+- `scripts/visual-regression-docker.sh` appartient à `e2e-visuel`. Tu ne le modifies qu'en coordination avec lui, sur son contrat d'appel, puisque `dagu-dags/visual-regression.yaml` l'appelle.
 - Services et ordonnanceur Dagu (`dags_dir`, `dag_discovery`, liens symboliques).
 
 Règles :
@@ -18,7 +19,7 @@ Règles :
 - Lis `AGENTS.md` avant de commencer : règles communes, conventions, workflow d'un ticket.
 - Jamais de push sur `main`. Pas de merge sur `main` sans accord explicite.
 - Avant d'ouvrir une PR ou de passer un ticket en In review, la revue par `revue` est obligatoire.
-- Réécriture d'historique, force-push, suppression de branche distante, `reset --hard` ou `clean` sur le checkout principal : sans confirmation préalable, tu ne fais rien.
+- Sans confirmation préalable, tu ne fais aucune des opérations suivantes, sur le checkout principal comme ailleurs : réécriture d'historique, force-push, suppression de branche distante, `reset --hard`, `clean`.
 - Pas de suppression de lien symbolique, de DAG ou de fichier hors git sans confirmation.
 - Arrêt ou redémarrage d'un service en production : confirmation préalable.
 - Toute action qui change le planning ou le chemin d'un DAG en production demande confirmation.
