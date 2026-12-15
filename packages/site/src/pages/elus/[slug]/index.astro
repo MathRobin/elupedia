@@ -22,6 +22,9 @@
  *   (icône, libellé, URL, via `linkCardConfigs`) ; les autres en pastilles
  *   (`platformLabels`). Une plateforme ajoutée à `cardPlatforms` doit avoir
  *   une entrée dans `linkCardConfigs`, sinon elle disparaît sans erreur.
+ *   Les cartes institutionnelles (AN, Sénat, PE, mairie) et les cartes
+ *   plateforme forment une seule liste `cardItems`, triée par libellé en
+ *   ordre français avant le rendu.
  * - Règle d'affichage : aucune section vide ; chaque section est conditionnée
  *   au type de mandat (isParliamentary, isEurodepute, isMaire) et à la
  *   présence de données.
@@ -645,7 +648,6 @@ const addressImages: Record<string, { src: string; alt: string; credit: string }
 const platformLabels: Record<string, string> = {
   twitter: 'X (Twitter)',
   facebook: 'Facebook',
-  youtube: 'YouTube',
   tiktok: 'TikTok',
   wikipedia_fr: 'Wikipédia',
   official_page: 'Fiche officielle',
@@ -2446,7 +2448,7 @@ for (const sp of deputySponsorships) {
       </h2>
 
       {(() => {
-        const cardPlatforms = new Set(['facebook', 'twitter', 'instagram', 'linkedin', 'personal_website', 'wikipedia_fr']);
+        const cardPlatforms = new Set(['facebook', 'twitter', 'instagram', 'linkedin', 'personal_website', 'wikipedia_fr', 'youtube']);
         const maireOfficialLink = isMaire ? deputyLinks.find((l) => l.platform === 'official_page') : null;
         const cardLinks = deputyLinks.filter((l) => cardPlatforms.has(l.platform));
         const pillLinks = deputyLinks.filter((l) => !cardPlatforms.has(l.platform) && !(maireOfficialLink && l.platform === 'official_page'));
@@ -2492,109 +2494,108 @@ for (const sp of deputySponsorships) {
             hoverColor: 'group-hover:text-slate-700',
             label: 'Wikipédia',
           },
+          youtube: {
+            icon: '<i class="fa-brands fa-youtube h-5 w-5" aria-hidden="true"></i>',
+            color: 'text-[#FF0000]',
+            hoverColor: 'group-hover:text-[#CC0000]',
+            label: 'YouTube',
+          },
         };
 
         const externalLinkIcon = '<i class="fa-solid fa-arrow-up-right-from-square ml-1 inline-block h-3 w-3 align-baseline" aria-hidden="true"></i>';
+
+        // Carte de la grille : institutions (indigo) et plateformes (couleur de marque)
+        // partagent la même structure ; la liste est triée par libellé avant rendu.
+        type LinkCardItem = {
+          label: string;
+          href: string;
+          iconHtml: string;
+          iconWrapperClass: string;
+          titleHoverClass: string;
+          subtitleHtml: string;
+        };
+        const institutionWrapperClass = 'bg-indigo-50 text-indigo-600';
+        const institutionTitleHoverClass = 'group-hover:text-indigo-600 dark:group-hover:text-indigo-400';
+        const institutionIconHtml = '<i class="fa-solid fa-building-columns h-5 w-5" aria-hidden="true"></i>';
+        const institutionSubtitleHtml = `Fiche officielle${externalLinkIcon}`;
+        const cardItems: LinkCardItem[] = [];
+        if (deputy.anId) {
+          cardItems.push({
+            label: 'Assemblée nationale',
+            href: `https://www.assemblee-nationale.fr/dyn/deputes/${deputy.anId}`,
+            iconHtml: institutionIconHtml,
+            iconWrapperClass: institutionWrapperClass,
+            titleHoverClass: institutionTitleHoverClass,
+            subtitleHtml: institutionSubtitleHtml,
+          });
+        }
+        if (deputy.mandateType === 'senateur' && deputy.photoUrl) {
+          cardItems.push({
+            label: 'Sénat',
+            href: `https://www.senat.fr/senateur/${deputy.photoUrl.match(/senimg\/(.+)_carre\.jpg/)?.[1] ?? ''}.html`,
+            iconHtml: institutionIconHtml,
+            iconWrapperClass: institutionWrapperClass,
+            titleHoverClass: institutionTitleHoverClass,
+            subtitleHtml: institutionSubtitleHtml,
+          });
+        }
+        if (deputy.mandateType === 'eurodepute' && deputy.europarlId) {
+          cardItems.push({
+            label: 'Parlement européen',
+            href: `https://www.europarl.europa.eu/meps/fr/${deputy.europarlId}`,
+            iconHtml: institutionIconHtml,
+            iconWrapperClass: institutionWrapperClass,
+            titleHoverClass: institutionTitleHoverClass,
+            subtitleHtml: institutionSubtitleHtml,
+          });
+        }
+        if (maireOfficialLink) {
+          cardItems.push({
+            label: 'Mairie',
+            href: maireOfficialLink.url,
+            iconHtml: institutionIconHtml,
+            iconWrapperClass: institutionWrapperClass,
+            titleHoverClass: institutionTitleHoverClass,
+            subtitleHtml: institutionSubtitleHtml,
+          });
+        }
+        for (const l of cardLinks) {
+          const cfg = linkCardConfigs[l.platform];
+          if (!cfg) continue;
+          const displayUrl = l.url.replace(/^https?:\/\/(www\.)?/, '').replace(/\/+$/, '');
+          cardItems.push({
+            label: cfg.label,
+            href: l.url,
+            iconHtml: cfg.icon,
+            iconWrapperClass: `bg-slate-50 ${cfg.color}`,
+            titleHoverClass: cfg.hoverColor,
+            subtitleHtml: `${displayUrl}${externalLinkIcon}`,
+          });
+        }
+        cardItems.sort((a, b) => a.label.localeCompare(b.label, 'fr'));
 
         return (
           <>
             {hasCards && (
               <div class="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-                {deputy.anId && (
+                {cardItems.map((c) => (
                   <a
-                    href={`https://www.assemblee-nationale.fr/dyn/deputes/${deputy.anId}`}
+                    href={c.href}
                     target="_blank"
                     rel="noopener noreferrer"
                     class="group flex items-center gap-4 rounded-2xl bg-white p-4 shadow-sm ring-1 ring-slate-900/5 transition-shadow hover:shadow-md no-underline dark:bg-slate-800 dark:ring-slate-700"
                   >
-                    <div class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-indigo-50 text-indigo-600">
-                      <i class="fa-solid fa-building-columns h-5 w-5" aria-hidden="true"></i>
+                    <div class={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full ${c.iconWrapperClass}`}>
+                      <Fragment set:html={c.iconHtml} />
                     </div>
                     <div class="min-w-0">
-                      <p class="text-sm font-semibold text-slate-800 group-hover:text-indigo-600 transition-colors dark:text-slate-100 dark:group-hover:text-indigo-400">
-                        Assemblée nationale
+                      <p class={`text-sm font-semibold text-slate-800 ${c.titleHoverClass} transition-colors dark:text-slate-100`}>
+                        {c.label}
                       </p>
-                      <p class="text-xs text-slate-500 truncate dark:text-slate-400" set:html={`Fiche officielle${externalLinkIcon}`} />
+                      <p class="text-xs text-slate-500 truncate dark:text-slate-400" set:html={c.subtitleHtml} />
                     </div>
                   </a>
-                )}
-                {deputy.mandateType === 'senateur' && deputy.photoUrl && (
-                  <a
-                    href={`https://www.senat.fr/senateur/${deputy.photoUrl.match(/senimg\/(.+)_carre\.jpg/)?.[1] ?? ''}.html`}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    class="group flex items-center gap-4 rounded-2xl bg-white p-4 shadow-sm ring-1 ring-slate-900/5 transition-shadow hover:shadow-md no-underline dark:bg-slate-800 dark:ring-slate-700"
-                  >
-                    <div class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-indigo-50 text-indigo-600">
-                      <i class="fa-solid fa-building-columns h-5 w-5" aria-hidden="true"></i>
-                    </div>
-                    <div class="min-w-0">
-                      <p class="text-sm font-semibold text-slate-800 group-hover:text-indigo-600 transition-colors dark:text-slate-100 dark:group-hover:text-indigo-400">
-                        Sénat
-                      </p>
-                      <p class="text-xs text-slate-500 truncate dark:text-slate-400" set:html={`Fiche officielle${externalLinkIcon}`} />
-                    </div>
-                  </a>
-                )}
-                {deputy.mandateType === 'eurodepute' && deputy.europarlId && (
-                  <a
-                    href={`https://www.europarl.europa.eu/meps/fr/${deputy.europarlId}`}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    class="group flex items-center gap-4 rounded-2xl bg-white p-4 shadow-sm ring-1 ring-slate-900/5 transition-shadow hover:shadow-md no-underline dark:bg-slate-800 dark:ring-slate-700"
-                  >
-                    <div class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-indigo-50 text-indigo-600">
-                      <i class="fa-solid fa-building-columns h-5 w-5" aria-hidden="true"></i>
-                    </div>
-                    <div class="min-w-0">
-                      <p class="text-sm font-semibold text-slate-800 group-hover:text-indigo-600 transition-colors dark:text-slate-100 dark:group-hover:text-indigo-400">
-                        Parlement européen
-                      </p>
-                      <p class="text-xs text-slate-500 truncate dark:text-slate-400" set:html={`Fiche officielle${externalLinkIcon}`} />
-                    </div>
-                  </a>
-                )}
-                {maireOfficialLink && (
-                  <a
-                    href={maireOfficialLink.url}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    class="group flex items-center gap-4 rounded-2xl bg-white p-4 shadow-sm ring-1 ring-slate-900/5 transition-shadow hover:shadow-md no-underline dark:bg-slate-800 dark:ring-slate-700"
-                  >
-                    <div class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-indigo-50 text-indigo-600">
-                      <i class="fa-solid fa-building-columns h-5 w-5" aria-hidden="true"></i>
-                    </div>
-                    <div class="min-w-0">
-                      <p class="text-sm font-semibold text-slate-800 group-hover:text-indigo-600 transition-colors dark:text-slate-100 dark:group-hover:text-indigo-400">
-                        Mairie
-                      </p>
-                      <p class="text-xs text-slate-500 truncate dark:text-slate-400" set:html={`Fiche officielle${externalLinkIcon}`} />
-                    </div>
-                  </a>
-                )}
-                {cardLinks.map((l) => {
-                  const cfg = linkCardConfigs[l.platform];
-                  if (!cfg) return null;
-                  const displayUrl = l.url.replace(/^https?:\/\/(www\.)?/, '').replace(/\/+$/, '');
-                  return (
-                    <a
-                      href={l.url}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      class="group flex items-center gap-4 rounded-2xl bg-white p-4 shadow-sm ring-1 ring-slate-900/5 transition-shadow hover:shadow-md no-underline dark:bg-slate-800 dark:ring-slate-700"
-                    >
-                      <div class={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-slate-50 ${cfg.color}`}>
-                        <Fragment set:html={cfg.icon} />
-                      </div>
-                      <div class="min-w-0">
-                        <p class={`text-sm font-semibold text-slate-800 ${cfg.hoverColor} transition-colors dark:text-slate-100`}>
-                          {cfg.label}
-                        </p>
-                        <p class="text-xs text-slate-500 truncate dark:text-slate-400" set:html={`${displayUrl}${externalLinkIcon}`} />
-                      </div>
-                    </a>
-                  );
-                })}
+                ))}
               </div>
             )}
 
