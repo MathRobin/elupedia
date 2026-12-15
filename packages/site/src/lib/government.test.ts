@@ -107,6 +107,9 @@ describe('officialHref', () => {
     expect(officialHref({ slug: null, officialId: 'uuid-1' })).toBe(
       '/elus/uuid-1',
     );
+    expect(officialHref({ slug: '', officialId: 'uuid-1' })).toBe(
+      '/elus/uuid-1',
+    );
   });
 });
 
@@ -147,6 +150,7 @@ describe('contrat de la page /gouvernement et de la navigation', () => {
   it('lit les mandats gouvernementaux et n’affiche que ceux sans fin', () => {
     expect(pageSource).toMatch(/endDate: mandates\.endDate/);
     expect(pageSource).toMatch(/r\.endDate === null/);
+    expect(pageSource).toMatch(/latestUpdatedAt\(allRows\)/);
     expect(pageSource).toMatch(
       /inArray\(\s*mandates\.type,\s*\[\s*\.\.\.GOVERNMENT_MANDATE_TYPES\s*\]\s*\)/,
     );

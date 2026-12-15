@@ -47,7 +47,7 @@ export function governmentRoleLabel(type: string): string {
 export function officialHref(
   row: Pick<GovernmentMandateRow, 'slug' | 'officialId'>,
 ): string {
-  return `/elus/${row.slug ?? row.officialId}`;
+  return `/elus/${row.slug || row.officialId}`;
 }
 
 /**
@@ -63,8 +63,10 @@ export function sortGovernmentMandates<
   const rank = (type: string) =>
     GOVERNMENT_ROLE_ORDER[type] ?? Number.POSITIVE_INFINITY;
   return [...rows].sort((a, b) => {
-    const byRole = rank(a.type) - rank(b.type);
-    if (byRole !== 0) return byRole;
+    // Pas de soustraction : Infinity - Infinity donnerait NaN pour deux types hors liste.
+    const ra = rank(a.type);
+    const rb = rank(b.type);
+    if (ra !== rb) return ra < rb ? -1 : 1;
     const byLastName = a.lastName.localeCompare(b.lastName, 'fr');
     if (byLastName !== 0) return byLastName;
     const byFirstName = a.firstName.localeCompare(b.firstName, 'fr');
