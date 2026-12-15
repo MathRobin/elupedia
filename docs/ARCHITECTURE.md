@@ -281,7 +281,7 @@ Photos existantes (`mayor-photos`), coordonnées GPS déjà géocodées, `an_uid
 
 ### Site : conventions à connaître
 
-- **Rendu** : pages statiques (accueil, `/elus`, `/votes`, glossaire, pages légales) vs SSR avec `Cache-Control: s-maxage=3600, stale-while-revalidate=86400` (fiche élu, embed, scrutin, commission, élections). Les fiches élus acceptent un slug **ou** un UUID ; la comparaison à `officials.id` n'a lieu que si la valeur a la forme d'un UUID.
+- **Rendu** : pages statiques (accueil, `/elus`, `/votes`, glossaire, pages légales) vs SSR avec `Cache-Control: s-maxage=3600, stale-while-revalidate=86400` (fiche élu, embed, scrutin, commission, élections, `/gouvernement`). La page `/gouvernement` lit les mandats des types gouvernementaux, n'affiche que ceux sans fin (`end_date IS NULL`), sans déduction ; sa date de mise à jour est le max de `mandates.updated_at` de tous ces mandats, fins incluses. Les fiches élus acceptent un slug **ou** un UUID ; la comparaison à `officials.id` n'a lieu que si la valeur a la forme d'un UUID.
 - **Directives `client:*`** : `client:load` pour l'interactif visible immédiatement, `client:idle` pour les tiroirs fermés par défaut, rien pour les SVG/HTML statiques (`JurisdictionMap`, `GlossaryExampleCard`).
 - **Hydratation** : un composant qui lit `window`/l'URL doit faire son premier rendu sans la lire puis se synchroniser dans un effet (modèle : `OfficialsList`).
 - **Événements DOM entre pages Astro et îlots React** : `open-question-detail`, `open-interest-detail`, `open-madada-drawer` (sur `window`, émis par la fiche élu) ; `dept-filter` (sur `document`, émis par `FranceDepartmentMap`, consommé par `scrutins/[id].astro`).
