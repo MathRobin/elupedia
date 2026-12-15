@@ -74,11 +74,11 @@ describe('PublishedLinkIcons', () => {
     expect(iconClassFor('twitter')).toBe('fa-brands fa-x-twitter');
     expect(iconClassFor('facebook')).toBe('fa-brands fa-facebook');
     expect(iconClassFor('linkedin')).toBe('fa-brands fa-linkedin');
+    expect(iconClassFor('wikipedia_fr')).toBe('fa-brands fa-wikipedia-w');
   });
 
   it('prend l’icône de lien générique pour les autres plateformes', () => {
     for (const platform of [
-      'wikipedia_fr',
       'official_page',
       'personal_website',
       'madada',

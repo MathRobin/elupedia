@@ -30,9 +30,10 @@ const platformIconClasses: Readonly<Record<string, string>> = {
   twitter: 'fa-brands fa-x-twitter',
   facebook: 'fa-brands fa-facebook',
   linkedin: 'fa-brands fa-linkedin',
+  wikipedia_fr: 'fa-brands fa-wikipedia-w',
 };
 
-/** Icône de repli : Wikipédia, fiche officielle, site personnel, MaDada… */
+/** Icône de repli : fiche officielle, site personnel, MaDada… */
 const FALLBACK_ICON_CLASS = 'fa-solid fa-link';
 
 /**
