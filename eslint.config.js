@@ -14,6 +14,9 @@ export default tseslint.config(
       '**/public/',
       'packages/shorts/out/',
       'packages/book/out/',
+      // Worktrees Claude Code (copies du dépôt) : sans cette exclusion, ESLint
+      // lint les copies et échoue sur tsconfigRootDir.
+      '.claude/**',
     ],
   },
   js.configs.recommended,
