@@ -78,7 +78,7 @@ Inventaire des sources de données utilisées par Elupedia et de leurs condition
   - Aucune de ces pages n'affiche de date de mise à jour.
 - **Données personnelles** : une photo est une donnée personnelle (image d'une personne identifiable). La base légale, le droit d'opposition et la procédure de retrait ne sont pas traités ici. La copie S3 n'est jamais rafraîchie (`docs/KNOWN-ISSUES.md`).
 - **À valider par Mathieu** :
-  - accord écrit ou licence à demander à l'AN (dim@assemblee-nationale.fr, communication@assemblee-nationale.fr) et au Sénat (cellule-internet@senat.fr), au regard de la copie S3 et du recadrage des cartes OG ;
+  - accord écrit ou licence à demander à l'AN (dim@assemblee-nationale.fr, relevée sur la photothèque libre ; communication@assemblee-nationale.fr, relevée sur les mentions légales) et au Sénat (cellule-internet@senat.fr), au regard de la copie S3 et du recadrage des cartes OG ;
   - la section Wikidata ci-dessus affirme qu'Élupedia n'héberge pas les images Commons, ce que contredit le code : `upload-photos.ts` copie aussi les photos de maires (`mayor-photos.ts`) et du Parlement européen (`meps.ts`). À corriger ici ou par un ticket de restriction de `upload-photos`.
 
 ### Google Actualités (presse)
