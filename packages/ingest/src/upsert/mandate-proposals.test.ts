@@ -1,4 +1,5 @@
 import { describe, it, expect } from 'vitest';
+import { PgDialect } from 'drizzle-orm/pg-core';
 import { mandateProposals } from '@elupedia/shared';
 import {
   closureProposal,
@@ -18,6 +19,7 @@ function fakeDb(conflicts: boolean[]) {
     target: unknown;
     values: Record<string, unknown>;
     set?: Record<string, unknown>;
+    where?: unknown;
   }[] = [];
   let i = 0;
   const result = (conflict: boolean) => ({
@@ -33,12 +35,14 @@ function fakeDb(conflicts: boolean[]) {
         onConflictDoUpdate: (opts: {
           target: unknown;
           set: Record<string, unknown>;
+          setWhere: unknown;
         }) => {
           calls.push({
             mode: 'update',
             target: opts.target,
             values,
             set: opts.set,
+            where: opts.setWhere,
           });
           return result(conflicts[i++] ?? false);
         },
@@ -47,6 +51,8 @@ function fakeDb(conflicts: boolean[]) {
   };
   return { db, calls };
 }
+
+const dialect = new PgDialect();
 
 const mandate = {
   id: 'mandate-1',
@@ -123,6 +129,12 @@ describe('mandate-proposals', () => {
     expect(await insertMandateProposals(db as never, [p])).toBe(1);
     expect(calls[0].mode).toBe('update');
     expect(calls[0].set).toMatchObject({ proposedDate: '2026-02-21' });
+    // Écriture seulement si la date ou le motif change, et jamais sur une décision.
+    const rendered = dialect.sqlToQuery(calls[0].where as never);
+    expect(rendered.sql).toContain('"status"');
+    expect(rendered.sql).toContain('is distinct from excluded.proposed_date');
+    expect(rendered.sql).toContain('is distinct from excluded.reason');
+    expect(rendered.sql).toContain("= 'pending'");
   });
 
   it('an absence closure never replaces an existing proposal (ignore on conflict)', async () => {

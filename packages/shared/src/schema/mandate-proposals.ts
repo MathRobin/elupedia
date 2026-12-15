@@ -11,10 +11,11 @@
  * L'ingestion n'écrit jamais dans `mandates` pour ces cas : `mandates` ne change
  * que si Mathieu accepte la proposition (ticket de la page admin, à venir).
  *
- * Idempotence : une seule proposition par (`kind`, `mandate_id`), quel que soit
- * son statut. Une proposition en attente n'est donc pas doublée, et une
- * proposition refusée n'est pas reproposée. Les insertions se font avec
- * `onConflictDoNothing` sur cette clé.
+ * Idempotence : une seule proposition par (`kind`, `mandate_id`). Une proposition
+ * de fermeture pour absence ou de réouverture n'est pas réécrite (`onConflictDoNothing`),
+ * quel que soit son statut. Une fin publiée remplace la proposition de fermeture
+ * en attente seulement si sa date ou son motif change ; une proposition décidée
+ * n'est jamais modifiée.
  *
  * `status` : `pending` (défaut), `accepted`, `rejected`. Varchar libre, pas un
  * enum Postgres. `decided_by` : identifiant de l'administrateur qui a décidé

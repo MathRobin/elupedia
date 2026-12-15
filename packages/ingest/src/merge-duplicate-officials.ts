@@ -80,8 +80,7 @@ export const NATURAL_KEYS: Record<string, readonly string[]> = {
   candidates: ['election_id'],
   // Propositions gouvernementales (#475) : une par mandat visé. Une proposition
   // qui vise un mandat supprimé comme doublon bloquerait cette suppression (clé
-  // étrangère sans cascade) ; les propositions sont peu nombreuses, à vérifier
-  // au dry-run avant --apply.
+  // étrangère sans cascade) : la paire est alors ignorée (blockingProposalCount).
   mandate_proposals: ['kind', 'mandate_id'],
 };
 

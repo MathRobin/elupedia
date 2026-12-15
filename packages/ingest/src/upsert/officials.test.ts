@@ -1,3 +1,4 @@
+import { endDateProposal } from './mandate-proposals.js';
 import { describe, it, expect } from 'vitest';
 import type { Depute } from '../sources/assemblee-nationale.js';
 
@@ -663,6 +664,58 @@ describe('upsertOfficials — propositions gouvernementales (#475)', () => {
     expect(inserts).toHaveLength(0);
     expect(updates).toHaveLength(0);
   });
+
+  it.each([
+    ['pending with the same date and reason', 'pending', '2026-02-21', true],
+    ['pending with another date', 'pending', '2026-03-01', false],
+    ['rejected', 'rejected', '2026-02-21', true],
+    ['accepted', 'accepted', '2026-02-21', true],
+  ])(
+    'dry-run marks an end-date proposal as already written only when the write would change nothing (%s)',
+    async (_label, status, storedDate, expected) => {
+      const reason = endDateProposal(
+        'official-gov',
+        ministreOuvert,
+        '2026-02-21',
+        '2026-12-15',
+      ).reason;
+      const { db } = createQueueMockDb([
+        [{ id: 'official-gov', anId: 'PA721134' }],
+        [{ ...ministreOuvert, officialId: 'official-gov' }],
+        [
+          {
+            kind: 'closure',
+            mandateId: 'mandate-ministre',
+            status,
+            proposedDate: storedDate,
+            reason,
+          },
+        ],
+      ]);
+      const deputeFin: Depute = {
+        ...deputeSansMinistere,
+        allMandates: [
+          {
+            type: 'ministre',
+            nom_circo: '',
+            num_deptmt: '',
+            num_circo: 0,
+            mandat_debut: '2025-10-13',
+            mandat_fin: '2026-02-21',
+            intitule: 'Ministre de l’économie',
+          },
+        ],
+      };
+      const { planGovernmentProposals } = await import('./officials.js');
+      const plan = await planGovernmentProposals(
+        db as never,
+        [deputeFin],
+        '2026-12-15',
+      );
+      expect(plan).toHaveLength(1);
+      expect(plan[0].alreadyProposed).toBe(expected);
+    },
+  );
 
   it('dry-run ignores an official whose anId is absent from the source', async () => {
     const { db } = createQueueMockDb([

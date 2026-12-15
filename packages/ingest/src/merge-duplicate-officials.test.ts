@@ -155,7 +155,19 @@ describe('mergeDuplicateOfficials', () => {
     });
     expect(summary.skipped).toBe(1);
     expect(summary.pairs).toBe(0);
-    expect(statements.some((s) => s.startsWith('delete from officials'))).toBe(
+    expect(statements.some((s) => /^\s*(delete|update|insert)/.test(s))).toBe(
+      false,
+    );
+  });
+
+  it('in dry-run, skips the blocked pair and writes nothing either', async () => {
+    const { db, statements } = createMockDb(cadicPair, 1);
+    const summary = await mergeDuplicateOfficials(db as never, {
+      dryRun: true,
+    });
+    expect(summary.skipped).toBe(1);
+    expect(summary.pairs).toBe(0);
+    expect(statements.some((s) => /^\s*(delete|update|insert)/.test(s))).toBe(
       false,
     );
   });

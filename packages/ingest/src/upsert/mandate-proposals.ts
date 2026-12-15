@@ -3,15 +3,17 @@
  * la table `mandate_proposals`. Appelée par `upsert/officials.ts` pour chaque
  * élu présent dans le jeu AN, avec les résultats de `government-closure.ts`.
  *
- * Idempotence : `onConflictDoNothing` sur (kind, mandate_id), clé unique de la
- * table. Une proposition déjà présente, quel que soit son statut, n'est pas
- * réécrite : pas de doublon en attente, pas de nouvelle proposition après un refus.
+ * Idempotence : une seule proposition par (kind, mandate_id), clé unique de la
+ * table. Une fermeture pour absence ou une réouverture n'est pas réécrite si la
+ * proposition existe, quel que soit son statut (`onConflictDoNothing`). Une fin
+ * publiée (`replacePending`) met à jour la proposition en attente seulement si
+ * sa date ou son motif change ; une proposition décidée n'est jamais modifiée.
  *
  * Tables écrites : `mandate_proposals` uniquement. Aucune écriture dans `mandates`.
  * Source : l'AN (jeu AMO30 de la 17e législature), voir `sources/assemblee-nationale.ts`.
  */
 import { type NeonHttpDatabase } from 'drizzle-orm/neon-http';
-import { eq, sql } from 'drizzle-orm';
+import { sql } from 'drizzle-orm';
 import { mandateProposals, type MandateProposalKind } from '@elupedia/shared';
 import type { ExistingMandate } from './mandate-match.js';
 
@@ -30,8 +32,8 @@ export interface MandateProposalInput {
   reason: string;
   snapshotDate: string;
   /**
-   * Vrai : une proposition déjà en attente sur le même mandat (quelle que soit
-   * sa nature) est remplacée par celle-ci. Sert à la fin publiée, plus précise
+   * Vrai : une proposition en attente de fermeture sur le même mandat est
+   * remplacée par celle-ci (date et motif), si l'un des deux change. Sert à la fin publiée, plus précise
    * qu'une fermeture pour absence. Une proposition déjà décidée n'est pas touchée.
    */
   replacePending?: boolean;
@@ -139,7 +141,7 @@ export async function insertMandateProposals(
                 snapshotDate: p.snapshotDate,
                 updatedAt: sql`now()`,
               },
-              where: eq(mandateProposals.status, 'pending'),
+              setWhere: sql`${mandateProposals.status} = 'pending' and (${mandateProposals.proposedDate} is distinct from excluded.proposed_date or ${mandateProposals.reason} is distinct from excluded.reason)`,
             })
         : db
             .insert(mandateProposals)

@@ -351,6 +351,29 @@ export async function upsertOfficials(
   return results;
 }
 
+/**
+ * Une fin publiée est déjà écrite si la proposition existante est décidée, ou en
+ * attente avec la même date et le même motif : l'upsert ne la réécrit pas.
+ */
+function endDateAlreadyWritten(
+  existing:
+    { status: string; proposedDate: string | null; reason: string } | undefined,
+  officialId: string,
+  mandate: ExistingMandate,
+  proposedDate: string,
+  runDate: string,
+): boolean {
+  if (!existing) return false;
+  if (existing.status !== 'pending') return true;
+  const reason = endDateProposal(
+    officialId,
+    mandate,
+    proposedDate,
+    runDate,
+  ).reason;
+  return existing.proposedDate === proposedDate && existing.reason === reason;
+}
+
 /** Une proposition gouvernementale que le prochain run écrirait. */
 export interface PlannedGovernmentProposal {
   kind: 'closure' | 'opening';
@@ -361,7 +384,11 @@ export interface PlannedGovernmentProposal {
   startDate: string;
   /** Date proposée (fermeture) ; null pour une réouverture. */
   proposedDate: string | null;
-  /** Vrai si une proposition existe déjà pour ce mandat (quel que soit son statut). */
+  /**
+   * Vrai si l'écriture ne changerait rien pour ce mandat : fermeture pour absence
+   * ou réouverture existantes (tous statuts) ; fin publiée déjà décidée, ou en
+   * attente avec la même date et le même motif.
+   */
   alreadyProposed: boolean;
 }
 
@@ -410,10 +437,12 @@ export async function planGovernmentProposals(
       kind: mandateProposals.kind,
       mandateId: mandateProposals.mandateId,
       status: mandateProposals.status,
+      proposedDate: mandateProposals.proposedDate,
+      reason: mandateProposals.reason,
     })
     .from(mandateProposals);
-  const proposedStatus = new Map(
-    proposalRows.map((p) => [`${p.kind}:${p.mandateId}`, p.status]),
+  const proposedRows = new Map(
+    proposalRows.map((p) => [`${p.kind}:${p.mandateId}`, p]),
   );
 
   const plan: PlannedGovernmentProposal[] = [];
@@ -443,7 +472,7 @@ export async function planGovernmentProposals(
         mandateType: r.type,
         startDate: r.startDate,
         proposedDate: runDate,
-        alreadyProposed: proposedStatus.has(`closure:${r.id}`),
+        alreadyProposed: proposedRows.has(`closure:${r.id}`),
       });
     }
     for (const e of changes.endDates) {
@@ -456,11 +485,13 @@ export async function planGovernmentProposals(
         mandateType: r.type,
         startDate: r.startDate,
         proposedDate: e.proposedDate,
-        // Une fin publiée remplace une proposition en attente : seule une
-        // proposition déjà décidée la rend « déjà proposée ».
-        alreadyProposed:
-          proposedStatus.has(`closure:${r.id}`) &&
-          proposedStatus.get(`closure:${r.id}`) !== 'pending',
+        alreadyProposed: endDateAlreadyWritten(
+          proposedRows.get(`closure:${r.id}`),
+          officialId,
+          r,
+          e.proposedDate,
+          runDate,
+        ),
       });
     }
     for (const r of changes.openings) {
@@ -472,7 +503,7 @@ export async function planGovernmentProposals(
         mandateType: r.type,
         startDate: r.startDate,
         proposedDate: null,
-        alreadyProposed: proposedStatus.has(`opening:${r.id}`),
+        alreadyProposed: proposedRows.has(`opening:${r.id}`),
       });
     }
   }
