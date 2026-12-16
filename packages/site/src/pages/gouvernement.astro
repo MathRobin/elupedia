@@ -31,7 +31,7 @@
 import BaseLayout from '../layouts/BaseLayout.astro';
 import { getDb } from '../lib/db.js';
 import { officials, mandates, GOVERNMENT_MANDATE_TYPES } from '@elupedia/shared';
-import { eq, inArray } from 'drizzle-orm';
+import { and, eq, inArray } from 'drizzle-orm';
 import {
   formatIsoDateFr,
   formatTimestampFr,
@@ -71,7 +71,12 @@ try {
     })
     .from(mandates)
     .innerJoin(officials, eq(officials.id, mandates.officialId))
-    .where(inArray(mandates.type, [...GOVERNMENT_MANDATE_TYPES]));
+    .where(
+      and(
+        inArray(mandates.type, [...GOVERNMENT_MANDATE_TYPES]),
+        eq(mandates.erroneous, false),
+      ),
+    );
   rows = allRows.filter((r) => r.endDate === null);
 } catch (e) {
   loadError = true;

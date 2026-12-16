@@ -13,6 +13,9 @@
  * enum Postgres. `department` porte toujours un libellé de
  * `DEPARTMENT_CODES` (clé du filtre « Département » du site), y compris
  * la constante « Français établis hors de France ».
+ *
+ * `erroneous` (#487) : vrai pour un mandat jugé erroné par `mandate_corrections`
+ * (information_fausse) ; ces lignes sont exclues de tous les affichages publics.
  */
 import {
   pgTable,
@@ -20,6 +23,7 @@ import {
   varchar,
   date,
   integer,
+  boolean,
   timestamp,
   uniqueIndex,
 } from 'drizzle-orm/pg-core';
@@ -56,6 +60,9 @@ export const mandates = pgTable(
     // prévu mais jamais renseigné par l'ingestion actuelle (seule l'API
     // /api/commune/[code] le lit).
     parentCommuneCode: varchar('parent_commune_code', { length: 10 }),
+    // Mandat jugé erroné par une décision `information_fausse` de
+    // `mandate_corrections` (#487) : conservé, exclu des affichages publics.
+    erroneous: boolean('erroneous').notNull().default(false),
     updatedAt: timestamp('updated_at', { withTimezone: true })
       .defaultNow()
       .notNull(),

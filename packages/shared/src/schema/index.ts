@@ -27,6 +27,11 @@ export {
   type MandateProposalKind,
   type MandateProposalStatus,
 } from './mandate-proposals.js';
+export {
+  mandateCorrections,
+  MANDATE_CORRECTION_DECISIONS,
+  type MandateCorrectionDecision,
+} from './mandate-corrections.js';
 export { affiliations } from './affiliations.js';
 export {
   interests,

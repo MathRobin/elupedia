@@ -58,6 +58,7 @@ export const GET: APIRoute = async ({ params }) => {
           eq(mandates.parentCommuneCode, code),
         ),
         isNull(mandates.endDate),
+        eq(mandates.erroneous, false),
       ),
     );
 
@@ -104,6 +105,7 @@ export const GET: APIRoute = async ({ params }) => {
             inArray(mandates.officialId, ids),
             eq(mandates.type, 'depute'),
             isNull(mandates.endDate),
+            eq(mandates.erroneous, false),
           ),
         );
     }

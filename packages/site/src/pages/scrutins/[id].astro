@@ -75,7 +75,7 @@ const officialMap = new Map(officialRows.map((o) => [o.id, o]));
 // Mandat en vigueur à la date du scrutin (et non le mandat en cours) : un
 // scrutin de 2018 doit donner la circonscription de 2018.
 const mandateRows = officialIds.length > 0
-  ? await db.select({ officialId: mandates.officialId, politicalGroup: mandates.politicalGroup, department: mandates.department }).from(mandates).where(and(inArray(mandates.officialId, officialIds), eq(mandates.type, voterMandateType), lte(mandates.startDate, ballot.date), or(isNull(mandates.endDate), gte(mandates.endDate, ballot.date))))
+  ? await db.select({ officialId: mandates.officialId, politicalGroup: mandates.politicalGroup, department: mandates.department }).from(mandates).where(and(inArray(mandates.officialId, officialIds), eq(mandates.erroneous, false), eq(mandates.type, voterMandateType), lte(mandates.startDate, ballot.date), or(isNull(mandates.endDate), gte(mandates.endDate, ballot.date))))
   : [];
 const mandateMap = new Map(mandateRows.map((m) => [m.officialId, m]));
 

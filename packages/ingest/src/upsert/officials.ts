@@ -26,6 +26,10 @@
  * publiée quand la source publie la fin d'un mandat ouvert rapproché, réouverture
  * d'un mandat clos que la source publie en cours. `planGovernmentProposals` fait le
  * même calcul en lecture seule (dry-run, `ingest:an:gov-proposals`).
+ *
+ * Corrections (#487) : les mandats corrigés (`mandate_corrections`) et les lignes
+ * source qui leur correspondent sont retirés en amont (`upsert/mandate-corrections.ts`,
+ * `loadCorrectionGuards`) : rien n'est recréé, rouvert ni reproposé.
  */
 import { type NeonHttpDatabase } from 'drizzle-orm/neon-http';
 import {
@@ -45,6 +49,11 @@ import {
   openingProposal,
   insertMandateProposals,
 } from './mandate-proposals.js';
+import {
+  loadCorrectionGuards,
+  guardExistingMandates,
+  guardSourceMandates,
+} from './mandate-corrections.js';
 import { logger } from '../logger.js';
 
 /** Un log d'avancement tous les N députés. */
@@ -90,6 +99,7 @@ export async function upsertOfficials(
   const takenSlugs = new Set(
     allSlugs.filter((o) => o.slug).map((o) => o.slug!),
   );
+  const correctionGuards = await loadCorrectionGuards(db);
 
   /** Suffixe `-1`, `-2`... si le slug de base est déjà pris (homonymes). */
   function uniqueSlug(base: string): string {
@@ -198,26 +208,33 @@ export async function upsertOfficials(
 
       // Tous les mandats connus de l'élu, une seule requête ; le rapprochement
       // mandat par mandat est fait en mémoire (voir mandate-match.ts).
-      const existingMandates = await db
-        .select({
-          id: mandates.id,
-          type: mandates.type,
-          startDate: mandates.startDate,
-          endDate: mandates.endDate,
-          department: mandates.department,
-          district: mandates.district,
-        })
-        .from(mandates)
-        .where(eq(mandates.officialId, officialId));
+      // Mandats corrigés (#487) : retirés de la base et de la source, pour ne
+      // pas être recréés, rouverts ni reproposés.
+      const guard = correctionGuards.get(officialId);
+      const existingMandates = guardExistingMandates(
+        await db
+          .select({
+            id: mandates.id,
+            type: mandates.type,
+            startDate: mandates.startDate,
+            endDate: mandates.endDate,
+            department: mandates.department,
+            district: mandates.district,
+          })
+          .from(mandates)
+          .where(eq(mandates.officialId, officialId)),
+        guard,
+      );
+      const sourceMandates = guardSourceMandates(depute.allMandates, guard);
 
       // Propositions gouvernementales calculées avant la boucle, sur l'état en
       // base : même ordre de rapprochement que la boucle ci-dessous.
       const governmentChanges = planGovernmentChanges(
         existingMandates,
-        depute.allMandates,
+        sourceMandates,
       );
 
-      for (const m of depute.allMandates) {
+      for (const m of sourceMandates) {
         const { target, endDate } = matchMandate(existingMandates, m);
 
         // Le mandat sénateur en cours peut aussi provenir de senators.ts (open
@@ -445,6 +462,7 @@ export async function planGovernmentProposals(
     proposalRows.map((p) => [`${p.kind}:${p.mandateId}`, p]),
   );
 
+  const correctionGuards = await loadCorrectionGuards(db);
   const plan: PlannedGovernmentProposal[] = [];
   for (const [anId, officialId] of officialIdByAnId) {
     const existing: ExistingMandate[] = governmentRows
@@ -457,11 +475,13 @@ export async function planGovernmentProposals(
         department: r.department,
         district: r.district,
       }));
-    if (existing.length === 0) continue;
+    const guard = correctionGuards.get(officialId);
+    const live = guardExistingMandates(existing, guard);
+    if (live.length === 0) continue;
 
     const changes = planGovernmentChanges(
-      existing,
-      deputeByAnId.get(anId)!.allMandates,
+      live,
+      guardSourceMandates(deputeByAnId.get(anId)!.allMandates, guard),
     );
     for (const r of changes.closures) {
       plan.push({

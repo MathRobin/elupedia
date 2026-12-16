@@ -121,7 +121,7 @@ const mandateRows = await db
   })
   .from(officials)
   .innerJoin(mandates, eq(mandates.officialId, officials.id))
-  .where(slugFilter)
+  .where(and(slugFilter, eq(mandates.erroneous, false)))
   .orderBy(mandates.endDate, desc(mandates.startDate));
 
 // Élu + mandat principal : parmi les mandats en cours, le plus prioritaire
@@ -150,7 +150,7 @@ const deputyMandates = await db
     updatedAt: mandates.updatedAt,
   })
   .from(mandates)
-  .where(eq(mandates.officialId, officialId))
+  .where(and(eq(mandates.officialId, officialId), eq(mandates.erroneous, false)))
   .orderBy(desc(mandates.startDate));
 
 // Votes : seuls les plus récents sont affichés. Tri et limite faits en SQL

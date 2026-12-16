@@ -25,7 +25,7 @@ import {
   MANDATE_TYPE_LABELS,
   pickPrimaryMandate,
 } from '@elupedia/shared';
-import { eq, or } from 'drizzle-orm';
+import { and, eq, or } from 'drizzle-orm';
 import { isBallotId } from '../../lib/ballot-id.js';
 
 export const prerender = false;
@@ -192,7 +192,7 @@ export const GET: APIRoute = async ({ url }) => {
       })
       .from(officials)
       .innerJoin(mandates, eq(mandates.officialId, officials.id))
-      .where(filter)
+      .where(and(filter, eq(mandates.erroneous, false)))
       .limit(10);
 
     // Une ligne par mandat : on décrit l'élu par son mandat en cours, à
