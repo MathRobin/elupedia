@@ -7,10 +7,12 @@
  * date de début, avec un lien vers la fiche complète. Utilisée par /integrer
  * et par la réponse oEmbed (/api/oembed). Les noms `row`, `startFormatted` et
  * `profileUrl` sont vérifiés par tests/embed-card.test.js.
+ *
+ * Mandats (#487) : les mandats `erroneous` (information fausse) sont exclus.
  */
 import { getDb } from '../../../lib/db.js';
 import { officials, mandates, mandateTypeLabel, pickPrimaryMandate } from '@elupedia/shared';
-import { eq, or, desc } from 'drizzle-orm';
+import { and, eq, or, desc } from 'drizzle-orm';
 
 export const prerender = false;
 
@@ -42,7 +44,7 @@ const officialMandateRows = await db
   })
   .from(officials)
   .innerJoin(mandates, eq(mandates.officialId, officials.id))
-  .where(slugFilter)
+  .where(and(slugFilter, eq(mandates.erroneous, false)))
   .orderBy(mandates.endDate, desc(mandates.startDate));
 
 // Mandat mis en avant : le mandat en cours, sinon le plus récent.

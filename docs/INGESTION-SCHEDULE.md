@@ -20,16 +20,16 @@ auth:
 
 ```yaml
 # /var/lib/dagu/base.yaml (hérité par tous les DAGs ; le fichier existe, tout y est commenté)
-working_dir: /usr/airporting/elupedia # les étapes font `git pull` puis `yarn --cwd packages/ingest …`
+working_dir: /usr/airporting/elupedia # les étapes commencent par `bash scripts/dagu-git-pull.sh` (synchronisation git), puis `yarn --cwd packages/ingest …`
 dotenv: /usr/airporting/elupedia/.env # DATABASE_URL, MAPS_S3_*, AWS_*, clés API référencées par ${…}
 catchup_window: '' # sinon tout cron manqué dans les 6 h est rejoué au redémarrage
 ```
 
 Puis `sudo systemctl restart dagu`, et vérifier avec `DAGU_HOME=/var/lib/dagu dagu ls`
-(les 27 DAGs doivent apparaître). **Ce redémarrage ne concerne que la configuration**
+(les 28 DAGs doivent apparaître). **Ce redémarrage ne concerne que la configuration**
 (`config.yaml`, `base.yaml`) : l'ajout d'un DAG n'en demande pas, le scheduler relit
 `dags_dir` de lui-même — vérifié le 04/12/2026 avec `collect-shorts-stats.yaml`, arrivé
-dans le dossier par le `git pull` d'un autre DAG quatre heures après le démarrage du
+dans le dossier par l'étape git-pull d'un autre DAG quatre heures après le démarrage du
 service, aussitôt listé avec son cron par `curl 127.0.0.1:8080/api/v1/dags?limit=50` et
 exécuté sans erreur une fois mis en file. `dagu ls` peut afficher plus de DAGs que le
 dépôt n'en contient : `dags_dir` est un dossier, pas la liste des fichiers suivis par
@@ -40,12 +40,32 @@ l'admin (admins, machine d'ingestion) — ou `DAGU_HOME=/var/lib/dagu dagu start
 ingest-photos` en direct ; suivi : `dagu status ingest-photos`, `journalctl -u dagu -f`, logs par
 étape dans `/var/lib/dagu/logs/dags/<nom>/`. Le checkout `/usr/airporting/elupedia` doit
 rester sur `main` et propre (chaque DAG commence par la synchronisation avec `origin/main`).
-Cette synchronisation est `git fetch --no-write-fetch-head origin main` puis
-`git merge --ff-only origin/main`, protégée par `flock /tmp/elupedia-git-pull.lock`.
-Elle n'écrit pas `.git/FETCH_HEAD` : `git pull` le lisait, et deux fetchs concurrents
-(deux DAGs à la même minute, ex. `publish-shorts` et `ingest-press-maires` à 15:00, ou un
-`git pull` manuel) échouaient avec « Impossible de rebaser sur de multiples
-branches ». Un checkout local divergent fait échouer l'étape au lieu d'être réécrit.
+Cette synchronisation est l'étape `git-pull` de chaque DAG : `command: bash scripts/dagu-git-pull.sh`
+(script unique du dépôt, pas de copie par DAG). Elle prend `flock /tmp/elupedia-git-pull.lock`,
+fait `git fetch --no-write-fetch-head origin main` (sans écrire `.git/FETCH_HEAD` : deux fetchs
+concurrents, ex. `publish-shorts` et `ingest-press-maires` à 15:00, échouaient avec « Impossible
+de rebaser sur de multiples branches »), puis `git merge --ff-only origin/main`.
+
+Fichiers suivis modifiés localement (ticket #490, option A) : un fichier identique à
+`origin/main` (dans l'arbre et l'index) est restauré depuis HEAD, puis le fast-forward le met à
+jour, sans perte. Tout autre fichier modifié arrête l'étape en code 1, sans rien changer, et le
+message nomme les fichiers (`git diff -- <fichier>` pour voir le changement). Pas de
+`git reset --hard` ni de `git stash`. Un checkout hors `main`, un historique divergent ou un
+fichier non suivi qui bloquerait le fast-forward arrêtent aussi l'étape, avec le motif.
+Hors option A stricte : un fichier non suivi, présent localement et ajouté par `origin/main`, bloque
+le fast-forward sans être restauré ni supprimé ; l'étape échoue en le nommant.
+
+Cause observée le 15/12 : `next dev` lancé depuis `packages/admin` dans ce checkout réécrit le
+bloc « nextjs-agent-upgrade » de `packages/admin/AGENTS.md` au démarrage. Tant que le serveur de
+dev tourne dans `/usr/airporting/elupedia`, le fichier peut redevenir modifié ; le lancer depuis un
+autre worktree évite le problème.
+
+**Règle : le serveur de dev admin (`yarn --cwd packages/admin dev`) ne tourne jamais dans le
+checkout de Dagu.** Il tourne dans un worktree dédié (`.claude/worktrees/admin-dev`, détaché sur
+`origin/main`), avec un lien symbolique `.env` vers le `.env` du checkout de Dagu (jamais une copie).
+Décision (Mathieu, ticket #490, option B) : `experimental.agentUpgrade: false` est écarté
+volontairement ; `packages/admin/next.config.ts` n'est pas modifié. Restauration manuelle d'un fichier différent :
+`git -C /usr/airporting/elupedia checkout -- <fichier>` (à décider par Mathieu, jamais par un DAG).
 
 Convention des fichiers : `name` est le slug du fichier (Dagu 2 n'accepte que
 `[A-Za-z0-9._-]`), le libellé lisible est dans `description` (affiché par l'admin).
@@ -210,7 +230,7 @@ generate` (voix off ElevenLabs des shorts draft sans voix, `ELEVENLABS_API_KEY`
 - En hiver, le créneau chevauche le tick `press:maires` de 15:00 UTC (fini vers
   16:15) : c'est la contrepartie assumée d'un horaire fixé en heure locale, le
   créneau 16:00–17:15 Paris étant occupé par ce tick. Le démarrage est décalé de
-  10 min pour éviter deux `git pull` + `yarn install` simultanés, mais les deux
+  10 min pour éviter deux étapes `git-pull` + `yarn install` simultanées, mais les deux
   jobs tournent ensuite en parallèle sur le même compute Neon. `press:maires` est
   limité par son délai de 3 s entre élus, donc sa charge base reste faible. En
   été (14:10 UTC), aucun recouvrement.
@@ -226,7 +246,7 @@ generate` (voix off ElevenLabs des shorts draft sans voix, `ELEVENLABS_API_KEY`
   le même jour sortent à quatre heures d'intervalle plutôt que coup sur coup, ce qui
   étale la publication sur la chaîne et laisse le temps d'annuler le second.
   Ne lit que `video_shorts` : aucune contention avec les ingestions.
-  Sans short approuvé, le job ne fait rien (quelques secondes, `git pull` et
+  Sans short approuvé, le job ne fait rien (quelques secondes, l'étape `git-pull` et
   `yarn install --immutable` compris). Dagu n'empile pas deux exécutions du
   même DAG : une publication longue décale simplement le tick suivant.
 - Cron `0 */4 * * *` (00 h, 04 h, 08 h, 12 h, 16 h, 20 h UTC) : au plus six publications par jour.
