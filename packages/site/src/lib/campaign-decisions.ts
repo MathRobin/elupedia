@@ -11,7 +11,8 @@
  * sous le tableau « élections partielles 2023 »). Les intitulés du rapport
  * 2021 (p. 21 et 34, pages imprimées ; voir les sources de lib/glossary.ts) ne donnent pas de code pour ARRM ni
  * ARRRM : ces deux codes n'ont donc pas de statut ici et s'affichent tels
- * quels, sans lien. DD n'a pas de sens sourcé : pas d'ancre.
+ * quels, sans lien. DD n'a pas de sens sourcé : libellé « DD (sens non précisé) »,
+ * pas d'ancre (ticket manuel CNCCFP à venir pour trancher).
  */
 
 export interface CampaignDecision {
@@ -109,7 +110,7 @@ const DECISIONS: CampaignDecision[] = [
   // Pas de sens sourcé : libellé conservé, aucune affirmation dans l'info-bulle.
   {
     code: 'DD',
-    label: 'Non déposé',
+    label: 'DD (sens non précisé)',
     color: NEUTRAL,
     tooltip: 'Code DD : sens non précisé par les sources officielles',
   },

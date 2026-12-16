@@ -85,9 +85,10 @@ describe('CampaignAccountCard : lien vers le glossaire', () => {
     expect(html).not.toContain('<dl');
   });
 
-  it('DD : affiche les montants et le libellé inchangé, sans affirmation de sens', async () => {
+  it('DD : affiche les montants et le libellé « DD (sens non précisé) », sans affirmation de sens', async () => {
     const html = await render('DD');
-    expect(html).toContain('Non déposé');
+    expect(html).toContain('DD (sens non précisé)');
+    expect(html).not.toContain('Non déposé');
     expect(html).toContain('<dl');
     expect(html).not.toContain('Aucun compte de campagne déposé.');
   });

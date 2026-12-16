@@ -40,7 +40,10 @@ describe('campaignDecisions', () => {
     expect(getCampaignDecision('ARR')?.label).toBe(
       'Approuvé avec réduction du remboursement',
     );
-    expect(getCampaignDecision('DD')?.label).toBe('Non déposé');
+    expect(getCampaignDecision('DD')?.label).toBe('DD (sens non précisé)');
+    expect(getCampaignDecision('DD')?.tooltip).toContain(
+      'sens non précisé par les sources officielles',
+    );
   });
 
   it('a des ancres uniques, en kebab-case, pour les statuts qui en ont une', () => {
