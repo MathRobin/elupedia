@@ -72,3 +72,35 @@ describe('planAnFullRestores (#486)', () => {
     expect(plan.skipped.map((s) => s.officialId)).toEqual(['c']);
   });
 });
+
+describe('applyAnFullRestores (#486)', () => {
+  it('écrit full = JSON AN pour chaque fiche du plan, sans toucher aux autres colonnes', async () => {
+    const calls: { set: Record<string, unknown>; where: unknown }[] = [];
+    const db = {
+      update: () => ({
+        set: (set: Record<string, unknown>) => ({
+          where: (where: unknown) => {
+            calls.push({ set, where });
+            return Promise.resolve();
+          },
+        }),
+      }),
+    };
+    const { applyAnFullRestores } = await import('./an-full-restore.js');
+
+    const written = await applyAnFullRestores(db as never, [
+      {
+        officialId: 'official-1',
+        label: 'Françoise Gatel',
+        anId: 'PA720001',
+        senatId: '12345',
+        anRaw: AN_JSON,
+      },
+    ]);
+
+    expect(written).toBe(1);
+    expect(calls).toHaveLength(1);
+    expect(calls[0].set).toMatchObject({ full: AN_JSON });
+    expect(Object.keys(calls[0].set).sort()).toEqual(['full', 'updatedAt']);
+  });
+});

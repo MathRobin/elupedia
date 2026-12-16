@@ -194,6 +194,8 @@ Limites connues de `mandate_proposals`, à traiter avec la page admin `/gouverne
 - la règle A protège par type de mandat, pas par mandat : un doublon ouvert ancien du même type reste ouvert, sans proposition ni journal ;
 - un mandat gouvernemental absent de la base et publié clos par la source est inséré clos directement : ce n'est pas la fermeture d'un mandat existant. Une fin publiée sur un mandat ouvert rapproché n'est jamais écrite directement : elle devient une proposition de fermeture à la date publiée (décision de Mathieu, option B).
 
+Anomalie corrigée dans le code (#486), données à réparer : la fiche gouvernementale partagée avec le Sénat voyait son `officials.full` écrasé par le JSON Sénat à chaque run de `senators.ts` (même `an_id` et `senat_id`). `senators.ts` ne l'écrit plus ; le JSON AN reste dans `data_provenance`. Reste à jouer `ingest:senat:restore-an-full` en prod (dev : 1046 fiches restaurées le 16/12/2026). Retirer cette entrée après ce run.
+
 ## Contenu de la base (constaté le 9 novembre 2026)
 
 Relevé lors de la vérification des chiffres du guide (`docs/livre-guide/02-chiffres.md`). Comme plus haut : des pistes, pas des diagnostics.

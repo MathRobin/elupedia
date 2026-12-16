@@ -114,10 +114,10 @@ L'étape `senateurs` écrit `officials.full` seulement pour les fiches sans `an_
 
 ```bash
 yarn --cwd packages/ingest ingest:senat:restore-an-full --dry-run   # liste les fiches, n'écrit rien
-yarn --cwd packages/ingest ingest:senat:restore-an-full             # écrit full = JSON AN (data_provenance)
+yarn --cwd packages/ingest ingest:senat:restore-an-full --apply     # écrit full = JSON AN (data_provenance)
 ```
 
-Restaure `officials.full` des fiches ayant `an_id` et `senat_id` depuis la provenance AN (`source_table` = `officials`, source « Assemblée nationale - Open Data »). Fiches sans provenance AN : non touchées, listées. Idempotent. `DATABASE_URL` doit viser la branche voulue : le `.env` de la racine pointe vers la prod, ne pas lancer sans l'avoir vérifié.
+Restaure `officials.full` des fiches ayant `an_id` et `senat_id` depuis la provenance AN (`source_table` = `officials`, source « Assemblée nationale - Open Data »). Fiches sans provenance AN : non touchées, listées. Idempotent. Exige `--dry-run` ou `--apply` (sinon erreur) et affiche l'hôte visé. `DATABASE_URL` doit viser la branche voulue : le `.env` de la racine pointe vers la prod, ne pas lancer `--apply` sans l'avoir vérifié. Pas de sauvegarde ni de `--restore` : la trace du JSON Sénat est dans `data_provenance` (`senateurs`), le JSON AN écrasé n'est plus conservé hors de `full` après un run `--apply`.
 
 ### `ingest:maires` — Maires
 
