@@ -11,6 +11,10 @@ import { GOVERNMENT_MANDATE_TYPES } from '../packages/shared/src/mandate-labels.
 
 const SITE = join(__dirname, '..', 'packages', 'site', 'src');
 const FILTER = 'eq(mandates.erroneous, false)';
+// Exception voulue (#488) : la fiche élu lit aussi les mandats erronés, sans
+// filtre, pour la note corrective (jointure mandate_corrections → mandates) et
+// pour garder publique la fiche d'un élu dont tous les mandats sont erronés.
+// Elle n'en affiche aucun dans la liste des mandats (le filtre ci-dessus y reste).
 
 const PUBLIC_MANDATE_READERS = [
   'lib/doc-examples.ts',

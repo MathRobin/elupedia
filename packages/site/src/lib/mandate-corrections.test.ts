@@ -1,0 +1,272 @@
+/**
+ * Tests de lib/mandate-corrections.ts (notes correctives, #488) et garde-fous
+ * de source sur les pages qui les affichent (fiche élu, /gouvernement). La base
+ * n'est pas disponible : les requêtes réelles ne sont vérifiées que par lecture
+ * du source.
+ */
+import { describe, it, expect } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import {
+  buildGovernmentNotes,
+  buildOfficialNotes,
+  officialNoteText,
+  safeHttpUrl,
+  type GovernmentCorrectionRow,
+  type OfficialCorrectionRow,
+} from './mandate-corrections.js';
+
+const SRC = join(__dirname, '..');
+const read = (file: string) => readFileSync(join(SRC, file), 'utf8');
+
+const fausse: OfficialCorrectionRow = {
+  decision: 'information_fausse',
+  previousType: 'ministre',
+  mandateStartDate: '2024-09-21',
+  endDate: null,
+  sourceUrl: null,
+  datasetName: 'AMO30',
+  datasetFetchedAt: '2026-12-14',
+};
+
+const fin: OfficialCorrectionRow = {
+  decision: 'fin_sourcee',
+  previousType: 'secretaire_etat',
+  mandateStartDate: '2023-01-05',
+  endDate: '2024-09-20',
+  sourceUrl: 'https://www.legifrance.gouv.fr/jorf/id/JORFTEXT000000000001',
+  datasetName: 'AMO30',
+  datasetFetchedAt: '2026-12-14',
+};
+
+describe('safeHttpUrl', () => {
+  it('accepte http et https', () => {
+    expect(safeHttpUrl('https://example.org/a')).toBe('https://example.org/a');
+    expect(safeHttpUrl('http://example.org/a')).toBe('http://example.org/a');
+  });
+  it('refuse les autres schémas, le vide et le texte libre', () => {
+    expect(safeHttpUrl('javascript:alert(1)')).toBeNull();
+    expect(safeHttpUrl('ftp://example.org')).toBeNull();
+    expect(safeHttpUrl('data:text/html,x')).toBeNull();
+    expect(safeHttpUrl('pas une url')).toBeNull();
+    expect(safeHttpUrl('')).toBeNull();
+    expect(safeHttpUrl(null)).toBeNull();
+  });
+});
+
+describe('officialNoteText', () => {
+  it('information_fausse : vise le jeu de données, avec son nom et sa date', () => {
+    const text = officialNoteText(fausse);
+    expect(text).toContain(
+      'Le jeu de données « AMO30 », récupéré le 14 décembre 2026,',
+    );
+    expect(text).toContain('a publié une information erronée');
+    expect(text).toContain('« Ministre »');
+    expect(text).toContain('commençant le 21 septembre 2024');
+    expect(text).toContain('corrigée à la main');
+    expect(text).toContain("n'est pas affiché");
+  });
+
+  it('fin_sourcee : donne la date de fin et renvoie à la source quand elle existe', () => {
+    const text = officialNoteText(fin);
+    expect(text).toContain('information incomplète');
+    expect(text).toContain('le 20 septembre 2024');
+    expect(text).toContain('renseignée à la main');
+    expect(text).toContain('source indiquée');
+  });
+
+  it('fin_sourcee sans lien valide : pas de renvoi à une source absente', () => {
+    expect(
+      officialNoteText({ ...fin, sourceUrl: 'javascript:alert(1)' }),
+    ).not.toContain('source indiquée');
+  });
+
+  it('mandat sans date de début : pas de « commençant le »', () => {
+    expect(
+      officialNoteText({ ...fausse, mandateStartDate: null }),
+    ).not.toContain('commençant');
+  });
+
+  it("ne porte aucun jugement : aucun mot qui vise l'élu", () => {
+    for (const row of [fausse, fin]) {
+      const text = officialNoteText(row).toLowerCase();
+      for (const word of [
+        'mensonge',
+        'menti',
+        'fraude',
+        'faute',
+        'usurp',
+        'faux élu',
+      ]) {
+        expect(text).not.toContain(word);
+      }
+    }
+  });
+});
+
+describe('buildOfficialNotes', () => {
+  it('garde information_fausse et fin_sourcee, ignore mission_validee', () => {
+    const notes = buildOfficialNotes([
+      fausse,
+      { ...fausse, decision: 'mission_validee', previousType: 'ministre' },
+      fin,
+    ]);
+    expect(notes).toHaveLength(2);
+    expect(notes[0].text).toContain('information erronée');
+    expect(notes[1].text).toContain('information incomplète');
+  });
+
+  it('expose le lien de la source quand il est http(s), sinon null', () => {
+    const notes = buildOfficialNotes([
+      fausse,
+      fin,
+      { ...fin, sourceUrl: 'ftp://x.org' },
+    ]);
+    expect(notes[0].sourceUrl).toBeNull();
+    expect(notes[1].sourceUrl).toBe(fin.sourceUrl);
+    expect(notes[2].sourceUrl).toBeNull();
+  });
+
+  it('liste vide : aucune note', () => {
+    expect(buildOfficialNotes([])).toEqual([]);
+  });
+
+  it('clés distinctes pour deux décisions', () => {
+    const keys = buildOfficialNotes([fausse, fin]).map((n) => n.key);
+    expect(new Set(keys).size).toBe(2);
+  });
+});
+
+describe('buildGovernmentNotes', () => {
+  const rows: GovernmentCorrectionRow[] = [
+    {
+      decision: 'information_fausse',
+      previousType: 'ministre',
+      sourceUrl: null,
+      datasetName: 'AMO30',
+      datasetFetchedAt: '2026-12-14',
+    },
+    {
+      decision: 'mission_validee',
+      previousType: 'ministre',
+      sourceUrl: 'https://a.example/1',
+      datasetName: 'AMO30',
+      datasetFetchedAt: '2026-12-14',
+    },
+    {
+      decision: 'fin_sourcee',
+      previousType: 'ministre',
+      sourceUrl: 'https://a.example/1',
+      datasetName: 'AMO30',
+      datasetFetchedAt: '2026-12-14',
+    },
+    {
+      decision: 'information_fausse',
+      previousType: 'ministre',
+      sourceUrl: 'https://b.example/2',
+      datasetName: 'AMO30',
+      datasetFetchedAt: '2026-12-01',
+    },
+  ];
+
+  it('regroupe par jeu de données et date de récupération', () => {
+    const notes = buildGovernmentNotes(rows);
+    expect(notes).toHaveLength(2);
+    expect(notes[0].datasetFetchedAt).toBe('2026-12-01');
+    expect(notes[0].count).toBe(1);
+    expect(notes[1].count).toBe(3);
+  });
+
+  it('nomme le jeu et la date, au singulier comme au pluriel', () => {
+    const [one, three] = buildGovernmentNotes(rows);
+    expect(one.text).toContain('« AMO30 », récupéré le 1er décembre 2026,');
+    expect(one.text).toContain('un mandat gouvernemental');
+    expect(one.text).toContain('Il a été corrigé à la main');
+    expect(three.text).toContain('3 mandats gouvernementaux');
+    expect(three.text).toContain('Ils ont été corrigés à la main');
+  });
+
+  it('dédoublonne les liens et ne garde que http(s)', () => {
+    const [, three] = buildGovernmentNotes([
+      ...rows,
+      {
+        decision: 'fin_sourcee',
+        previousType: 'ministre',
+        sourceUrl: 'javascript:x',
+        datasetName: 'AMO30',
+        datasetFetchedAt: '2026-12-14',
+      },
+    ]);
+    expect(three.sourceUrls).toEqual(['https://a.example/1']);
+  });
+
+  it("ne cite aucun nom d'élu : seulement des nombres", () => {
+    for (const note of buildGovernmentNotes(rows)) {
+      expect(Object.keys(note).sort()).toEqual([
+        'count',
+        'datasetFetchedAt',
+        'datasetName',
+        'key',
+        'sourceUrls',
+        'text',
+      ]);
+    }
+  });
+
+  it('aucune décision : aucune note', () => {
+    expect(buildGovernmentNotes([])).toEqual([]);
+  });
+});
+
+describe('fiche élu : note corrective (#488)', () => {
+  const page = read('pages/elus/[slug]/index.astro');
+
+  it('lit mandate_corrections pour les décisions information_fausse et fin_sourcee, mandats erronés compris', () => {
+    expect(page).toContain('.from(mandateCorrections)');
+    expect(page).toContain(
+      'inArray(mandateCorrections.decision, [...OFFICIAL_NOTE_DECISIONS])',
+    );
+    expect(page).toContain('eq(mandates.officialId, officialId)');
+  });
+
+  it('affiche la note avec un libellé et une icône (pas la couleur seule)', () => {
+    expect(page).toContain('id="note-corrective"');
+    expect(page).toContain('Note corrective');
+    expect(page).toContain('fa-circle-info');
+    expect(page).toContain('Source de la correction');
+  });
+
+  it('garde la fiche publique quand tous les mandats sont erronés (décision du 16/12/2026)', () => {
+    expect(page).toContain('noPublicMandate');
+    expect(page).toContain('${mandates.erroneous} = true');
+    // La redirection vers /elus ne vise plus que les élus sans mandat du tout.
+    expect(page).toContain(
+      "if (!primaryMandateRow) return Astro.redirect('/elus');",
+    );
+  });
+
+  it('la liste des mandats reste filtrée sur erroneous = false', () => {
+    expect(page).toContain('eq(mandates.erroneous, false)');
+  });
+});
+
+describe('/gouvernement : note corrective (#488)', () => {
+  const page = read('pages/gouvernement.astro');
+
+  it('lit les décisions des types gouvernementaux et affiche la note de bas de page', () => {
+    expect(page).toContain('.from(mandateCorrections)');
+    expect(page).toContain(
+      'inArray(mandateCorrections.previousType, [...GOVERNMENT_MANDATE_TYPES])',
+    );
+    expect(page).toContain('buildGovernmentNotes(corrections)');
+    expect(page).toContain('id="note-corrective"');
+    expect(page).toContain('fa-circle-info');
+    expect(page).toContain('Note corrective');
+  });
+
+  it('une lecture des corrections en échec ne masque pas la liste', () => {
+    expect(page).toContain(
+      "'[gouvernement] lecture des corrections impossible'",
+    );
+  });
+});

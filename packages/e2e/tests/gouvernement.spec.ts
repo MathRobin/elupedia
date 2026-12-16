@@ -55,6 +55,28 @@ test.describe('Page Gouvernement', () => {
     await expect(premierLien).toHaveAttribute('href', /^\/elus\/.+/);
   });
 
+  test('la note corrective, quand elle existe, nomme le jeu de données et ne repose pas sur la couleur', async ({
+    page,
+  }) => {
+    // La note (#488) n'existe que si une décision de mandate_corrections vise un
+    // type gouvernemental : le test est sans objet sur une base sans correction.
+    await page.goto('/gouvernement');
+    const note = page.locator('#note-corrective');
+    if ((await note.count()) === 0)
+      test.skip(true, 'Aucune correction de mandat gouvernemental en base');
+
+    await expect(
+      note.getByRole('heading', { name: 'Note corrective' }),
+    ).toBeVisible();
+    await expect(note).toContainText(
+      /Le jeu de données « .+ », récupéré le (1er|\d{1,2}) \p{L}+ \d{4}/u,
+    );
+    await expect(note.locator('i[aria-hidden="true"]').first()).toBeAttached();
+    for (const lien of await note.locator('a').all()) {
+      await expect(lien).toHaveAttribute('href', /^https?:\/\//);
+    }
+  });
+
   test('est accessible depuis la navigation principale', async ({ page }) => {
     // Page statique (sans base) : la navigation doit s'y afficher même sans données.
     await page.goto('/a-propos');

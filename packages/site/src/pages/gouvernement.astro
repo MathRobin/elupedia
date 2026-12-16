@@ -30,10 +30,17 @@
  *
  * Mandats (#487) : les mandats `erroneous` (information fausse) sont exclus ; les
  * `charge_de_mission` (mission validée) ne sont pas des membres du Gouvernement.
+ *
+ * Note corrective (#488) : une note de bas de page lit `mandate_corrections`
+ * (décisions dont `previous_type` est un type gouvernemental) et dit, par jeu de
+ * données et date de récupération, que des informations ont été corrigées à la
+ * main. Texte dans lib/mandate-corrections.ts : il vise le jeu de données, sans
+ * nom d'élu. Une lecture en échec n'empêche pas la page : la note est omise.
+ * Le libellé « Note corrective » et l'icône portent la note, pas la couleur.
  */
 import BaseLayout from '../layouts/BaseLayout.astro';
 import { getDb } from '../lib/db.js';
-import { officials, mandates, GOVERNMENT_MANDATE_TYPES } from '@elupedia/shared';
+import { officials, mandates, mandateCorrections, GOVERNMENT_MANDATE_TYPES } from '@elupedia/shared';
 import { and, eq, inArray } from 'drizzle-orm';
 import {
   formatIsoDateFr,
@@ -47,12 +54,17 @@ import {
   officialPhotoUrl,
   type GovernmentMandateRow,
 } from '../lib/government.js';
+import {
+  buildGovernmentNotes,
+  type GovernmentCorrectionRow,
+} from '../lib/mandate-corrections.js';
 
 export const prerender = false;
 
 let rows: GovernmentMandateRow[] = [];
 let allRows: (GovernmentMandateRow & { endDate: string | null })[] = [];
 let loadError = false;
+let corrections: GovernmentCorrectionRow[] = [];
 
 try {
   const db = getDb();
@@ -85,6 +97,23 @@ try {
   loadError = true;
   console.error('[gouvernement] lecture des mandats impossible', e);
 }
+
+// Note corrective : lecture à part, une panne ici ne doit pas masquer la liste.
+try {
+  corrections = await getDb()
+    .select({
+      decision: mandateCorrections.decision,
+      previousType: mandateCorrections.previousType,
+      sourceUrl: mandateCorrections.sourceUrl,
+      datasetName: mandateCorrections.datasetName,
+      datasetFetchedAt: mandateCorrections.datasetFetchedAt,
+    })
+    .from(mandateCorrections)
+    .where(inArray(mandateCorrections.previousType, [...GOVERNMENT_MANDATE_TYPES]));
+} catch (e) {
+  console.error('[gouvernement] lecture des corrections impossible', e);
+}
+const correctionNotes = buildGovernmentNotes(corrections);
 
 const portfolios = groupGovernmentByPortfolio(rows);
 const lastUpdated = latestUpdatedAt(allRows);
@@ -194,6 +223,38 @@ const breadcrumbJsonLd = {
           );
         })}
       </div>
+    )}
+    {!loadError && correctionNotes.length > 0 && (
+      <aside
+        id="note-corrective"
+        aria-labelledby="note-corrective-titre"
+        class="mt-10 rounded-xl border border-slate-300 bg-slate-50 p-4 text-sm text-slate-700 dark:border-slate-600 dark:bg-slate-800/60 dark:text-slate-300"
+      >
+        <h2 id="note-corrective-titre" class="flex items-center gap-2 text-sm font-semibold text-slate-900 dark:text-white">
+          <i class="fa-solid fa-circle-info" aria-hidden="true"></i>
+          Note corrective
+        </h2>
+        <ul class="mt-2 space-y-2">
+          {correctionNotes.map((note) => (
+            <li>
+              <p>{note.text}</p>
+              {note.sourceUrls.length > 0 && (
+                <p class="mt-1 text-xs text-slate-500 dark:text-slate-400">
+                  {note.sourceUrls.length === 1 ? 'Source de la correction : ' : 'Sources des corrections : '}
+                  {note.sourceUrls.map((url, i) => (
+                    <Fragment>
+                      {i > 0 && ' · '}
+                      <a href={url} target="_blank" rel="noopener noreferrer" class="underline hover:text-slate-700 dark:hover:text-slate-200">
+                        {note.sourceUrls.length === 1 ? 'voir la source' : `source ${i + 1}`}
+                      </a>
+                    </Fragment>
+                  ))}
+                </p>
+              )}
+            </li>
+          ))}
+        </ul>
+      </aside>
     )}
   </div>
 </BaseLayout>
