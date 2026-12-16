@@ -69,7 +69,7 @@ test.describe('Page Gouvernement', () => {
       note.getByRole('heading', { name: 'Note corrective' }),
     ).toBeVisible();
     await expect(note).toContainText(
-      /Le jeu de données « .+ », récupéré le \d{1,2} \p{L}+ \d{4}/u,
+      /Le jeu de données « .+ », récupéré le (1er|\d{1,2}) \p{L}+ \d{4}/u,
     );
     await expect(note.locator('i[aria-hidden="true"]').first()).toBeAttached();
     for (const lien of await note.locator('a').all()) {

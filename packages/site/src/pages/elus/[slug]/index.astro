@@ -67,8 +67,10 @@
  * texte vise le jeu de données, jamais l'élu. Elle porte un libellé et une
  * icône, pas la couleur seule. Décision de Mathieu (16/12/2026) : la fiche d'un
  * élu dont tous les mandats sont erronés reste publique ; `primaryMandateRow`
- * est alors une ligne sans mandat (`noPublicMandate`), la section « Mandat en
- * cours » n'affiche aucun mandat et la note est la seule explication. Un élu
+ * est alors une ligne sans mandat (`noPublicMandate`), la section « Mandat »
+ * n'affiche aucun mandat et la note est la seule explication. Sans mandat, ni
+ * votes ni activité (conditionnés au type de mandat) ; l'image OG et le lien
+ * oEmbed sont omis (leurs routes renvoient 404 sans mandat public). Un élu
  * sans aucun mandat erroné ni public garde la redirection vers /elus.
  */
 import BaseLayout from '../../../layouts/BaseLayout.astro';
@@ -1225,12 +1227,14 @@ for (const sp of deputySponsorships) {
 
 ---
 
-<BaseLayout title={fullName} description={metaDescription} image={new URL(`/api/og/official/${deputy.slug ?? deputy.id}.png`, Astro.site).href} jsonLd={personJsonLd} ogType="profile">
+<BaseLayout title={fullName} description={metaDescription} image={noPublicMandate ? undefined : new URL(`/api/og/official/${deputy.slug ?? deputy.id}.png`, Astro.site).href} jsonLd={personJsonLd} ogType="profile">
   <Fragment slot="head">
     {photo && <link rel="preload" as="image" href={photo} fetchpriority="high" />}
     <meta property="profile:first_name" content={deputy.firstName} />
     <meta property="profile:last_name" content={deputy.lastName} />
-    <link rel="alternate" type="application/json+oembed" href={`https://www.elupedia.fr/api/oembed?url=${encodeURIComponent(personUrl)}&format=json`} title={fullName} />
+    {!noPublicMandate && (
+      <link rel="alternate" type="application/json+oembed" href={`https://www.elupedia.fr/api/oembed?url=${encodeURIComponent(personUrl)}&format=json`} title={fullName} />
+    )}
     <script type="application/ld+json" set:html={JSON.stringify(breadcrumbJsonLd)} />
   </Fragment>
   <div class="max-w-3xl">

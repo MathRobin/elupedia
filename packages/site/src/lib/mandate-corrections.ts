@@ -30,7 +30,12 @@
  *   porte le libellé du mandat dans la note.
  */
 import { MANDATE_TYPE_LABELS } from '@elupedia/shared';
-import { formatIsoDateFr } from './government.js';
+import { formatIsoDateFr as formatDateFr } from './government.js';
+
+/** Date en toutes lettres, avec « 1er » pour le premier du mois. */
+function formatIsoDateFr(isoDate: string): string {
+  return formatDateFr(isoDate).replace(/^1 /, '1er ');
+}
 
 /** Décisions qui donnent une note sur la fiche de l'élu. */
 export const OFFICIAL_NOTE_DECISIONS = [
@@ -120,7 +125,7 @@ export function officialNoteText(row: OfficialCorrectionRow): string {
     ? `La fin de ce mandat, le ${formatIsoDateFr(row.endDate)}, a été renseignée à la main`
     : 'La fin de ce mandat a été renseignée à la main';
   return `${subject} a publié une information incomplète sur ${mandate}. ${end}${
-    safeHttpUrl(row.sourceUrl) ? ' d’après la source indiquée.' : '.'
+    safeHttpUrl(row.sourceUrl) ? " d'après la source indiquée." : '.'
   }`;
 }
 

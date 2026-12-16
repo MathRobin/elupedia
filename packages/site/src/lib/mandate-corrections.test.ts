@@ -179,7 +179,7 @@ describe('buildGovernmentNotes', () => {
 
   it('nomme le jeu et la date, au singulier comme au pluriel', () => {
     const [one, three] = buildGovernmentNotes(rows);
-    expect(one.text).toContain('« AMO30 », récupéré le 1 décembre 2026,');
+    expect(one.text).toContain('« AMO30 », récupéré le 1er décembre 2026,');
     expect(one.text).toContain('un mandat gouvernemental');
     expect(one.text).toContain('Il a été corrigé à la main');
     expect(three.text).toContain('3 mandats gouvernementaux');
