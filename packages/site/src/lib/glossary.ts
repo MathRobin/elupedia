@@ -52,6 +52,8 @@ export interface GlossarySection {
   id?: string;
   heading: string;
   paragraphs: string[];
+  /** Sources propres à la section, affichées sous ses paragraphes. */
+  sources?: GlossarySource[];
 }
 
 /** Texte officiel cité en bas de page (Constitution, règlement, ordonnance). */
@@ -120,10 +122,15 @@ const SOURCE_REGLEMENT_SENAT = {
   name: 'Règlement du Sénat et Instruction générale du Bureau',
   url: 'https://www.senat.fr/reglement/reglement.pdf',
 };
-/** Statuts de financement : pages de la CNCCFP (décisions listées sur « Élections »). */
-const SOURCE_CNCCFP_ELECTIONS = {
-  name: 'CNCCFP : élections, décisions de la Commission sur les comptes de campagne',
-  url: 'https://cnccfp.fr/elections/',
+/** Statuts de financement : légende des codes (rapport d'activité 2023, p. 64). */
+const SOURCE_CNCCFP_RA2023 = {
+  name: "CNCCFP, rapport d'activité 2023, p. 64 : légende des codes de décision",
+  url: 'https://www.vie-publique.fr/files/rapport/pdf/294652.pdf',
+};
+/** Intitulés complets des codes (rapport d'activité 2021, p. 21 et 36). */
+const SOURCE_CNCCFP_RA2021 = {
+  name: "CNCCFP, rapport d'activité 2021, p. 21 et 36 : intitulés des décisions",
+  url: 'https://cnccfp.fr/wp-content/uploads/2022/06/cnccfp-rapport_d_activite_2021.pdf',
 };
 const SOURCE_CNCCFP_DECISIONS = {
   name: 'CNCCFP : base des décisions',
@@ -950,46 +957,99 @@ export const glossaryEntries: GlossaryEntry[] = [
     term: 'Statuts des comptes de campagne',
     category: 'Financement de campagne',
     shortDefinition:
-      'Ce que signifient les statuts « Approuvé », « Approuvé après réformation », « Rejeté » et « Non déposé » attribués par la CNCCFP à un compte de campagne.',
+      'Ce que signifie chaque code de décision de la CNCCFP sur un compte de campagne (approbation, réformation, rejet, dépôt hors délai, absence de dépôt, modulation et réduction du remboursement).',
     intro:
-      "Après une élection, le candidat doit déposer son compte de campagne auprès de la Commission nationale des comptes de campagne et des financements politiques (CNCCFP). La commission examine ce compte et rend une décision, publiée dans sa base de décisions. Élupedia reprend cette décision sous forme de statut sur la fiche de l'élu. Cette page explique chaque statut ; elle ne dit rien de la gestion du candidat au-delà de ce que la décision établit.",
+      "Le candidat doit déposer son compte de campagne auprès de la Commission nationale des comptes de campagne et des financements politiques (CNCCFP), comme le prévoit l'article L. 52-12 du Code électoral. La commission examine ce compte et rend une décision. Élupedia affiche le code de cette décision sur la fiche de l'élu. Cette page en donne la signification, d'après la légende publiée par la CNCCFP.",
     sections: [
       {
         id: 'approuve',
-        heading: 'Approuvé',
+        heading: 'Approuvé (A)',
         paragraphs: [
-          "La CNCCFP a validé le compte de campagne tel qu'il a été déposé. C'est la décision d'approbation, l'une des décisions que la commission publie sur son site.",
-          "Conséquences : le candidat peut prétendre au remboursement forfaitaire de l'État, dans les limites et sous les conditions fixées par le Code électoral et précisées par la CNCCFP (plafond de remboursement, seuil de suffrages, montants retenus).",
+          'Code A : approbation. La CNCCFP a approuvé le compte de campagne.',
         ],
+        sources: [SOURCE_CNCCFP_RA2023],
       },
       {
         id: 'approuve-apres-reformation',
-        heading: 'Approuvé après réformation',
+        heading: 'Approuvé après réformation (AR)',
         paragraphs: [
-          "La CNCCFP a corrigé certains éléments déclarés par le candidat pour les rendre conformes au Code électoral, puis a validé le compte. Le compte n'est donc pas validé tel qu'il a été déposé.",
-          "Le statut ne dit pas à lui seul dans quel sens les montants ont été corrigés. Sur la fiche, les dépenses affichées sont les dépenses retenues par la commission lorsqu'elles sont connues, sinon les dépenses déclarées.",
-          "Conséquences : comme pour un compte approuvé, le remboursement de l'État peut être versé, sous les mêmes conditions.",
+          "Code AR : approbation après réformation. La CNCCFP a réformé le compte, puis l'a approuvé.",
         ],
+        sources: [SOURCE_CNCCFP_RA2023],
       },
       {
         id: 'rejete',
-        heading: 'Rejeté',
+        heading: 'Rejeté (R)',
         paragraphs: [
-          "La CNCCFP n'a pas validé le compte de campagne, ni tel quel ni après réformation. C'est la décision de rejet.",
-          "Conséquences : le remboursement forfaitaire de l'État est refusé. Les motifs du rejet figurent dans la décision publiée par la CNCCFP ; la fiche d'Élupedia ne les reproduit pas. Une saisine du juge de l'élection peut suivre, selon le Code électoral (articles L. 52-15 et suivants) ; pour les élections législatives, ce juge est le Conseil constitutionnel.",
+          'Code R : rejet. La CNCCFP a rejeté le compte de campagne.',
+          "La loi prévoit en principe que le remboursement de l'État n'est pas versé au candidat dont le compte est rejeté. La commission saisit aussi le juge de l'élection, qui décide d'une éventuelle sanction : pour les élections législatives, le Conseil constitutionnel.",
         ],
+        sources: [SOURCE_CNCCFP_RA2023, SOURCE_CODE_ELECTORAL],
       },
       {
-        id: 'non-depose',
-        heading: 'Non déposé',
+        id: 'depot-hors-delai',
+        heading: 'Dépôt hors délai (HD)',
         paragraphs: [
-          "Aucun compte de campagne n'a été déposé auprès de la CNCCFP dans les délais. La commission constate cette absence de dépôt, qui fait l'objet d'une décision de la commission distincte de l'approbation ou du rejet.",
-          "Conséquences : le remboursement de l'État est refusé et la commission saisit le juge de l'élection (articles L. 52-15 et suivants du Code électoral, selon le guide de la CNCCFP). Un compte déposé après le délai relève d'une autre décision, « dépôt hors délai », qui a les mêmes effets.",
+          'Code HD : dépôt hors délai. Le compte a été déposé après le délai légal.',
+          "La commission saisit le juge de l'élection en cas de dépôt hors délai (article L. 52-15 du Code électoral).",
         ],
+        sources: [SOURCE_CNCCFP_RA2023, SOURCE_CODE_ELECTORAL],
+      },
+      {
+        id: 'absence-de-depot',
+        heading: 'Absence de dépôt (AD)',
+        paragraphs: [
+          "Code AD : absence de dépôt. Aucun compte de campagne n'a été déposé auprès de la CNCCFP.",
+          "Lorsqu'un compte était exigé et n'a pas été déposé, la commission saisit le juge de l'élection (articles L. 52-15 et L. 118-3 du Code électoral). De nombreux candidats n'étaient pas tenus de déposer ; dans ce cas, aucune suite n'est prévue.",
+        ],
+        sources: [SOURCE_CNCCFP_RA2023, SOURCE_CODE_ELECTORAL],
+      },
+      {
+        id: 'approuve-avec-modulation',
+        heading: 'Approuvé avec modulation (AM)',
+        paragraphs: [
+          "Code AM : approbation avec modulation. La CNCCFP a approuvé le compte. La modulation réduit le remboursement forfaitaire de l'État.",
+        ],
+        sources: [SOURCE_CNCCFP_RA2023],
+      },
+      {
+        id: 'approuve-apres-reformation-avec-modulation',
+        heading: 'Approuvé après réformation avec modulation (ARM)',
+        paragraphs: [
+          "Code ARM : approbation après réformation avec modulation. La CNCCFP a réformé le compte, puis l'a approuvé avec modulation : le remboursement de l'État est réduit.",
+        ],
+        sources: [SOURCE_CNCCFP_RA2023],
+      },
+      {
+        id: 'approuve-apres-reduction-remboursement',
+        heading: 'Approuvé après réduction du remboursement (ARR)',
+        paragraphs: [
+          "Code ARR : approbation après réduction du remboursement, sans réformation. Le compte est approuvé, et le remboursement de l'État est réduit.",
+        ],
+        sources: [SOURCE_CNCCFP_RA2023],
+      },
+      {
+        id: 'approuve-apres-reformation-reduction-remboursement',
+        heading:
+          'Approuvé après réformation et réduction du remboursement (ARRR)',
+        paragraphs: [
+          "Code ARRR : approbation après réformation avec réduction du remboursement. Le compte a été réformé puis approuvé, et le remboursement de l'État est réduit.",
+        ],
+        sources: [SOURCE_CNCCFP_RA2023],
+      },
+      {
+        id: 'approuve-apres-reformation-reduction-modulation',
+        heading:
+          'Approuvé après réformation, réduction du remboursement et modulation (ARRM)',
+        paragraphs: [
+          "Code ARRM. Ce libellé ne figure pas dans la légende du rapport 2023 : il reprend la catégorie de même intitulé du rapport d'activité 2021 (p. 21 et 36). Il indique une réformation, une réduction du remboursement et une modulation.",
+        ],
+        sources: [SOURCE_CNCCFP_RA2021],
       },
     ],
     sources: [
-      SOURCE_CNCCFP_ELECTIONS,
+      SOURCE_CNCCFP_RA2023,
+      SOURCE_CNCCFP_RA2021,
       SOURCE_CNCCFP_DECISIONS,
       SOURCE_CODE_ELECTORAL,
     ],

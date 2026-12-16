@@ -34,9 +34,10 @@
  *   recevoir un libellé et une entrée glossaire ; sans entrée, le type reste en
  *   texte simple. Les filtres par type ne sont pas liés (un lien dans un `<label>`
  *   de case à cocher serait invalide).
- * - Financement de campagne : statuts (libellés, couleurs, info-bulles) lus dans
- *   `campaignDecisions` (lib/campaign-decisions.ts) ; chaque carte renvoie vers
- *   son statut du glossaire (`campaignDecisionHref`), sauf code inconnu.
+ * - Financement de campagne : statuts (libellés, couleurs, info-bulles) lus via
+ *   `getCampaignDecision` (lib/campaign-decisions.ts) ; chaque carte renvoie vers
+ *   son statut du glossaire (`campaignDecisionLink`), sans lien pour un code
+ *   inconnu ou sans section (DD, ARRRM).
  * - Le sommaire est écrit deux fois : `#toc-inline` (libellés entiers) et
  *   `#toc-sticky` (libellés abrégés, barre collante). Toute section ajoutée
  *   doit entrer dans les deux, dans l'ordre du document, avec la même
@@ -72,7 +73,7 @@ import MadadaRequestsDrawer from '../../../components/MadadaRequestsDrawer.tsx';
 import JurisdictionMap from '../../../components/JurisdictionMap.tsx';
 import { fetchBursaeEmbed } from '../../../lib/bursae.js';
 import { committeeTypeGlossarySlug } from '../../../lib/glossary.js';
-import { campaignDecisions, campaignDecisionHref } from '../../../lib/campaign-decisions.js';
+import { getCampaignDecision, campaignDecisionLink } from '../../../lib/campaign-decisions.js';
 
 export const prerender = false;
 
@@ -2035,9 +2036,9 @@ for (const sp of deputySponsorships) {
 
         <div class="mt-4 grid grid-cols-1 gap-6 lg:grid-cols-2">
           {deputyCampaignAccounts.map((ca) => {
-            const d = campaignDecisions[ca.decision] ?? { code: ca.decision, label: ca.decision, color: 'bg-slate-100 text-slate-600 dark:bg-slate-700 dark:text-slate-300', tooltip: '', glossaryAnchor: '' };
-            const decisionHref = campaignDecisionHref(ca.decision);
-            const isDd = ca.decision === 'DD';
+            const d = getCampaignDecision(ca.decision) ?? { code: ca.decision, label: ca.decision, color: 'bg-slate-100 text-slate-600 dark:bg-slate-700 dark:text-slate-300', tooltip: '' };
+            const decisionLink = campaignDecisionLink(ca.decision);
+            const isDd = ca.decision === 'DD' || ca.decision === 'AD';
             return (
               <div class="rounded-2xl bg-white p-5 shadow-sm ring-1 ring-slate-900/5 dark:bg-slate-800 dark:ring-slate-700">
                 <div class="flex items-center justify-between gap-3 mb-4">
@@ -2088,11 +2089,9 @@ for (const sp of deputySponsorships) {
                   <p class="mt-3 text-xs text-slate-400">{ca.politicalLabel}</p>
                 )}
 
-                {decisionHref && (
+                {decisionLink && (
                   <p class="mt-4 text-sm">
-                    <a href={decisionHref} class="font-medium text-indigo-700 underline underline-offset-2 hover:text-indigo-900 dark:text-indigo-300 dark:hover:text-indigo-100" aria-label={`Que signifie ce statut ? Statut : ${d.label}`}>
-                      Que signifie ce statut ?
-                    </a>
+                    <a href={decisionLink.href} class="font-medium text-indigo-700 underline underline-offset-2 hover:text-indigo-900 dark:text-indigo-300 dark:hover:text-indigo-100">{decisionLink.text}</a>
                   </p>
                 )}
               </div>

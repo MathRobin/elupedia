@@ -472,9 +472,9 @@ describe('Fiche élu — commissions & groupes (#63)', () => {
 
   it('links each campaign decision card to its glossary anchor', () => {
     const content = readFileSync(pagePath, 'utf-8');
-    expect(content).toContain('campaignDecisionHref');
-    expect(content).toContain('Que signifie ce statut ?');
-    expect(content).toContain('href={decisionHref}');
+    expect(content).toContain('campaignDecisionLink');
+    expect(content).toContain('href={decisionLink.href}');
+    expect(content).toContain('{decisionLink.text}');
     expect(content).not.toContain('const decisionLabels');
   });
 

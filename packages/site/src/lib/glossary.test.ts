@@ -116,16 +116,29 @@ describe('glossaryEntries : statuts de financement de campagne', () => {
     }
   });
 
-  it('a une section avec ancre par statut de campaignDecisions', () => {
+  it('a une section ancrée par code expliqué, sourcée', () => {
     const [entry] = campaignEntries;
     const anchors = entry.sections.map((s) => s.id);
     expect(new Set(anchors).size).toBe(anchors.length);
-    for (const decision of Object.values(campaignDecisions)) {
-      expect(anchors, decision.code).toContain(decision.glossaryAnchor);
+    for (const decision of campaignDecisions) {
+      if (!decision.glossaryAnchor) continue;
       const section = entry.sections.find(
         (s) => s.id === decision.glossaryAnchor,
       );
-      expect(section?.heading, decision.code).toBeTruthy();
+      expect(section, decision.code).toBeDefined();
+      expect(section?.sources?.length ?? 0, decision.code).toBeGreaterThan(0);
     }
+  });
+
+  it("n'a pas de section pour DD ni ARRRM (sens non sourcé)", () => {
+    const [entry] = campaignEntries;
+    const headings = entry.sections.map((s) => s.heading).join(' ');
+    expect(headings).not.toMatch(/\(DD\)|\(ARRRM\)/);
+    expect(entry.sections.every((s) => s.id)).toBe(true);
+  });
+
+  it('cite L. 52-12 dans le corps', () => {
+    const [entry] = campaignEntries;
+    expect(entry.intro).toContain('L. 52-12');
   });
 });
