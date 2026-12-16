@@ -29,7 +29,7 @@ Puis `sudo systemctl restart dagu`, et vérifier avec `DAGU_HOME=/var/lib/dagu d
 (les 28 DAGs doivent apparaître). **Ce redémarrage ne concerne que la configuration**
 (`config.yaml`, `base.yaml`) : l'ajout d'un DAG n'en demande pas, le scheduler relit
 `dags_dir` de lui-même — vérifié le 04/12/2026 avec `collect-shorts-stats.yaml`, arrivé
-dans le dossier par le `git pull` d'un autre DAG quatre heures après le démarrage du
+dans le dossier par l'étape git-pull d'un autre DAG quatre heures après le démarrage du
 service, aussitôt listé avec son cron par `curl 127.0.0.1:8080/api/v1/dags?limit=50` et
 exécuté sans erreur une fois mis en file. `dagu ls` peut afficher plus de DAGs que le
 dépôt n'en contient : `dags_dir` est un dossier, pas la liste des fichiers suivis par
