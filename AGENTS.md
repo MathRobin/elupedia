@@ -71,6 +71,10 @@ yarn --cwd packages/ingest ingest:senat:candidacies
 # Résultats sénatoriales 2026 (post-scrutin : résultats, nouvelles fiches, mandats — voir docs/DOMAINS.md)
 yarn --cwd packages/ingest ingest:senat:resultats
 
+# Réparation AN+Sénat (#486) : officials.full restauré depuis la provenance AN ; --dry-run liste, --apply écrit (DATABASE_URL explicite, voir docs/INGEST.md)
+yarn --cwd packages/ingest ingest:senat:restore-an-full --dry-run
+yarn --cwd packages/ingest ingest:senat:restore-an-full --apply
+
 # Ingestion conseillers départementaux (RNE, voir docs/DOMAINS.md)
 yarn --cwd packages/ingest ingest:conseillers-dep
 

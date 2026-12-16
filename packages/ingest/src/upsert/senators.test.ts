@@ -22,6 +22,7 @@ function createMockDb(selectQueue: unknown[][]) {
   const store: Record<string, Record<string, unknown>[]> = {
     officials: [],
     mandates: [],
+    data_provenance: [],
   };
   const DRIZZLE_NAME = Symbol.for('drizzle:Name');
   const getTableName = (table: unknown): string =>
@@ -359,5 +360,72 @@ describe('upsertSenators — résilience aux blips réseau (incident du 01/10/20
     // 5 sénateurs tentés (seuil MAX_CONSECUTIVE_FAILURES) × 2 essais chacun
     // (withRetry) = 10, jamais les 7 × 2 = 14 qu'un parcours complet ferait.
     expect(getOfficialsSelectCount()).toBeLessThanOrEqual(10);
+  });
+});
+
+// #486 : une fiche AN+Sénat garde le JSON AN dans `full`, le JSON Sénat part
+// dans data_provenance (source_table `senateurs`, clé matricule).
+describe('upsertSenators — fiche AN+Sénat (#486)', () => {
+  it('ne remplace pas officials.full quand la fiche porte un an_id', async () => {
+    const { db, updates } = createMockDb([
+      [{ id: 'official-1', slug: 'anne-marie-nedelec', anId: 'PA720001' }],
+    ]);
+    const { upsertSenators } = await import('./senators.js');
+
+    await upsertSenators(db as never, [
+      { ...senateur, full: { Matricule: '12345', Etat: 'Actif' } },
+    ]);
+
+    const officialUpdate = updates.find((u) => u.table === 'officials');
+    expect(officialUpdate?.set).not.toHaveProperty('full');
+    expect(officialUpdate?.set).toMatchObject({ lastName: 'Nédélec' });
+  });
+
+  it('ne remplace pas officials.full quand le rapprochement AN trouve une fiche AN', async () => {
+    const { db, updates } = createMockDb([
+      [], // officials par senatId : aucune
+      [{ id: 'official-an', photoUrl: null, anId: 'PA720001' }], // rapprochement AN
+    ]);
+    const { upsertSenators } = await import('./senators.js');
+
+    await upsertSenators(db as never, [
+      { ...senateur, full: { Matricule: '12345' } },
+    ]);
+
+    const officialUpdate = updates.find((u) => u.table === 'officials');
+    expect(officialUpdate?.set).toMatchObject({ senatId: '12345' });
+    expect(officialUpdate?.set).not.toHaveProperty('full');
+  });
+
+  it('écrit officials.full pour une fiche sans an_id (sénateur seul)', async () => {
+    const { db, updates } = createMockDb([
+      [{ id: 'official-1', slug: 'anne-marie-nedelec', anId: null }],
+    ]);
+    const { upsertSenators } = await import('./senators.js');
+
+    await upsertSenators(db as never, [
+      { ...senateur, full: { Matricule: '12345' } },
+    ]);
+
+    const officialUpdate = updates.find((u) => u.table === 'officials');
+    expect(officialUpdate?.set).toMatchObject({ full: { Matricule: '12345' } });
+  });
+
+  it('archive le JSON Sénat dans data_provenance, clé matricule', async () => {
+    const { db, store } = createMockDb([
+      [{ id: 'official-1', slug: 'anne-marie-nedelec', anId: 'PA720001' }],
+    ]);
+    const { upsertSenators } = await import('./senators.js');
+    const raw = { Matricule: '12345', Etat: 'Actif' };
+
+    await upsertSenators(db as never, [{ ...senateur, full: raw }]);
+
+    expect(store.data_provenance).toHaveLength(1);
+    expect(store.data_provenance[0]).toMatchObject({
+      sourceTable: 'senateurs',
+      sourceRecordId: '12345',
+      sourceName: 'Sénat - Open Data',
+      rawData: raw,
+    });
   });
 });

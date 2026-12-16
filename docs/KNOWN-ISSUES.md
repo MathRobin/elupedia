@@ -177,7 +177,6 @@ Hooks, branche `main`).
 
 ## Mandats « en mission » : repérage et décisions (#484)
 
-- Le repérage lit `officials.full` (`acteur.mandats.mandat`). Si `senators.ts` a réécrit la fiche (AN et Sénat fusionnés), le mandat « en mission » n'est pas repéré par la page `/gouvernement`.
 - Une décision « Information fausse » (unitaire ou groupée) n'a pas d'annulation dans l'admin : elle se défait en base.
 - Une « ouverture » valide une proposition est une réouverture du mandat existant clos (`end_date` remise à vide), pas une création.
 - Acceptation d'une proposition (`decideMandateProposal`) : un batch (une transaction Neon HTTP), proposition d'abord (verrou sur la ligne), mandat ensuite gardé par la proposition acceptée avec le même `decided_at` ; un statut relu après le batch lève « déjà décidée ». Hors batch, les contrôles de lecture (autre mandat du même type déjà en cours pour une réouverture, mandat déjà corrigé, erroné) peuvent être dépassés par une décision concurrente : fenêtre de course mineure, non couverte par un test en base.
@@ -195,7 +194,7 @@ Limites connues de `mandate_proposals`, à traiter avec la page admin `/gouverne
 - la règle A protège par type de mandat, pas par mandat : un doublon ouvert ancien du même type reste ouvert, sans proposition ni journal ;
 - un mandat gouvernemental absent de la base et publié clos par la source est inséré clos directement : ce n'est pas la fermeture d'un mandat existant. Une fin publiée sur un mandat ouvert rapproché n'est jamais écrite directement : elle devient une proposition de fermeture à la date publiée (décision de Mathieu, option B).
 
-Anomalie de données distincte, hors de ce ticket : une fiche gouvernementale partagée avec le Sénat voit son `officials.full` écrasé par le JSON Sénat à chaque run de `senators.ts` (même `an_id` et `senat_id`). Le JSON AN reste dans `data_provenance`. À traiter dans un ticket dédié.
+Anomalie corrigée dans le code (#486), données à réparer : la fiche gouvernementale partagée avec le Sénat voyait son `officials.full` écrasé par le JSON Sénat à chaque run de `senators.ts` (même `an_id` et `senat_id`). `senators.ts` ne l'écrit plus ; le JSON AN reste dans `data_provenance`. Reste à jouer `ingest:senat:restore-an-full` en prod (dev : 1046 fiches restaurées le 16/12/2026). Retirer cette entrée après ce run.
 
 ## Contenu de la base (constaté le 9 novembre 2026)
 
