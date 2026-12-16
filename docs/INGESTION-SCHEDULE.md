@@ -20,13 +20,13 @@ auth:
 
 ```yaml
 # /var/lib/dagu/base.yaml (hérité par tous les DAGs ; le fichier existe, tout y est commenté)
-working_dir: /usr/airporting/elupedia # les étapes font `git pull` puis `yarn --cwd packages/ingest …`
+working_dir: /usr/airporting/elupedia # les étapes commencent par `bash scripts/dagu-git-pull.sh` (synchronisation git), puis `yarn --cwd packages/ingest …`
 dotenv: /usr/airporting/elupedia/.env # DATABASE_URL, MAPS_S3_*, AWS_*, clés API référencées par ${…}
 catchup_window: '' # sinon tout cron manqué dans les 6 h est rejoué au redémarrage
 ```
 
 Puis `sudo systemctl restart dagu`, et vérifier avec `DAGU_HOME=/var/lib/dagu dagu ls`
-(les 27 DAGs doivent apparaître). **Ce redémarrage ne concerne que la configuration**
+(les 28 DAGs doivent apparaître). **Ce redémarrage ne concerne que la configuration**
 (`config.yaml`, `base.yaml`) : l'ajout d'un DAG n'en demande pas, le scheduler relit
 `dags_dir` de lui-même — vérifié le 04/12/2026 avec `collect-shorts-stats.yaml`, arrivé
 dans le dossier par le `git pull` d'un autre DAG quatre heures après le démarrage du
