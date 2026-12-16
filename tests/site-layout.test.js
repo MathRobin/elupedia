@@ -25,6 +25,29 @@ describe('BaseLayout (#45)', () => {
     expect(content).toContain('<footer');
   });
 
+  it('footer links to the YouTube channel after GitHub (#477)', () => {
+    const content = readFileSync(layoutPath, 'utf-8');
+    const link = content.match(
+      /<a href="https:\/\/www\.youtube\.com\/@elupedia"[^>]*>.*?<\/a>/,
+    );
+    expect(link).not.toBeNull();
+    const tag = link[0];
+    expect(tag).toContain('target="_blank"');
+    expect(tag).toContain('rel="noopener noreferrer"');
+    expect(tag).toContain('<i class="fa-brands fa-youtube');
+    expect(tag).toContain('aria-hidden="true"');
+    // Libellé texte visible : l'icône seule ne suffit pas.
+    expect(tag).toMatch(/<\/i> YouTube<\/a>/);
+    // Même classes que le lien GitHub, placé juste après lui.
+    const github = content.match(
+      /<a href="https:\/\/github\.com\/MathRobin\/elupedia"[^>]*class="([^"]*)"/,
+    );
+    expect(tag).toContain(`class="${github[1]}"`);
+    expect(content.indexOf('github.com/MathRobin/elupedia')).toBeLessThan(
+      content.indexOf('youtube.com/@elupedia'),
+    );
+  });
+
   it('has meta description', () => {
     const content = readFileSync(layoutPath, 'utf-8');
     expect(content).toContain('meta name="description"');
