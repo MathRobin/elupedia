@@ -334,6 +334,33 @@ describe('Fiche élu — section liens extérieurs (#60)', () => {
     expect(content).toContain('Aucun lien externe enregistré');
   });
 
+  it('shows TikTok as a card, not a pill (#505)', () => {
+    const content = readFileSync(pagePath, 'utf-8');
+    expect(content).toMatch(/new Set\(\[[^\]]*'tiktok'[^\]]*\]\)/);
+    expect(content).toContain('fa-brands fa-tiktok h-5 w-5');
+    expect(content).toContain("label: 'TikTok'");
+    // Toute plateforme en carte a sa config, sinon elle disparaît sans erreur.
+    const set = content.match(
+      /const cardPlatforms = new Set\(\[([^\]]*)\]\)/,
+    )[1];
+    for (const p of set.match(/'([a-z_]+)'/g).map((x) => x.slice(1, -1))) {
+      expect(content).toMatch(new RegExp(`\\s${p}: \\{\\s+icon:`));
+    }
+  });
+
+  it('ne produit pas de carte pour une URL vide ou non http(s) (#505)', () => {
+    const content = readFileSync(pagePath, 'utf-8');
+    expect(content).toContain("from '../../../lib/link-cards.js'");
+    expect(content).toMatch(
+      /cardPlatforms\.has\(l\.platform\) && isHttpUrl\(l\.url\)/,
+    );
+  });
+
+  it('donne un nom accessible précis à chaque carte (#505)', () => {
+    const content = readFileSync(pagePath, 'utf-8');
+    expect(content).toContain('aria-label={`${c.label}, lien externe`}');
+  });
+
   it('shows Instagram as a card, not a pill (#472)', () => {
     const content = readFileSync(pagePath, 'utf-8');
     // Le jeu de cartes doit contenir Instagram, sinon il retombe dans les pastilles.
@@ -370,16 +397,15 @@ describe('Fiche élu — section liens extérieurs (#60)', () => {
     const content = readFileSync(pagePath, 'utf-8');
     // Les cartes institutionnelles (AN, Sénat, PE, mairie) et les cartes
     // plateforme passent par une seule liste, triée avant le rendu.
-    expect(content).toContain(
-      "cardItems.sort((a, b) => a.label.localeCompare(b.label, 'fr'))",
-    );
+    // Le tri est `sortByLabel` (lib/link-cards.ts, testé à part, ordre français).
+    expect(content).toContain('sortByLabel(cardItems)');
     expect(content).toContain("label: 'Assemblée nationale'");
     expect(content).toContain("label: 'Sénat'");
     expect(content).toContain("label: 'Parlement européen'");
     expect(content).toContain("label: 'Mairie'");
     // Le tri doit précéder le rendu, sinon l'ordre affiché reste celui des données.
-    const sortAt = content.indexOf('cardItems.sort(');
-    const renderAt = content.indexOf('cardItems.map(');
+    const sortAt = content.indexOf('sortByLabel(cardItems)');
+    const renderAt = content.indexOf('sortedCardItems.map(');
     expect(sortAt).toBeGreaterThan(-1);
     expect(renderAt).toBeGreaterThan(sortAt);
     // Aucune carte institutionnelle ne doit encore être rendue en JSX hors de la liste.
