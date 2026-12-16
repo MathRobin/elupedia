@@ -1,14 +1,23 @@
 import { type NeonHttpDatabase } from 'drizzle-orm/neon-http';
-import { desc, eq, inArray } from 'drizzle-orm';
-import { videoShorts, videoShortBallots, ballots } from '@elupedia/shared';
+import { and, desc, eq, inArray } from 'drizzle-orm';
+import {
+  videoShorts,
+  videoShortBallots,
+  ballots,
+  formatReopenLine,
+} from '@elupedia/shared';
 import type { StoredScript } from './generate-script.js';
 import type { StoredVoiceover } from './voiceover.js';
 
 /**
- * Revue humaine : seul gate manuel du pipeline. Un short passe de `draft`
- * (script, voix off et vidéo générés) à `approved` (publiable) ou `rejected`.
+ * Revue humaine. Un short passe de `draft` (script, voix off et vidéo générés)
+ * à `approved` (publiable) ou `rejected`. La revue automatique
+ * (`review-auto.ts`) peut aussi approuver, jamais rejeter ; `reopenShort`
+ * remet un approuvé en `draft` tant qu'il n'est pas en ligne.
  * Pour corriger un short : regénérer le script (`script --id --force`), puis
  * `voiceover --id --force` et `render --id --force`, et relire.
+ * Piège : `reviewShort` remplace `notes` ; la trace de la revue automatique
+ * disparaît alors avec la décision humaine (voulu).
  */
 
 export interface ReviewRow {
@@ -152,4 +161,48 @@ export async function reviewShort(
       updatedAt: new Date(),
     })
     .where(eq(videoShorts.id, d.shortId));
+}
+
+/**
+ * Remet un short `approved` en `draft` (revue humaine ou automatique à
+ * annuler). Refusé s'il est déjà en ligne. La ligne de trace garde la trace de
+ * l'annulation : la revue automatique ne reprend plus ce short.
+ */
+export async function reopenShort(
+  db: NeonHttpDatabase,
+  shortId: string,
+  date: string,
+  note?: string,
+): Promise<void> {
+  const [row] = await db
+    .select({
+      status: videoShorts.status,
+      youtubeVideoId: videoShorts.youtubeVideoId,
+      notes: videoShorts.notes,
+    })
+    .from(videoShorts)
+    .where(eq(videoShorts.id, shortId))
+    .limit(1);
+  if (!row) throw new Error(`video_short ${shortId} introuvable`);
+  if (row.status !== 'approved') {
+    throw new Error(
+      `video_short ${shortId} est ${row.status} : seul un short approuvé repasse en brouillon`,
+    );
+  }
+  if (row.youtubeVideoId) {
+    throw new Error(
+      `video_short ${shortId} est déjà en ligne : rien à annuler`,
+    );
+  }
+  const line = formatReopenLine(date, note);
+  await db
+    .update(videoShorts)
+    .set({
+      status: 'draft',
+      notes: row.notes ? `${row.notes}\n${line}` : line,
+      updatedAt: new Date(),
+    })
+    .where(
+      and(eq(videoShorts.id, shortId), eq(videoShorts.status, 'approved')),
+    );
 }

@@ -1,9 +1,10 @@
 'use server';
 
 /**
- * Actions d'un short depuis sa page de détail : revue (approuver, rejeter),
- * publication YouTube avec contrôle de dérive des faits, et lancement des
- * commandes longues (make, script, voix, rendu) en tâches détachées
+ * Actions d'un short depuis sa page de détail : revue (approuver, rejeter,
+ * remettre en brouillon), publication YouTube avec contrôle de dérive des
+ * faits, et lancement des commandes longues (make, script, voix, rendu) en
+ * tâches détachées
  * (lib/shorts-jobs.ts). La revue est ouverte aux modérateurs ; publier et
  * regénérer un script (dépense) sont réservés aux admins. Publication et
  * tâches exigent le disque de rendu : bloquées sur l'admin hébergée
@@ -11,7 +12,7 @@
  */
 import { eq } from 'drizzle-orm';
 import { createDb, videoShorts } from '@elupedia/shared';
-import { reviewShort } from '@elupedia/shorts/src/review.js';
+import { reopenShort, reviewShort } from '@elupedia/shorts/src/review.js';
 import { publishShorts } from '@elupedia/shorts/src/publish.js';
 import {
   createYoutubeUploader,
@@ -44,6 +45,19 @@ async function requireRole(roles: string[]): Promise<void> {
 export async function approveShort(id: string, note?: string): Promise<void> {
   await requireRole(['admin', 'moderator']);
   await reviewShort(db, { shortId: id, decision: 'approved', note });
+}
+
+/**
+ * Remet un short approuvé en brouillon, tant qu'il n'est pas en ligne : il
+ * sort du créneau de publication et la revue automatique ne le reprend plus.
+ * Ouvert aux modérateurs, comme l'approbation.
+ */
+export async function returnShortToDraft(
+  id: string,
+  note?: string,
+): Promise<void> {
+  await requireRole(['admin', 'moderator']);
+  await reopenShort(db, id, new Date().toISOString().slice(0, 10), note);
 }
 
 export async function rejectShort(id: string, note: string): Promise<void> {

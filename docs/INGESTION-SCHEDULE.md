@@ -212,8 +212,9 @@ generate` (voix off ElevenLabs des shorts draft sans voix, `ELEVENLABS_API_KEY`
   une voix enregistrée, `voiceover sheet` / `voiceover import`) puis `render`
   (rendu Remotion : Chrome headless, quelques minutes par short, CPU seulement)
   des shorts dont la voix est en base. Voir `docs/DOMAINS.md`. Le short est
-  ensuite relu dans l'admin, puis publié à la prochaine échéance du DAG
-  `publish-shorts` (toutes les 8 h, après l'approbation).
+  ensuite relu (à la main, ou par la revue automatique du DAG `review-shorts`),
+  puis publié à la prochaine échéance du DAG `publish-shorts` (toutes les 4 h,
+  après l'approbation).
 - Le créneau cherche une vidéo par jour, sans garantie d'en sortir une.
   `select` redescend son seuil par paliers de 10 (`--min-score-floor`, 0 par
   défaut) tant qu'un scrutin reste à prendre, à condition qu'il soit encore
@@ -238,17 +239,44 @@ generate` (voix off ElevenLabs des shorts draft sans voix, `ELEVENLABS_API_KEY`
 ## Créneau horaire — publication des shorts
 
 - `yarn --cwd packages/shorts publish --max 1` (DAG `publish-shorts.yaml`) —
-  met en ligne sur YouTube un short au statut `approved` (revue humaine faite),
-  le plus ancien d'abord : un short approuvé dans l'admin part à la prochaine
-  échéance (00 h, 08 h ou 16 h UTC).
+  met en ligne sur YouTube un short au statut `approved` (revue humaine ou
+  automatique faite), le plus ancien d'abord : un short approuvé part à la
+  prochaine échéance (00 h, 04 h, 08 h, 12 h, 16 h ou 20 h UTC).
   Un seul par exécution, même quand plusieurs attendent : deux shorts approuvés
-  le même jour sortent à huit heures d'intervalle plutôt que coup sur coup, ce qui
+  le même jour sortent à quatre heures d'intervalle plutôt que coup sur coup, ce qui
   étale la publication sur la chaîne et laisse le temps d'annuler le second.
   Ne lit que `video_shorts` : aucune contention avec les ingestions.
   Sans short approuvé, le job ne fait rien (quelques secondes, l'étape `git-pull` et
   `yarn install --immutable` compris). Dagu n'empile pas deux exécutions du
   même DAG : une publication longue décale simplement le tick suivant.
-- Cron `0 */8 * * *` (00 h, 08 h, 16 h UTC) : au plus trois publications par jour.
+- Cron `0 */4 * * *` (00 h, 04 h, 08 h, 12 h, 16 h, 20 h UTC) : au plus six publications par jour.
+- Collision de minutes : à 00 h et 20 h UTC, la même minute que `ingest-press-maires`
+  (`0 */5`). Accepté : la publication ne lit que `video_shorts`, et les deux `git
+pull` sont sérialisés par le flock. Le même chevauchement à 00 h existait avec
+  `0 */8`.
+- Fenêtre d'annulation : le DAG `review-shorts` tourne à 30 min après celui-ci
+  (voir ci-dessous). Un short approuvé automatiquement à HH h 30 part à HH+4 h :
+  trois heures et demie pour l'annuler (`review reopen <id>`, ou le bouton de
+  la page du short dans l'admin) tant qu'il n'est pas en ligne. Ne pas mettre la
+  revue automatique dans le même DAG avant la publication : elle n'aurait plus de
+  fenêtre.
+
+## Créneau toutes les 4 h — revue automatique des shorts
+
+- `yarn --cwd packages/shorts review auto` (DAG `review-shorts.yaml`, cron
+  `30 */4 * * *`) — relit les shorts au statut `draft` qui ont un script, une voix
+  et une vidéo rendue, et approuve ceux qui passent tous les contrôles ; les
+  autres restent en brouillon avec le motif dans `video_shorts.notes`. Jamais de
+  rejet : le rejet reste humain. Contrôles et motifs : `docs/DOMAINS.md`.
+- Au plus `--max 5` brouillons relus par exécution (défaut). Un brouillon déjà
+  relu à l'identique (même empreinte du contenu) n'est pas relu de nouveau.
+- Pas de rendu ni de voix dans ce créneau : il ne lit que `video_shorts` et les
+  fichiers du dossier de sortie du poste (`SHORTS_OUTPUT_DIR`), puis appelle
+  l'API Claude (`ANTHROPIC_API_KEY`) pour le vocabulaire.
+- Coût : estimation non vérifiée, de l'ordre de 2 ¢ par short relu, à mesurer.
+- Décalé de 30 min après `publish-shorts` : un short approuvé à HH h 30 sort à
+  HH+4 h (fenêtre de 3 h 30). Pas dans le même DAG avant la publication, sans
+  fenêtre humaine.
 
 ## Créneau quotidien — 04:00 UTC, régression visuelle
 

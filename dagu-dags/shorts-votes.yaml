@@ -2,7 +2,8 @@
 # déjà en base, script, voix off ElevenLabs, rendu. Reprend les étapes shorts
 # de ingest-votes sans les étapes `votes` et `senat-votes`.
 # Pas de planification : déclenchement manuel depuis l'interface Dagu.
-# La revue humaine et la publication (publish-shorts) restent à part.
+# La revue (humaine, ou automatique via review-shorts) et la publication
+# (publish-shorts, toutes les 4 h) restent à part.
 # `select` descend son seuil tant qu'un scrutin reste à prendre (voir
 # select-candidates.ts), donc ce DAG sort un short dès qu'un vote est en base.
 # Comme ingest-votes, aucun repli sans scrutin : les deux DAGs ne produisent

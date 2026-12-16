@@ -157,7 +157,7 @@ export function videoCommands(id: string, s: VideoState): VideoCommandGroup[] {
         {
           command: `${P} review approve ${id}`,
           title: 'Approuver',
-          what: 'Passe le short en approuvé : le DAG publish-shorts en publie un toutes les 8 h, le plus ancien d’abord, donc celui-ci part à la prochaine échéance (00 h, 08 h ou 16 h UTC) s’il est seul en attente (ou tout de suite par la commande ci-dessous). Refusé sans vidéo rendue.',
+          what: 'Passe le short en approuvé : le DAG publish-shorts en publie un toutes les 4 h, le plus ancien d’abord, donc celui-ci part à la prochaine échéance (00 h, 04 h, 08 h, 12 h, 16 h ou 20 h UTC) s’il est seul en attente (ou tout de suite par la commande ci-dessous). Refusé sans vidéo rendue.',
           relevant: needsReview,
         },
         {

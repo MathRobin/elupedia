@@ -1,0 +1,31 @@
+# Revue automatique des shorts au statut `draft` (packages/shorts, `review auto`) :
+# approuve ceux qui passent tous les contrôles (faits figés, validation du script,
+# description, fichiers, vocabulaire relu par le modèle) et laisse les autres en
+# brouillon avec le motif dans notes. Jamais de rejet automatique. Cron décalé de
+# 30 min après publish-shorts (`0 */4`) : un short approuvé à HH h 30 part à
+# l'échéance suivante (HH+4 h), soit une fenêtre humaine de 3 h 30 avant la mise
+# en ligne. Ne pas rapprocher de publish-shorts sans revoir cette fenêtre
+# (docs/INGESTION-SCHEDULE.md).
+# Requiert ANTHROPIC_API_KEY (appel du modèle, environ 2 ¢ par short, estimation).
+# Cron en UTC — voir docs/INGESTION-SCHEDULE.md.
+name: review-shorts
+description: Review — revue automatique des brouillons de shorts, toutes les 4 h (décalée de 30 min)
+schedule: '30 */4 * * *'
+env:
+  - DATABASE_URL: ${DATABASE_URL}
+  - ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY}
+steps:
+  - name: git-pull
+    command: bash scripts/dagu-git-pull.sh
+  - name: enable-corepack
+    command: corepack enable
+    depends:
+      - git-pull
+  - name: install-dependencies
+    command: yarn install --immutable
+    depends:
+      - enable-corepack
+  - name: review-auto
+    command: yarn --cwd packages/shorts review auto
+    depends:
+      - install-dependencies

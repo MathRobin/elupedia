@@ -23,7 +23,7 @@ auto     auto     manuel       auto     manuel        auto          auto
 3. **Voix** (à la main) : tu lis le script et enregistres une prise par scène.
 4. **Rendu** : vidéo 1080×1920 avec sous-titres, hémicycle, barres par groupe.
 5. **Revue** (à la main) : seul gate avant publication.
-6. **Publication** (DAG `publish-shorts`, toutes les 8 h) : YouTube, au plus 8 h après l'approbation, puis la description recopiée en commentaire de la chaîne.
+6. **Publication** (DAG `publish-shorts`, toutes les 4 h) : YouTube, au plus 4 h après l'approbation, puis la description recopiée en commentaire de la chaîne. Entre les deux, la revue automatique (DAG `review-shorts`, 30 min après la publication) peut approuver les brouillons qui passent tous les contrôles.
 7. **Audience** (DAG `collect-shorts-stats`, quotidien) : vues, likes et
    commentaires relevés dans `video_short_stats`, un point par jour et par
    short. `yarn --cwd packages/shorts stats --list` confronte le score de
@@ -56,6 +56,8 @@ La revue et la publication restent des commandes à part :
 ```bash
 yarn --cwd packages/shorts review                 # liste les shorts à relire
 yarn --cwd packages/shorts review approve <id>    # ou : reject <id> --note "motif"
+yarn --cwd packages/shorts review reopen <id>     # approuvé → brouillon, tant que le short n'est pas en ligne
+yarn --cwd packages/shorts review auto            # revue automatique des brouillons (DAG review-shorts) : --max n, --dry-run
 yarn --cwd packages/shorts publish --dry-run      # puis sans --dry-run
 ```
 

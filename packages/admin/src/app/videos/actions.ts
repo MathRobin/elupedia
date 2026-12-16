@@ -4,7 +4,9 @@
  * Actions serveur de la section Vidéos (shorts) : liste filtrable par statut
  * et détail d'un short (script, texte d'accompagnement, scrutin lié, fichiers
  * disponibles). Lecture seule : la revue reste `review approve|reject` côté
- * packages/shorts. Accessible aux rôles admin et moderator.
+ * packages/shorts. Filtre « À revoir à la main » : brouillons laissés par la
+ * revue automatique (trace lue dans les notes, voir status.ts). Accessible aux
+ * rôles admin et moderator.
  */
 import { desc, eq, inArray } from 'drizzle-orm';
 import {
@@ -23,6 +25,7 @@ import type { StoredScript } from '@elupedia/shorts/src/generate-script.js';
 import type { StoredVoiceover } from '@elupedia/shorts/src/voiceover.js';
 import { auth } from '@/lib/auth';
 import { shortFileExists } from '@/lib/shorts-files';
+import { TO_REVIEW_FILTER, reviewBadge, type ReviewBadge } from './status';
 
 const db = createDb();
 const SITE_URL = 'https://www.elupedia.fr';
@@ -35,7 +38,7 @@ async function requireAuthenticatedUser() {
   }
 }
 
-export type VideoStatusFilter = VideoShortStatus | 'all';
+export type VideoStatusFilter = VideoShortStatus | 'all' | 'to_review';
 
 export interface VideoListItem {
   id: string;
@@ -49,6 +52,8 @@ export interface VideoListItem {
   createdAt: string;
   updatedAt: string;
   ballotTitles: string[];
+  /** Trace de la revue automatique (null si aucune). */
+  review: ReviewBadge | null;
 }
 
 export async function listVideos(
@@ -66,13 +71,21 @@ export async function listVideos(
       youtubeVideoId: videoShorts.youtubeVideoId,
       createdAt: videoShorts.createdAt,
       updatedAt: videoShorts.updatedAt,
+      notes: videoShorts.notes,
     })
     .from(videoShorts)
     .orderBy(desc(videoShorts.createdAt));
-  const rows =
+  const filtered =
     status === 'all'
       ? await base
-      : await base.where(eq(videoShorts.status, status));
+      : status === TO_REVIEW_FILTER
+        ? await base.where(eq(videoShorts.status, 'draft'))
+        : await base.where(eq(videoShorts.status, status));
+  const rows = filtered.filter((r) =>
+    status === TO_REVIEW_FILTER
+      ? reviewBadge(r.status, r.notes)?.toReview === true
+      : true,
+  );
   if (rows.length === 0) return [];
 
   const links = await db
@@ -105,6 +118,7 @@ export async function listVideos(
       .filter((l) => l.shortId === r.id)
       .sort((a, b) => a.position - b.position)
       .map((l) => l.title),
+    review: reviewBadge(r.status, r.notes),
   }));
 }
 

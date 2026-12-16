@@ -4,9 +4,10 @@
 # short vidéo du jour (packages/shorts) : sélection des scrutins candidats,
 # script, voix off ElevenLabs, rendu. Les shorts sans voix (clé ElevenLabs
 # absente, voix à enregistrer) ne sont pas rendus ; la revue humaine et la
-# publication (publish-shorts, DAG toutes les 8 h, un short par exécution) restent à
-# part : un short n'est mis en ligne qu'une fois approuvé en revue, à la prochaine
-# échéance du DAG (00 h, 08 h, 16 h UTC) s'il est seul en attente.
+# publication (publish-shorts, DAG toutes les 4 h, un short par exécution) restent à
+# part : un short n'est mis en ligne qu'une fois approuvé en revue (humaine, ou
+# automatique via review-shorts), à la prochaine échéance du DAG (00 h, 04 h, 08 h,
+# 12 h, 16 h, 20 h UTC) s'il est seul en attente.
 # Uniquement des shorts de scrutin : `select` redescend son seuil par paliers
 # tant qu'un scrutin reste à prendre (--min-score-floor, select-candidates.ts),
 # et quand la fenêtre n'en contient aucun — congés, semaine de circonscription —

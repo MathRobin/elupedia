@@ -63,3 +63,14 @@ export {
   normalizeForThemes,
   type ThemeDefinition,
 } from './themes.js';
+export {
+  AUTO_REVIEW_APPROVED,
+  AUTO_REVIEW_DRAFT,
+  REOPEN_LABEL,
+  formatAutoReviewBlock,
+  formatReopenLine,
+  parseAutoReview,
+  type AutoReviewBlock,
+  type AutoReviewCheck,
+  type AutoReviewTrace,
+} from './video-review-trace.js';

@@ -28,7 +28,12 @@ import {
 import { getVideo, type VideoDetail } from '../actions';
 import { ActionsPanel } from './ActionsPanel';
 import { videoCommands } from '../commands';
-import { STATUS_COLORS, STATUS_LABELS, formatDate } from '../status';
+import {
+  STATUS_COLORS,
+  STATUS_LABELS,
+  formatDate,
+  reviewBadge,
+} from '../status';
 
 const SCENE_KIND_LABELS: Record<string, string> = {
   hook: 'Accroche',
@@ -298,6 +303,22 @@ export default function VideoDetailPage() {
                     Publié le {formatDate(video.publishedAt)}
                   </Text>
                 ) : null}
+                {(() => {
+                  const review = reviewBadge(video.status, video.notes);
+                  if (!review) return null;
+                  return (
+                    <Stack gap={2}>
+                      <Text size="sm" fw={500}>
+                        Revue : {review.text}
+                      </Text>
+                      {review.motifs.map((m) => (
+                        <Text key={m} size="sm" c="dimmed">
+                          — {m}
+                        </Text>
+                      ))}
+                    </Stack>
+                  );
+                })()}
                 {video.notes ? (
                   <Code block style={{ whiteSpace: 'pre-wrap' }}>
                     {video.notes}
