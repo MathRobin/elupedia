@@ -7,9 +7,6 @@
  * Référencée comme `og:image` par `pages/elus/[slug]/index.astro`, comme
  * `thumbnail_url` par `/api/oembed`, et montrée en exemple sur `/integrer`.
  * Rendu via `lib/og.ts` ; cache CDN 24 h, stale 7 jours.
- *
- * Mandats (#487) : les mandats `erroneous` (information fausse) sont exclus ; les
- * `charge_de_mission` (mission validée) ne sont pas des membres du Gouvernement.
  */
 import type { APIRoute } from 'astro';
 import { getDb } from '../../../../lib/db.js';
@@ -19,7 +16,7 @@ import {
   MANDATE_TYPE_LABELS,
   pickPrimaryMandate,
 } from '@elupedia/shared';
-import { and, eq, or } from 'drizzle-orm';
+import { eq, or } from 'drizzle-orm';
 import { renderOgImage } from '../../../../lib/og.js';
 import { createElement as h } from 'react';
 
@@ -56,7 +53,7 @@ export const GET: APIRoute = async ({ params }) => {
     })
     .from(officials)
     .innerJoin(mandates, eq(mandates.officialId, officials.id))
-    .where(and(filter, eq(mandates.erroneous, false)))
+    .where(filter)
     .limit(10);
 
   // Une ligne par mandat : on décrit l'élu par son mandat en cours, à défaut

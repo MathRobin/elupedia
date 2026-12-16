@@ -15,9 +15,6 @@
  * 400 sans `url`, 404 URL non supportée, id de scrutin invalide ou ressource
  * absente, 501 format inconnu. Le format d'erreur est du texte brut, pas du JSON.
  * `tests/oembed.test.js` vérifie des chaînes exactes de ce fichier.
- *
- * Mandats (#487) : les mandats `erroneous` (information fausse) sont exclus ; les
- * `charge_de_mission` (mission validée) ne sont pas des membres du Gouvernement.
  */
 import type { APIRoute } from 'astro';
 import { getDb } from '../../lib/db.js';
@@ -28,7 +25,7 @@ import {
   MANDATE_TYPE_LABELS,
   pickPrimaryMandate,
 } from '@elupedia/shared';
-import { and, eq, or } from 'drizzle-orm';
+import { eq, or } from 'drizzle-orm';
 import { isBallotId } from '../../lib/ballot-id.js';
 
 export const prerender = false;
@@ -195,7 +192,7 @@ export const GET: APIRoute = async ({ url }) => {
       })
       .from(officials)
       .innerJoin(mandates, eq(mandates.officialId, officials.id))
-      .where(and(filter, eq(mandates.erroneous, false)))
+      .where(filter)
       .limit(10);
 
     // Une ligne par mandat : on décrit l'élu par son mandat en cours, à

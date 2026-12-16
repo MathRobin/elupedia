@@ -15,9 +15,6 @@
  * Réponse : tableau `{ url, firstName, lastName, mandateType, politicalGroup }`,
  * éventuellement vide, cache CDN 24 h. Un code invalide (≠ 5 chiffres)
  * redirige vers la doc en 302. Pas d'en-tête CORS.
- *
- * Mandats (#487) : les mandats `erroneous` (information fausse) sont exclus ; les
- * `charge_de_mission` (mission validée) ne sont pas des membres du Gouvernement.
  */
 import type { APIRoute } from 'astro';
 import { getDb } from '../../../lib/db.js';
@@ -61,7 +58,6 @@ export const GET: APIRoute = async ({ params }) => {
           eq(mandates.parentCommuneCode, code),
         ),
         isNull(mandates.endDate),
-        eq(mandates.erroneous, false),
       ),
     );
 
@@ -108,7 +104,6 @@ export const GET: APIRoute = async ({ params }) => {
             inArray(mandates.officialId, ids),
             eq(mandates.type, 'depute'),
             isNull(mandates.endDate),
-            eq(mandates.erroneous, false),
           ),
         );
     }

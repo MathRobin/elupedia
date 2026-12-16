@@ -27,14 +27,11 @@
  *   même quand aucun mandat n'est en cours.
  * - La photo est dans un lien `tabindex="-1"` : le nom reste le seul arrêt
  *   clavier vers la fiche. Le texte alternatif de la photo est le nom complet.
- *
- * Mandats (#487) : les mandats `erroneous` (information fausse) sont exclus ; les
- * `charge_de_mission` (mission validée) ne sont pas des membres du Gouvernement.
  */
 import BaseLayout from '../layouts/BaseLayout.astro';
 import { getDb } from '../lib/db.js';
 import { officials, mandates, GOVERNMENT_MANDATE_TYPES } from '@elupedia/shared';
-import { and, eq, inArray } from 'drizzle-orm';
+import { eq, inArray } from 'drizzle-orm';
 import {
   formatIsoDateFr,
   formatTimestampFr,
@@ -74,12 +71,7 @@ try {
     })
     .from(mandates)
     .innerJoin(officials, eq(officials.id, mandates.officialId))
-    .where(
-      and(
-        inArray(mandates.type, [...GOVERNMENT_MANDATE_TYPES]),
-        eq(mandates.erroneous, false),
-      ),
-    );
+    .where(inArray(mandates.type, [...GOVERNMENT_MANDATE_TYPES]));
   rows = allRows.filter((r) => r.endDate === null);
 } catch (e) {
   loadError = true;
