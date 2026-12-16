@@ -28,6 +28,11 @@
  * (`marie-pierre-mouton` vs `marie-pierre-mouton-1`) : la fiche conservée le
  * reprend alors, et c'est l'URL suffixée qui disparaît.
  *
+ * Une paire est ignorée (non fusionnée) quand une proposition `mandate_proposals`
+ * pointe sur un mandat de la fiche AN qui serait supprimé : la clé étrangère
+ * sans cascade bloquerait la suppression, et la décision appartient à la personne
+ * qui valide les propositions.
+ *
  * Lancé par main-merge-duplicate-officials.ts (`yarn --cwd packages/ingest
  * merge:duplicate-officials [--apply]`). Sans `--apply`, rien n'est écrit :
  * le script affiche, paire par paire, ce qui serait déplacé et supprimé.
@@ -73,6 +78,10 @@ export const NATURAL_KEYS: Record<string, readonly string[]> = {
   legislative_candidates: ['election_id'],
   senatorial_candidates: ['election_id'],
   candidates: ['election_id'],
+  // Propositions gouvernementales (#475) : une par mandat visé. Une proposition
+  // qui vise un mandat supprimé comme doublon bloquerait cette suppression (clé
+  // étrangère sans cascade) : la paire est alors ignorée (blockingProposalCount).
+  mandate_proposals: ['kind', 'mandate_id'],
 };
 
 /** Une paire à fusionner : `kept` = fiche Sénat conservée, `dup` = fiche AN. */
@@ -243,6 +252,31 @@ function sameKeyExists(table: string, keptId: string) {
     where k.official_id = ${keptId}
       and ${sql.join(comparisons, sql` and `)}
   )`;
+}
+
+/**
+ * Nombre de propositions (`mandate_proposals`) pointant sur un mandat de la
+ * fiche AN que la fusion supprimerait (même type et même date de début que la
+ * fiche conservée). La clé étrangère sans cascade bloquerait cette suppression :
+ * la paire est alors ignorée (lecture seule).
+ */
+async function blockingProposalCount(
+  db: NeonHttpDatabase,
+  pair: DuplicatePair,
+): Promise<number> {
+  const result = await db.execute(sql`
+    select count(*)::int as n
+    from mandate_proposals p
+    join mandates d on d.id = p.mandate_id
+    where d.official_id = ${pair.dupId}
+      and exists (
+        select 1 from mandates k
+        where k.official_id = ${pair.keptId}
+          and k.type = d.type
+          and k.start_date = d.start_date
+      )
+  `);
+  return (result.rows[0] as { n: number }).n;
 }
 
 /** Comptages de ce que la fusion ferait sur une table (lecture seule). */
@@ -440,6 +474,15 @@ export async function mergeDuplicateOfficials(
       const [column, kept, dup] = conflict;
       logger.warn(
         `  ${pair.name} (${pair.birthDate}) : deux ${column} différents (${kept} / ${dup}), paire ignorée — à vérifier à la main`,
+      );
+      summary.skipped++;
+      continue;
+    }
+
+    const blocking = await blockingProposalCount(db, pair);
+    if (blocking > 0) {
+      logger.warn(
+        `  ${pair.name} (${pair.birthDate}) : ${blocking} proposition(s) gouvernementale(s) sur un mandat en doublon, paire ignorée — à traiter à la main (mandate_proposals)`,
       );
       summary.skipped++;
       continue;

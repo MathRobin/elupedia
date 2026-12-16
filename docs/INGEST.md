@@ -66,6 +66,27 @@ yarn --cwd packages/ingest ingest:europe:history 9           # seulement celle-c
 
 Pour chaque législature : étape `eurodeputes-l{N}` (eurodéputés français de la législature, rattachés aux fiches existantes par `europarl_id`, sinon nom + date de naissance exacte, ou nouvelle fiche ; un mandat `eurodepute` daté avec sa législature, sans affiliation), puis `eurodeputes-votes-l{N}` (scrutins par appel nominal des séances de la législature et positions des eurodéputés français, comme l'étape `eurodeputes-votes`). Législature 9 : 90 eurodéputés, 273 séances (dry-run du 08/12/2026) ; ~21 200 scrutins et ~400 appels à 700 ms. Législature 8 : l'API ne publie pas les décisions, les votes sont lus dans les fichiers RCV des procès-verbaux (deux variantes XML) et leurs `MepId` internes rattachés aux eurodéputés par une correspondance journalisée (ambiguïtés, MepId réattribués, noms partiels) ; 81 eurodéputés, ~10 300 scrutins, ~600 appels à chaque run, dry-run compris. Ingestion unique, hors DAG : une législature close ne change plus. Idempotent. Une séance dont l'API renvoie 404 n'est pas marquée : relancer la commande la reprend. Code de sortie 1 si une étape échoue. Détail dans `docs/DOMAINS.md`, « Eurodéputés », « Votes des législatures passées ».
 
+### `ingest:an:gov-proposals` — dry-run des propositions gouvernementales (#475)
+
+```bash
+yarn --cwd packages/ingest ingest:an:gov-proposals --dry-run   # télécharge le jeu AN, lit la base, journalise les propositions qui seraient écrites ; n'écrit rien
+```
+
+Le `--dry-run` est obligatoire : sans lui, la commande sort en erreur et ne fait rien. Lecture seule de la base et téléchargement du jeu AN (même source que `ingest:an --only deputes`).
+
+L'ingestion n'écrit jamais dans `mandates` pour les mandats gouvernementaux. L'étape `deputes` de `ingest:an` (`upsert/officials.ts`) enregistre des **propositions** dans la table `mandate_proposals`, que Mathieu accepte ou refuse dans l'admin (page à venir) :
+
+- **fermeture** (`kind = closure`) : un mandat gouvernemental ouvert, pour un élu présent dans le jeu AN, que la source ne rapproche plus. Date proposée = date du run. Règle A : un mandat ministériel ouvert est protégé quand la source publie un mandat en cours du même type (renouvellement) ;
+- **ouverture** (`kind = opening`) : un mandat gouvernemental clos en base que la source publie en cours. Date proposée vide.
+
+Idempotence : une seule proposition par (`kind`, `mandate_id`), quel que soit son statut. Une proposition en attente n'est pas doublée ; une proposition refusée n'est pas reproposée (insertion avec `ON CONFLICT DO NOTHING` ; pour une fin publiée, la proposition en attente est mise à jour seulement si sa date ou son motif change, jamais une proposition décidée). Le dry-run marque les propositions déjà présentes (« déjà proposé : non réécrit »).
+
+Une fin publiée par la source sur un mandat gouvernemental ouvert rapproché donne aussi une proposition de fermeture, à la date publiée (`endDate` n'est pas écrite). Les élus absents du jeu AN ne sont pas concernés. Le calcul est `planGovernmentChanges` (`upsert/government-closure.ts`), le même pour le dry-run et l'écriture. Détail dans `docs/DOMAINS.md`, « Élus et mandats ».
+
+Migrations : `0049` (table `mandate_proposals`) et `0050` (`mandate_id` NOT NULL) sont appliquées par le job `deploy` de `.github/workflows/ci.yml` (`yarn db:check` puis `yarn db:migrate`, avec le secret `DATABASE_URL` de production) au merge sur `main`, avant le déploiement. Avant le premier `ingest:an` qui intègre ce code, vérifier que ce job a réussi : sans les tables, l'étape `deputes` échoue à l'insertion et le lot s'interrompt. Le DAG Dagu n'est pas modifié.
+
+Les propositions sont journalisées par `ingest:an` (« Proposition de fermeture … » / « Proposition de réouverture … ») ; le total figure dans la ligne « Officials: … proposition(s) gouvernementale(s) créée(s) ».
+
 ### `ingest:an:partial` — AN partielle (activité)
 
 ```bash
@@ -239,7 +260,7 @@ Planification : DAG Dagu `dagu-dags/ingest-group-directories.yaml`, le 1er de ch
 
 Résultat du debug au 12/11/2026 (`debug:group-directories:match`) : 358 entrées rapprochées sur 377 (95 %). RN 121/122, EPR 91/91, SOC 69/69, DR 47/47, Dem 38/38, HOR 36/36, LIOT 25/25. UDR 0/18 : aucune fiche active avec le libellé UDR dans la base. Voir `docs/KNOWN-ISSUES.md`.
 
-`merge:duplicate-officials` corrige un héritage : avant le rapprochement nom + prénom + date de naissance entre sources, un sénateur décrit à la fois par l'open data Sénat et par le jeu AMO30 de l'AN recevait deux fiches. La fiche Sénat est conservée ; elle reçoit les identifiants source de l'autre (`an_id`, `europarl_id`), les champs qu'elle n'avait pas et toutes les lignes dépendantes, sauf celles qu'elle possède déjà (même clé naturelle par table, voir `NATURAL_KEYS` dans `src/merge-duplicate-officials.ts`) ; un mandat en doublon lui cède tout de même sa date de fin si elle l'avait laissée vide. Le slug de la fiche supprimée disparaît, sauf s'il est la forme canonique de celui conservé (`brice-hortefeux` vs `brice-hortefeux-1`), que la fiche conservée reprend alors.
+`merge:duplicate-officials` ignore une paire (sans rien écrire, en le signalant) quand une proposition `mandate_proposals` (quel que soit son statut) pointe sur un mandat de la fiche AN qui serait supprimé : la personne qui valide les propositions tranche. Corrige un héritage : avant le rapprochement nom + prénom + date de naissance entre sources, un sénateur décrit à la fois par l'open data Sénat et par le jeu AMO30 de l'AN recevait deux fiches. La fiche Sénat est conservée ; elle reçoit les identifiants source de l'autre (`an_id`, `europarl_id`), les champs qu'elle n'avait pas et toutes les lignes dépendantes, sauf celles qu'elle possède déjà (même clé naturelle par table, voir `NATURAL_KEYS` dans `src/merge-duplicate-officials.ts`) ; un mandat en doublon lui cède tout de même sa date de fin si elle l'avait laissée vide. Le slug de la fiche supprimée disparaît, sauf s'il est la forme canonique de celui conservé (`brice-hortefeux` vs `brice-hortefeux-1`), que la fiche conservée reprend alors.
 
 Le même outil sert aux doublons d'autres origines (fiche d'eurodéputé face à une fiche AN, deux écritures RNE du même élu local). `--slug <slug>` limite le run à la paire dont une des deux fiches porte ce slug : les 12 paires du 20/11/2026 représentent près de 1000 lignes déplacées, à fusionner une par une après vérification plutôt qu'en bloc.
 

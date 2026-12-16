@@ -90,6 +90,9 @@ yarn --cwd packages/ingest ingest:conseillers-municipaux
 # Ingestion membres des assemblées à statut particulier (RNE, Corse/Guyane/DOM-TOM/Métropole de Lyon, voir docs/DOMAINS.md)
 yarn --cwd packages/ingest ingest:membres-assemblee
 
+# Propositions gouvernementales AN (#475) : fermetures (absence ou fin publiée) et réouvertures de mandats gouvernementaux, écrites dans mandate_proposals par ingest:an (étape deputes). Dry-run seul : liste les propositions sans rien écrire
+yarn --cwd packages/ingest ingest:an:gov-proposals --dry-run
+
 # Sélection des scrutins candidats à un short vidéo (voir docs/DOMAINS.md)
 yarn --cwd packages/shorts select --dry-run   # classement seul, rien écrit ; --days, --max-shorts, --min-score, --min-score-floor (seuil dégressif : sans scrutin au-dessus de --min-score, il redescend par paliers de 10 jusqu'au plancher et retient 1 short, s'il est encore d'actualité pour son score : 120 h à partir de 40 points, 72 h à partir de 30, 36 h sinon ; défaut 0)
 yarn --cwd packages/shorts script --dry-run   # script LLM des shorts candidate (ANTHROPIC_API_KEY requise) ; --id, --force, --model
