@@ -16,8 +16,10 @@
  *
  * Écriture : pour chaque fiche, un `batch` Neon (transaction HTTP) insère
  * l'ancien slug dans `official_slug_redirects` puis met à jour `officials.slug`.
- * Une fiche est donc corrigée entièrement ou pas du tout. La relance est sans
- * effet : une fiche corrigée n'est plus un écart.
+ * Si la fiche a changé entre la lecture et l'écriture, le `where` ne touche
+ * aucune ligne mais l'insertion de l'alias reste validée : un alias orphelin est
+ * alors possible (sans effet sur le repli, qui exige une fiche existante). La
+ * relance est sans effet : une fiche corrigée n'est plus un écart.
  *
  * Pièges :
  * - `officialSlug` est une copie de la fonction privée `slugify` de
