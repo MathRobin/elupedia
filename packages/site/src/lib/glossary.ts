@@ -139,6 +139,14 @@ const RA2023_REMBOURSEMENT = {
   name: "CNCCFP, rapport d'activité 2023 : section « La diminution du montant du remboursement »",
   url: RA2023_URL,
 };
+const RA2023_DEPOT = {
+  name: "CNCCFP, rapport d'activité 2023 : section « a. Les comptes déposés » (sénatoriales 2023) et tableau des élections partielles, p. 64",
+  url: RA2023_URL,
+};
+const RA2023_CONCLUSION = {
+  name: "CNCCFP, rapport d'activité 2023, conclusion, p. 130 : réduction du remboursement",
+  url: RA2023_URL,
+};
 const RA2021_INTRO = {
   name: "CNCCFP, rapport d'activité 2021, introduction, p. 14 (article L. 52-15 cité)",
   url: RA2021_URL,
@@ -1008,16 +1016,22 @@ export const glossaryEntries: GlossaryEntry[] = [
         heading: 'Absence de dépôt (AD)',
         paragraphs: [
           "Code AD : absence de dépôt. Le compte de campagne n'a pas été déposé auprès de la CNCCFP.",
-          "Lorsque la Commission constate l'absence de dépôt, elle est tenue de saisir le juge de l'élection.",
+          "Le rapport distingue ce code des candidats dispensés de dépôt, qui figurent dans une colonne distincte de la légende (élections partielles 2023, p. 64). Selon le rapport 2023, les candidats ayant recueilli moins de 1 % des suffrages exprimés et n'ayant pas perçu de don étaient dispensés de dépôt (sénatoriales 2023).",
+          "Pour un candidat tenu de déposer, le constat d'absence de dépôt oblige la Commission à saisir le juge de l'élection.",
         ],
-        sources: [RA2023_LEGENDE, RA2023_SAISINES, SOURCE_CODE_ELECTORAL],
+        sources: [
+          RA2023_LEGENDE,
+          RA2023_DEPOT,
+          RA2023_SAISINES,
+          SOURCE_CODE_ELECTORAL,
+        ],
       },
       {
         id: 'approuve-avec-modulation',
         heading: 'Approuvé avec modulation (AM)',
         paragraphs: [
           "Code AM : approbation avec modulation. La CNCCFP a approuvé le compte et modulé le remboursement de l'État.",
-          "La modulation réduit le remboursement forfaitaire de l'État. Elle repose sur l'article L. 52-11-1 du code électoral : si l'irrégularité n'est pas significative, la Commission peut se limiter à réduire le remboursement.",
+          "La modulation réduit le remboursement forfaitaire de l'État. Elle repose sur l'article L. 52-11-1 du code électoral. Le rapport 2023 indique que, lorsqu'un manquement pourrait justifier le rejet du compte, la Commission peut se limiter à réduire le remboursement si l'irrégularité n'est pas significative.",
         ],
         sources: [RA2023_LEGENDE, RA2023_REMBOURSEMENT],
       },
@@ -1035,9 +1049,9 @@ export const glossaryEntries: GlossaryEntry[] = [
         heading: 'Approuvé avec réduction du remboursement (ARR)',
         paragraphs: [
           "Code ARR : approbation avec réduction du remboursement. Le compte est approuvé et le remboursement de l'État est réduit.",
-          "La réduction du remboursement relève de l'article L. 52-11-1 du code électoral.",
+          "Le rapport 2023 indique que, lorsque les irrégularités ne conduisent pas au rejet du compte, l'article L. 52-11-1 du code électoral permet à la Commission de réduire le montant du remboursement forfaitaire, en fonction de leur nombre et de leur gravité.",
         ],
-        sources: [RA2023_LEGENDE, RA2023_REMBOURSEMENT],
+        sources: [RA2023_LEGENDE, RA2023_CONCLUSION],
       },
       {
         id: 'approuve-apres-reformation-reduction-remboursement',
@@ -1045,15 +1059,17 @@ export const glossaryEntries: GlossaryEntry[] = [
           'Approuvé après réformation avec réduction du remboursement (ARRR)',
         paragraphs: [
           "Code ARRR : approbation après réformation avec réduction du remboursement. Le compte a été réformé puis approuvé, et le remboursement de l'État est réduit.",
-          "La réduction du remboursement relève de l'article L. 52-11-1 du code électoral.",
+          "Le rapport 2023 indique que, lorsque les irrégularités ne conduisent pas au rejet du compte, l'article L. 52-11-1 du code électoral permet à la Commission de réduire le montant du remboursement forfaitaire, en fonction de leur nombre et de leur gravité.",
         ],
-        sources: [RA2023_LEGENDE, RA2023_REMBOURSEMENT],
+        sources: [RA2023_LEGENDE, RA2023_CONCLUSION],
       },
     ],
     sources: [
       RA2023_LEGENDE,
       RA2023_SAISINES,
       RA2023_REMBOURSEMENT,
+      RA2023_DEPOT,
+      RA2023_CONCLUSION,
       RA2021_INTRO,
       SOURCE_CODE_ELECTORAL,
     ],

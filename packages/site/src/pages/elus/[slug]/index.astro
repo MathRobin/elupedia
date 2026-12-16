@@ -664,11 +664,6 @@ const roundLabels: Record<number, string> = {
   2: '2nd tour',
 };
 
-function formatEuros(amount: number | null): string {
-  if (amount == null) return '—';
-  return amount.toLocaleString('fr-FR') + ' €';
-}
-
 const committeeTypeLabels: Record<string, string> = {
   standing_committee: 'Commission permanente',
   special_committee: 'Commission spéciale',

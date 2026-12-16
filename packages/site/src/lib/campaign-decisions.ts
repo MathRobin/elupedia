@@ -9,7 +9,7 @@
  *
  * Légende des codes : rapport d'activité 2023 de la CNCCFP, p. 64 (note (*)
  * sous le tableau « élections partielles 2023 »). Les intitulés du rapport
- * 2021 (p. 21 et 34, pages imprimées) ne donnent pas de code pour ARRM ni
+ * 2021 (p. 21 et 34, pages imprimées ; voir les sources de lib/glossary.ts) ne donnent pas de code pour ARRM ni
  * ARRRM : ces deux codes n'ont donc pas de statut ici et s'affichent tels
  * quels, sans lien. DD n'a pas de sens sourcé : pas d'ancre.
  */
@@ -111,7 +111,7 @@ const DECISIONS: CampaignDecision[] = [
     code: 'DD',
     label: 'Non déposé',
     color: NEUTRAL,
-    tooltip: 'Code DD : sens non documenté dans cette fiche',
+    tooltip: 'Code DD : sens non précisé par les sources officielles',
   },
 ];
 

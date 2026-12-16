@@ -130,7 +130,7 @@ describe('glossaryEntries : statuts de financement de campagne', () => {
     }
   });
 
-  it("n'a pas de section pour DD ni ARRRM (sens non sourcé)", () => {
+  it("n'a pas de section pour DD, ni ARRM ni ARRRM (sens non sourcé)", () => {
     const [entry] = campaignEntries;
     const headings = entry.sections.map((s) => s.heading).join(' ');
     expect(headings).not.toMatch(/\(DD\)|\(ARRM\)|\(ARRRM\)/);
