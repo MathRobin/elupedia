@@ -52,6 +52,8 @@ jour, sans perte. Tout autre fichier modifié arrête l'étape en code 1, sans r
 message nomme les fichiers (`git diff -- <fichier>` pour voir le changement). Pas de
 `git reset --hard` ni de `git stash`. Un checkout hors `main`, un historique divergent ou un
 fichier non suivi qui bloquerait le fast-forward arrêtent aussi l'étape, avec le motif.
+Hors option A stricte : un fichier non suivi, présent localement et ajouté par `origin/main`, bloque
+le fast-forward sans être restauré ni supprimé ; l'étape échoue en le nommant.
 
 Cause observée le 15/12 : `next dev` lancé depuis `packages/admin` dans ce checkout réécrit le
 bloc « nextjs-agent-upgrade » de `packages/admin/AGENTS.md` au démarrage. Tant que le serveur de
@@ -221,7 +223,7 @@ generate` (voix off ElevenLabs des shorts draft sans voix, `ELEVENLABS_API_KEY`
 - En hiver, le créneau chevauche le tick `press:maires` de 15:00 UTC (fini vers
   16:15) : c'est la contrepartie assumée d'un horaire fixé en heure locale, le
   créneau 16:00–17:15 Paris étant occupé par ce tick. Le démarrage est décalé de
-  10 min pour éviter deux `git pull` + `yarn install` simultanés, mais les deux
+  10 min pour éviter deux étapes `git-pull` + `yarn install` simultanées, mais les deux
   jobs tournent ensuite en parallèle sur le même compute Neon. `press:maires` est
   limité par son délai de 3 s entre élus, donc sa charge base reste faible. En
   été (14:10 UTC), aucun recouvrement.
@@ -237,7 +239,7 @@ generate` (voix off ElevenLabs des shorts draft sans voix, `ELEVENLABS_API_KEY`
   le même jour sortent à huit heures d'intervalle plutôt que coup sur coup, ce qui
   étale la publication sur la chaîne et laisse le temps d'annuler le second.
   Ne lit que `video_shorts` : aucune contention avec les ingestions.
-  Sans short approuvé, le job ne fait rien (quelques secondes, `git pull` et
+  Sans short approuvé, le job ne fait rien (quelques secondes, l'étape `git-pull` et
   `yarn install --immutable` compris). Dagu n'empile pas deux exécutions du
   même DAG : une publication longue décale simplement le tick suivant.
 - Cron `0 */8 * * *` (00 h, 08 h, 16 h UTC) : au plus trois publications par jour.

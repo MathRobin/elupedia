@@ -8,6 +8,9 @@
 # Tout autre fichier modifié (contenu, mode, suppression, renommage, ajout) arrête
 # le script (code 1) avant toute modification, et le message nomme chaque fichier
 # avec son motif. Jamais de `git reset --hard`, jamais de `git stash`.
+# Hors option A stricte : un fichier NON suivi, présent localement et ajouté par
+# origin/main, bloque le fast-forward ; il n'est pas restauré ni supprimé, le
+# script échoue en le nommant.
 #
 # Déroulé : verrou flock, fetch de origin/main (sans FETCH_HEAD), refus si HEAD n'est
 # pas un ancêtre d'origin/main (commits locaux, divergence), contrôle des fichiers
@@ -19,8 +22,9 @@
 # Variables : ELUPEDIA_GIT_PULL_LOCK, chemin du verrou flock (défaut
 # /tmp/elupedia-git-pull.lock) ; réglé par les tests seulement, ne pas le changer en prod.
 # Pièges : le verrou est pris ici, ne pas le reprendre côté DAG (flock en double).
-# Les noms de fichiers sont lus ligne à ligne : un nom contenant un saut de ligne
-# n'est pas géré (aucun n'existe dans le dépôt).
+# Les noms de fichiers sont lus terminés par NUL (git -z) : accents, espaces et
+# guillemets sont gérés. Seul un saut de ligne dans un nom n'est pas géré non plus
+# par les messages, mais il est lu correctement.
 # Voir docs/INGESTION-SCHEDULE.md, section « Brancher Dagu sur le dépôt ».
 set -euo pipefail
 set -f # pas de globbing sur les noms de fichiers
@@ -72,14 +76,13 @@ reason() {
   fi
 }
 
-# Fichiers suivis différents de HEAD (arbre et index confondus). --no-renames : un
-# renommage local donne l'ancien chemin (supprimé) et le nouveau (ajouté), tous deux nommés.
-changed="$(git diff --name-only --no-renames HEAD)"
-
+# Fichiers suivis différents de HEAD (arbre et index confondus). -z : noms bruts
+# terminés par NUL. --no-renames : un renommage local donne l'ancien chemin (supprimé)
+# et le nouveau (ajouté), tous deux nommés.
 restorable=()
 blocked=()
 blocked_reason=()
-while IFS= read -r f; do
+while IFS= read -r -d '' f; do
   [ -n "$f" ] || continue
   # Arbre identique à origin/main (mode compris) ; index sans changement par rapport à
   # HEAD (rien de staged) ou identique à origin/main. Présent dans HEAD, sinon
@@ -92,7 +95,7 @@ while IFS= read -r f; do
     blocked+=("$f")
     blocked_reason+=("$(reason "$f")")
   fi
-done <<<"$changed"
+done < <(git diff -z --name-only --no-renames HEAD)
 
 if [ "${#blocked[@]}" -gt 0 ]; then
   {
@@ -115,23 +118,25 @@ for f in ${restorable[@]+"${restorable[@]}"}; do
 done
 
 # Fichiers non suivis présents localement et ajoutés par origin : ils bloquent le ff.
+# Renvoie leurs noms, un par ligne.
 untracked_collisions() {
-  local untracked incoming f
-  untracked="$(git ls-files --others --exclude-standard)"
-  incoming="$(git diff --name-only --no-renames HEAD "$origin")"
-  while IFS= read -r f; do
-    [ -n "$f" ] || continue
-    if grep -qxF -- "$f" <<<"$incoming"; then
-      echo "$f"
+  local f
+  declare -A incoming=()
+  while IFS= read -r -d '' f; do
+    incoming["$f"]=1
+  done < <(git diff -z --name-only --no-renames HEAD "$origin")
+  while IFS= read -r -d '' f; do
+    if [ -n "${incoming[$f]+x}" ]; then
+      printf '%s\n' "$f"
     fi
-  done <<<"$untracked"
+  done < <(git ls-files -z --others --exclude-standard)
 }
 
 if ! merge_err="$(git merge --ff-only "$origin" 2>&1)"; then
-  collide="$(untracked_collisions | tr '\n' ' ')"
+  collide="$(untracked_collisions | paste -sd ' ' -)"
   msg="fast-forward impossible vers $origin."
   if [ -n "$collide" ]; then
-    msg="$msg Fichiers non suivis qui bloquent (à déplacer ou supprimer à la main) : $collide"
+    msg="$msg Fichiers non suivis qui bloquent (non restaurés ni supprimés, à traiter à la main) : $collide"
   fi
   die "$msg git : $merge_err"
 fi
@@ -140,6 +145,11 @@ fi
 if [ "$(git rev-parse HEAD)" != "$(git rev-parse "$origin")" ]; then
   die "checkout non aligné sur $origin après le fast-forward (HEAD $(git rev-parse --short HEAD))"
 fi
-left="$(git diff --name-only --no-renames HEAD)"
-[ -z "$left" ] || die "fichiers encore modifiés après le fast-forward : $(echo "$left" | tr '\n' ' ')"
+left=()
+while IFS= read -r -d '' f; do
+  left+=("$f")
+done < <(git diff -z --name-only --no-renames HEAD)
+if [ "${#left[@]}" -gt 0 ]; then
+  die "fichiers encore modifiés après le fast-forward : $(printf '%s ' "${left[@]}")"
+fi
 echo "git-pull : checkout à jour sur $origin ($(git rev-parse --short HEAD))"

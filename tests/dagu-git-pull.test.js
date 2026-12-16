@@ -7,7 +7,7 @@
  * Garde aussi l'alignement : chaque dagu-dags/*.yaml appelle ce script pour git-pull.
  */
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import {
   mkdtempSync,
   mkdirSync,
@@ -18,8 +18,10 @@ import {
   renameSync,
   unlinkSync,
   chmodSync,
+  existsSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
+import { setTimeout as delay } from 'node:timers/promises';
 import { join, resolve } from 'node:path';
 
 const root = resolve(import.meta.dirname, '..');
@@ -112,6 +114,13 @@ describe('scripts/dagu-git-pull.sh (#490)', () => {
   const headOf = (dir) => git(dir, 'rev-parse', 'HEAD');
   const read = (rel) => readFileSync(join(checkout, rel), 'utf-8');
 
+  // Crée « café mail.txt » suivi par le checkout (c1), puis origin avance à c2.
+  function trackAccentedThenAdvance() {
+    advance('café mail.txt', 'c1\n');
+    git(checkout, 'pull', '-q', '--ff-only', 'origin', 'main');
+    advance('café mail.txt', 'c2\n');
+  }
+
   it('avance en fast-forward quand le checkout est propre', () => {
     advance('a.txt', 'a2\n');
     const r = runScript(checkout, lock);
@@ -128,6 +137,26 @@ describe('scripts/dagu-git-pull.sh (#490)', () => {
     expect(headOf(checkout)).toBe(originMain());
   });
 
+  it('restaure un fichier au nom accentué et avec espace identique à origin/main', () => {
+    trackAccentedThenAdvance();
+    writeFileSync(join(checkout, 'café mail.txt'), 'c2\n');
+    const r = runScript(checkout, lock);
+    expect(r.status).toBe(0);
+    expect(r.output).not.toContain('supprimé');
+    expect(read('café mail.txt')).toBe('c2\n');
+    expect(headOf(checkout)).toBe(originMain());
+  });
+
+  it('nomme un fichier accentué et avec espace qui diffère, sans le citer en octal', () => {
+    trackAccentedThenAdvance();
+    writeFileSync(join(checkout, 'café mail.txt'), 'local\n');
+    const r = runScript(checkout, lock);
+    expect(r.status).not.toBe(0);
+    expect(listedFiles(r.output)).toEqual(['café mail.txt']);
+    expect(r.output).not.toContain('\\303');
+    expect(read('café mail.txt')).toBe('local\n');
+  });
+
   it('arrête le DAG et nomme le fichier quand le contenu diffère', () => {
     advance('packages/admin/AGENTS.md', 'v2\n');
     writeFileSync(join(checkout, 'packages/admin/AGENTS.md'), 'local\n');
@@ -139,13 +168,17 @@ describe('scripts/dagu-git-pull.sh (#490)', () => {
   });
 
   it('ne restaure rien si un autre fichier bloque (aucun changement partiel)', () => {
+    // a.txt est restaurable (identique à origin, staged) : si le script restaurait avant
+    // de bloquer, l'index de a.txt reviendrait à HEAD et ne serait plus staged.
     advance('a.txt', 'a2\n');
     advance('packages/admin/AGENTS.md', 'v2\n');
     writeFileSync(join(checkout, 'a.txt'), 'a2\n');
+    git(checkout, 'add', 'a.txt');
     writeFileSync(join(checkout, 'packages/admin/AGENTS.md'), 'local\n');
     const r = runScript(checkout, lock);
     expect(r.status).not.toBe(0);
     expect(listedFiles(r.output)).toEqual(['packages/admin/AGENTS.md']);
+    expect(git(checkout, 'diff', '--cached', '--name-only')).toBe('a.txt');
     expect(read('a.txt')).toBe('a2\n');
     expect(headOf(checkout)).not.toBe(originMain());
   });
@@ -186,7 +219,7 @@ describe('scripts/dagu-git-pull.sh (#490)', () => {
     expect(r.status).not.toBe(0);
     expect(listedFiles(r.output)).toEqual(['a.txt']);
     expect(r.output).toContain('supprimé localement');
-    expect(() => readFileSync(join(checkout, 'a.txt'))).toThrow();
+    expect(existsSync(join(checkout, 'a.txt'))).toBe(false);
   });
 
   it('distingue un changement de mode seul d’un changement de contenu', () => {
@@ -197,7 +230,7 @@ describe('scripts/dagu-git-pull.sh (#490)', () => {
     expect(r.output).toContain('mode seul modifié');
   });
 
-  it('nomme le fichier non suivi qui bloque le fast-forward', () => {
+  it('nomme le fichier non suivi qui bloque le fast-forward, sans le restaurer', () => {
     advance('new.txt', 'n\n');
     writeFileSync(join(checkout, 'new.txt'), 'local\n');
     const r = runScript(checkout, lock);
@@ -206,11 +239,14 @@ describe('scripts/dagu-git-pull.sh (#490)', () => {
     expect(read('new.txt')).toBe('local\n');
   });
 
-  it('refuse un checkout hors main', () => {
+  it('refuse un checkout hors main, en le nommant, sans rien modifier', () => {
     git(checkout, 'switch', '-q', '-c', 'feat/x');
+    const before = headOf(checkout);
     const r = runScript(checkout, lock);
     expect(r.status).not.toBe(0);
-    expect(r.output).toContain('main');
+    expect(r.output).toContain('doit être sur « main »');
+    expect(r.output).toContain('feat/x');
+    expect(headOf(checkout)).toBe(before);
   });
 
   it('refuse un historique divergent sans rien réécrire', () => {
@@ -244,19 +280,59 @@ describe('scripts/dagu-git-pull.sh (#490)', () => {
     expect(r.output).toMatch(/fatal/i);
   });
 
-  it.skipIf(!hasFlock)('attend le verrou tenu par un autre DAG', () => {
-    // Un autre processus tient le verrou une seconde ; le script doit attendre, puis réussir.
+  const tickLater = (fn) => globalThis.setTimeout(fn, 20);
+
+  it.skipIf(!hasFlock)('attend le verrou tenu par un autre DAG', async () => {
     advance('a.txt', 'a2\n');
-    const holder = `flock '${lock}' sleep 1 & sleep 0.2; exec bash '${script}'`;
-    const started = Date.now();
-    const r = spawnSync('sh', ['-c', holder], {
-      cwd: checkout,
-      env: { ...gitEnv, ELUPEDIA_GIT_PULL_LOCK: lock },
-      encoding: 'utf-8',
-    });
-    expect(r.status).toBe(0);
-    expect(Date.now() - started).toBeGreaterThanOrEqual(900);
-    expect(headOf(checkout)).toBe(originMain());
+    const marker = join(tmp, 'held');
+    const go = join(tmp, 'go');
+    // Le « DAG concurrent » tient le verrou jusqu'à ce que le test crée `go`.
+    const holder = spawn(
+      'flock',
+      [
+        lock,
+        'sh',
+        '-c',
+        `touch '${marker}'; while [ ! -e '${go}' ]; do sleep 0.05; done`,
+      ],
+      {
+        env: gitEnv,
+      },
+    );
+    const wait = (cond) =>
+      new Promise((resolveWait, reject) => {
+        const t0 = Date.now();
+        const tick = () => {
+          if (cond()) return resolveWait();
+          if (Date.now() - t0 > 10000)
+            return reject(new Error('délai dépassé'));
+          tickLater(tick);
+        };
+        tick();
+      });
+    try {
+      await wait(() => existsSync(marker)); // le verrou est bien tenu
+      const child = spawn('bash', [script], {
+        cwd: checkout,
+        env: { ...gitEnv, ELUPEDIA_GIT_PULL_LOCK: lock },
+      });
+      let code = null;
+      const done = new Promise((res) =>
+        child.on('close', (c) => {
+          code = c;
+          res();
+        }),
+      );
+      // Pendant que le verrou est tenu, le script ne doit pas finir.
+      await delay(400);
+      expect(code).toBeNull();
+      writeFileSync(go, ''); // le « DAG concurrent » libère le verrou
+      await done;
+      expect(code).toBe(0);
+      expect(headOf(checkout)).toBe(originMain());
+    } finally {
+      holder.kill();
+    }
   });
 });
 
