@@ -40,12 +40,24 @@ l'admin (admins, machine d'ingestion) — ou `DAGU_HOME=/var/lib/dagu dagu start
 ingest-photos` en direct ; suivi : `dagu status ingest-photos`, `journalctl -u dagu -f`, logs par
 étape dans `/var/lib/dagu/logs/dags/<nom>/`. Le checkout `/usr/airporting/elupedia` doit
 rester sur `main` et propre (chaque DAG commence par la synchronisation avec `origin/main`).
-Cette synchronisation est `git fetch --no-write-fetch-head origin main` puis
-`git merge --ff-only origin/main`, protégée par `flock /tmp/elupedia-git-pull.lock`.
-Elle n'écrit pas `.git/FETCH_HEAD` : `git pull` le lisait, et deux fetchs concurrents
-(deux DAGs à la même minute, ex. `publish-shorts` et `ingest-press-maires` à 15:00, ou un
-`git pull` manuel) échouaient avec « Impossible de rebaser sur de multiples
-branches ». Un checkout local divergent fait échouer l'étape au lieu d'être réécrit.
+Cette synchronisation est l'étape `git-pull` de chaque DAG : `command: bash scripts/dagu-git-pull.sh`
+(script unique du dépôt, pas de copie par DAG). Elle prend `flock /tmp/elupedia-git-pull.lock`,
+fait `git fetch --no-write-fetch-head origin main` (sans écrire `.git/FETCH_HEAD` : deux fetchs
+concurrents, ex. `publish-shorts` et `ingest-press-maires` à 15:00, échouaient avec « Impossible
+de rebaser sur de multiples branches »), puis `git merge --ff-only origin/main`.
+
+Fichiers suivis modifiés localement (ticket #490, option A) : un fichier identique à
+`origin/main` (dans l'arbre et l'index) est restauré depuis HEAD, puis le fast-forward le met à
+jour, sans perte. Tout autre fichier modifié arrête l'étape en code 1, sans rien changer, et le
+message nomme les fichiers (`git diff -- <fichier>` pour voir le changement). Pas de
+`git reset --hard` ni de `git stash`. Un checkout hors `main`, un historique divergent ou un
+fichier non suivi qui bloquerait le fast-forward arrêtent aussi l'étape, avec le motif.
+
+Cause observée le 15/12 : `next dev` lancé depuis `packages/admin` dans ce checkout réécrit le
+bloc « nextjs-agent-upgrade » de `packages/admin/AGENTS.md` au démarrage. Tant que le serveur de
+dev tourne dans `/usr/airporting/elupedia`, le fichier peut redevenir modifié ; le lancer depuis un
+autre worktree évite le problème. Restauration manuelle d'un fichier différent :
+`git -C /usr/airporting/elupedia checkout -- <fichier>` (à décider par Mathieu, jamais par un DAG).
 
 Convention des fichiers : `name` est le slug du fichier (Dagu 2 n'accepte que
 `[A-Za-z0-9._-]`), le libellé lisible est dans `description` (affiché par l'admin).
