@@ -13,6 +13,7 @@ const SITE = join(__dirname, '..', 'packages', 'site', 'src');
 const FILTER = 'eq(mandates.erroneous, false)';
 
 const PUBLIC_MANDATE_READERS = [
+  'lib/doc-examples.ts',
   'pages/index.astro',
   'pages/elus/index.astro',
   'pages/elus/[slug]/index.astro',
@@ -53,7 +54,7 @@ describe('mandats erronés exclus des affichages publics (#487)', () => {
         }
       }
     };
-    walk(join(SITE, 'pages'));
+    walk(SITE);
     expect(found.sort()).toEqual([...PUBLIC_MANDATE_READERS].sort());
   });
 });
