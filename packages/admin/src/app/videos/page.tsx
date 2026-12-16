@@ -25,6 +25,8 @@ import {
 import {
   STATUS_COLORS,
   STATUS_LABELS,
+  TO_REVIEW_FILTER,
+  TO_REVIEW_LABEL,
   VIDEO_STATUSES,
   formatDate,
 } from './status';
@@ -58,6 +60,7 @@ export default function VideosPage() {
               value: s,
               label: STATUS_LABELS[s] ?? s,
             })),
+            { value: TO_REVIEW_FILTER, label: TO_REVIEW_LABEL },
           ]}
         />
       </Group>
@@ -110,6 +113,11 @@ export default function VideosPage() {
                   >
                     {STATUS_LABELS[v.status] ?? v.status}
                   </Badge>
+                  {v.review ? (
+                    <Text size="xs" mt={4} fw={500}>
+                      {v.review.text}
+                    </Text>
+                  ) : null}
                 </Table.Td>
                 <Table.Td>
                   {v.ballotTitles.map((t, i) => (

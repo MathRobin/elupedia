@@ -1,9 +1,10 @@
 'use client';
 
 /**
- * Panneau d'actions d'un short : revue (approuver / rejeter), publication
- * YouTube (avec aperçu des bloqueurs et de la dérive des faits), et
- * lancement des commandes longues en tâche de fond avec journal en direct.
+ * Panneau d'actions d'un short : revue (approuver / rejeter / remettre en
+ * brouillon), publication YouTube (avec aperçu des bloqueurs et de la dérive
+ * des faits), et lancement des commandes longues en tâche de fond avec journal
+ * en direct.
  */
 import { useCallback, useEffect, useState } from 'react';
 import {
@@ -31,6 +32,7 @@ import {
   publishShort,
   rejectShort,
   rescriptCostEstimate,
+  returnShortToDraft,
   type JobView,
   type PublishPreview,
 } from './actions';
@@ -88,6 +90,8 @@ export function ActionsPanel(props: Props) {
     null,
   );
   const [rejectOpened, rejectHandlers] = useDisclosure(false);
+  const [reopenOpened, reopenHandlers] = useDisclosure(false);
+  const [reopenNote, setReopenNote] = useState('');
   const [note, setNote] = useState('');
   const [publishOpened, publishHandlers] = useDisclosure(false);
   const [preview, setPreview] = useState<PublishPreview | null>(null);
@@ -169,7 +173,7 @@ export function ActionsPanel(props: Props) {
             onClick={() =>
               run(
                 () => approveShort(id),
-                'Short approuvé : il sera publié sur YouTube dans l’heure',
+                'Short approuvé : il partira à la prochaine publication (toutes les 4 h)',
               )
             }
           >
@@ -183,6 +187,15 @@ export function ActionsPanel(props: Props) {
             onClick={rejectHandlers.open}
           >
             Rejeter
+          </Button>
+          <Button
+            size="xs"
+            color="orange"
+            variant="outline"
+            disabled={busy || running || status !== 'approved'}
+            onClick={reopenHandlers.open}
+          >
+            Remettre en brouillon…
           </Button>
           {!hasVideo && status !== 'published' ? (
             <Text size="xs" c="dimmed">
@@ -332,6 +345,39 @@ export function ActionsPanel(props: Props) {
             }
           >
             Confirmer le rejet
+          </Button>
+        </Stack>
+      </Modal>
+
+      <Modal
+        opened={reopenOpened}
+        onClose={reopenHandlers.close}
+        title="Remettre ce short en brouillon"
+      >
+        <Stack>
+          <Text size="sm">
+            Le short sort de la file de publication et repasse à relire. Il
+            n’est plus repris par la revue automatique. Possible tant qu’il
+            n’est pas en ligne.
+          </Text>
+          <Textarea
+            label="Motif (facultatif, conservé dans les notes)"
+            value={reopenNote}
+            onChange={(e) => setReopenNote(e.currentTarget.value)}
+            autosize
+            minRows={2}
+          />
+          <Button
+            color="orange"
+            onClick={() =>
+              run(async () => {
+                await returnShortToDraft(id, reopenNote);
+                reopenHandlers.close();
+                setReopenNote('');
+              }, 'Short remis en brouillon')
+            }
+          >
+            Confirmer le retour en brouillon
           </Button>
         </Stack>
       </Modal>

@@ -1,7 +1,7 @@
 import { stat } from 'node:fs/promises';
 import path from 'node:path';
 import { type NeonHttpDatabase } from 'drizzle-orm/neon-http';
-import { asc, eq } from 'drizzle-orm';
+import { and, asc, eq } from 'drizzle-orm';
 import { videoShorts } from '@elupedia/shared';
 import { logger } from './logger.js';
 import type { StoredScript } from './generate-script.js';
@@ -139,7 +139,8 @@ export async function publishShorts(
     }
     try {
       const videoId = await uploader.uploadVideo(videoPath, meta);
-      await db
+      // Garde de statut : un `review reopen` pendant l'upload ne doit pas être écrasé.
+      const updated = await db
         .update(videoShorts)
         .set({
           youtubeVideoId: videoId,
@@ -147,7 +148,18 @@ export async function publishShorts(
           publishedAt: new Date(),
           updatedAt: new Date(),
         })
-        .where(eq(videoShorts.id, target.id));
+        .where(
+          and(
+            eq(videoShorts.id, target.id),
+            eq(videoShorts.status, 'approved'),
+          ),
+        )
+        .returning({ id: videoShorts.id });
+      if (updated.length === 0) {
+        logger.error(
+          `short ${target.id} : en ligne (${videoId}) mais statut changé pendant l'upload, à vérifier à la main`,
+        );
+      }
       logger.info(
         `short ${target.id} : publié https://youtube.com/shorts/${videoId} (${meta.privacyStatus})`,
       );

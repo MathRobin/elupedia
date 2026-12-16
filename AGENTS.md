@@ -102,7 +102,8 @@ yarn --cwd packages/shorts voiceover sheet   # fiche de lecture des shorts draft
 yarn --cwd packages/shorts voiceover import --id <uuid>   # recadre, normalise et horodate les prises recordings/scene-<id>.wav
 yarn --cwd packages/shorts render   # rendu Remotion (1080×1920, CRF 18) des shorts au statut draft qui ont une voix importée, dans packages/shorts/out/<id>/ ; --id, --force (réécrit une vidéo déjà rendue), --draft (aperçu rapide, échelle 0.5 et CRF 32 : à ne pas publier), --silent, --out, --dry-run
 yarn --cwd packages/shorts preview   # Remotion Studio pour retoucher la composition (src/remotion/)
-yarn --cwd packages/shorts review   # revue humaine : liste les draft ; review approve <id> / review reject <id> --note "…"
+yarn --cwd packages/shorts review   # revue humaine : liste les draft ; review approve <id> / review reject <id> --note "…" ; review reopen <id> (approuvé → brouillon, avant publication)
+yarn --cwd packages/shorts review auto   # revue automatique des draft (faits, validation, fichiers, vocabulaire par modèle) : approuve ou laisse en brouillon, jamais de rejet ; --max n, --dry-run (appelle le modèle, n'écrit rien)
 yarn --cwd packages/shorts youtube-auth   # autorisation OAuth YouTube, affiche YOUTUBE_REFRESH_TOKEN ; à relancer après le 24/11/2026 (scope youtube.force-ssl ajouté pour commenter)
 yarn --cwd packages/shorts publish --dry-run   # met en ligne les shorts approved puis recopie la description en commentaire (YOUTUBE_*) ; --id, --max, --privacy, --no-comment
 yarn --cwd packages/shorts stats   # relève vues, likes et commentaires des shorts en ligne (YOUTUBE_*, aucun scope de plus) ; un relevé par jour et par short dans video_short_stats ; --list (affiche score et vues côte à côte, sans réseau), --id, --force, --dry-run
