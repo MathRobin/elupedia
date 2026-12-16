@@ -58,7 +58,13 @@ le fast-forward sans être restauré ni supprimé ; l'étape échoue en le nomma
 Cause observée le 15/12 : `next dev` lancé depuis `packages/admin` dans ce checkout réécrit le
 bloc « nextjs-agent-upgrade » de `packages/admin/AGENTS.md` au démarrage. Tant que le serveur de
 dev tourne dans `/usr/airporting/elupedia`, le fichier peut redevenir modifié ; le lancer depuis un
-autre worktree évite le problème. Restauration manuelle d'un fichier différent :
+autre worktree évite le problème.
+
+**Règle : le serveur de dev admin (`yarn --cwd packages/admin dev`) ne tourne jamais dans le
+checkout de Dagu.** Il tourne dans un worktree dédié (`.claude/worktrees/admin-dev`, détaché sur
+`origin/main`), avec un lien symbolique `.env` vers le `.env` du checkout de Dagu (jamais une copie).
+Décision (Mathieu, ticket #490, option B) : `experimental.agentUpgrade: false` est écarté
+volontairement ; `packages/admin/next.config.ts` n'est pas modifié. Restauration manuelle d'un fichier différent :
 `git -C /usr/airporting/elupedia checkout -- <fichier>` (à décider par Mathieu, jamais par un DAG).
 
 Convention des fichiers : `name` est le slug du fichier (Dagu 2 n'accepte que
