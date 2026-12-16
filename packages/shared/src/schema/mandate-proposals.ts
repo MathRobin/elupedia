@@ -9,7 +9,7 @@
  *   `proposed_date` reste vide.
  *
  * L'ingestion n'écrit jamais dans `mandates` pour ces cas : `mandates` ne change
- * que si Mathieu accepte la proposition (ticket de la page admin, à venir).
+ * que si Mathieu accepte la proposition sur la page admin /gouvernement (#484).
  *
  * Idempotence : une seule proposition par (`kind`, `mandate_id`). Une proposition
  * de fermeture pour absence ou de réouverture n'est pas réécrite (`onConflictDoNothing`),

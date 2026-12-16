@@ -1,0 +1,409 @@
+/**
+ * Règles pures de la section « Mandats en mission » de /gouvernement (#484,
+ * partie B). Aucun import de base ni de `@elupedia/*` : le fichier sert au
+ * serveur (actions.ts) et au client (page.tsx), et se teste sans base.
+ *
+ * Repérage d'un mandat « en mission » (`isMissionMandate`) : la fiche AN de
+ * l'élu (`officials.full`, `acteur.mandats.mandat`) contient une entrée
+ * `typeOrgane = 'MINISTERE'` dont la qualité n'est pas gouvernementale et dont
+ * la date de début est celle du mandat ; une autre entrée gouvernementale à
+ * la même date l'écarte. La regex reprend `GOVERNMENT_QUALITY` de
+ * `packages/ingest/src/sources/assemblee-nationale.ts` (non exportée).
+ *
+ * Construction des lignes (`buildMissionRows`) : mandats gouvernementaux non
+ * erronés repérés « en mission », plus les mandats déjà décidés (`mandate_corrections`,
+ * ceux-là restent listés en lecture seule, décision affichée). Filtres et
+ * pagination (`filterMissionRows`, `paginateRows`) et action groupée
+ * (`runInformationFausseBatch`) sont aussi ici.
+ *
+ * Pièges :
+ * - `mandat` peut être un objet seul (un seul mandat dans la fiche AN) au lieu
+ *   d'un tableau : `normalizeMandats` les traite pareil.
+ * - Limite connue : si `senators.ts` a réécrit `officials.full` (fiche AN +
+ *   Sénat), le mandat n'est pas repéré.
+ * - `MissionDecision` duplique `MANDATE_CORRECTION_DECISIONS` de
+ *   `@elupedia/shared` : le garder aligné si une décision est ajoutée.
+ */
+
+export type MissionDecision =
+  'mission_validee' | 'fin_sourcee' | 'information_fausse';
+
+export const MISSION_DECISION_LABELS: Record<MissionDecision, string> = {
+  mission_validee: 'Mission validée',
+  fin_sourcee: 'Fin sourcée',
+  information_fausse: 'Information fausse',
+};
+
+/** Libellés des types gouvernementaux (miroir de `MANDATE_TYPE_LABELS`, pour le client). */
+export const GOVERNMENT_TYPE_LABELS: Record<string, string> = {
+  premier_ministre: 'Premier ministre',
+  ministre: 'Ministre',
+  secretaire_etat: "Secrétaire d'État",
+  charge_de_mission: 'Chargé de mission',
+};
+
+/** Filtre de la liste : « à traiter » = pas encore de décision. */
+export type MissionFilter = 'a_traiter' | MissionDecision | 'toutes';
+
+export const MISSION_FILTER_LABELS: Record<MissionFilter, string> = {
+  a_traiter: 'À traiter',
+  mission_validee: 'Mission validée',
+  fin_sourcee: 'Fin sourcée',
+  information_fausse: 'Information fausse',
+  toutes: 'Toutes',
+};
+
+/** Plafond d'une action groupée (lignes par appel). */
+export const MAX_BATCH_SIZE = 100;
+
+/** Qualité AN gouvernementale : miroir de `GOVERNMENT_QUALITY` (ingest). */
+const GOVERNMENT_QUALITY = /ministre|secr[ée]taire d.[ée]tat|haut-commissaire/i;
+
+const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
+const HTTP_URL = /^https?:\/\/\S+$/i;
+
+function isRecord(v: unknown): v is Record<string, unknown> {
+  return v !== null && typeof v === 'object' && !Array.isArray(v);
+}
+
+/** Mandats AN d'une fiche : tableau, objet seul, ou rien. */
+export function normalizeMandats(raw: unknown): Record<string, unknown>[] {
+  const list = Array.isArray(raw) ? raw : [raw];
+  return list.filter(isRecord);
+}
+
+function qualiteOf(mandat: Record<string, unknown>): string {
+  const infos = mandat.infosQualite;
+  if (!isRecord(infos)) return '';
+  return typeof infos.libQualite === 'string' ? infos.libQualite : '';
+}
+
+/**
+ * Vrai si la fiche AN porte une entrée « en mission » pour un mandat débutant
+ * le `startDate` (AAAA-MM-JJ) : MINISTERE, qualité non gouvernementale, et
+ * aucune autre entrée gouvernementale à la même date.
+ */
+export function isMissionMandate(
+  rawMandats: unknown,
+  startDate: string,
+): boolean {
+  const sameDate = normalizeMandats(rawMandats).filter(
+    (m) => m.typeOrgane === 'MINISTERE' && m.dateDebut === startDate,
+  );
+  const hasGovernmentEntry = sameDate.some((m) =>
+    GOVERNMENT_QUALITY.test(qualiteOf(m)),
+  );
+  if (hasGovernmentEntry) return false;
+  return sameDate.length > 0;
+}
+
+/** Date calendaire réelle au format AAAA-MM-JJ. */
+export function isIsoDate(value: string): boolean {
+  if (!ISO_DATE.test(value)) return false;
+  const d = new Date(`${value}T00:00:00Z`);
+  return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === value;
+}
+
+export interface MissionFormInput {
+  decision: string;
+  endDate?: string;
+  sourceUrl?: string;
+  datasetName?: string;
+  datasetFetchedAt?: string;
+}
+
+/**
+ * Contrôle d'une décision saisie (formulaire et serveur). Renvoie les messages
+ * d'erreur en français, vide si valide. Le contrôle final (mandat, provenance,
+ * fin existante) reste à `applyMandateCorrection`.
+ */
+export function validateMissionInput(input: MissionFormInput): string[] {
+  const errors: string[] = [];
+  if (
+    !(Object.keys(MISSION_DECISION_LABELS) as string[]).includes(input.decision)
+  ) {
+    errors.push('décision inconnue');
+    return errors;
+  }
+  const url = input.sourceUrl?.trim() ?? '';
+  if (url !== '' && !HTTP_URL.test(url)) {
+    errors.push('le lien source doit commencer par http:// ou https://');
+  }
+  if (input.decision === 'fin_sourcee') {
+    if (!input.endDate || !isIsoDate(input.endDate)) {
+      errors.push('la date de fin est obligatoire (date valide)');
+    }
+    if (url === '') {
+      errors.push('le lien source est obligatoire pour une fin sourcée');
+    }
+  }
+  const fetched = input.datasetFetchedAt?.trim() ?? '';
+  if (fetched !== '' && !isIsoDate(fetched)) {
+    errors.push('la date de récupération du jeu de données est invalide');
+  }
+  return errors;
+}
+
+/** Entrée d'un mandat gouvernemental, pour la construction des lignes. */
+export interface MissionCandidate {
+  mandateId: string;
+  officialId: string;
+  firstName: string;
+  lastName: string;
+  slug: string | null;
+  mandateType: string;
+  district: string | null;
+  startDate: string;
+  endDate: string | null;
+  erroneous: boolean;
+  /** `acteur.mandats.mandat` de la fiche AN, tel quel (JSON). */
+  mandats: unknown;
+  /** Jeu de données lu dans `data_provenance` (fiche AN), sinon null. */
+  datasetName: string | null;
+  datasetFetchedAt: string | null;
+}
+
+/** Décision déjà prise sur un mandat (`mandate_corrections`). */
+export interface MissionCorrection {
+  mandateId: string;
+  decision: MissionDecision;
+  endDate: string | null;
+  sourceUrl: string | null;
+  note: string | null;
+  decidedBy: string;
+  decidedAt: string;
+  datasetName: string;
+  datasetFetchedAt: string;
+}
+
+export interface MissionRow {
+  mandateId: string;
+  officialId: string;
+  name: string;
+  slug: string | null;
+  mandateType: string;
+  district: string | null;
+  startDate: string;
+  endDate: string | null;
+  dataset: { name: string; fetchedAt: string } | null;
+  decision: {
+    decision: MissionDecision;
+    endDate: string | null;
+    sourceUrl: string | null;
+    note: string | null;
+    decidedBy: string;
+    decidedAt: string;
+  } | null;
+}
+
+function compareRows(a: MissionRow, b: MissionRow): number {
+  const byName = a.name.localeCompare(b.name, 'fr', { sensitivity: 'base' });
+  if (byName !== 0) return byName;
+  if (a.startDate !== b.startDate) return a.startDate < b.startDate ? -1 : 1;
+  return a.mandateId < b.mandateId ? -1 : a.mandateId > b.mandateId ? 1 : 0;
+}
+
+/**
+ * Lignes de la section : mandats décidés (avec leur décision) et mandats
+ * gouvernementaux non erronés repérés « en mission » et non décidés. Un mandat
+ * décidé reste listé même après `mission_validee` (type changé) ou
+ * `information_fausse` (erroné).
+ */
+export function buildMissionRows(
+  candidates: MissionCandidate[],
+  corrections: MissionCorrection[],
+): MissionRow[] {
+  const byMandate = new Map(corrections.map((c) => [c.mandateId, c]));
+  const rows: MissionRow[] = [];
+  for (const c of candidates) {
+    const correction = byMandate.get(c.mandateId);
+    if (
+      !correction &&
+      (c.erroneous || !isMissionMandate(c.mandats, c.startDate))
+    ) {
+      continue;
+    }
+    rows.push({
+      mandateId: c.mandateId,
+      officialId: c.officialId,
+      name: `${c.firstName} ${c.lastName}`,
+      slug: c.slug,
+      mandateType: c.mandateType,
+      district: c.district,
+      startDate: c.startDate,
+      endDate: c.endDate,
+      dataset: correction
+        ? {
+            name: correction.datasetName,
+            fetchedAt: correction.datasetFetchedAt,
+          }
+        : c.datasetName && c.datasetFetchedAt
+          ? { name: c.datasetName, fetchedAt: c.datasetFetchedAt }
+          : null,
+      decision: correction
+        ? {
+            decision: correction.decision,
+            endDate: correction.endDate,
+            sourceUrl: correction.sourceUrl,
+            note: correction.note,
+            decidedBy: correction.decidedBy,
+            decidedAt: correction.decidedAt,
+          }
+        : null,
+    });
+  }
+  return rows.sort(compareRows);
+}
+
+function normalizeText(value: string): string {
+  return value
+    .normalize('NFD')
+    .replace(/\p{Diacritic}/gu, '')
+    .toLowerCase()
+    .trim();
+}
+
+/** Filtre par décision (ou à traiter) et recherche par nom (casse et accents ignorés). */
+export function filterMissionRows(
+  rows: MissionRow[],
+  filter: { decision: MissionFilter; search: string },
+): MissionRow[] {
+  const needle = normalizeText(filter.search);
+  return rows.filter((r) => {
+    if (filter.decision === 'a_traiter' && r.decision !== null) return false;
+    if (
+      filter.decision !== 'a_traiter' &&
+      filter.decision !== 'toutes' &&
+      r.decision?.decision !== filter.decision
+    ) {
+      return false;
+    }
+    return needle === '' || normalizeText(r.name).includes(needle);
+  });
+}
+
+export interface Page<T> {
+  rows: T[];
+  total: number;
+  page: number;
+  pageCount: number;
+}
+
+/** Une page ; le numéro est borné à 1..pageCount (pageCount vaut au moins 1). */
+export function paginateRows<T>(
+  rows: T[],
+  page: number,
+  pageSize: number,
+): Page<T> {
+  const size = Math.max(1, Math.floor(pageSize));
+  const pageCount = Math.max(1, Math.ceil(rows.length / size));
+  const current = Math.min(Math.max(1, Math.floor(page) || 1), pageCount);
+  const start = (current - 1) * size;
+  return {
+    rows: rows.slice(start, start + size),
+    total: rows.length,
+    page: current,
+    pageCount,
+  };
+}
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** Vrai si la valeur est un identifiant UUID. */
+export function isUuid(value: unknown): value is string {
+  return typeof value === 'string' && UUID.test(value);
+}
+
+/**
+ * Contrôle d'une sélection d'identifiants de mandats : non vide, au plus
+ * `MAX_BATCH_SIZE` ids distincts, tous des UUID. Renvoie le message à montrer,
+ * ou null. Aucune écriture ne doit suivre un message non nul.
+ */
+export function checkBatchIds(ids: string[]): string | null {
+  const unique = new Set(ids);
+  if (unique.size === 0) return 'aucun mandat sélectionné';
+  if (unique.size > MAX_BATCH_SIZE) {
+    return `${unique.size} mandats sélectionnés : maximum ${MAX_BATCH_SIZE} par action. Sélectionner moins de lignes.`;
+  }
+  if ([...unique].some((id) => !isUuid(id))) {
+    return 'identifiant de mandat invalide : aucun mandat n’a été modifié';
+  }
+  return null;
+}
+
+export interface BatchReport {
+  total: number;
+  succeeded: number;
+  failures: { mandateId: string; message: string }[];
+}
+
+/** Résultat d'une lecture ou d'une action : message déjà prêt pour l'interface. */
+export type Result<T> = { ok: true; data: T } | { ok: false; message: string };
+
+/** Erreur métier levée par nos propres contrôles (accès, décision refusée). */
+export class DecisionError extends Error {}
+
+const GENERIC_MESSAGE =
+  'Erreur technique : opération non effectuée, réessayer. Si l’erreur persiste, consulter les journaux du serveur.';
+
+/**
+ * Messages métier levés par l'ingestion (`applyMandateCorrection`) et par
+ * `decideMandateProposal`. Tout le reste (Drizzle, Postgres, réseau) est
+ * remplacé par un message générique.
+ */
+const BUSINESS_MESSAGE =
+  /^(décision refusée|décision inconnue|mandat introuvable|mandat déjà|mandat marqué|un autre mandat|proposition introuvable|proposition déjà décidée|auteur de la décision|la date de fin|le mandat a déjà une fin|provenance absente|accès réservé|type de proposition|aucun mandat)/i;
+
+/** Retire les emails et identifiants UUID d'un message métier avant affichage. */
+function sanitize(message: string): string {
+  return message
+    .replace(/[^\s@:]+@[^\s@:]+/g, '[email]')
+    .replace(
+      /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi,
+      '[identifiant]',
+    );
+}
+
+/**
+ * Message affichable d'une erreur : le texte d'une erreur métier, sans email
+ * ni identifiant, ou un message générique pour toute autre erreur.
+ */
+export function userMessage(e: unknown): string {
+  if (e instanceof DecisionError) return sanitize(e.message);
+  if (e instanceof Error && BUSINESS_MESSAGE.test(e.message)) {
+    return sanitize(e.message);
+  }
+  return GENERIC_MESSAGE;
+}
+
+/** Exécute une lecture et renvoie un `Result` sans jamais lever. */
+export async function guard<T>(fn: () => Promise<T>): Promise<Result<T>> {
+  try {
+    return { ok: true, data: await fn() };
+  } catch (e) {
+    return { ok: false, message: userMessage(e) };
+  }
+}
+
+/**
+ * Applique `apply` à chaque mandat, dans l'ordre, sans arrêt sur erreur : une
+ * ligne en échec est rapportée, les autres continuent. Les doublons sont
+ * ignorés.
+ */
+export async function runInformationFausseBatch(
+  mandateIds: string[],
+  apply: (mandateId: string) => Promise<void>,
+): Promise<BatchReport> {
+  const ids = [...new Set(mandateIds)];
+  const failures: BatchReport['failures'] = [];
+  let succeeded = 0;
+  for (const id of ids) {
+    try {
+      await apply(id);
+      succeeded += 1;
+    } catch (e) {
+      failures.push({ mandateId: id, message: userMessage(e) });
+    }
+  }
+  return { total: ids.length, succeeded, failures };
+}

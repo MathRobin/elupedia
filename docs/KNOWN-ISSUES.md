@@ -175,13 +175,20 @@ Hooks, branche `main`).
 - `seed.ts` non idempotent (`an_id` unique) ; ses groupes politiques ne correspondent à aucune clé de `POLITICAL_GROUP_COLORS`.
 - `department-codes.ts` : Saint-Pierre-et-Miquelon (975), Métropole de Lyon et Corse absents, alors que `DOMAINS.md` renvoie à `DEPARTMENT_CODES` pour ces collectivités.
 
+## Mandats « en mission » : repérage et décisions (#484)
+
+- Le repérage lit `officials.full` (`acteur.mandats.mandat`). Si `senators.ts` a réécrit la fiche (AN et Sénat fusionnés), le mandat « en mission » n'est pas repéré par la page `/gouvernement`.
+- Une décision « Information fausse » (unitaire ou groupée) n'a pas d'annulation dans l'admin : elle se défait en base.
+- Une « ouverture » valide une proposition est une réouverture du mandat existant clos (`end_date` remise à vide), pas une création.
+- Acceptation d'une proposition (`decideMandateProposal`) : un batch (une transaction Neon HTTP), proposition d'abord (verrou sur la ligne), mandat ensuite gardé par la proposition acceptée avec le même `decided_at` ; un statut relu après le batch lève « déjà décidée ». Hors batch, les contrôles de lecture (autre mandat du même type déjà en cours pour une réouverture, mandat déjà corrigé, erroné) peuvent être dépassés par une décision concurrente : fenêtre de course mineure, non couverte par un test en base.
+
 ## Mandats gouvernementaux restés ouverts alors que la source AN les publie ouverts (#475)
 
 Constat de l'audit de la base de dev du 15/12/2026 (snapshot AN du 14/12/2026, `data_provenance`) : 47 mandats `ministre` / `premier_ministre` / `secretaire_etat` sont ouverts en base. 11 n'ont qu'une entrée AN « en mission », non gouvernementale : le correctif `5fd4522` les rend éligibles à une proposition de fermeture (`mandate_proposals`) au premier run qui l'intègre, sous réserve que l'élu reste présent dans le jeu AN (voir `DOMAINS.md`). Non vérifié en base. Traitement : décision à prendre mandat par mandat dans `mandate_corrections` (#487, aucune décision automatique). Les 36 autres ont une entrée gouvernementale ouverte côté AN (sans date de fin dans le JSON AN) : aucune proposition ne les vise, la source ne les a pas retirés. À trancher : faire confiance à l'AN (ce qui est en place), ou ajouter une règle de fin de gouvernement qui ne vient pas de la source.
 
 Renouvellement : si la source republie comme « en cours » un mandat ministériel ancien, clos en base, le mandat ouvert plus récent du même type est protégé (règle A) : aucune proposition de fermeture ne le vise tant que la source publie un mandat en cours du même type.
 
-Limites connues de `mandate_proposals`, à traiter avec la page admin des propositions :
+Limites connues de `mandate_proposals`, à traiter avec la page admin `/gouvernement` (#484) :
 
 - une proposition en attente n'est jamais retirée ni marquée obsolète : si la source republie le mandat après la proposition, elle reste `pending` et peut être acceptée à tort ;
 - l'idempotence porte sur (`kind`, `mandate_id`) : un mandat dont la fermeture a déjà été proposée puis acceptée, republié puis retiré de nouveau, ne reçoit pas de nouvelle proposition (conflit silencieux) ;

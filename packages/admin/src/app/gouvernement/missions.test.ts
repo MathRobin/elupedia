@@ -1,0 +1,485 @@
+/**
+ * Tests de missions.ts (règles pures de la section « Mandats en mission ») :
+ * repérage d'un mandat en mission sur la fiche AN, contrôle des saisies,
+ * construction et filtrage des lignes, pagination, plafond et rapport de
+ * l'action groupée. Aucune base : les fiches AN sont des JSON d'exemple.
+ */
+import { describe, expect, it } from 'vitest';
+import {
+  MAX_BATCH_SIZE,
+  buildMissionRows,
+  DecisionError,
+  checkBatchIds,
+  guard,
+  isUuid,
+  userMessage,
+  filterMissionRows,
+  isIsoDate,
+  isMissionMandate,
+  paginateRows,
+  runInformationFausseBatch,
+  validateMissionInput,
+  type MissionCandidate,
+  type MissionCorrection,
+  type MissionRow,
+} from './missions';
+
+const MISSION_ENTRY = {
+  typeOrgane: 'MINISTERE',
+  dateDebut: '2024-01-15',
+  infosQualite: { libQualite: 'Chargé de mission' },
+};
+const MINISTER_ENTRY = {
+  typeOrgane: 'MINISTERE',
+  dateDebut: '2024-01-15',
+  infosQualite: { libQualite: 'Ministre délégué' },
+};
+
+describe('isMissionMandate', () => {
+  it('repère une entrée MINISTERE non gouvernementale à la même date', () => {
+    const mandats = [
+      { typeOrgane: 'ASSEMBLEE', dateDebut: '2022-06-21' },
+      MISSION_ENTRY,
+    ];
+    expect(isMissionMandate(mandats, '2024-01-15')).toBe(true);
+  });
+
+  it('accepte un mandat unique (objet seul, pas un tableau)', () => {
+    expect(isMissionMandate({ ...MISSION_ENTRY }, '2024-01-15')).toBe(true);
+  });
+
+  it('ignore une entrée gouvernementale seule (c’est un vrai ministre)', () => {
+    expect(isMissionMandate([MINISTER_ENTRY], '2024-01-15')).toBe(false);
+  });
+
+  it('écarte la mission quand une autre entrée gouvernementale partage la date', () => {
+    expect(
+      isMissionMandate([MISSION_ENTRY, MINISTER_ENTRY], '2024-01-15'),
+    ).toBe(false);
+  });
+
+  it('ignore une entrée de mission à une autre date de début', () => {
+    expect(isMissionMandate([MISSION_ENTRY], '2023-05-10')).toBe(false);
+  });
+
+  it('ignore les entrées qui ne sont pas MINISTERE', () => {
+    const notMinistere = {
+      typeOrgane: 'ASSEMBLEE',
+      dateDebut: '2024-01-15',
+      infosQualite: { libQualite: 'Chargé de mission' },
+    };
+    expect(isMissionMandate([notMinistere], '2024-01-15')).toBe(false);
+  });
+
+  it('renvoie faux pour une fiche sans acteur ou vide', () => {
+    expect(isMissionMandate(undefined, '2024-01-15')).toBe(false);
+    expect(isMissionMandate(null, '2024-01-15')).toBe(false);
+    expect(isMissionMandate([], '2024-01-15')).toBe(false);
+    expect(isMissionMandate([null, 'texte', 3], '2024-01-15')).toBe(false);
+  });
+
+  it('tolère une qualité absente', () => {
+    expect(
+      isMissionMandate(
+        [{ typeOrgane: 'MINISTERE', dateDebut: '2024-01-15' }],
+        '2024-01-15',
+      ),
+    ).toBe(true);
+  });
+});
+
+describe('validateMissionInput', () => {
+  it('accepte une mission validée sans champ supplémentaire', () => {
+    expect(validateMissionInput({ decision: 'mission_validee' })).toEqual([]);
+  });
+
+  it('exige date et lien pour une fin sourcée', () => {
+    const errors = validateMissionInput({ decision: 'fin_sourcee' });
+    expect(errors).toHaveLength(2);
+  });
+
+  it('refuse une date de fin impossible et un lien non http', () => {
+    const errors = validateMissionInput({
+      decision: 'fin_sourcee',
+      endDate: '2024-02-30',
+      sourceUrl: 'ftp://exemple.test/a',
+    });
+    expect(errors.some((e) => e.includes('date de fin'))).toBe(true);
+    expect(errors.some((e) => e.includes('http'))).toBe(true);
+  });
+
+  it('accepte une fin sourcée complète', () => {
+    expect(
+      validateMissionInput({
+        decision: 'fin_sourcee',
+        endDate: '2025-03-31',
+        sourceUrl: 'https://www.assemblee-nationale.fr/dyn/acteurs/x',
+      }),
+    ).toEqual([]);
+  });
+
+  it('refuse une décision inconnue', () => {
+    expect(validateMissionInput({ decision: 'supprimer' })).toEqual([
+      'décision inconnue',
+    ]);
+  });
+
+  it('contrôle la date de récupération quand elle est fournie', () => {
+    expect(
+      validateMissionInput({
+        decision: 'information_fausse',
+        datasetFetchedAt: '16/12/2026',
+      }),
+    ).toHaveLength(1);
+  });
+});
+
+describe('isIsoDate', () => {
+  it('vérifie le format et la date calendaire', () => {
+    expect(isIsoDate('2026-12-16')).toBe(true);
+    expect(isIsoDate('2026-02-29')).toBe(false);
+    expect(isIsoDate('2026-1-6')).toBe(false);
+  });
+});
+
+function candidate(
+  overrides: Partial<MissionCandidate> & { mandateId: string },
+): MissionCandidate {
+  return {
+    officialId: `off-${overrides.mandateId}`,
+    firstName: 'Camille',
+    lastName: 'Exemple',
+    slug: null,
+    mandateType: 'ministre',
+    district: 'Transition écologique',
+    startDate: '2024-01-15',
+    endDate: null,
+    erroneous: false,
+    mandats: [MISSION_ENTRY],
+    datasetName: 'AMO30 tous acteurs',
+    datasetFetchedAt: '2026-12-01',
+    ...overrides,
+  };
+}
+
+function correction(
+  overrides: Partial<MissionCorrection> & { mandateId: string },
+): MissionCorrection {
+  return {
+    decision: 'information_fausse',
+    endDate: null,
+    sourceUrl: null,
+    note: null,
+    decidedBy: 'admin@exemple.test',
+    decidedAt: '2026-12-10T10:00:00.000Z',
+    datasetName: 'AMO30 tous acteurs',
+    datasetFetchedAt: '2026-12-01',
+    ...overrides,
+  };
+}
+
+describe('buildMissionRows', () => {
+  it('liste les mandats en mission non décidés et exclut les autres', () => {
+    const rows = buildMissionRows(
+      [
+        candidate({ mandateId: 'm1' }),
+        candidate({ mandateId: 'm2', mandats: [MINISTER_ENTRY] }),
+        candidate({ mandateId: 'm3', erroneous: true }),
+      ],
+      [],
+    );
+    expect(rows.map((r) => r.mandateId)).toEqual(['m1']);
+    expect(rows[0].decision).toBeNull();
+    expect(rows[0].dataset).toEqual({
+      name: 'AMO30 tous acteurs',
+      fetchedAt: '2026-12-01',
+    });
+  });
+
+  it('garde les mandats décidés en lecture seule, avec leur décision', () => {
+    const rows = buildMissionRows(
+      [
+        candidate({
+          mandateId: 'm1',
+          mandateType: 'charge_de_mission',
+          mandats: [],
+        }),
+      ],
+      [
+        correction({
+          mandateId: 'm1',
+          decision: 'mission_validee',
+          decidedAt: '2026-12-11T08:00:00.000Z',
+        }),
+      ],
+    );
+    expect(rows).toHaveLength(1);
+    expect(rows[0].decision?.decision).toBe('mission_validee');
+    expect(rows[0].decision?.decidedBy).toBe('admin@exemple.test');
+    expect(rows[0].dataset?.name).toBe('AMO30 tous acteurs');
+  });
+
+  it('garde un mandat erroné déjà décidé', () => {
+    const rows = buildMissionRows(
+      [candidate({ mandateId: 'm1', erroneous: true })],
+      [correction({ mandateId: 'm1', decision: 'information_fausse' })],
+    );
+    expect(rows).toHaveLength(1);
+    expect(rows[0].decision?.decision).toBe('information_fausse');
+  });
+
+  it('renvoie une ligne sans jeu de données quand la fiche AN manque', () => {
+    const rows = buildMissionRows(
+      [
+        candidate({
+          mandateId: 'm1',
+          datasetName: null,
+          datasetFetchedAt: null,
+        }),
+      ],
+      [],
+    );
+    expect(rows[0].dataset).toBeNull();
+  });
+
+  it('trie par nom puis date de début, sans tenir compte des accents', () => {
+    const rows = buildMissionRows(
+      [
+        candidate({ mandateId: 'b', lastName: 'Élise', firstName: 'Zoé' }),
+        candidate({ mandateId: 'a', lastName: 'Dupont', firstName: 'Alice' }),
+        candidate({ mandateId: 'c', lastName: 'Émile', firstName: 'Zoé' }),
+      ],
+      [],
+    );
+    expect(rows.map((r) => r.mandateId)).toEqual(['a', 'b', 'c']);
+  });
+});
+
+function row(
+  mandateId: string,
+  name: string,
+  decision: MissionRow['decision'] = null,
+): MissionRow {
+  return {
+    mandateId,
+    officialId: `off-${mandateId}`,
+    name,
+    slug: null,
+    mandateType: 'ministre',
+    district: null,
+    startDate: '2024-01-15',
+    endDate: null,
+    dataset: null,
+    decision,
+  };
+}
+
+describe('filterMissionRows', () => {
+  const rows = [
+    row('1', 'Élise Dupont'),
+    row('2', 'Marc Martin', {
+      decision: 'fin_sourcee',
+      endDate: '2025-01-01',
+      sourceUrl: 'https://exemple.test',
+      note: null,
+      decidedBy: 'a@b.test',
+      decidedAt: '2026-12-10T10:00:00.000Z',
+    }),
+    row('3', 'Jean Élu', {
+      decision: 'information_fausse',
+      endDate: null,
+      sourceUrl: null,
+      note: null,
+      decidedBy: 'a@b.test',
+      decidedAt: '2026-12-10T10:00:00.000Z',
+    }),
+  ];
+
+  it('« à traiter » ne garde que les lignes sans décision', () => {
+    expect(
+      filterMissionRows(rows, { decision: 'a_traiter', search: '' }).map(
+        (r) => r.mandateId,
+      ),
+    ).toEqual(['1']);
+  });
+
+  it('filtre par décision donnée', () => {
+    expect(
+      filterMissionRows(rows, {
+        decision: 'information_fausse',
+        search: '',
+      }).map((r) => r.mandateId),
+    ).toEqual(['3']);
+  });
+
+  it('« toutes » garde tout', () => {
+    expect(
+      filterMissionRows(rows, { decision: 'toutes', search: '' }),
+    ).toHaveLength(3);
+  });
+
+  it('recherche par nom, casse et accents ignorés', () => {
+    expect(
+      filterMissionRows(rows, { decision: 'toutes', search: 'elise' }).map(
+        (r) => r.mandateId,
+      ),
+    ).toEqual(['1']);
+    expect(
+      filterMissionRows(rows, { decision: 'toutes', search: '  MARTIN ' }).map(
+        (r) => r.mandateId,
+      ),
+    ).toEqual(['2']);
+  });
+});
+
+describe('paginateRows', () => {
+  const items = Array.from({ length: 60 }, (_, i) => i);
+
+  it('découpe par page et compte les pages', () => {
+    const p = paginateRows(items, 2, 25);
+    expect(p.rows).toHaveLength(25);
+    expect(p.rows[0]).toBe(25);
+    expect(p.total).toBe(60);
+    expect(p.pageCount).toBe(3);
+    expect(p.page).toBe(2);
+  });
+
+  it('borne le numéro de page à la plage existante', () => {
+    expect(paginateRows(items, 99, 50).page).toBe(2);
+    expect(paginateRows(items, 0, 50).page).toBe(1);
+  });
+
+  it('une liste vide donne une page et zéro ligne', () => {
+    const p = paginateRows([], 3, 25);
+    expect(p).toEqual({ rows: [], total: 0, page: 1, pageCount: 1 });
+  });
+});
+
+const UUID_A = '11111111-2222-4333-8444-555555555555';
+const UUID_B = '66666666-7777-4888-8999-aaaaaaaaaaaa';
+
+describe('checkBatchIds', () => {
+  it('refuse une sélection vide', () => {
+    expect(checkBatchIds([])).not.toBeNull();
+  });
+
+  it('refuse au-delà de 100 ids distincts', () => {
+    expect(MAX_BATCH_SIZE).toBe(100);
+    const many = Array.from(
+      { length: 101 },
+      (_, i) => `00000000-0000-4000-8000-${String(i).padStart(12, '0')}`,
+    );
+    expect(checkBatchIds(many)).toContain('100');
+  });
+
+  it('accepte 100 ids distincts (doublons non comptés)', () => {
+    const hundred = Array.from(
+      { length: 100 },
+      (_, i) => `00000000-0000-4000-8000-${String(i).padStart(12, '0')}`,
+    );
+    expect(checkBatchIds([...hundred, hundred[0]])).toBeNull();
+  });
+
+  it('refuse un identifiant qui n’est pas un UUID, même parmi des valides', () => {
+    expect(checkBatchIds([UUID_A, 'pas-un-uuid'])).toContain('invalide');
+  });
+
+  it('accepte des UUID', () => {
+    expect(checkBatchIds([UUID_A, UUID_B])).toBeNull();
+  });
+});
+
+describe('isUuid', () => {
+  it('reconnaît un UUID et rejette le reste', () => {
+    expect(isUuid(UUID_A)).toBe(true);
+    expect(isUuid('11111111-2222-4333-8444-55555555555')).toBe(false);
+    expect(isUuid(42)).toBe(false);
+    expect(isUuid(undefined)).toBe(false);
+  });
+});
+
+describe('userMessage et guard', () => {
+  it('garde le message métier de nos erreurs, sans email ni UUID', () => {
+    const msg = userMessage(
+      new DecisionError(
+        `accès réservé au rôle admin pour ${UUID_A} admin@exemple.test`,
+      ),
+    );
+    expect(msg).toContain('accès réservé');
+    expect(msg).not.toContain('admin@exemple.test');
+    expect(msg).not.toContain(UUID_A);
+  });
+
+  it('garde un message métier levé par l’ingestion', () => {
+    expect(userMessage(new Error(`mandat déjà corrigé : ${UUID_A}`))).toBe(
+      'mandat déjà corrigé : [identifiant]',
+    );
+  });
+
+  it('remplace une erreur technique (Postgres, réseau) par un message générique', () => {
+    const generic = userMessage(
+      new Error(
+        'duplicate key value violates unique constraint "mandates_official_type_start_idx"',
+      ),
+    );
+    expect(generic).toContain('Erreur technique');
+    expect(generic).not.toContain('constraint');
+    expect(userMessage('brut')).toContain('Erreur technique');
+  });
+
+  it('guard renvoie les données, ou un refus propre sans lever', async () => {
+    expect(await guard(async () => 3)).toEqual({ ok: true, data: 3 });
+    const refused = await guard(async () => {
+      throw new DecisionError('accès réservé au rôle admin');
+    });
+    expect(refused).toEqual({
+      ok: false,
+      message: 'accès réservé au rôle admin',
+    });
+    const broken = await guard(async () => {
+      throw new Error('connect ECONNREFUSED 10.0.0.1:5432');
+    });
+    expect(broken.ok).toBe(false);
+    expect(JSON.stringify(broken)).not.toContain('10.0.0.1');
+  });
+});
+
+describe('runInformationFausseBatch', () => {
+  it('continue après un échec et rapporte chaque ligne en échec', async () => {
+    const applied: string[] = [];
+    const report = await runInformationFausseBatch(
+      ['a', 'b', 'c'],
+      async (id) => {
+        if (id === 'b')
+          throw new Error('provenance absente : renseigner datasetName');
+        applied.push(id);
+      },
+    );
+    expect(applied).toEqual(['a', 'c']);
+    expect(report.total).toBe(3);
+    expect(report.succeeded).toBe(2);
+    expect(report.failures).toEqual([
+      {
+        mandateId: 'b',
+        message: 'provenance absente : renseigner datasetName',
+      },
+    ]);
+  });
+
+  it('ignore les doublons et traite chaque id une fois', async () => {
+    const calls: string[] = [];
+    const report = await runInformationFausseBatch(['a', 'a'], async (id) => {
+      calls.push(id);
+    });
+    expect(calls).toEqual(['a']);
+    expect(report.total).toBe(1);
+    expect(report.succeeded).toBe(1);
+  });
+
+  it('transforme une erreur non Error en message générique', async () => {
+    const report = await runInformationFausseBatch(['a'], async () => {
+      throw 'brut';
+    });
+    expect(report.failures[0].message).toContain('Erreur technique');
+  });
+});
