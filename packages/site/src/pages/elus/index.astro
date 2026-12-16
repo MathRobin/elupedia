@@ -7,6 +7,9 @@
  * le composant React OfficialsList. Une carte par couple (élu, type de mandat).
  * Le tri SQL fait partie de la règle de déduplication : ne pas le modifier
  * sans relire le bloc correspondant.
+ *
+ * Mandats (#487) : les mandats `erroneous` (information fausse) sont exclus ; les
+ * `charge_de_mission` (mission validée) ne sont pas des membres du Gouvernement.
  */
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import OfficialsList from '../../components/OfficialsList';
@@ -58,6 +61,7 @@ try {
     })
     .from(officials)
     .innerJoin(mandates, eq(mandates.officialId, officials.id))
+    .where(eq(mandates.erroneous, false))
     .orderBy(officials.lastName, sql`${mandates.endDate} nulls first`, sql`${mandates.startDate} desc`);
 
   // Déduplication : une carte par (élu, type de mandat). Un ancien député
