@@ -16,8 +16,7 @@
  * absente, 501 format inconnu. Le format d'erreur est du texte brut, pas du JSON.
  * `tests/oembed.test.js` vérifie des chaînes exactes de ce fichier.
  *
- * Mandats (#487) : les mandats `erroneous` (information fausse) sont exclus ; les
- * `charge_de_mission` (mission validée) ne sont pas des membres du Gouvernement.
+ * Mandats (#487) : les mandats `erroneous` (information fausse) sont exclus.
  */
 import type { APIRoute } from 'astro';
 import { getDb } from '../../lib/db.js';

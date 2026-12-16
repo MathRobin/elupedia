@@ -16,8 +16,7 @@
  * éventuellement vide, cache CDN 24 h. Un code invalide (≠ 5 chiffres)
  * redirige vers la doc en 302. Pas d'en-tête CORS.
  *
- * Mandats (#487) : les mandats `erroneous` (information fausse) sont exclus ; les
- * `charge_de_mission` (mission validée) ne sont pas des membres du Gouvernement.
+ * Mandats (#487) : les mandats `erroneous` (information fausse) sont exclus.
  */
 import type { APIRoute } from 'astro';
 import { getDb } from '../../../lib/db.js';

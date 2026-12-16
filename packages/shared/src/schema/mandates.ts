@@ -15,7 +15,7 @@
  * la constante « Français établis hors de France ».
  *
  * `erroneous` (#487) : vrai pour un mandat jugé erroné par `mandate_corrections`
- * (information_fausse) ; elles sont exclues de tous les affichages publics (pages et API du site).
+ * (information_fausse) ; il est exclu de tous les affichages publics (pages et API du site).
  */
 import {
   pgTable,

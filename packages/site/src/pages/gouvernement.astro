@@ -4,8 +4,8 @@
  *
  * Rendu à la demande (SSR, `prerender = false`, cache CDN 1 h) : une page
  * prérendue ne suivrait pas les mises à jour sans rebuild. Lit uniquement la
- * table `mandates` (types GOVERNMENT_MANDATE_TYPES) jointe à `officials`, puis
- * filtrée sur end_date IS NULL. Aucune déduction, aucun appel externe. Tri,
+ * table `mandates` (types GOVERNMENT_MANDATE_TYPES, hors `erroneous`) jointe à
+ * `officials`, puis filtrée sur end_date IS NULL. Aucune déduction, aucun appel externe. Tri,
  * regroupement par portefeuille, libellés et date de mise à jour dans
  * lib/government.ts.
  *

@@ -8,8 +8,7 @@
  * et par la réponse oEmbed (/api/oembed). Les noms `row`, `startFormatted` et
  * `profileUrl` sont vérifiés par tests/embed-card.test.js.
  *
- * Mandats (#487) : les mandats `erroneous` (information fausse) sont exclus ; les
- * `charge_de_mission` (mission validée) ne sont pas des membres du Gouvernement.
+ * Mandats (#487) : les mandats `erroneous` (information fausse) sont exclus.
  */
 import { getDb } from '../../../lib/db.js';
 import { officials, mandates, mandateTypeLabel, pickPrimaryMandate } from '@elupedia/shared';
