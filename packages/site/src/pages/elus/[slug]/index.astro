@@ -63,6 +63,8 @@
  *   « pas assez de scrutins » (`insufficientData`), seul cas où un élu n'a pas
  *   ses chiffres.
  *
+ * Ancien permalien (#504) : 301 vers la fiche au slug courant, avant toute lecture (lib/official-slug-redirect.ts).
+ *
  * Mandats (#487) : les mandats `erroneous` (information fausse) sont exclus.
  *
  * Note corrective (#488) : une note (`#note-corrective`, texte dans
@@ -80,6 +82,7 @@
  */
 import BaseLayout from '../../../layouts/BaseLayout.astro';
 import { getDb } from '../../../lib/db.js';
+import { resolveRenamedOfficialSlug } from '../../../lib/official-slug-redirect.js';
 import { officials, mandates, votes, ballots, affiliations, staffers, interests, pressMentions, addresses, externalLinks, parliamentaryActivity, committees, electoralResults, declarationSnapshots, mandateCorrections, campaignAccounts, sponsorships, municipalElections, municipalCandidates, decorations, factChecks, communeTransparency, madadaRequests, europarlAttendance, DEPARTMENT_CODES, POLITICAL_GROUP_COLORS, POLITICAL_GROUP_URLS, buildHatvpUrl, slugifyText, MANDATE_TYPE_LABELS, MANDATE_TYPE_DESCRIPTIONS, GOVERNMENT_MANDATE_TYPES, pickPrimaryMandate, computeMepGap, isMandateCoveredByAttendance, MIN_ROLLCALL_DAYS } from '@elupedia/shared';
 import { eq, isNull, desc, and, isNotNull, or, inArray, gte, lte, sql, count } from 'drizzle-orm';
 import { createHash } from 'node:crypto';
@@ -121,6 +124,12 @@ const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.
 const slugFilter = isUuid
   ? or(eq(officials.slug, slug!), eq(officials.id, slug!))
   : eq(officials.slug, slug!);
+
+// #504 : ancien permalien d'une fiche dont le slug a été corrigé : 301 vers le
+// slug courant (lib/official-slug-redirect.ts). Une fiche existante n'est jamais
+// redirigée.
+const renamedSlug = isUuid ? null : await resolveRenamedOfficialSlug(db, slug!);
+if (renamedSlug) return Astro.redirect(`/elus/${renamedSlug}`, 301);
 
 // Une ligne par mandat de l'élu, mandat actif (end_date NULL) en premier puis
 // du plus récent au plus ancien : la première ligne est le mandat mis en avant.

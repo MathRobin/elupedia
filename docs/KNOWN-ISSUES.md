@@ -149,6 +149,12 @@ Hooks, branche `main`).
 - `upsert/campaign-accounts.ts` : `skipped` est une constante à 0.
 - `upsert/commune-transparency.ts` : `created` est un total upserté (créés + mis à jour).
 
+## Slugs élus mal translittérés (#504)
+
+- Le backfill SQL initial des `officials.slug` (migration 0015) a écrit « ç » en « nn » (126 fiches), « ñ » en « y » (1), « À » en « n » (1) et laissé des tirets finaux (2). Les upserts ne réécrivent jamais un slug existant : la correction passe par `ingest:official-slugs`.
+- Non tranché par Mathieu, donc non corrigé : 12 fiches dont le slug corrigé est déjà porté par une autre fiche (doublon probable ou suffixe), 2 cas où le slug contient un nom absent du nom en base, 2 fiches dont `last_name` contient un département entre parenthèses. Suffixes orphelins (`-N` sans porteur du slug de base, environ 1 400) : hors périmètre.
+- Les anciens permaliens corrigés répondent en 301 sur `/elus/<slug>`, `/elus/<slug>/embed` et `/api/og/official/<slug>.png`.
+
 ## Logique d'ingestion
 
 - `run.ts` teste `enabled('photos')` et `enabled('hatvp-status')` alors que ces noms ne sont pas dans `STEP_NAMES` : `--only photos` lève « Étape inconnue » et tout `--skip x` les exclut.

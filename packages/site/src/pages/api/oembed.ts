@@ -16,10 +16,13 @@
  * absente, 501 format inconnu. Le format d'erreur est du texte brut, pas du JSON.
  * `tests/oembed.test.js` vérifie des chaînes exactes de ce fichier.
  *
+ * Ancien permalien (#504) : la fiche courante est servie en 200 (pas de 301), lib/official-slug-redirect.ts.
+ *
  * Mandats (#487) : les mandats `erroneous` (information fausse) sont exclus.
  */
 import type { APIRoute } from 'astro';
 import { getDb } from '../../lib/db.js';
+import { resolveRenamedOfficialSlug } from '../../lib/official-slug-redirect.js';
 import {
   officials,
   mandates,
@@ -169,7 +172,10 @@ export const GET: APIRoute = async ({ url }) => {
   const db = getDb();
 
   if (parsed.type === 'official') {
-    const { slug } = parsed;
+    // #504 : un ancien slug répond avec la fiche courante (200), sans 301 :
+    // les consommateurs oEmbed attendent une réponse directe.
+    const slug =
+      (await resolveRenamedOfficialSlug(db, parsed.slug)) ?? parsed.slug;
     // Les fiches sans slug sont accessibles par leur UUID : on accepte les
     // deux formes, mais on ne compare à `officials.id` que si la valeur a la
     // forme d'un UUID (sinon Postgres rejetterait la comparaison).

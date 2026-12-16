@@ -8,10 +8,13 @@
  * `thumbnail_url` par `/api/oembed`, et montrée en exemple sur `/integrer`.
  * Rendu via `lib/og.ts` ; cache CDN 24 h, stale 7 jours.
  *
+ * Ancien permalien (#504) : 301 vers l'image du slug courant (lib/official-slug-redirect.ts).
+ *
  * Mandats (#487) : les mandats `erroneous` (information fausse) sont exclus.
  */
 import type { APIRoute } from 'astro';
 import { getDb } from '../../../../lib/db.js';
+import { resolveRenamedOfficialSlug } from '../../../../lib/official-slug-redirect.js';
 import {
   officials,
   mandates,
@@ -37,6 +40,17 @@ export const GET: APIRoute = async ({ params }) => {
   // Même logique que /api/oembed : on ne compare à `officials.id` que si la
   // valeur a la forme d'un UUID, sinon Postgres rejetterait la requête.
   const isUuid = UUID_PATTERN.test(slug!);
+
+  // #504 : ancien permalien : 301 vers l'image du slug courant.
+  const renamedSlug = isUuid
+    ? null
+    : await resolveRenamedOfficialSlug(db, slug!);
+  if (renamedSlug) {
+    return new Response(null, {
+      status: 301,
+      headers: { Location: `/api/og/official/${renamedSlug}.png` },
+    });
+  }
   const filter = isUuid
     ? or(eq(officials.slug, slug!), eq(officials.id, slug!))
     : eq(officials.slug, slug!);
