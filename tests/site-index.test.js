@@ -70,7 +70,7 @@ describe('Styling grille de cartes (#52)', () => {
 
   it('shows political group', () => {
     const content = readFileSync(listPath, 'utf-8');
-    expect(content).toContain('d.politicalGroup');
+    expect(content).toContain('m.politicalGroup');
   });
 
   it('has hover effects on cards', () => {

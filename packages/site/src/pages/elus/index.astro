@@ -4,9 +4,10 @@
  *
  * Page prérendue au build : la liste complète (élus en mandat et anciens
  * mandataires) est chargée en une requête puis filtrée/paginée côté client par
- * le composant React OfficialsList. Une carte par couple (élu, type de mandat).
- * Le tri SQL fait partie de la règle de déduplication : ne pas le modifier
- * sans relire le bloc correspondant.
+ * le composant React OfficialsList. Une carte par élu (#501), portant un
+ * mandat par type de mandat : le regroupement est fait par
+ * `groupMandatesByOfficial` (lib/officials-directory.ts), qui ne dépend pas
+ * de l'ordre SQL des mandats ; l'ordre SQL ne fixe que l'ordre des élus.
  *
  * Mandats (#487) : les mandats `erroneous` (information fausse) sont exclus.
  */
@@ -15,22 +16,12 @@ import OfficialsList from '../../components/OfficialsList';
 import { getDb } from '../../lib/db.js';
 import { officials, mandates } from '@elupedia/shared';
 import { eq, sql } from 'drizzle-orm';
+import {
+  groupMandatesByOfficial,
+  type DirectoryOfficial,
+} from '../../lib/officials-directory.js';
 
-type Official = {
-  id: string;
-  slug: string | null;
-  firstName: string;
-  lastName: string;
-  photoUrl: string | null;
-  district: string | null;
-  department: string | null;
-  politicalGroup: string | null;
-  mandateType: string;
-  isFemale: boolean;
-  hasActiveMandate: boolean;
-};
-
-let officialsList: Official[] = [];
+let officialsList: DirectoryOfficial[] = [];
 // Message d'erreur affiché à la place de la liste si la base est injoignable
 // au build (le site reste générable, sans annuaire).
 let error: string | null = null;
@@ -38,9 +29,9 @@ let error: string | null = null;
 try {
   const db = getDb();
   // Une ligne par couple (élu, mandat), tous mandats confondus, anciens inclus.
-  // L'ordre place le mandat actif (end_date NULL) avant les mandats terminés,
-  // puis du plus récent au plus ancien : c'est ce qui fait que la déduplication
-  // ci-dessous conserve le mandat le plus pertinent par type.
+  // Le tri par nom (puis identifiant) fixe l'ordre des cartes et garde les
+  // lignes d'un même élu contiguës ; le choix du mandat par type se fait dans
+  // `groupMandatesByOfficial`.
   const officialMandateRows = await db
     .select({
       id: officials.id,
@@ -53,6 +44,7 @@ try {
       department: mandates.department,
       politicalGroup: mandates.politicalGroup,
       mandateType: mandates.type,
+      startDate: mandates.startDate,
       endDate: mandates.endDate,
       // Civilité : chemin du JSON open data de l'AN, sinon champ « Qualite »
       // du RNE/Sénat. Sert uniquement à l'accord féminin des libellés.
@@ -61,31 +53,24 @@ try {
     .from(officials)
     .innerJoin(mandates, eq(mandates.officialId, officials.id))
     .where(eq(mandates.erroneous, false))
-    .orderBy(officials.lastName, sql`${mandates.endDate} nulls first`, sql`${mandates.startDate} desc`);
+    .orderBy(officials.lastName, officials.firstName, officials.id);
 
-  // Déduplication : une carte par (élu, type de mandat). Un ancien député
-  // devenu sénateur apparaît donc deux fois, mais pas un député réélu.
-  const seenOfficialMandateKeys = new Set<string>();
-  officialsList = officialMandateRows
-    .map((r) => ({
+  officialsList = groupMandatesByOfficial(
+    officialMandateRows.map((r) => ({
       id: r.id,
       slug: r.slug,
       firstName: r.firstName,
       lastName: r.lastName,
       photoUrl: r.s3PhotoUrl ?? r.photoUrl,
+      isFemale: r.civ === 'Mme',
+      mandateType: r.mandateType,
       district: r.district,
       department: r.department,
       politicalGroup: r.politicalGroup,
-      mandateType: r.mandateType,
-      isFemale: r.civ === 'Mme',
-      hasActiveMandate: !r.endDate,
-    }))
-    .filter((o) => {
-      const key = `${o.id}-${o.mandateType}`;
-      if (seenOfficialMandateKeys.has(key)) return false;
-      seenOfficialMandateKeys.add(key);
-      return true;
-    });
+      startDate: r.startDate ? String(r.startDate) : null,
+      endDate: r.endDate ? String(r.endDate) : null,
+    })),
+  );
 } catch (e) {
   error = e instanceof Error ? e.message : String(e);
 }

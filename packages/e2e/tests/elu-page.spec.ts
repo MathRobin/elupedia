@@ -19,6 +19,27 @@ test.describe('Annuaire → fiche élu', () => {
   });
 });
 
+test.describe('Annuaire — une carte par élu (#501)', () => {
+  test('aucun élu n’apparaît deux fois sur la page, et la recherche d’un élu renvoie une seule carte avec son mandat en texte', async ({
+    page,
+  }) => {
+    await page.goto('/elus');
+    const hrefs = await page
+      .locator('a[href^="/elus/"]')
+      .evaluateAll((links) => links.map((a) => a.getAttribute('href')));
+    expect(hrefs.length).toBeGreaterThan(0);
+    expect(new Set(hrefs).size).toBe(hrefs.length);
+
+    await page
+      .getByPlaceholder('Nom, prénom, ville…')
+      .fill('Anne-Marie Nédélec');
+    await expect(page.getByText('1 élu trouvé')).toBeVisible();
+    await expect(
+      page.locator('a[href="/elus/anne-marie-nedelec-1"]'),
+    ).toContainText(/sénatrice/i);
+  });
+});
+
 test.describe('Fiche élu — Anne-Marie Nédélec (sénatrice, jeu de données fixe)', () => {
   test.beforeEach(async ({ page }) => {
     await page.goto('/elus/anne-marie-nedelec-1');

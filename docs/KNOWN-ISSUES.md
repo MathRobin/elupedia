@@ -139,7 +139,7 @@ Hooks, branche `main`).
 
 ## Site : listes d'élus embarquées
 
-- L'accueil (`HeroSearch`) et `/elus` embarquent la liste complète des élus, une ligne par mandat actif (accueil) ou par couple (élu, type de mandat) (annuaire). L'ingestion des conseillers communautaires (`ingest:conseillers-epci`, ticket #289) y ajoutera ~62 000 lignes dont ~30 000 personnes déjà listées comme maires, qui apparaîtront deux fois : poids des pages et doublons de recherche à arbitrer avant la première exécution (exclure ce type de la recherche, une carte par élu…). `OfficialsList` n'a pas de filtre dédié.
+- L'accueil (`HeroSearch`) et `/elus` embarquent la liste complète des élus : une ligne par mandat actif (accueil) ou une carte par élu avec un mandat par type (annuaire, #501 : un maire et conseiller communautaire n'y apparaît plus qu'une fois). Poids de la page à surveiller avec les ~62 000 lignes de conseillers communautaires. L'accueil (`HeroSearch`) garde une ligne par mandat : mêmes doublons de recherche à arbitrer (ticket à ouvrir si besoin). `OfficialsList` a une case « Conseillers communautaires ».
 
 ## Compteurs et retours trompeurs
 
@@ -252,7 +252,7 @@ Relevé lors de la vérification des chiffres du guide (`docs/livre-guide/02-chi
 
 ## Site
 
-- `components/OfficialsList.tsx` : les filtres par type de mandat sont codés en dur (10 cases) ; les types gouvernementaux (`premier_ministre`, `ministre`, `secretaire_etat`) ne sont pas filtrables et passent toujours le filtre.
+- `components/OfficialsList.tsx` : les filtres par type de mandat sont codés en dur (12 cases, table `TYPE_FILTER_KEY`) ; les types sans case (`charge_de_mission`, `conseiller_municipal`, `president`) passent toujours le filtre.
 
 - `api/commune/[code].ts` : la doc annonce 400 pour un code INSEE invalide (c'est une redirection 302) et un CORS ouvert (aucun en-tête `Access-Control-*` n'est posé) ; `selectDistinctOn([officials.id])` sans `orderBy`, le mandat renvoyé pour un cumulant est non déterministe.
 - `api/og/official/[slug].png.ts` : initiales `undefined` si le prénom est vide.

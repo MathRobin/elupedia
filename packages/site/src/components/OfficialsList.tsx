@@ -4,8 +4,15 @@
  * panneau latéral sur desktop et tiroir sur mobile.
  *
  * Rendu sur `pages/elus/index.astro` avec `client:load`. La page passe la
- * liste complète des élus (un élément par couple élu × mandat, d'où la clé
- * `id-mandateType`) ; tout le filtrage est local.
+ * liste complète des élus (#501 : un élément par élu, avec un mandat par type
+ * de mandat, voir `lib/officials-directory.ts`) ; tout le filtrage est local.
+ * Un élu est trouvé si l'un de ses mandats passe tous les filtres (type,
+ * mandat en cours, département, groupe, recherche) ; sa carte liste alors
+ * ses mandats (les mandats en cours seulement si « Mandat en cours
+ * uniquement » est coché), chacun avec un badge texte, son territoire et son
+ * groupe. Le nombre « N élus » et la pagination comptent des élus ; les
+ * compteurs de la colonne de filtres comptent les élus ayant un mandat du
+ * type. `filterOfficials` et `countByTypeFilter` sont exportés pour les tests.
  *
  * Les filtres sont synchronisés avec la query string (`q`, `type`, `actif`,
  * `photo`, `dep`, `groupe`, `tri`, `page`) via `history.replaceState` et
@@ -15,32 +22,20 @@
  *
  * `readFiltersFromUrl` est exporté pour `OfficialsList.test.ts`.
  * `tests/site-index.test.js` (racine) vérifie des chaînes exactes de ce
- * fichier (`d.photoUrl`, `d.politicalGroup`, `d.id`, `loading="lazy"`…) :
- * la variable `d` des cartes doit garder ce nom.
+ * fichier (`d.photoUrl`, `m.politicalGroup`, `d.id`, `loading="lazy"`…) :
+ * les variables `d` (élu) et `m` (mandat) des cartes doivent garder ces noms.
  */
 import { useState, useEffect, useMemo, useRef } from 'react';
 import { DEPARTMENT_CODES } from '../lib/department-codes.js';
 import { useFocusTrap } from '../lib/use-focus-trap.js';
-
-type Official = {
-  id: string;
-  /** Slug de la fiche ; l'id sert de repli dans l'URL. */
-  slug: string | null;
-  firstName: string;
-  lastName: string;
-  photoUrl: string | null;
-  district: string | null;
-  department: string | null;
-  politicalGroup: string | null;
-  /** Clé de type de mandat (`depute`, `senateur`, `conseiller_regional`…). */
-  mandateType: string;
-  /** Pour accorder le libellé du mandat (Députée, Sénatrice…). */
-  isFemale: boolean;
-  hasActiveMandate: boolean;
-};
+import {
+  mandateBadgeClass,
+  mandateBadgeLabel,
+  type DirectoryOfficial,
+} from '../lib/officials-directory.js';
 
 /** État complet des filtres ; un booléen par type de mandat (coché = affiché). */
-type Filters = {
+export type Filters = {
   search: string;
   depute: boolean;
   senateur: boolean;
@@ -73,7 +68,7 @@ const GOVERNMENT_TYPES: readonly string[] = [
   'premier_ministre',
 ];
 
-const DEFAULT_FILTERS: Filters = {
+export const DEFAULT_FILTERS: Filters = {
   search: '',
   depute: true,
   senateur: true,
@@ -653,10 +648,130 @@ function FilterPanel({
   );
 }
 
+/** Filtres « type de mandat » (cases à cocher) qu'un type de mandat peut commander. */
+type MandateTypeFilterKey =
+  | 'depute'
+  | 'senateur'
+  | 'maire'
+  | 'eurodepute'
+  | 'conseillerDepartemental'
+  | 'conseillerRegional'
+  | 'conseillerArrondissement'
+  | 'membreAssembleeStatutParticulier'
+  | 'conseillerFrancaisEtranger'
+  | 'membreAfe'
+  | 'conseillerCommunautaire'
+  | 'gouvernement';
+
+/**
+ * Case qui commande chaque type de mandat. Un type absent (`charge_de_mission`,
+ * `conseiller_municipal`…) n'a pas de case : il passe toujours le filtre.
+ */
+const TYPE_FILTER_KEY: Record<string, MandateTypeFilterKey> = {
+  depute: 'depute',
+  senateur: 'senateur',
+  maire: 'maire',
+  eurodepute: 'eurodepute',
+  conseiller_departemental: 'conseillerDepartemental',
+  conseiller_regional: 'conseillerRegional',
+  conseiller_arrondissement: 'conseillerArrondissement',
+  membre_assemblee_statut_particulier: 'membreAssembleeStatutParticulier',
+  conseiller_francais_etranger: 'conseillerFrancaisEtranger',
+  membre_afe: 'membreAfe',
+  conseiller_communautaire: 'conseillerCommunautaire',
+  ministre: 'gouvernement',
+  secretaire_etat: 'gouvernement',
+  premier_ministre: 'gouvernement',
+};
+
+/**
+ * Effectif de chaque case « type de mandat » : nombre d'élus ayant au moins
+ * un mandat du type (un élu compte une fois par case, même avec un ministre
+ * et un secrétaire d'État). Avec `activeOnly` (« Mandat en cours
+ * uniquement »), seuls les mandats en cours comptent : le compteur égale
+ * alors le nombre d'élus que renvoie la case cochée seule.
+ */
+export function countByTypeFilter(
+  officials: readonly DirectoryOfficial[],
+  activeOnly = false,
+): Record<MandateTypeFilterKey, number> {
+  const counts: Record<MandateTypeFilterKey, number> = {
+    depute: 0,
+    senateur: 0,
+    maire: 0,
+    eurodepute: 0,
+    conseillerDepartemental: 0,
+    conseillerRegional: 0,
+    conseillerArrondissement: 0,
+    membreAssembleeStatutParticulier: 0,
+    conseillerFrancaisEtranger: 0,
+    membreAfe: 0,
+    conseillerCommunautaire: 0,
+    gouvernement: 0,
+  };
+  for (const o of officials) {
+    const keys = new Set<MandateTypeFilterKey>();
+    for (const m of o.mandates) {
+      if (activeOnly && !m.active) continue;
+      const key = TYPE_FILTER_KEY[m.mandateType];
+      if (key) keys.add(key);
+    }
+    for (const key of keys) counts[key] += 1;
+  }
+  return counts;
+}
+
+/**
+ * Élus qui passent les filtres, dans l'ordre d'entrée (ou par département).
+ * Un élu est retenu si l'un de ses mandats passe tous les filtres de mandat ;
+ * sa liste `mandates` ne garde alors que les mandats en cours quand
+ * `mandatActif` est coché, sinon tous.
+ */
+export function filterOfficials(
+  officials: readonly DirectoryOfficial[],
+  filters: Filters,
+): DirectoryOfficial[] {
+  const normalizedQuery = normalize(filters.search);
+  let list: DirectoryOfficial[] = [];
+  for (const o of officials) {
+    if (filters.photoFilter === 'with' && !o.photoUrl) continue;
+    if (filters.photoFilter === 'without' && o.photoUrl) continue;
+    const visible = filters.mandatActif
+      ? o.mandates.filter((m) => m.active)
+      : o.mandates;
+    const name = `${o.firstName} ${o.lastName}`;
+    const matches = visible.some((m) => {
+      const key = TYPE_FILTER_KEY[m.mandateType];
+      if (key && !filters[key]) return false;
+      if (filters.department && m.department !== filters.department)
+        return false;
+      if (filters.group && m.politicalGroup !== filters.group) return false;
+      if (normalizedQuery) {
+        // La recherche porte sur le nom complet, la circonscription et le département.
+        const haystack = normalize(
+          `${name} ${m.district ?? ''} ${m.department ?? ''}`,
+        );
+        if (!haystack.includes(normalizedQuery)) return false;
+      }
+      return true;
+    });
+    if (matches) list.push({ ...o, mandates: visible });
+  }
+
+  if (filters.sort === 'department') {
+    const departmentOf = (o: DirectoryOfficial) =>
+      o.mandates.find((m) => m.department)?.department ?? '';
+    list = list.sort((a, b) =>
+      departmentOf(a).localeCompare(departmentOf(b), 'fr'),
+    );
+  }
+  return list;
+}
+
 /** Props injectées par la page Astro. */
 type Props = {
-  /** Un élément par couple élu × mandat. */
-  officials: Official[];
+  /** Un élément par élu (`officials.id`), un mandat par type de mandat. */
+  officials: DirectoryOfficial[];
 };
 
 export default function OfficialsList({ officials }: Props) {
@@ -715,118 +830,38 @@ export default function OfficialsList({ officials }: Props) {
   }, []);
 
   const counts = useMemo(
-    () => ({
-      depute: officials.filter((o) => o.mandateType === 'depute').length,
-      senateur: officials.filter((o) => o.mandateType === 'senateur').length,
-      maire: officials.filter((o) => o.mandateType === 'maire').length,
-      eurodepute: officials.filter((o) => o.mandateType === 'eurodepute')
-        .length,
-      conseillerDepartemental: officials.filter(
-        (o) => o.mandateType === 'conseiller_departemental',
-      ).length,
-      conseillerRegional: officials.filter(
-        (o) => o.mandateType === 'conseiller_regional',
-      ).length,
-      conseillerArrondissement: officials.filter(
-        (o) => o.mandateType === 'conseiller_arrondissement',
-      ).length,
-      membreAssembleeStatutParticulier: officials.filter(
-        (o) => o.mandateType === 'membre_assemblee_statut_particulier',
-      ).length,
-      conseillerFrancaisEtranger: officials.filter(
-        (o) => o.mandateType === 'conseiller_francais_etranger',
-      ).length,
-      membreAfe: officials.filter((o) => o.mandateType === 'membre_afe').length,
-      conseillerCommunautaire: officials.filter(
-        (o) => o.mandateType === 'conseiller_communautaire',
-      ).length,
-      gouvernement: officials.filter((o) =>
-        GOVERNMENT_TYPES.includes(o.mandateType),
-      ).length,
-    }),
-    [officials],
+    () => countByTypeFilter(officials, filters.mandatActif),
+    [officials, filters.mandatActif],
   );
 
   const groups = useMemo(
     () =>
-      [...new Set(officials.map((o) => o.politicalGroup).filter(Boolean))].sort(
-        (a, b) => a!.localeCompare(b!, 'fr'),
-      ) as string[],
+      [
+        ...new Set(
+          officials.flatMap((o) => o.mandates.map((m) => m.politicalGroup)),
+        ),
+      ]
+        .filter(Boolean)
+        .sort((a, b) => a!.localeCompare(b!, 'fr')) as string[],
     [officials],
   );
 
   const departments = useMemo(
     () =>
-      [...new Set(officials.map((o) => o.department).filter(Boolean))].sort(
-        (a, b) => a!.localeCompare(b!, 'fr'),
-      ) as string[],
+      [
+        ...new Set(
+          officials.flatMap((o) => o.mandates.map((m) => m.department)),
+        ),
+      ]
+        .filter(Boolean)
+        .sort((a, b) => a!.localeCompare(b!, 'fr')) as string[],
     [officials],
   );
 
-  const filtered = useMemo(() => {
-    const normalizedQuery = normalize(filters.search);
-    let list = officials.filter((o) => {
-      if (filters.mandatActif && !o.hasActiveMandate) return false;
-      if (o.mandateType === 'depute' && !filters.depute) return false;
-      if (o.mandateType === 'senateur' && !filters.senateur) return false;
-      if (o.mandateType === 'maire' && !filters.maire) return false;
-      if (o.mandateType === 'eurodepute' && !filters.eurodepute) return false;
-      if (
-        o.mandateType === 'conseiller_departemental' &&
-        !filters.conseillerDepartemental
-      )
-        return false;
-      if (
-        o.mandateType === 'conseiller_regional' &&
-        !filters.conseillerRegional
-      )
-        return false;
-      if (
-        o.mandateType === 'conseiller_arrondissement' &&
-        !filters.conseillerArrondissement
-      )
-        return false;
-      if (
-        o.mandateType === 'membre_assemblee_statut_particulier' &&
-        !filters.membreAssembleeStatutParticulier
-      )
-        return false;
-      if (
-        o.mandateType === 'conseiller_francais_etranger' &&
-        !filters.conseillerFrancaisEtranger
-      )
-        return false;
-      if (o.mandateType === 'membre_afe' && !filters.membreAfe) return false;
-      if (
-        o.mandateType === 'conseiller_communautaire' &&
-        !filters.conseillerCommunautaire
-      )
-        return false;
-      if (GOVERNMENT_TYPES.includes(o.mandateType) && !filters.gouvernement)
-        return false;
-      if (filters.photoFilter === 'with' && !o.photoUrl) return false;
-      if (filters.photoFilter === 'without' && o.photoUrl) return false;
-      if (filters.department && o.department !== filters.department)
-        return false;
-      if (filters.group && o.politicalGroup !== filters.group) return false;
-      if (normalizedQuery) {
-        // La recherche porte sur le nom complet, la circonscription et le département.
-        const haystack = normalize(
-          `${o.firstName} ${o.lastName} ${o.district ?? ''} ${o.department ?? ''}`,
-        );
-        if (!haystack.includes(normalizedQuery)) return false;
-      }
-      return true;
-    });
-
-    if (filters.sort === 'department') {
-      list = [...list].sort((a, b) =>
-        (a.department ?? '').localeCompare(b.department ?? '', 'fr'),
-      );
-    }
-
-    return list;
-  }, [officials, filters]);
+  const filtered = useMemo(
+    () => filterOfficials(officials, filters),
+    [officials, filters],
+  );
 
   const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
   // `page` peut dépasser (URL manuelle, filtres resserrés) : on borne à l'affichage.
@@ -929,11 +964,11 @@ export default function OfficialsList({ officials }: Props) {
               {/* `d` : nom vérifié par tests/site-index.test.js, ne pas renommer. */}
               {paged.map((d) => (
                 <a
-                  key={`${d.id}-${d.mandateType}`}
+                  key={d.id}
                   href={`/elus/${d.slug ?? d.id}`}
                   className="group flex items-start gap-4 rounded-xl bg-white p-4 shadow-sm ring-1 ring-slate-900/5 hover:shadow-md hover:ring-indigo-400/40 transition-all no-underline dark:bg-slate-800 dark:ring-slate-700 dark:hover:ring-indigo-500/40"
                 >
-                  <div className="shrink-0 flex flex-col items-center gap-1">
+                  <div className="shrink-0">
                     {d.photoUrl ? (
                       <img
                         src={d.photoUrl}
@@ -947,85 +982,34 @@ export default function OfficialsList({ officials }: Props) {
                         {d.lastName[0]}
                       </div>
                     )}
-                    <span
-                      className={`inline-block w-24 text-center break-words text-[10px] font-medium uppercase px-1.5 py-0.5 leading-tight rounded-full ${
-                        d.mandateType === 'depute'
-                          ? 'bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-400'
-                          : d.mandateType === 'senateur'
-                            ? 'bg-rose-100 text-rose-700 dark:bg-rose-900/30 dark:text-rose-400'
-                            : d.mandateType === 'eurodepute'
-                              ? 'bg-indigo-100 text-indigo-700 dark:bg-indigo-900/30 dark:text-indigo-400'
-                              : d.mandateType === 'conseiller_departemental'
-                                ? 'bg-teal-100 text-teal-700 dark:bg-teal-900/30 dark:text-teal-400'
-                                : d.mandateType === 'conseiller_regional'
-                                  ? 'bg-purple-100 text-purple-700 dark:bg-purple-900/30 dark:text-purple-400'
-                                  : d.mandateType ===
-                                      'conseiller_arrondissement'
-                                    ? 'bg-cyan-100 text-cyan-700 dark:bg-cyan-900/30 dark:text-cyan-400'
-                                    : d.mandateType ===
-                                        'membre_assemblee_statut_particulier'
-                                      ? 'bg-fuchsia-100 text-fuchsia-700 dark:bg-fuchsia-900/30 dark:text-fuchsia-400'
-                                      : d.mandateType ===
-                                          'conseiller_francais_etranger'
-                                        ? 'bg-lime-100 text-lime-700 dark:bg-lime-900/30 dark:text-lime-400'
-                                        : d.mandateType === 'membre_afe'
-                                          ? 'bg-orange-100 text-orange-700 dark:bg-orange-900/30 dark:text-orange-400'
-                                          : 'bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-400'
-                      }`}
-                    >
-                      {d.mandateType === 'depute'
-                        ? d.isFemale
-                          ? 'Députée'
-                          : 'Député'
-                        : d.mandateType === 'senateur'
-                          ? d.isFemale
-                            ? 'Sénatrice'
-                            : 'Sénateur'
-                          : d.mandateType === 'eurodepute'
-                            ? d.isFemale
-                              ? 'Députée européenne'
-                              : 'Député européen'
-                            : d.mandateType === 'conseiller_departemental'
-                              ? d.isFemale
-                                ? 'Conseillère départementale'
-                                : 'Conseiller départemental'
-                              : d.mandateType === 'conseiller_regional'
-                                ? d.isFemale
-                                  ? 'Conseillère régionale'
-                                  : 'Conseiller régional'
-                                : d.mandateType === 'conseiller_arrondissement'
-                                  ? d.isFemale
-                                    ? "Conseillère d'arrondissement"
-                                    : "Conseiller d'arrondissement"
-                                  : d.mandateType ===
-                                      'membre_assemblee_statut_particulier'
-                                    ? "Membre d'assemblée"
-                                    : d.mandateType ===
-                                        'conseiller_francais_etranger'
-                                      ? d.isFemale
-                                        ? "Conseillère des Français·es de l'étranger"
-                                        : "Conseiller des Français·es de l'étranger"
-                                      : d.mandateType === 'membre_afe'
-                                        ? "Membre de l'AFE"
-                                        : d.isFemale
-                                          ? 'Mairesse'
-                                          : 'Maire'}
-                    </span>
                   </div>
-                  <div className="min-w-0">
+                  <div className="min-w-0 flex-1">
                     <p className="font-semibold text-slate-900 group-hover:text-indigo-600 transition-colors dark:text-white dark:group-hover:text-indigo-400">
                       {d.firstName} {d.lastName}
                     </p>
-                    {d.district && (
-                      <p className="mt-0.5 text-sm text-slate-500 truncate dark:text-slate-400">
-                        {d.district}
-                      </p>
-                    )}
-                    {d.politicalGroup && (
-                      <p className="mt-0.5 text-xs text-slate-400 dark:text-slate-500">
-                        {d.politicalGroup}
-                      </p>
-                    )}
+                    {/* Un mandat par ligne : badge texte (la couleur ne fait que renforcer), territoire, groupe. */}
+                    <ul className="mt-1.5 space-y-2">
+                      {d.mandates.map((m, i) => (
+                        <li key={`${m.mandateType}-${i}`}>
+                          <span
+                            className={`inline-block max-w-full break-words text-[10px] font-medium uppercase px-1.5 py-0.5 leading-tight rounded-full ${mandateBadgeClass(m.mandateType)}`}
+                          >
+                            {mandateBadgeLabel(m.mandateType, d.isFemale)}
+                            {!m.active && ' (terminé)'}
+                          </span>
+                          {m.district && (
+                            <p className="mt-0.5 text-sm text-slate-500 truncate dark:text-slate-400">
+                              {m.district}
+                            </p>
+                          )}
+                          {m.politicalGroup && (
+                            <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
+                              {m.politicalGroup}
+                            </p>
+                          )}
+                        </li>
+                      ))}
+                    </ul>
                   </div>
                 </a>
               ))}
