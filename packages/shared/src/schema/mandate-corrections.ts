@@ -10,7 +10,7 @@
  *   sont obligatoires ; `end_date` est écrite dans `mandates.end_date`.
  * - `information_fausse` : le jeu de données a publié un mandat qui n'a jamais
  *   existé. La ligne `mandates` n'est pas supprimée : elle est marquée
- *   `erroneous` et exclue des affichages publics.
+ *   `erroneous` ; son exclusion des affichages publics est au lot 2.
  *
  * `previous_type` : type du mandat au moment de la décision (snapshot). Sert à
  * l'ingestion, qui reconnaît la ligne source corrigée (type publié + date de

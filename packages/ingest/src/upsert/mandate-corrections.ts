@@ -9,7 +9,7 @@
  * - `fin_sourcee` : la mission a une fin. Exige une date de fin et un lien
  *   http(s) ; `end_date` du mandat est renseignée.
  * - `information_fausse` : le mandat n'a jamais existé. La ligne n'est pas
- *   supprimée : `mandates.erroneous` passe à vrai, elle est exclue des affichages publics.
+ *   supprimée : `mandates.erroneous` passe à vrai, son exclusion des affichages publics est au lot 2.
  *
  * Tables écrites : `mandate_corrections` et `mandates` (type, end_date, erroneous),
  * dans un même `db.batch` (une seule transaction côté Neon HTTP).

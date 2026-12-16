@@ -15,7 +15,7 @@
  * la constante « Français établis hors de France ».
  *
  * `erroneous` (#487) : vrai pour un mandat jugé erroné par `mandate_corrections`
- * (information_fausse) ; ces lignes sont exclues de tous les affichages publics.
+ * (information_fausse) ; l'exclusion des affichages publics est livrée dans un lot 2, après la migration 0051 en prod.
  */
 import {
   pgTable,
@@ -61,7 +61,7 @@ export const mandates = pgTable(
     // /api/commune/[code] le lit).
     parentCommuneCode: varchar('parent_commune_code', { length: 10 }),
     // Mandat jugé erroné par une décision `information_fausse` de
-    // `mandate_corrections` (#487) : conservé, exclu des affichages publics.
+    // `mandate_corrections` (#487) : conservé ; exclusion publique au lot 2.
     erroneous: boolean('erroneous').notNull().default(false),
     updatedAt: timestamp('updated_at', { withTimezone: true })
       .defaultNow()
