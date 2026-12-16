@@ -79,6 +79,46 @@ describe('groupMandatesByOfficial', () => {
     });
   });
 
+  it('keeps every ongoing mandate of a type held in several territories', () => {
+    const result = groupMandatesByOfficial([
+      row({ mandateType: 'conseiller_communautaire', district: 'Métropole A' }),
+      row({ mandateType: 'conseiller_communautaire', district: 'Métropole B' }),
+    ]);
+
+    expect(result[0].mandates.map((m) => m.district)).toEqual([
+      'Métropole A',
+      'Métropole B',
+    ]);
+  });
+
+  it('collapses identical ongoing mandates (same type and territory) and ignores ended ones', () => {
+    const result = groupMandatesByOfficial([
+      row({ startDate: '2026-03-27' }),
+      row({ startDate: '2026-03-22' }),
+      row({ startDate: '2014-03-01', endDate: '2020-07-03' }),
+    ]);
+
+    expect(result[0].mandates).toHaveLength(1);
+    expect(result[0].mandates[0].active).toBe(true);
+  });
+
+  it('gives the same result whatever the row order, even on ties', () => {
+    const a = row({
+      startDate: '2014-03-01',
+      endDate: '2020-07-03',
+      district: 'A',
+    });
+    const b = row({
+      startDate: '2014-03-01',
+      endDate: '2020-07-03',
+      district: 'B',
+    });
+
+    expect(groupMandatesByOfficial([a, b])).toEqual(
+      groupMandatesByOfficial([b, a]),
+    );
+  });
+
   it('keeps the most recently ended mandate when none is ongoing, whatever the row order', () => {
     const old = row({
       startDate: '2008-03-01',

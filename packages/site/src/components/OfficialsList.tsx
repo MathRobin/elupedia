@@ -687,10 +687,13 @@ const TYPE_FILTER_KEY: Record<string, MandateTypeFilterKey> = {
 /**
  * Effectif de chaque case « type de mandat » : nombre d'élus ayant au moins
  * un mandat du type (un élu compte une fois par case, même avec un ministre
- * et un secrétaire d'État).
+ * et un secrétaire d'État). Avec `activeOnly` (« Mandat en cours
+ * uniquement »), seuls les mandats en cours comptent : le compteur égale
+ * alors le nombre d'élus que renvoie la case cochée seule.
  */
 export function countByTypeFilter(
   officials: readonly DirectoryOfficial[],
+  activeOnly = false,
 ): Record<MandateTypeFilterKey, number> {
   const counts: Record<MandateTypeFilterKey, number> = {
     depute: 0,
@@ -709,6 +712,7 @@ export function countByTypeFilter(
   for (const o of officials) {
     const keys = new Set<MandateTypeFilterKey>();
     for (const m of o.mandates) {
+      if (activeOnly && !m.active) continue;
       const key = TYPE_FILTER_KEY[m.mandateType];
       if (key) keys.add(key);
     }
@@ -825,7 +829,10 @@ export default function OfficialsList({ officials }: Props) {
     return () => window.removeEventListener('popstate', applyUrlState);
   }, []);
 
-  const counts = useMemo(() => countByTypeFilter(officials), [officials]);
+  const counts = useMemo(
+    () => countByTypeFilter(officials, filters.mandatActif),
+    [officials, filters.mandatActif],
+  );
 
   const groups = useMemo(
     () =>
@@ -982,8 +989,8 @@ export default function OfficialsList({ officials }: Props) {
                     </p>
                     {/* Un mandat par ligne : badge texte (la couleur ne fait que renforcer), territoire, groupe. */}
                     <ul className="mt-1.5 space-y-2">
-                      {d.mandates.map((m) => (
-                        <li key={m.mandateType}>
+                      {d.mandates.map((m, i) => (
+                        <li key={`${m.mandateType}-${i}`}>
                           <span
                             className={`inline-block max-w-full break-words text-[10px] font-medium uppercase px-1.5 py-0.5 leading-tight rounded-full ${mandateBadgeClass(m.mandateType)}`}
                           >
@@ -996,7 +1003,7 @@ export default function OfficialsList({ officials }: Props) {
                             </p>
                           )}
                           {m.politicalGroup && (
-                            <p className="mt-0.5 text-xs text-slate-400 dark:text-slate-500">
+                            <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
                               {m.politicalGroup}
                             </p>
                           )}

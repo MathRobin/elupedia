@@ -6,12 +6,13 @@
  * une entrée par `officials.id`) et `components/OfficialsList.tsx` (libellés
  * et couleurs de badge).
  *
- * Règle de déduplication (#501) : une carte par élu, portant un mandat par
- * type de mandat. Pour un même type, le mandat retenu est le mandat en cours,
- * à défaut le plus récemment terminé ; un maire réélu n'apparaît donc qu'une
+ * Règle de déduplication (#501) : une carte par élu. Pour chaque type de
+ * mandat, tous les mandats en cours sont gardés (un par territoire), à défaut
+ * le mandat le plus récemment terminé ; un maire réélu n'apparaît donc qu'une
  * fois, un élu maire ET conseiller communautaire apparaît une fois avec deux
- * mandats. Le résultat ne dépend pas de l'ordre SQL des lignes, sauf pour
- * l'ordre des élus (premier passage de chaque élu).
+ * mandats. Le résultat ne dépend pas de l'ordre SQL des lignes (égalités
+ * départagées par date puis territoire), sauf pour l'ordre des élus (premier
+ * passage de chaque élu).
  *
  * Piège : le libellé d'un type inconnu est le type brut (`mandateTypeLabel`),
  * jamais « Maire » par défaut (bug du repli qui affichait « MAIRE » pour les
@@ -42,7 +43,7 @@ export type DirectoryOfficial = {
   photoUrl: string | null;
   /** Pour accorder les libellés (Députée, Sénatrice…). */
   isFemale: boolean;
-  /** Mandats en cours d'abord, puis par priorité de type ; jamais vide. */
+  /** Mandats en cours d'abord, puis par priorité de type ; jamais vide. Un mandat par type, sauf plusieurs mandats en cours de même type. */
   mandates: DirectoryMandate[];
 };
 
@@ -69,22 +70,40 @@ function typeRank(type: string): number {
 }
 
 /**
- * Le mandat à garder entre deux mandats du même type : en cours d'abord,
- * puis fin la plus récente, puis début le plus récent.
+ * Ordre de préférence entre deux mandats du même type : en cours d'abord,
+ * puis fin la plus récente, puis début le plus récent, puis territoire (pour
+ * un résultat stable à égalité). Négatif si `a` passe avant `b`.
  */
-function isBetterMandate(
-  a: OfficialMandateRow,
-  b: OfficialMandateRow,
-): boolean {
-  if (!a.endDate !== !b.endDate) return !a.endDate;
-  if (a.endDate && b.endDate && a.endDate !== b.endDate)
-    return a.endDate > b.endDate;
-  return (a.startDate ?? '') > (b.startDate ?? '');
+function compareSameType(a: OfficialMandateRow, b: OfficialMandateRow): number {
+  if (!a.endDate !== !b.endDate) return a.endDate ? 1 : -1;
+  return (
+    (b.endDate ?? '').localeCompare(a.endDate ?? '') ||
+    (b.startDate ?? '').localeCompare(a.startDate ?? '') ||
+    (a.district ?? '').localeCompare(b.district ?? '')
+  );
+}
+
+/**
+ * Mandats à afficher pour un type de mandat d'un élu : tous les mandats en
+ * cours (un seul par territoire : deux lignes identiques ne comptent qu'une
+ * fois), à défaut le mandat terminé le plus récent.
+ */
+function mandatesToKeep(rows: OfficialMandateRow[]): OfficialMandateRow[] {
+  const sorted = [...rows].sort(compareSameType);
+  if (sorted[0].endDate) return [sorted[0]];
+  const seen = new Set<string>();
+  return sorted.filter((row) => {
+    if (row.endDate) return false;
+    const key = `${row.district ?? ''}|${row.department ?? ''}`;
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
 }
 
 /**
  * Regroupe les lignes (élu × mandat) en une entrée par `officials.id`, avec
- * un mandat par type. Les élus gardent l'ordre de leur première ligne.
+ * leurs mandats retenus. Les élus gardent l'ordre de leur première ligne.
  */
 export function groupMandatesByOfficial(
   rows: readonly OfficialMandateRow[],
@@ -93,7 +112,7 @@ export function groupMandatesByOfficial(
     string,
     {
       official: Omit<DirectoryOfficial, 'mandates'>;
-      byType: Map<string, OfficialMandateRow>;
+      byType: Map<string, OfficialMandateRow[]>;
     }
   >();
   for (const row of rows) {
@@ -112,15 +131,15 @@ export function groupMandatesByOfficial(
       };
       byOfficial.set(row.id, entry);
     }
-    const kept = entry.byType.get(row.mandateType);
-    if (!kept || isBetterMandate(row, kept)) {
-      entry.byType.set(row.mandateType, row);
-    }
+    const sameType = entry.byType.get(row.mandateType);
+    if (sameType) sameType.push(row);
+    else entry.byType.set(row.mandateType, [row]);
   }
 
   return [...byOfficial.values()].map(({ official, byType }) => ({
     ...official,
     mandates: [...byType.values()]
+      .flatMap(mandatesToKeep)
       .sort(
         (a, b) =>
           Number(!!a.endDate) - Number(!!b.endDate) ||

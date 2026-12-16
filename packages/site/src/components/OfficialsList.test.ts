@@ -266,6 +266,22 @@ describe('countByTypeFilter', () => {
     expect(counts.gouvernement).toBe(1);
   });
 
+  it('counts only ongoing mandates with « mandat en cours uniquement »', () => {
+    const counts = countByTypeFilter(all, true);
+
+    // L'ancien député (mandat terminé) n'est plus compté.
+    expect(counts.depute).toBe(1);
+    expect(counts.depute).toBe(
+      filterOfficials(all, {
+        ...DEFAULT_FILTERS,
+        senateur: false,
+        maire: false,
+        conseillerCommunautaire: false,
+        gouvernement: false,
+      }).length,
+    );
+  });
+
   it('counts an official once in the government box even with two government mandates', () => {
     const duo = official('duo', 'Duo', [
       mandate({ mandateType: 'ministre' }),

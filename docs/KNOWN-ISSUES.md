@@ -139,7 +139,7 @@ Hooks, branche `main`).
 
 ## Site : listes d'élus embarquées
 
-- L'accueil (`HeroSearch`) et `/elus` embarquent la liste complète des élus : une ligne par mandat actif (accueil) ou une carte par élu avec un mandat par type (annuaire, #501 : un maire et conseiller communautaire n'y apparaît plus qu'une fois). Poids de la page à surveiller avec les ~65 000 conseillers communautaires. L'accueil (`HeroSearch`) garde une ligne par mandat : mêmes doublons de recherche à arbitrer (ticket à ouvrir si besoin). `OfficialsList` a une case « Conseillers communautaires ».
+- L'accueil (`HeroSearch`) et `/elus` embarquent la liste complète des élus : une ligne par mandat actif (accueil) ou une carte par élu avec un mandat par type (annuaire, #501 : un maire et conseiller communautaire n'y apparaît plus qu'une fois). Poids de la page à surveiller avec les ~62 000 lignes de conseillers communautaires. L'accueil (`HeroSearch`) garde une ligne par mandat : mêmes doublons de recherche à arbitrer (ticket à ouvrir si besoin). `OfficialsList` a une case « Conseillers communautaires ».
 
 ## Compteurs et retours trompeurs
 
