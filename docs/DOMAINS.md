@@ -495,7 +495,7 @@ Next.js 16 (webpack), Auth.js (comptes dans `users`, rôles `admin`/`moderator`)
 - **Client** : `sources/cnccfp.ts` → `upsert/campaign-accounts.ts`
 - **Élections couvertes** : législatives 2022 et 2024, sénatoriales 2023
 - **Description** : Dépenses déclarées/retenues, recettes, dons, contributions personnelles, apports partis, remboursement, décision (Approuvé, Approuvé après réformation, Rejeté, Non déposé). Matching sur nom + département + nuance.
-- **Pages** : fiche élu (section comptes de campagne avec badges de décision colorés ; sous chaque carte, lien « Que signifie le statut … ? » vers `/glossaire/statuts-financement-campagne`, une ancre par code expliqué ; libellés dans `lib/campaign-decisions.ts`). Sans lien : DD (sens à confirmer) et ARRRM (pas de définition retrouvée), ainsi que tout code inconnu
+- **Pages** : fiche élu (section comptes de campagne, une carte par compte via `components/CampaignAccountCard.astro` ; badges de décision colorés ; sous chaque carte, lien « Que signifie le statut … ? » vers `/glossaire/statuts-financement-campagne`, une ancre par code expliqué ; libellés dans `lib/campaign-decisions.ts`). Sans lien : DD (sens non documenté), ARRM et ARRRM (pas de définition sourcée), tout code inconnu
 
 ## Photos (sauvegarde S3)
 

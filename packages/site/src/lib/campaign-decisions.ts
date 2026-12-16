@@ -1,20 +1,17 @@
 /**
  * Statuts de décision de la CNCCFP sur les comptes de campagne : source unique
- * des libellés, couleurs, info-bulles et ancres du glossaire. Lu par la carte
- * « Financement de campagne » de la fiche élu (`pages/elus/[slug]/index.astro`),
- * par `campaignDecisionLink` (lien vers le glossaire) et par les tests
+ * des libellés, couleurs, info-bulles et ancres du glossaire. Lu par le
+ * composant `components/CampaignAccountCard.astro` (carte de la fiche élu), par
+ * `campaignDecisionLink` (lien vers le glossaire) et par les tests
  * (`campaign-decisions.test.ts`, `glossary.test.ts`). L'entrée du glossaire
- * `statuts-financement-campagne` (lib/glossary.ts) doit avoir une section par
- * `glossaryAnchor` renseignée.
+ * `statuts-financement-campagne` (lib/glossary.ts) doit avoir une section pour
+ * chaque `glossaryAnchor` renseigné.
  *
- * Légende des codes : rapport d'activité 2023 de la CNCCFP, p. 64, note (*)
- * sous le tableau « élections partielles 2023 » ; intitulés complets dans le
- * rapport d'activité 2021, p. 21 et 36 (sources citées dans le glossaire).
- *
- * Codes présents dans `campaign_accounts.decision` (schéma packages/shared) :
- * voir la liste dans le commentaire du schéma. Les codes sans entrée ici
- * (ARRRM, faute de définition retrouvée, et les codes inconnus) s'affichent
- * tels quels, sans lien. DD n'a pas d'entrée glossaire : sens à confirmer.
+ * Légende des codes : rapport d'activité 2023 de la CNCCFP, p. 64 (note (*)
+ * sous le tableau « élections partielles 2023 »). Les intitulés du rapport
+ * 2021 (p. 21 et 34, pages imprimées) ne donnent pas de code pour ARRM ni
+ * ARRRM : ces deux codes n'ont donc pas de statut ici et s'affichent tels
+ * quels, sans lien. DD n'a pas de sens sourcé : pas d'ancre.
  */
 
 export interface CampaignDecision {
@@ -24,7 +21,7 @@ export interface CampaignDecision {
   label: string;
   /** Classes Tailwind du badge (fond et texte, clair et sombre). */
   color: string;
-  /** Info-bulle du badge. */
+  /** Info-bulle du badge : une phrase par code. */
   tooltip: string;
   /** Ancre de la section dans `/glossaire/statuts-financement-campagne` ; absente si pas de section. */
   glossaryAnchor?: string;
@@ -69,14 +66,14 @@ const DECISIONS: CampaignDecision[] = [
     code: 'HD',
     label: 'Dépôt hors délai',
     color: NEUTRAL,
-    tooltip: 'Le compte a été déposé après le délai légal',
+    tooltip: 'Le compte a été déposé après le délai prescrit',
     glossaryAnchor: 'depot-hors-delai',
   },
   {
     code: 'AD',
     label: 'Absence de dépôt',
     color: NEUTRAL,
-    tooltip: "Aucun compte de campagne n'a été déposé auprès de la CNCCFP",
+    tooltip: "Le compte de campagne n'a pas été déposé auprès de la CNCCFP",
     glossaryAnchor: 'absence-de-depot',
   },
   {
@@ -96,33 +93,25 @@ const DECISIONS: CampaignDecision[] = [
   },
   {
     code: 'ARR',
-    label: 'Approuvé après réduction du remboursement',
+    label: 'Approuvé avec réduction du remboursement',
     color: MODULATED,
     tooltip: 'Le compte a été approuvé avec réduction du remboursement',
-    glossaryAnchor: 'approuve-apres-reduction-remboursement',
+    glossaryAnchor: 'approuve-avec-reduction-remboursement',
   },
   {
     code: 'ARRR',
-    label: 'Approuvé après réformation et réduction du remboursement',
+    label: 'Approuvé après réformation avec réduction du remboursement',
     color: MODULATED,
     tooltip:
       'Le compte a été réformé puis approuvé avec réduction du remboursement',
     glossaryAnchor: 'approuve-apres-reformation-reduction-remboursement',
   },
-  {
-    code: 'ARRM',
-    label:
-      'Approuvé après réformation, réduction du remboursement et modulation',
-    color: MODULATED,
-    tooltip: 'Le compte a été réformé, le remboursement réduit et modulé',
-    glossaryAnchor: 'approuve-apres-reformation-reduction-modulation',
-  },
-  // Sens officiel de DD non confirmé : pas d'ancre ni de section pour l'instant.
+  // Pas de sens sourcé : libellé conservé, aucune affirmation dans l'info-bulle.
   {
     code: 'DD',
     label: 'Non déposé',
     color: NEUTRAL,
-    tooltip: "Aucun compte de campagne n'a été déposé auprès de la CNCCFP",
+    tooltip: 'Code DD : sens non documenté dans cette fiche',
   },
 ];
 
@@ -143,7 +132,8 @@ export const campaignDecisions: readonly CampaignDecision[] = DECISIONS;
 
 /**
  * Lien vers la section du glossaire d'un code, ou `undefined` (code inconnu, ou
- * statut sans section). Le texte du lien reprend le libellé du statut.
+ * statut sans section). Le texte du lien est le nom accessible : il reprend le
+ * libellé du statut (critère « label dans le nom »).
  */
 export function campaignDecisionLink(
   code: string,

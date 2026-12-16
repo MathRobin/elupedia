@@ -1,7 +1,8 @@
 /**
  * Statuts de décision des comptes de campagne (`lib/campaign-decisions.ts`) :
  * libellés, ancres uniques, lien (href et nom accessible) par code, et absence
- * de lien pour un code inconnu, un statut sans section ou une clé héritée.
+ * de lien pour un code sans section (DD, ARRM, ARRRM), un code inconnu ou une
+ * clé héritée.
  */
 import { describe, it, expect } from 'vitest';
 import {
@@ -14,7 +15,7 @@ import {
 const BASE = `/glossaire/${CAMPAIGN_DECISION_GLOSSARY_SLUG}`;
 
 describe('campaignDecisions', () => {
-  it('couvre les codes de la légende CNCCFP présents en base, sauf ARRRM et DD', () => {
+  it('couvre les codes de la légende CNCCFP, plus DD sans sens sourcé', () => {
     expect(campaignDecisions.map((d) => d.code).sort()).toEqual([
       'A',
       'AD',
@@ -22,7 +23,6 @@ describe('campaignDecisions', () => {
       'AR',
       'ARM',
       'ARR',
-      'ARRM',
       'ARRR',
       'DD',
       'HD',
@@ -37,6 +37,10 @@ describe('campaignDecisions', () => {
     expect(getCampaignDecision('HD')?.label).toBe('Dépôt hors délai');
     expect(getCampaignDecision('AD')?.label).toBe('Absence de dépôt');
     expect(getCampaignDecision('AM')?.label).toBe('Approuvé avec modulation');
+    expect(getCampaignDecision('ARR')?.label).toBe(
+      'Approuvé avec réduction du remboursement',
+    );
+    expect(getCampaignDecision('DD')?.label).toBe('Non déposé');
   });
 
   it('a des ancres uniques, en kebab-case, pour les statuts qui en ont une', () => {
@@ -72,17 +76,21 @@ describe('campaignDecisionLink', () => {
     });
     expect(campaignDecisionLink('AD')?.href).toBe(`${BASE}#absence-de-depot`);
     expect(campaignDecisionLink('HD')?.href).toBe(`${BASE}#depot-hors-delai`);
+    expect(campaignDecisionLink('ARR')?.href).toBe(
+      `${BASE}#approuve-avec-reduction-remboursement`,
+    );
   });
 
   it('donne un lien pour chaque composite expliqué', () => {
-    for (const code of ['AM', 'ARM', 'ARR', 'ARRR', 'ARRM']) {
+    for (const code of ['AM', 'ARM', 'ARR', 'ARRR']) {
       expect(campaignDecisionLink(code), code).toBeDefined();
     }
   });
 
-  it("n'en donne pas pour DD, ARRRM, un code inconnu, vide ou une clé héritée", () => {
+  it("n'en donne pas pour DD, ARRM, ARRRM, un code inconnu, vide ou une clé héritée", () => {
     for (const code of [
       'DD',
+      'ARRM',
       'ARRRM',
       'ZZ',
       '',
@@ -93,6 +101,7 @@ describe('campaignDecisionLink', () => {
       expect(campaignDecisionLink(code), code).toBeUndefined();
     }
     for (const code of [
+      'ARRM',
       'ARRRM',
       'ZZ',
       '',

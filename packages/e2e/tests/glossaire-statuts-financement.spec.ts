@@ -2,8 +2,9 @@
  * Fiche glossaire des statuts de financement de campagne
  * (`/glossaire/statuts-financement-campagne`) : une section ancrée par code
  * expliqué, listée dans l'index, et ancre atteinte par l'URL. Pages statiques,
- * sans base. Le lien depuis la carte « Financement de campagne » de la fiche
- * élu n'est pas testé ici (il dépend d'une fiche élu avec compte en base).
+ * sans base. Le lien de la carte « Financement de campagne » est testé au niveau
+ * du composant (`CampaignAccountCard.test.ts`) ; il n'est pas testé ici faute de
+ * fiche élu avec compte en base.
  */
 import { test, expect } from '@playwright/test';
 
@@ -27,17 +28,13 @@ const STATUS_SECTIONS = [
     heading: 'Approuvé après réformation avec modulation (ARM)',
   },
   {
-    anchor: 'approuve-apres-reduction-remboursement',
-    heading: 'Approuvé après réduction du remboursement (ARR)',
+    anchor: 'approuve-avec-reduction-remboursement',
+    heading: 'Approuvé avec réduction du remboursement (ARR)',
   },
   {
     anchor: 'approuve-apres-reformation-reduction-remboursement',
-    heading: 'Approuvé après réformation et réduction du remboursement (ARRR)',
-  },
-  {
-    anchor: 'approuve-apres-reformation-reduction-modulation',
     heading:
-      'Approuvé après réformation, réduction du remboursement et modulation (ARRM)',
+      'Approuvé après réformation avec réduction du remboursement (ARRR)',
   },
 ];
 

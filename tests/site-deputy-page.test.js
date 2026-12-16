@@ -470,12 +470,23 @@ describe('Fiche élu — commissions & groupes (#63)', () => {
     );
   });
 
-  it('links each campaign decision card to its glossary anchor', () => {
+  it('renders campaign accounts with the CampaignAccountCard component', () => {
     const content = readFileSync(pagePath, 'utf-8');
-    expect(content).toContain('campaignDecisionLink');
-    expect(content).toContain('href={decisionLink.href}');
-    expect(content).toContain('{decisionLink.text}');
+    expect(content).toContain(
+      "import CampaignAccountCard from '../../../components/CampaignAccountCard.astro';",
+    );
+    expect(content).toContain('<CampaignAccountCard account={ca} />');
     expect(content).not.toContain('const decisionLabels');
+  });
+
+  it('links each campaign decision card to its glossary anchor', () => {
+    const card = readFileSync(
+      resolve(root, 'packages/site/src/components/CampaignAccountCard.astro'),
+      'utf-8',
+    );
+    expect(card).toContain('campaignDecisionLink');
+    expect(card).toContain('href={decisionLink.href}');
+    expect(card).toContain('{decisionLink.text}');
   });
 
   it('displays the role within the organe', () => {

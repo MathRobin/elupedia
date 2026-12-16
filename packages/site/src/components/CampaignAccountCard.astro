@@ -1,0 +1,112 @@
+---
+/**
+ * Carte « Financement de campagne » d'un compte (une par élection) sur la
+ * fiche élu (`pages/elus/[slug]/index.astro`).
+ *
+ * Affiche le badge de décision (libellé, couleur, info-bulle lus via
+ * `getCampaignDecision` dans lib/campaign-decisions.ts), les montants et, sous
+ * la carte, un lien « Que signifie le statut … ? » vers la section du glossaire
+ * (`campaignDecisionLink`). Pas de lien pour un code inconnu ni pour un code
+ * sans section (DD, ARRM, ARRRM). Pour AD (absence de dépôt), pas de montants.
+ * Les montants sont ceux de la base (`campaign_accounts`, euros entiers) ;
+ * « retenu » a priorité sur « déclaré » pour les dépenses.
+ *
+ * Testé par `CampaignAccountCard.test.ts` (rendu via l'API Container d'Astro).
+ */
+import { getCampaignDecision, campaignDecisionLink } from '../lib/campaign-decisions.js';
+
+export interface CampaignAccountCardData {
+  electionType: string;
+  decision: string;
+  expensesDeclared: number | null;
+  expensesRetained: number | null;
+  revenueDeclared: number | null;
+  donationsDeclared: number | null;
+  personalContributionDeclared: number | null;
+  partyContributionsDeclared: number | null;
+  reimbursement: number | null;
+  politicalLabel: string | null;
+}
+
+interface Props {
+  account: CampaignAccountCardData;
+}
+
+const { account: ca } = Astro.props;
+
+const electionTypeLabels: Record<string, string> = {
+  legislatives_2024: 'Législatives 2024',
+  legislatives_2022: 'Législatives 2022',
+  senatoriales_2023: 'Sénatoriales 2023',
+};
+
+function formatEuros(amount: number | null): string {
+  if (amount == null) return '—';
+  return amount.toLocaleString('fr-FR') + ' €';
+}
+
+const d = getCampaignDecision(ca.decision) ?? {
+  code: ca.decision,
+  label: ca.decision,
+  color: 'bg-slate-100 text-slate-600 dark:bg-slate-700 dark:text-slate-300',
+  tooltip: '',
+};
+const decisionLink = campaignDecisionLink(ca.decision);
+const isAd = ca.decision === 'AD';
+---
+
+<div class="rounded-2xl bg-white p-5 shadow-sm ring-1 ring-slate-900/5 dark:bg-slate-800 dark:ring-slate-700">
+  <div class="flex items-center justify-between gap-3 mb-4">
+    <h3 class="text-base font-semibold text-slate-900 dark:text-white">
+      {electionTypeLabels[ca.electionType] ?? ca.electionType}
+    </h3>
+    <span class={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium ${d.color}`} title={d.tooltip} data-decision={ca.decision}>
+      {d.label}
+    </span>
+  </div>
+
+  {isAd ? (
+    <p class="text-sm text-slate-500">Aucun compte de campagne déposé.</p>
+  ) : (
+    <dl class="grid grid-cols-2 gap-x-4 gap-y-3 text-sm">
+      <div title="Montant des dépenses retenu par la CNCCFP après vérification">
+        <dt class="text-slate-500 dark:text-slate-400">Dépenses</dt>
+        <dd class="font-medium text-slate-900 dark:text-white">{formatEuros(ca.expensesRetained ?? ca.expensesDeclared)}</dd>
+      </div>
+      <div title="Total des recettes déclarées par le candidat">
+        <dt class="text-slate-500 dark:text-slate-400">Recettes</dt>
+        <dd class="font-medium text-slate-900 dark:text-white">{formatEuros(ca.revenueDeclared)}</dd>
+      </div>
+      <div title="Dons de personnes physiques reçus par le candidat">
+        <dt class="text-slate-500 dark:text-slate-400">Dons</dt>
+        <dd class="font-medium text-slate-900 dark:text-white">{formatEuros(ca.donationsDeclared)}</dd>
+      </div>
+      <div title="Somme investie par le candidat sur ses fonds propres">
+        <dt class="text-slate-500 dark:text-slate-400">Apport personnel</dt>
+        <dd class="font-medium text-slate-900 dark:text-white">{formatEuros(ca.personalContributionDeclared)}</dd>
+      </div>
+      {ca.partyContributionsDeclared != null && ca.partyContributionsDeclared > 0 && (
+        <div title="Financement apporté par les partis politiques">
+          <dt class="text-slate-500 dark:text-slate-400">Concours de partis</dt>
+          <dd class="font-medium text-slate-900 dark:text-white">{formatEuros(ca.partyContributionsDeclared)}</dd>
+        </div>
+      )}
+      {ca.reimbursement != null && ca.reimbursement > 0 && (
+        <div title="Remboursement forfaitaire versé par l'État au candidat">
+          <dt class="text-slate-500 dark:text-slate-400">Remboursement</dt>
+          <dd class="font-medium text-emerald-600 dark:text-emerald-400">{formatEuros(ca.reimbursement)}</dd>
+        </div>
+      )}
+    </dl>
+  )}
+
+  {ca.politicalLabel && (
+    <p class="mt-3 text-xs text-slate-400">{ca.politicalLabel}</p>
+  )}
+
+  {decisionLink && (
+    <p class="mt-4 text-sm">
+      <a href={decisionLink.href} class="font-medium text-indigo-700 underline underline-offset-2 hover:text-indigo-900 dark:text-indigo-300 dark:hover:text-indigo-100">{decisionLink.text}</a>
+    </p>
+  )}
+</div>

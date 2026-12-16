@@ -122,22 +122,29 @@ const SOURCE_REGLEMENT_SENAT = {
   name: 'Règlement du Sénat et Instruction générale du Bureau',
   url: 'https://www.senat.fr/reglement/reglement.pdf',
 };
-/** Statuts de financement : légende des codes (rapport d'activité 2023, p. 64). */
-const SOURCE_CNCCFP_RA2023 = {
+/** Rapport d'activité 2023 de la CNCCFP (texte relu sur le PDF). */
+const RA2023_URL = 'https://www.vie-publique.fr/files/rapport/pdf/294652.pdf';
+/** Rapport d'activité 2021 de la CNCCFP. */
+const RA2021_URL =
+  'https://cnccfp.fr/wp-content/uploads/2022/06/cnccfp-rapport_d_activite_2021.pdf';
+const RA2023_LEGENDE = {
   name: "CNCCFP, rapport d'activité 2023, p. 64 : légende des codes de décision",
-  url: 'https://www.vie-publique.fr/files/rapport/pdf/294652.pdf',
+  url: RA2023_URL,
 };
-/** Intitulés complets des codes (rapport d'activité 2021, p. 21 et 36). */
-const SOURCE_CNCCFP_RA2021 = {
-  name: "CNCCFP, rapport d'activité 2021, p. 21 et 36 : intitulés des décisions",
-  url: 'https://cnccfp.fr/wp-content/uploads/2022/06/cnccfp-rapport_d_activite_2021.pdf',
+const RA2023_SAISINES = {
+  name: "CNCCFP, rapport d'activité 2023 : section « Les saisines du juge de l'élection par la Commission »",
+  url: RA2023_URL,
 };
-const SOURCE_CNCCFP_DECISIONS = {
-  name: 'CNCCFP : base des décisions',
-  url: 'https://decisions.cnccfp.fr/',
+const RA2023_REMBOURSEMENT = {
+  name: "CNCCFP, rapport d'activité 2023 : section « La diminution du montant du remboursement »",
+  url: RA2023_URL,
+};
+const RA2021_INTRO = {
+  name: "CNCCFP, rapport d'activité 2021, introduction, p. 14 (article L. 52-15 cité)",
+  url: RA2021_URL,
 };
 const SOURCE_CODE_ELECTORAL = {
-  name: 'Code électoral, articles L. 52-12 et suivants (comptes de campagne)',
+  name: 'Code électoral (Légifrance) : articles L. 52-11-1, L. 52-15 et L.O. 136-1',
   url: 'https://www.legifrance.gouv.fr/codes/texte_lc/LEGITEXT000006070239/',
 };
 
@@ -957,9 +964,9 @@ export const glossaryEntries: GlossaryEntry[] = [
     term: 'Statuts des comptes de campagne',
     category: 'Financement de campagne',
     shortDefinition:
-      'Ce que signifie chaque code de décision de la CNCCFP sur un compte de campagne (approbation, réformation, rejet, dépôt hors délai, absence de dépôt, modulation et réduction du remboursement).',
+      'Ce que signifie chaque code de décision de la CNCCFP sur un compte de campagne : approbation, réformation, rejet, dépôt hors délai, absence de dépôt, modulation et réduction du remboursement.',
     intro:
-      "Le candidat doit déposer son compte de campagne auprès de la Commission nationale des comptes de campagne et des financements politiques (CNCCFP), comme le prévoit l'article L. 52-12 du Code électoral. La commission examine ce compte et rend une décision. Élupedia affiche le code de cette décision sur la fiche de l'élu. Cette page en donne la signification, d'après la légende publiée par la CNCCFP.",
+      "En application de l'article L. 52-12 du code électoral, les candidats établissent un compte de campagne. La CNCCFP l'examine et rend une décision. Élupedia affiche le code de cette décision sur la fiche de l'élu. Cette page donne la signification de chaque code, d'après la légende publiée par la CNCCFP.",
     sections: [
       {
         id: 'approuve',
@@ -967,90 +974,87 @@ export const glossaryEntries: GlossaryEntry[] = [
         paragraphs: [
           'Code A : approbation. La CNCCFP a approuvé le compte de campagne.',
         ],
-        sources: [SOURCE_CNCCFP_RA2023],
+        sources: [RA2023_LEGENDE],
       },
       {
         id: 'approuve-apres-reformation',
         heading: 'Approuvé après réformation (AR)',
         paragraphs: [
-          "Code AR : approbation après réformation. La CNCCFP a réformé le compte, puis l'a approuvé.",
+          'Code AR : approbation après réformation.',
+          "L'article L. 52-15 du code électoral prévoit que la Commission « approuve et, après procédure contradictoire, rejette ou réforme les comptes de campagne ».",
         ],
-        sources: [SOURCE_CNCCFP_RA2023],
+        sources: [RA2023_LEGENDE, RA2021_INTRO],
       },
       {
         id: 'rejete',
         heading: 'Rejeté (R)',
         paragraphs: [
           'Code R : rejet. La CNCCFP a rejeté le compte de campagne.',
-          "La loi prévoit en principe que le remboursement de l'État n'est pas versé au candidat dont le compte est rejeté. La commission saisit aussi le juge de l'élection, qui décide d'une éventuelle sanction : pour les élections législatives, le Conseil constitutionnel.",
+          "Lorsque la Commission rejette un compte de campagne, elle est tenue de saisir le juge de l'élection. Pour les élections législatives, ce juge est le Conseil constitutionnel, en application des articles L. 52-15 et L.O. 136-1 du code électoral.",
         ],
-        sources: [SOURCE_CNCCFP_RA2023, SOURCE_CODE_ELECTORAL],
+        sources: [RA2023_LEGENDE, RA2023_SAISINES, SOURCE_CODE_ELECTORAL],
       },
       {
         id: 'depot-hors-delai',
         heading: 'Dépôt hors délai (HD)',
         paragraphs: [
-          'Code HD : dépôt hors délai. Le compte a été déposé après le délai légal.',
-          "La commission saisit le juge de l'élection en cas de dépôt hors délai (article L. 52-15 du Code électoral).",
+          'Code HD : dépôt hors délai. Le compte a été déposé après le délai prescrit.',
+          "Lorsque la Commission constate un dépôt hors délai, elle est tenue de saisir le juge de l'élection.",
         ],
-        sources: [SOURCE_CNCCFP_RA2023, SOURCE_CODE_ELECTORAL],
+        sources: [RA2023_LEGENDE, RA2023_SAISINES, SOURCE_CODE_ELECTORAL],
       },
       {
         id: 'absence-de-depot',
         heading: 'Absence de dépôt (AD)',
         paragraphs: [
-          "Code AD : absence de dépôt. Aucun compte de campagne n'a été déposé auprès de la CNCCFP.",
-          "Lorsqu'un compte était exigé et n'a pas été déposé, la commission saisit le juge de l'élection (articles L. 52-15 et L. 118-3 du Code électoral). De nombreux candidats n'étaient pas tenus de déposer ; dans ce cas, aucune suite n'est prévue.",
+          "Code AD : absence de dépôt. Le compte de campagne n'a pas été déposé auprès de la CNCCFP.",
+          "Lorsque la Commission constate l'absence de dépôt, elle est tenue de saisir le juge de l'élection.",
         ],
-        sources: [SOURCE_CNCCFP_RA2023, SOURCE_CODE_ELECTORAL],
+        sources: [RA2023_LEGENDE, RA2023_SAISINES, SOURCE_CODE_ELECTORAL],
       },
       {
         id: 'approuve-avec-modulation',
         heading: 'Approuvé avec modulation (AM)',
         paragraphs: [
-          "Code AM : approbation avec modulation. La CNCCFP a approuvé le compte. La modulation réduit le remboursement forfaitaire de l'État.",
+          "Code AM : approbation avec modulation. La CNCCFP a approuvé le compte et modulé le remboursement de l'État.",
+          "La modulation réduit le remboursement forfaitaire de l'État. Elle repose sur l'article L. 52-11-1 du code électoral : si l'irrégularité n'est pas significative, la Commission peut se limiter à réduire le remboursement.",
         ],
-        sources: [SOURCE_CNCCFP_RA2023],
+        sources: [RA2023_LEGENDE, RA2023_REMBOURSEMENT],
       },
       {
         id: 'approuve-apres-reformation-avec-modulation',
         heading: 'Approuvé après réformation avec modulation (ARM)',
         paragraphs: [
-          "Code ARM : approbation après réformation avec modulation. La CNCCFP a réformé le compte, puis l'a approuvé avec modulation : le remboursement de l'État est réduit.",
+          "Code ARM : approbation après réformation avec modulation. La CNCCFP a réformé le compte, puis l'a approuvé avec modulation du remboursement de l'État.",
+          "La modulation repose sur l'article L. 52-11-1 du code électoral (voir le statut Approuvé avec modulation).",
         ],
-        sources: [SOURCE_CNCCFP_RA2023],
+        sources: [RA2023_LEGENDE, RA2023_REMBOURSEMENT],
       },
       {
-        id: 'approuve-apres-reduction-remboursement',
-        heading: 'Approuvé après réduction du remboursement (ARR)',
+        id: 'approuve-avec-reduction-remboursement',
+        heading: 'Approuvé avec réduction du remboursement (ARR)',
         paragraphs: [
-          "Code ARR : approbation après réduction du remboursement, sans réformation. Le compte est approuvé, et le remboursement de l'État est réduit.",
+          "Code ARR : approbation avec réduction du remboursement. Le compte est approuvé et le remboursement de l'État est réduit.",
+          "La réduction du remboursement relève de l'article L. 52-11-1 du code électoral.",
         ],
-        sources: [SOURCE_CNCCFP_RA2023],
+        sources: [RA2023_LEGENDE, RA2023_REMBOURSEMENT],
       },
       {
         id: 'approuve-apres-reformation-reduction-remboursement',
         heading:
-          'Approuvé après réformation et réduction du remboursement (ARRR)',
+          'Approuvé après réformation avec réduction du remboursement (ARRR)',
         paragraphs: [
           "Code ARRR : approbation après réformation avec réduction du remboursement. Le compte a été réformé puis approuvé, et le remboursement de l'État est réduit.",
+          "La réduction du remboursement relève de l'article L. 52-11-1 du code électoral.",
         ],
-        sources: [SOURCE_CNCCFP_RA2023],
-      },
-      {
-        id: 'approuve-apres-reformation-reduction-modulation',
-        heading:
-          'Approuvé après réformation, réduction du remboursement et modulation (ARRM)',
-        paragraphs: [
-          "Code ARRM. Ce libellé ne figure pas dans la légende du rapport 2023 : il reprend la catégorie de même intitulé du rapport d'activité 2021 (p. 21 et 36). Il indique une réformation, une réduction du remboursement et une modulation.",
-        ],
-        sources: [SOURCE_CNCCFP_RA2021],
+        sources: [RA2023_LEGENDE, RA2023_REMBOURSEMENT],
       },
     ],
     sources: [
-      SOURCE_CNCCFP_RA2023,
-      SOURCE_CNCCFP_RA2021,
-      SOURCE_CNCCFP_DECISIONS,
+      RA2023_LEGENDE,
+      RA2023_SAISINES,
+      RA2023_REMBOURSEMENT,
+      RA2021_INTRO,
       SOURCE_CODE_ELECTORAL,
     ],
   },
