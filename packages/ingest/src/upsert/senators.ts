@@ -3,8 +3,9 @@
  * data du Sénat (`sources/senat.ts`), appelé par `run-senat.ts`
  * (`ingest:senat`). Pendant Sénat de `upsert/officials.ts`.
  *
- * Tables écrites : `officials` et `mandates` (type `senateur`). Pas de
- * provenance ici.
+ * Tables écrites : `officials` et `mandates` (type `senateur`), et
+ * `data_provenance` (JSON brut du Sénat, `source_table` = `senateurs`, clé =
+ * matricule).
  *
  * Clés de rapprochement :
  * - official : `senat_id` (matricule) ; sinon nom + prénom + date de naissance
@@ -18,6 +19,12 @@
  * Idempotent. Jamais écrasés : le `slug` existant et la `photo_url` AN quand
  * le Sénat n'en a pas. Attention : nom, prénom et date de naissance d'une
  * fiche déjà rattachée par matricule SONT réécrits par le Sénat.
+ *
+ * `officials.full` n'est écrit par le Sénat QUE pour une fiche sans `an_id`.
+ * Une fiche AN+Sénat garde le JSON AN dans `full` (lu par la fiche élu et
+ * /gouvernement) : le JSON Sénat ne sert qu'à `data_provenance`. Avant #486,
+ * `full` était remplacé à chaque run. Les fiches déjà écrasées se réparent
+ * avec `ingest:senat:restore-an-full` (`upsert/an-full-restore.ts`).
  * Résilience : retry court par sénateur, puis arrêt propre (sans throw)
  * après MAX_CONSECUTIVE_FAILURES échecs.
  */
@@ -27,6 +34,14 @@ import { eq, and, isNull } from 'drizzle-orm';
 import type { Senateur } from '../sources/senat.js';
 import { logger } from '../logger.js';
 import { withRetry, describeError } from '../utils/retry.js';
+import { writeProvenance } from './provenance.js';
+
+/** Table logique de provenance du JSON Sénat (clé : matricule). */
+const PROVENANCE_TABLE = 'senateurs';
+const SOURCE_NAME = 'Sénat - Open Data';
+const LEGAL_BASIS =
+  'Données publiques de mandat parlementaire (art. L311-1 CRPA)';
+const SOURCE_URL = 'https://data.senat.fr/data/senateurs/ODSEN_GENERAL.json';
 
 // Même famille d'incident que upsert/senat-parliamentary-activity.ts
 // (driver Neon HTTP sans connexion persistante, un blip réseau isolé sur un
@@ -91,7 +106,11 @@ async function processSenateurRecord(
   summary: { officials: number; mandates: number; merged: number },
 ): Promise<void> {
   const existing = await db
-    .select({ id: officials.id, slug: officials.slug })
+    .select({
+      id: officials.id,
+      slug: officials.slug,
+      anId: officials.anId,
+    })
     .from(officials)
     .where(eq(officials.senatId, senateur.matricule))
     .limit(1);
@@ -110,7 +129,8 @@ async function processSenateurRecord(
         birthDate: senateur.date_naissance,
         photoUrl: senateur.photo_url,
         slug: existing[0].slug ?? slug,
-        full: senateur.full,
+        // Fiche AN+Sénat : `full` reste le JSON AN (#486).
+        ...(existing[0].anId ? {} : { full: senateur.full }),
         updatedAt: new Date(),
       })
       .where(eq(officials.id, officialId));
@@ -119,7 +139,11 @@ async function processSenateurRecord(
     // personne : on la rattache au lieu d'en créer une deuxième.
     const anMatch = senateur.date_naissance
       ? await db
-          .select({ id: officials.id, photoUrl: officials.photoUrl })
+          .select({
+            id: officials.id,
+            photoUrl: officials.photoUrl,
+            anId: officials.anId,
+          })
           .from(officials)
           .where(
             and(
@@ -139,7 +163,7 @@ async function processSenateurRecord(
         .set({
           senatId: senateur.matricule,
           photoUrl: senateur.photo_url ?? anMatch[0].photoUrl,
-          full: senateur.full,
+          ...(anMatch[0].anId ? {} : { full: senateur.full }),
           updatedAt: new Date(),
         })
         .where(eq(officials.id, officialId));
@@ -166,7 +190,11 @@ async function processSenateurRecord(
         // Repli décrit au-dessus de isSlugUniqueViolation : l'official qui
         // porte déjà ce slug est très probablement la même personne.
         const bySlug = await db
-          .select({ id: officials.id, photoUrl: officials.photoUrl })
+          .select({
+            id: officials.id,
+            photoUrl: officials.photoUrl,
+            anId: officials.anId,
+          })
           .from(officials)
           .where(eq(officials.slug, slug))
           .limit(1);
@@ -178,7 +206,7 @@ async function processSenateurRecord(
           .set({
             senatId: senateur.matricule,
             photoUrl: senateur.photo_url ?? bySlug[0].photoUrl,
-            full: senateur.full,
+            ...(bySlug[0].anId ? {} : { full: senateur.full }),
             updatedAt: new Date(),
           })
           .where(eq(officials.id, officialId));
@@ -256,6 +284,17 @@ async function processSenateurRecord(
         .where(eq(mandates.id, existingMandat[0].id));
     }
   }
+
+  // JSON Sénat archivé à part (#486) : c'est la trace de la source Sénat
+  // quand `officials.full` garde le JSON AN.
+  await writeProvenance(db, {
+    sourceTable: PROVENANCE_TABLE,
+    sourceRecordId: senateur.matricule,
+    sourceName: SOURCE_NAME,
+    sourceUrl: SOURCE_URL,
+    legalBasis: LEGAL_BASIS,
+    rawData: senateur.full,
+  });
 }
 
 /**

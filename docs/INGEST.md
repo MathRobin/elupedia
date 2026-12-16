@@ -108,6 +108,17 @@ yarn --cwd packages/ingest ingest:senat --only senateurs,senat-votes
 
 Accepte `--only`, `--skip`, `--help`.
 
+L'étape `senateurs` écrit `officials.full` seulement pour les fiches sans `an_id`. Pour une fiche AN+Sénat, `full` reste le JSON AN ; le JSON Sénat est archivé dans `data_provenance` (`source_table` = `senateurs`, clé = matricule). Avant #486, `full` était remplacé à chaque run.
+
+### `ingest:senat:restore-an-full` — réparation AN+Sénat (#486)
+
+```bash
+yarn --cwd packages/ingest ingest:senat:restore-an-full --dry-run   # liste les fiches, n'écrit rien
+yarn --cwd packages/ingest ingest:senat:restore-an-full             # écrit full = JSON AN (data_provenance)
+```
+
+Restaure `officials.full` des fiches ayant `an_id` et `senat_id` depuis la provenance AN (`source_table` = `officials`, source « Assemblée nationale - Open Data »). Fiches sans provenance AN : non touchées, listées. Idempotent. `DATABASE_URL` doit viser la branche voulue : le `.env` de la racine pointe vers la prod, ne pas lancer sans l'avoir vérifié.
+
 ### `ingest:maires` — Maires
 
 ```bash
