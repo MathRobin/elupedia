@@ -365,6 +365,13 @@
       "when": 1797409664856,
       "tag": "0051_mandate_corrections",
       "breakpoints": true
+    },
+    {
+      "idx": 52,
+      "version": "7",
+      "when": 1797444032827,
+      "tag": "0052_official_slug_redirects",
+      "breakpoints": true
     }
   ]
 }
