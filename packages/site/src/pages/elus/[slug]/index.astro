@@ -59,10 +59,21 @@
  *   ses chiffres.
  *
  * Mandats (#487) : les mandats `erroneous` (information fausse) sont exclus.
+ *
+ * Note corrective (#488) : une note (`#note-corrective`, texte dans
+ * lib/mandate-corrections.ts) explique qu'une information du jeu de données
+ * source a été corrigée à la main, pour chaque mandat de l'élu porteur d'une
+ * décision `information_fausse` ou `fin_sourcee` dans `mandate_corrections`. Le
+ * texte vise le jeu de données, jamais l'élu. Elle porte un libellé et une
+ * icône, pas la couleur seule. Décision de Mathieu (16/12/2026) : la fiche d'un
+ * élu dont tous les mandats sont erronés reste publique ; `primaryMandateRow`
+ * est alors une ligne sans mandat (`noPublicMandate`), la section « Mandat en
+ * cours » n'affiche aucun mandat et la note est la seule explication. Un élu
+ * sans aucun mandat erroné ni public garde la redirection vers /elus.
  */
 import BaseLayout from '../../../layouts/BaseLayout.astro';
 import { getDb } from '../../../lib/db.js';
-import { officials, mandates, votes, ballots, affiliations, staffers, interests, pressMentions, addresses, externalLinks, parliamentaryActivity, committees, electoralResults, declarationSnapshots, campaignAccounts, sponsorships, municipalElections, municipalCandidates, decorations, factChecks, communeTransparency, madadaRequests, europarlAttendance, DEPARTMENT_CODES, POLITICAL_GROUP_COLORS, POLITICAL_GROUP_URLS, buildHatvpUrl, slugifyText, MANDATE_TYPE_LABELS, MANDATE_TYPE_DESCRIPTIONS, GOVERNMENT_MANDATE_TYPES, pickPrimaryMandate, computeMepGap, isMandateCoveredByAttendance, MIN_ROLLCALL_DAYS } from '@elupedia/shared';
+import { officials, mandates, votes, ballots, affiliations, staffers, interests, pressMentions, addresses, externalLinks, parliamentaryActivity, committees, electoralResults, declarationSnapshots, mandateCorrections, campaignAccounts, sponsorships, municipalElections, municipalCandidates, decorations, factChecks, communeTransparency, madadaRequests, europarlAttendance, DEPARTMENT_CODES, POLITICAL_GROUP_COLORS, POLITICAL_GROUP_URLS, buildHatvpUrl, slugifyText, MANDATE_TYPE_LABELS, MANDATE_TYPE_DESCRIPTIONS, GOVERNMENT_MANDATE_TYPES, pickPrimaryMandate, computeMepGap, isMandateCoveredByAttendance, MIN_ROLLCALL_DAYS } from '@elupedia/shared';
 import { eq, isNull, desc, and, isNotNull, or, inArray, gte, lte, sql, count } from 'drizzle-orm';
 import { createHash } from 'node:crypto';
 import QuestionDetailDrawer from '../../../components/QuestionDetailDrawer.tsx';
@@ -74,6 +85,10 @@ import JurisdictionMap from '../../../components/JurisdictionMap.tsx';
 import { fetchBursaeEmbed } from '../../../lib/bursae.js';
 import { committeeTypeGlossarySlug } from '../../../lib/glossary.js';
 import CampaignAccountCard from '../../../components/CampaignAccountCard.astro';
+import {
+  buildOfficialNotes,
+  OFFICIAL_NOTE_DECISIONS,
+} from '../../../lib/mandate-corrections.js';
 
 export const prerender = false;
 
@@ -134,7 +149,56 @@ const mandateRows = await db
 // Un député aussi conseiller communautaire reste présenté comme député, avec
 // ses votes et son activité. Un élu sans aucun mandat n'a pas de fiche :
 // retour à l'annuaire.
-const primaryMandateRow = pickPrimaryMandate(mandateRows);
+const publicPrimaryMandateRow = pickPrimaryMandate(mandateRows);
+
+// Élu dont tous les mandats sont erronés (#488) : la fiche reste publique,
+// sans mandat affiché. L'élu doit porter au moins un mandat erroné ; sinon
+// (aucun mandat, ou slug inconnu), retour à l'annuaire comme avant.
+const erroneousOnlyOfficial = publicPrimaryMandateRow
+  ? null
+  : ((
+      await db
+        .select({
+          id: officials.id,
+          slug: officials.slug,
+          firstName: officials.firstName,
+          lastName: officials.lastName,
+          deathDate: officials.deathDate,
+          photoUrl: officials.photoUrl,
+          s3PhotoUrl: officials.s3PhotoUrl,
+          anId: officials.anId,
+          senatId: officials.senatId,
+          europarlId: officials.europarlId,
+          hatvpStatus: officials.hatvpStatus,
+          pressCheckedAt: officials.pressCheckedAt,
+          factchecksCheckedAt: officials.factchecksCheckedAt,
+          updatedAt: officials.updatedAt,
+        })
+        .from(officials)
+        .where(
+          and(
+            slugFilter,
+            sql`exists (select 1 from ${mandates} where ${mandates.officialId} = ${officials.id} and ${mandates.erroneous} = true)`,
+          ),
+        )
+        .limit(1)
+    )[0] ?? null);
+
+const noPublicMandate = !publicPrimaryMandateRow && !!erroneousOnlyOfficial;
+const primaryMandateRow: (typeof mandateRows)[number] | null =
+  publicPrimaryMandateRow ??
+  (erroneousOnlyOfficial
+    ? {
+        ...erroneousOnlyOfficial,
+        district: null,
+        department: null,
+        startDate: '',
+        endDate: null,
+        politicalGroup: null,
+        mandateType: '',
+        communeCode: null,
+      }
+    : null);
 
 if (!primaryMandateRow) return Astro.redirect('/elus');
 
@@ -157,6 +221,31 @@ const deputyMandates = await db
   .from(mandates)
   .where(and(eq(mandates.officialId, officialId), eq(mandates.erroneous, false)))
   .orderBy(desc(mandates.startDate));
+
+// Notes correctives (#488) : décisions `information_fausse` et `fin_sourcee` sur
+// les mandats de l'élu, mandats erronés compris (jointure sans filtre erroneous,
+// voulue : c'est la seule trace publique d'un mandat erroné).
+const correctionNotes = buildOfficialNotes(
+  await db
+    .select({
+      decision: mandateCorrections.decision,
+      previousType: mandateCorrections.previousType,
+      mandateStartDate: mandates.startDate,
+      endDate: mandateCorrections.endDate,
+      sourceUrl: mandateCorrections.sourceUrl,
+      datasetName: mandateCorrections.datasetName,
+      datasetFetchedAt: mandateCorrections.datasetFetchedAt,
+    })
+    .from(mandateCorrections)
+    .innerJoin(mandates, eq(mandates.id, mandateCorrections.mandateId))
+    .where(
+      and(
+        eq(mandates.officialId, officialId),
+        inArray(mandateCorrections.decision, [...OFFICIAL_NOTE_DECISIONS]),
+      ),
+    )
+    .orderBy(mandates.startDate),
+);
 
 // Votes : seuls les plus récents sont affichés. Tri et limite faits en SQL
 // (index votes_official_id_idx) : avec les législatures AN 14 à 16, un député
@@ -544,7 +633,9 @@ const allDatedItems: { updatedAt: Date }[] = [
 ];
 const lastUpdated = allDatedItems.length > 0
   ? allDatedItems.reduce((max, item) => item.updatedAt > max ? item.updatedAt : max, allDatedItems[0].updatedAt)
-  : new Date(primaryMandateRow.startDate);
+  : erroneousOnlyOfficial
+    ? erroneousOnlyOfficial.updatedAt
+    : new Date(primaryMandateRow.startDate);
 
 // Alias historique utilisé par tout le template et par les tests racine.
 const deputy = primaryMandateRow;
@@ -787,7 +878,7 @@ const constituencyAddress = deputyAddresses.find((a) =>
 
 // Description SEO : « Nom, mandat — circonscription (département) — groupe G ».
 const metaDescription = [
-  `${fullName}, ${mandateLabel}`,
+  mandateLabel ? `${fullName}, ${mandateLabel}` : fullName,
   deputy.district && deputy.department ? `${deputy.district} (${deputy.department})` : null,
   deputy.politicalGroup ? `groupe ${deputy.politicalGroup}` : null,
 ].filter(Boolean).join(' — ');
@@ -875,7 +966,7 @@ const personJsonLd: Record<string, unknown> = {
   familyName: deputy.lastName,
   ...(honorificPrefix && { honorificPrefix }),
   ...(gender && { gender }),
-  jobTitle: mandateLabel,
+  ...(mandateLabel && { jobTitle: mandateLabel }),
   description: metaDescription,
   url: personUrl,
   mainEntityOfPage: { '@type': 'WebPage', '@id': personUrl },
@@ -1170,10 +1261,12 @@ for (const sp of deputySponsorships) {
 
       <div>
         <h1 class="text-2xl font-bold tracking-tight dark:text-white">{fullName}</h1>
-        <p class="mt-1 text-sm text-slate-600 dark:text-slate-400">
-          {mandateLabel}
-          {deputy.district && deputy.department && ` — ${deputy.district} (${deputy.department})`}
-        </p>
+        {mandateLabel && (
+          <p class="mt-1 text-sm text-slate-600 dark:text-slate-400">
+            {mandateLabel}
+            {deputy.district && deputy.department && ` — ${deputy.district} (${deputy.department})`}
+          </p>
+        )}
         {deputy.politicalGroup && groupUrl ? (
           <a
             href={groupUrl}
@@ -1249,6 +1342,32 @@ for (const sp of deputySponsorships) {
         <TimelineDrawer events={timelineEvents} officialName={fullName} client:load />
       </div>
     </div>
+
+    {correctionNotes.length > 0 && (
+      <aside
+        id="note-corrective"
+        aria-labelledby="note-corrective-titre"
+        class="mt-4 rounded-xl border border-slate-300 bg-slate-50 p-4 text-sm text-slate-700 dark:border-slate-600 dark:bg-slate-800/60 dark:text-slate-300"
+      >
+        <h2 id="note-corrective-titre" class="flex items-center gap-2 text-sm font-semibold text-slate-900 dark:text-white">
+          <i class="fa-solid fa-circle-info" aria-hidden="true"></i>
+          Note corrective
+        </h2>
+        <ul class="mt-2 space-y-2">
+          {correctionNotes.map((note) => (
+            <li>
+              <p>{note.text}</p>
+              {note.sourceUrl && (
+                <p class="mt-1 text-xs text-slate-500 dark:text-slate-400">
+                  Source de la correction :{' '}
+                  <a href={note.sourceUrl} target="_blank" rel="noopener noreferrer" class="underline hover:text-slate-700 dark:hover:text-slate-200">voir la source</a>
+                </p>
+              )}
+            </li>
+          ))}
+        </ul>
+      </aside>
+    )}
 
     <p class="mt-4 text-xs text-slate-500 dark:text-slate-400" title="Date de dernière collecte automatique des données depuis les sources publiques">
       Dernière mise à jour le {lastUpdated.toLocaleDateString('fr-FR')}
@@ -1332,8 +1451,14 @@ for (const sp of deputySponsorships) {
 
     <section id="mandat" class="mt-8 scroll-mt-12">
       <h2 class="text-lg font-semibold border-l-4 border-indigo-500 pl-3 dark:text-white">
-        {hasActiveMandate ? 'Mandat en cours' : 'Dernier mandat'}
+        {noPublicMandate ? 'Mandat' : hasActiveMandate ? 'Mandat en cours' : 'Dernier mandat'}
       </h2>
+      {noPublicMandate ? (
+        <p class="mt-4 rounded-2xl bg-white p-6 text-slate-600 shadow-sm ring-1 ring-slate-900/5 dark:bg-slate-800 dark:text-slate-400 dark:ring-slate-700">
+          Aucun mandat n'est affiché pour cet élu. La note corrective en haut de la fiche explique pourquoi.
+        </p>
+      ) : (
+      <Fragment>
       <div class={`mt-4 rounded-2xl bg-white p-6 shadow-sm ring-1 ring-slate-900/5 dark:bg-slate-800 dark:ring-slate-700 ${jurisdictionCoords || senatDeptCode ? 'grid grid-cols-1 md:grid-cols-[1fr_auto] gap-6 items-start' : ''}`}>
         <dl class="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <div>
@@ -1404,13 +1529,15 @@ for (const sp of deputySponsorships) {
         )}
       </div>
       <p class="mt-3 text-xs text-slate-400">Source : {nominativeUrl && <Fragment><a href={nominativeUrl} target="_blank" rel="noopener noreferrer" class="underline hover:text-slate-600">Fiche de l'élu</a>{' · '}</Fragment>}<a href={parliamentSource.url} target="_blank" rel="noopener noreferrer" class="underline hover:text-slate-600">{parliamentSource.name}</a>{fmtRetrieval(sectionDates.mandates)}</p>
+      </Fragment>
+      )}
     </section>
 
     <section id="tous-mandats" class="mt-8 scroll-mt-12">
       <h2 class="text-lg font-semibold border-l-4 border-indigo-500 pl-3 dark:text-white">Tous les mandats</h2>
       <div class="mt-4 rounded-2xl bg-white p-6 shadow-sm ring-1 ring-slate-900/5 dark:bg-slate-800 dark:ring-slate-700">
         {deputyMandates.length === 0 ? (
-          <p class="text-slate-500 dark:text-slate-400">Aucun mandat enregistré.</p>
+          <p class="text-slate-500 dark:text-slate-400">{noPublicMandate ? "Aucun mandat n'est affiché (voir la note corrective)." : 'Aucun mandat enregistré.'}</p>
         ) : (
           <div class="border-l-2 border-slate-200 ml-3 pl-4 space-y-6 dark:border-slate-700">
             {deputyMandates.map((m) => (
