@@ -5,11 +5,14 @@
  * `sitemap-static.xml.ts` (une URL par entrée) et les fiches élus / commissions
  * (lien depuis le type d'organe, voir `committeeTypeGlossarySlug`).
  *
- * Deux familles d'entrées :
+ * Trois familles d'entrées :
  * - termes électoraux : exactement deux exemples réels et sourcés (`examples`),
  *   ce que le type impose via un tuple ;
  * - organes parlementaires (catégorie « Organes parlementaires ») : pas
- *   d'exemples chiffrés, `examples` absent, et `sources` (textes officiels).
+ *   d'exemples chiffrés, `examples` absent, et `sources` (textes officiels) ;
+ * - statuts de financement de campagne (catégorie « Financement de campagne ») :
+ *   pas d'exemples, une section par statut avec une `id` (ancre) reprise par
+ *   `lib/campaign-decisions.ts`, et `sources` (CNCCFP, Code électoral).
  *
  * `related` référence d'autres `slug` du glossaire : à maintenir à la main,
  * rien ne vérifie leur existence (sauf le test `glossary.test.ts`).
@@ -40,8 +43,13 @@ export interface GlossaryExample {
   sourceUrl: string;
 }
 
-/** Sous-partie de l'explication longue d'une entrée. */
+/**
+ * Sous-partie de l'explication longue d'une entrée. `id` optionnel : ancre
+ * stable (`#id`) pour un lien direct depuis une autre page (ex. statuts de
+ * financement de campagne, voir `campaign-decisions.ts`).
+ */
 export interface GlossarySection {
+  id?: string;
   heading: string;
   paragraphs: string[];
 }
@@ -111,6 +119,19 @@ const SOURCE_REGLEMENT_AN = {
 const SOURCE_REGLEMENT_SENAT = {
   name: 'Règlement du Sénat et Instruction générale du Bureau',
   url: 'https://www.senat.fr/reglement/reglement.pdf',
+};
+/** Statuts de financement : pages de la CNCCFP (décisions listées sur « Élections »). */
+const SOURCE_CNCCFP_ELECTIONS = {
+  name: 'CNCCFP : élections, décisions de la Commission sur les comptes de campagne',
+  url: 'https://cnccfp.fr/elections/',
+};
+const SOURCE_CNCCFP_DECISIONS = {
+  name: 'CNCCFP : base des décisions',
+  url: 'https://decisions.cnccfp.fr/',
+};
+const SOURCE_CODE_ELECTORAL = {
+  name: 'Code électoral, articles L. 52-12 et suivants (comptes de campagne)',
+  url: 'https://www.legifrance.gouv.fr/codes/texte_lc/LEGITEXT000006070239/',
 };
 
 export const glossaryEntries: GlossaryEntry[] = [
@@ -923,6 +944,55 @@ export const glossaryEntries: GlossaryEntry[] = [
       SOURCE_REGLEMENT_SENAT,
     ],
     related: ['commission-permanente'],
+  },
+  {
+    slug: 'statuts-financement-campagne',
+    term: 'Statuts des comptes de campagne',
+    category: 'Financement de campagne',
+    shortDefinition:
+      'Ce que signifient les statuts « Approuvé », « Approuvé après réformation », « Rejeté » et « Non déposé » attribués par la CNCCFP à un compte de campagne.',
+    intro:
+      "Après une élection, le candidat doit déposer son compte de campagne auprès de la Commission nationale des comptes de campagne et des financements politiques (CNCCFP). La commission examine ce compte et rend une décision, publiée dans sa base de décisions. Élupedia reprend cette décision sous forme de statut sur la fiche de l'élu. Cette page explique chaque statut ; elle ne dit rien de la gestion du candidat au-delà de ce que la décision établit.",
+    sections: [
+      {
+        id: 'approuve',
+        heading: 'Approuvé',
+        paragraphs: [
+          "La CNCCFP a validé le compte de campagne tel qu'il a été déposé. C'est la décision d'approbation, l'une des décisions que la commission publie sur son site.",
+          "Conséquences : le candidat peut prétendre au remboursement forfaitaire de l'État, dans les limites et sous les conditions fixées par le Code électoral et précisées par la CNCCFP (plafond de remboursement, seuil de suffrages, montants retenus).",
+        ],
+      },
+      {
+        id: 'approuve-apres-reformation',
+        heading: 'Approuvé après réformation',
+        paragraphs: [
+          "La CNCCFP a corrigé certains éléments déclarés par le candidat pour les rendre conformes au Code électoral, puis a validé le compte. Le compte n'est donc pas validé tel qu'il a été déposé.",
+          "Le statut ne dit pas à lui seul dans quel sens les montants ont été corrigés. Sur la fiche, les dépenses affichées sont les dépenses retenues par la commission lorsqu'elles sont connues, sinon les dépenses déclarées.",
+          "Conséquences : comme pour un compte approuvé, le remboursement de l'État peut être versé, sous les mêmes conditions.",
+        ],
+      },
+      {
+        id: 'rejete',
+        heading: 'Rejeté',
+        paragraphs: [
+          "La CNCCFP n'a pas validé le compte de campagne, ni tel quel ni après réformation. C'est la décision de rejet.",
+          "Conséquences : le remboursement forfaitaire de l'État est refusé. Les motifs du rejet figurent dans la décision publiée par la CNCCFP ; la fiche d'Élupedia ne les reproduit pas. Une saisine du juge de l'élection peut suivre, selon le Code électoral (articles L. 52-15 et suivants) ; pour les élections législatives, ce juge est le Conseil constitutionnel.",
+        ],
+      },
+      {
+        id: 'non-depose',
+        heading: 'Non déposé',
+        paragraphs: [
+          "Aucun compte de campagne n'a été déposé auprès de la CNCCFP dans les délais. La commission constate cette absence de dépôt, qui fait l'objet d'une décision de la commission distincte de l'approbation ou du rejet.",
+          "Conséquences : le remboursement de l'État est refusé et la commission saisit le juge de l'élection (articles L. 52-15 et suivants du Code électoral, selon le guide de la CNCCFP). Un compte déposé après le délai relève d'une autre décision, « dépôt hors délai », qui a les mêmes effets.",
+        ],
+      },
+    ],
+    sources: [
+      SOURCE_CNCCFP_ELECTIONS,
+      SOURCE_CNCCFP_DECISIONS,
+      SOURCE_CODE_ELECTORAL,
+    ],
   },
 ];
 

@@ -34,6 +34,9 @@
  *   recevoir un libellé et une entrée glossaire ; sans entrée, le type reste en
  *   texte simple. Les filtres par type ne sont pas liés (un lien dans un `<label>`
  *   de case à cocher serait invalide).
+ * - Financement de campagne : statuts (libellés, couleurs, info-bulles) lus dans
+ *   `campaignDecisions` (lib/campaign-decisions.ts) ; chaque carte renvoie vers
+ *   son statut du glossaire (`campaignDecisionHref`), sauf code inconnu.
  * - Le sommaire est écrit deux fois : `#toc-inline` (libellés entiers) et
  *   `#toc-sticky` (libellés abrégés, barre collante). Toute section ajoutée
  *   doit entrer dans les deux, dans l'ordre du document, avec la même
@@ -69,6 +72,7 @@ import MadadaRequestsDrawer from '../../../components/MadadaRequestsDrawer.tsx';
 import JurisdictionMap from '../../../components/JurisdictionMap.tsx';
 import { fetchBursaeEmbed } from '../../../lib/bursae.js';
 import { committeeTypeGlossarySlug } from '../../../lib/glossary.js';
+import { campaignDecisions, campaignDecisionHref } from '../../../lib/campaign-decisions.js';
 
 export const prerender = false;
 
@@ -659,14 +663,6 @@ const platformLabels: Record<string, string> = {
 const roundLabels: Record<number, string> = {
   1: '1er tour',
   2: '2nd tour',
-};
-
-// Codes de décision de la CNCCFP sur les comptes de campagne.
-const decisionLabels: Record<string, { label: string; color: string; tooltip: string }> = {
-  A: { label: 'Approuvé', color: 'bg-emerald-100 text-emerald-800 dark:bg-emerald-900 dark:text-emerald-200', tooltip: 'Le compte de campagne a été validé par la CNCCFP' },
-  AR: { label: 'Approuvé après réformation', color: 'bg-amber-100 text-amber-800 dark:bg-amber-900 dark:text-amber-200', tooltip: 'Le compte a été corrigé par la CNCCFP puis validé' },
-  R: { label: 'Rejeté', color: 'bg-rose-100 text-rose-800 dark:bg-rose-900 dark:text-rose-200', tooltip: 'Le compte de campagne a été rejeté par la CNCCFP' },
-  DD: { label: 'Non déposé', color: 'bg-slate-100 text-slate-600 dark:bg-slate-700 dark:text-slate-300', tooltip: 'Aucun compte de campagne n\'a été déposé auprès de la CNCCFP' },
 };
 
 const electionTypeLabels: Record<string, string> = {
@@ -2039,7 +2035,8 @@ for (const sp of deputySponsorships) {
 
         <div class="mt-4 grid grid-cols-1 gap-6 lg:grid-cols-2">
           {deputyCampaignAccounts.map((ca) => {
-            const d = decisionLabels[ca.decision] ?? { label: ca.decision, color: 'bg-slate-100 text-slate-600 dark:bg-slate-700 dark:text-slate-300', tooltip: '' };
+            const d = campaignDecisions[ca.decision] ?? { code: ca.decision, label: ca.decision, color: 'bg-slate-100 text-slate-600 dark:bg-slate-700 dark:text-slate-300', tooltip: '', glossaryAnchor: '' };
+            const decisionHref = campaignDecisionHref(ca.decision);
             const isDd = ca.decision === 'DD';
             return (
               <div class="rounded-2xl bg-white p-5 shadow-sm ring-1 ring-slate-900/5 dark:bg-slate-800 dark:ring-slate-700">
@@ -2089,6 +2086,14 @@ for (const sp of deputySponsorships) {
 
                 {ca.politicalLabel && (
                   <p class="mt-3 text-xs text-slate-400">{ca.politicalLabel}</p>
+                )}
+
+                {decisionHref && (
+                  <p class="mt-4 text-sm">
+                    <a href={decisionHref} class="font-medium text-indigo-700 underline underline-offset-2 hover:text-indigo-900 dark:text-indigo-300 dark:hover:text-indigo-100" aria-label={`Que signifie ce statut ? Statut : ${d.label}`}>
+                      Que signifie ce statut ?
+                    </a>
+                  </p>
                 )}
               </div>
             );

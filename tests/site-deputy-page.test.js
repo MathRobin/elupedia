@@ -470,6 +470,14 @@ describe('Fiche élu — commissions & groupes (#63)', () => {
     );
   });
 
+  it('links each campaign decision card to its glossary anchor', () => {
+    const content = readFileSync(pagePath, 'utf-8');
+    expect(content).toContain('campaignDecisionHref');
+    expect(content).toContain('Que signifie ce statut ?');
+    expect(content).toContain('href={decisionHref}');
+    expect(content).not.toContain('const decisionLabels');
+  });
+
   it('displays the role within the organe', () => {
     const content = readFileSync(pagePath, 'utf-8');
     expect(content).toContain('role: committees.role');
