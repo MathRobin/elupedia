@@ -18,6 +18,7 @@ export const MANDATE_TYPE_LABELS: Record<string, string> = {
   premier_ministre: 'Premier ministre',
   ministre: 'Ministre',
   secretaire_etat: "Secrétaire d'État",
+  charge_de_mission: 'Chargé de mission',
   depute: 'Député',
   senateur: 'Sénateur',
   maire: 'Maire',
@@ -52,6 +53,8 @@ export const MANDATE_TYPE_DESCRIPTIONS: Record<string, string> = {
     "Membre du Gouvernement (ministre, ministre d'État, ministre délégué) ; l'intitulé du portefeuille est celui publié par l'Assemblée nationale.",
   secretaire_etat:
     "Membre du Gouvernement placé auprès d'un ministre ; l'intitulé est celui publié par l'Assemblée nationale.",
+  charge_de_mission:
+    "Mission confiée par le Premier ministre à une personne non membre du Gouvernement (qualité « en mission » de l'open data AN). Validée à la main (#487) ; hors de la liste du Gouvernement.",
   conseiller_communautaire:
     "Élu siégeant au conseil de l'intercommunalité (métropole, communauté urbaine, d'agglomération ou de communes) dont dépend sa commune ; désigné lors des élections municipales.",
   conseiller_arrondissement:

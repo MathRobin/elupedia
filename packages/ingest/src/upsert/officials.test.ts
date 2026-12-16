@@ -293,6 +293,7 @@ describe('upsertOfficials — mandat en cours cross-source (AN + Sénat)', () =>
   it('updates the existing active senator mandate instead of duplicating it when the AN source has a different start date', async () => {
     const { db, inserts, updates } = createQueueMockDb([
       [], // officials.slug (uniqueSlug pool)
+      [], // corrections (#487)
       [existingOfficial], // officials by anId
       [
         {
@@ -320,6 +321,7 @@ describe('upsertOfficials — mandat en cours cross-source (AN + Sénat)', () =>
   it('keeps the closed mandate closed when the AN source lags behind a Senate renewal', async () => {
     const { db, inserts, updates } = createQueueMockDb([
       [], // officials.slug (uniqueSlug pool)
+      [], // corrections (#487)
       [existingOfficial], // officials by anId
       [
         {
@@ -355,6 +357,7 @@ describe('upsertOfficials — mandat en cours cross-source (AN + Sénat)', () =>
   it('inserts a new mandate when no active mandate exists yet', async () => {
     const { db, inserts } = createQueueMockDb([
       [], // officials.slug (uniqueSlug pool)
+      [], // corrections (#487)
       [existingOfficial], // officials by anId
       [], // mandates par date de début
       [], // mandates: aucun mandat actif existant
@@ -453,6 +456,7 @@ describe('upsertOfficials — propositions gouvernementales (#475)', () => {
   it('proposes closing an open government mandate absent from the source, without writing mandates', async () => {
     const { db, inserts, updates } = createQueueMockDb([
       [], // officials.slug (uniqueSlug pool)
+      [], // corrections (#487)
       [existingOfficial], // officials by anId
       [ministreOuvert], // mandates de l'élu
       [], // data_provenance
@@ -479,8 +483,49 @@ describe('upsertOfficials — propositions gouvernementales (#475)', () => {
     });
   });
 
+  it('neither recreates nor proposes a mandate corrected in mandate_corrections (#487)', async () => {
+    const sourceMinistre = {
+      ...deputeSansMinistere,
+      allMandates: [
+        {
+          type: 'ministre',
+          mandat_debut: '2025-10-13',
+          mandat_fin: null,
+          intitule: 'Ministère de l’économie',
+          nom_circo: 0,
+          num_circo: 0,
+          groupe_sigle: null,
+        },
+      ] as unknown as Depute['allMandates'],
+    } as Depute;
+    const { db, inserts, updates } = createQueueMockDb([
+      [], // officials.slug (uniqueSlug pool)
+      [{ mandateId: 'mandate-ministre', previousType: 'ministre' }], // mandate_corrections
+      [
+        {
+          id: 'mandate-ministre',
+          officialId: 'official-gov',
+          startDate: '2025-10-13',
+        },
+      ], // mandates corrigés
+      [existingOfficial], // officials by anId
+      [{ ...ministreOuvert, type: 'charge_de_mission' }], // mandates de l'élu
+      [], // data_provenance
+    ]);
+
+    const { upsertOfficials } = await import('./officials.js');
+    await upsertOfficials(db as never, [sourceMinistre], {
+      runDate: '2026-12-15',
+    });
+
+    expect(inserts.filter((i) => i.table === 'mandates')).toEqual([]);
+    expect(updates.filter((u) => u.table === 'mandates')).toEqual([]);
+    expect(proposalInserts(inserts)).toEqual([]);
+  });
+
   it('proposes closing at the published end date instead of writing endDate on an open government mandate (B1)', async () => {
     const { db, inserts, updates } = createQueueMockDb([
+      [],
       [],
       [existingOfficial],
       [ministreOuvert],
@@ -559,6 +604,7 @@ describe('upsertOfficials — propositions gouvernementales (#475)', () => {
 
   it('proposes reopening a mandate closed in the database when the source publishes it ongoing, without rewriting its end date', async () => {
     const { db, inserts, updates } = createQueueMockDb([
+      [],
       [],
       [existingOfficial],
       [
@@ -814,6 +860,7 @@ describe('upsertOfficials — propositions gouvernementales (#475)', () => {
     };
 
     const write = createQueueMockDb([
+      [],
       [],
       [existingOfficial],
       [closed2023, open2026],
