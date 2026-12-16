@@ -8,9 +8,12 @@
  * et par la réponse oEmbed (/api/oembed). Les noms `row`, `startFormatted` et
  * `profileUrl` sont vérifiés par tests/embed-card.test.js.
  *
+ * Ancien permalien (#504) : 301 vers l'embed du slug courant (lib/official-slug-redirect.ts).
+ *
  * Mandats (#487) : les mandats `erroneous` (information fausse) sont exclus.
  */
 import { getDb } from '../../../lib/db.js';
+import { resolveRenamedOfficialSlug } from '../../../lib/official-slug-redirect.js';
 import { officials, mandates, mandateTypeLabel, pickPrimaryMandate } from '@elupedia/shared';
 import { and, eq, or, desc } from 'drizzle-orm';
 
@@ -25,6 +28,11 @@ const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.
 const slugFilter = isUuid
   ? or(eq(officials.slug, slug!), eq(officials.id, slug!))
   : eq(officials.slug, slug!);
+
+// #504 : ancien permalien : 301 vers l'embed du slug courant.
+const renamedSlug = isUuid ? null : await resolveRenamedOfficialSlug(db, slug!);
+if (renamedSlug)
+  return Response.redirect(new URL(`/elus/${renamedSlug}/embed`, Astro.url), 301);
 
 // Une ligne par mandat de l'élu, mandat actif (end_date NULL) en premier
 // puis du plus récent au plus ancien.

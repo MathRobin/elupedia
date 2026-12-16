@@ -131,6 +131,10 @@ yarn --cwd packages/ingest reconcile:decorations   # revérifie les rattachement
 # Dédoublonnage des commissions (fusionne « nom » et « nom (abrégé) »)
 yarn --cwd packages/ingest dedupe:committees --dry-run
 
+# Correction des slugs élus mal translittérés (#504, lot 2) : exactement un flag ; DATABASE_URL doit être dans l'environnement (le .env racine pointe vers la prod, ce script ne le charge pas)
+yarn --cwd packages/ingest ingest:official-slugs --dry-run
+yarn --cwd packages/ingest ingest:official-slugs --apply
+
 # Contrôles de cohérence métier (mandats qui se recoupent, parrainages sans mandat couvrant, etc.), lecture seule
 yarn --cwd packages/ingest check:coherence
 ```

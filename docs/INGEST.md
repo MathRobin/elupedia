@@ -252,6 +252,10 @@ yarn --cwd packages/ingest check:coherence               # contrôles métier, l
 yarn --cwd packages/ingest merge:duplicate-officials     # dry-run : fiches en doublon (même nom + naissance)
 yarn --cwd packages/ingest merge:duplicate-officials --apply   # fusionne : garde la fiche la plus sourcée, supprime l'autre
 yarn --cwd packages/ingest merge:duplicate-officials --apply --slug brice-hortefeux   # une seule paire (slug d'une des deux fiches)
+# Correction des slugs élus (#504, lot 2). Périmètre : écarts « ç → nn », « ñ », « À », tirets finaux. Exclus et listés « à trancher » : 12 cibles déjà occupées, 2 cas nom/slug, 2 fiches à parenthèse dans last_name. Les suffixes orphelins restent intacts.
+# DATABASE_URL doit être dans l'environnement : le script ne charge pas le .env racine (prod).
+yarn --cwd packages/ingest ingest:official-slugs --dry-run   # liste corrections et cas à trancher, n'écrit rien
+yarn --cwd packages/ingest ingest:official-slugs --apply     # une transaction par fiche : alias dans official_slug_redirects + officials.slug
 yarn --cwd packages/ingest rebuild:site --report ingest-report-an.json   # appelle le Deploy Hook Vercel si le rapport a des changements
 yarn --cwd packages/ingest debug:group-directories       # valide la config des annuaires de groupes (src/config/group-directories.ts) et liste les sources activées ; lecture seule, sans réseau
 yarn --cwd packages/ingest debug:group-directories:match # télécharge les listes de membres, rapproche avec la base et affiche le taux par groupe ; lecture seule (réseau + SELECT)
