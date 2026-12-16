@@ -27,6 +27,9 @@
  * d'exister, sauf s'il est la forme canonique du slug conservé
  * (`marie-pierre-mouton` vs `marie-pierre-mouton-1`) : la fiche conservée le
  * reprend alors, et c'est l'URL suffixée qui disparaît.
+ * Les anciens permaliens (`official_slug_redirects`, #504) de la fiche AN
+ * sont réaffectés à la fiche conservée (clé `old_slug`, voir NATURAL_KEYS) :
+ * sans cela, leur clé étrangère cascade les supprimerait.
  *
  * Une paire est ignorée (non fusionnée) quand une proposition `mandate_proposals`
  * pointe sur un mandat de la fiche AN qui serait supprimé : la clé étrangère
@@ -70,6 +73,8 @@ export const NATURAL_KEYS: Record<string, readonly string[]> = {
   sponsorships: ['type', 'election_year', 'candidate_name'],
   decorations: ['arko_ref', 'order_name'],
   official_aliases: ['alias_key'],
+  // Anciens permaliens (#504) : old_slug est la clé primaire, donc unique.
+  official_slug_redirects: ['old_slug'],
   europarl_attendance: ['sitting_date'],
   // Candidats : `official_id` est un rattachement facultatif posé par
   // reconcile (sans FK, sauf `candidates` qui en porte une) ; une personne

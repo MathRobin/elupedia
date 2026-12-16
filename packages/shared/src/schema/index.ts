@@ -96,6 +96,7 @@ export {
   officialAliasSources,
   type OfficialAliasSource,
 } from './official-aliases.js';
+export { officialSlugRedirects } from './official-slug-redirects.js';
 export { europarlAttendance } from './europarl-attendance.js';
 export {
   themes,
