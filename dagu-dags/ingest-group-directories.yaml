@@ -14,7 +14,7 @@ env:
   - DATABASE_URL: ${DATABASE_URL}
 steps:
   - name: git-pull
-    command: flock /tmp/elupedia-git-pull.lock sh -c 'git fetch --no-write-fetch-head origin main && git merge --ff-only origin/main'
+    command: bash scripts/dagu-git-pull.sh
   - name: enable-corepack
     command: corepack enable
     depends:
