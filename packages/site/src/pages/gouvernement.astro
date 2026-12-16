@@ -4,8 +4,8 @@
  *
  * Rendu à la demande (SSR, `prerender = false`, cache CDN 1 h) : une page
  * prérendue ne suivrait pas les mises à jour sans rebuild. Lit uniquement la
- * table `mandates` (types GOVERNMENT_MANDATE_TYPES) jointe à `officials`, puis
- * filtrée sur end_date IS NULL. Aucune déduction, aucun appel externe. Tri,
+ * table `mandates` (types GOVERNMENT_MANDATE_TYPES, hors `erroneous`) jointe à
+ * `officials`, puis filtrée sur end_date IS NULL. Aucune déduction, aucun appel externe. Tri,
  * regroupement par portefeuille, libellés et date de mise à jour dans
  * lib/government.ts.
  *
@@ -27,11 +27,14 @@
  *   même quand aucun mandat n'est en cours.
  * - La photo est dans un lien `tabindex="-1"` : le nom reste le seul arrêt
  *   clavier vers la fiche. Le texte alternatif de la photo est le nom complet.
+ *
+ * Mandats (#487) : les mandats `erroneous` (information fausse) sont exclus ; les
+ * `charge_de_mission` (mission validée) ne sont pas des membres du Gouvernement.
  */
 import BaseLayout from '../layouts/BaseLayout.astro';
 import { getDb } from '../lib/db.js';
 import { officials, mandates, GOVERNMENT_MANDATE_TYPES } from '@elupedia/shared';
-import { eq, inArray } from 'drizzle-orm';
+import { and, eq, inArray } from 'drizzle-orm';
 import {
   formatIsoDateFr,
   formatTimestampFr,
@@ -71,7 +74,12 @@ try {
     })
     .from(mandates)
     .innerJoin(officials, eq(officials.id, mandates.officialId))
-    .where(inArray(mandates.type, [...GOVERNMENT_MANDATE_TYPES]));
+    .where(
+      and(
+        inArray(mandates.type, [...GOVERNMENT_MANDATE_TYPES]),
+        eq(mandates.erroneous, false),
+      ),
+    );
   rows = allRows.filter((r) => r.endDate === null);
 } catch (e) {
   loadError = true;

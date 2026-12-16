@@ -57,6 +57,8 @@
  *   MIN_ROLLCALL_DAYS jours de scrutin, les compteurs sont remplacés par
  *   « pas assez de scrutins » (`insufficientData`), seul cas où un élu n'a pas
  *   ses chiffres.
+ *
+ * Mandats (#487) : les mandats `erroneous` (information fausse) sont exclus.
  */
 import BaseLayout from '../../../layouts/BaseLayout.astro';
 import { getDb } from '../../../lib/db.js';
@@ -124,7 +126,7 @@ const mandateRows = await db
   })
   .from(officials)
   .innerJoin(mandates, eq(mandates.officialId, officials.id))
-  .where(slugFilter)
+  .where(and(slugFilter, eq(mandates.erroneous, false)))
   .orderBy(mandates.endDate, desc(mandates.startDate));
 
 // Élu + mandat principal : parmi les mandats en cours, le plus prioritaire
@@ -153,7 +155,7 @@ const deputyMandates = await db
     updatedAt: mandates.updatedAt,
   })
   .from(mandates)
-  .where(eq(mandates.officialId, officialId))
+  .where(and(eq(mandates.officialId, officialId), eq(mandates.erroneous, false)))
   .orderBy(desc(mandates.startDate));
 
 // Votes : seuls les plus récents sont affichés. Tri et limite faits en SQL

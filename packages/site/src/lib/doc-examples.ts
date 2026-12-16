@@ -1,6 +1,7 @@
 /**
  * Choisit un élu réel servant d'exemple dans la documentation publique
  * (`/integrer`, `/docs/oembed`, `/docs/og-images`).
+ * Mandats (#487) : un mandat `erroneous` n'est jamais retenu comme exemple.
  *
  * Les slugs d'élus ne sont pas stables : ils changent avec les corrections
  * d'état civil et la résolution des homonymies. Les citer en dur a fini par
@@ -43,6 +44,7 @@ export async function getDocExample(): Promise<DocExample> {
         and(
           eq(mandates.type, 'depute'),
           isNull(mandates.endDate),
+          eq(mandates.erroneous, false),
           isNotNull(officials.slug),
           // Une photo existe : la carte oEmbed et l'image Open Graph montrées
           // en exemple sont alors représentatives du rendu réel.
