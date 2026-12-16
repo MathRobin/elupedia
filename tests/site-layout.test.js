@@ -43,8 +43,12 @@ describe('BaseLayout (#45)', () => {
       /<a href="https:\/\/github\.com\/MathRobin\/elupedia"[^>]*class="([^"]*)"/,
     );
     expect(tag).toContain(`class="${github[1]}"`);
-    expect(content.indexOf('github.com/MathRobin/elupedia')).toBeLessThan(
-      content.indexOf('youtube.com/@elupedia'),
+    // Dans la colonne Projet, après GitHub.
+    const projet = content.match(/<nav aria-label="Projet">[\s\S]*?<\/nav>/);
+    expect(projet).not.toBeNull();
+    expect(projet[0]).toContain('youtube.com/@elupedia');
+    expect(projet[0].indexOf('github.com/MathRobin/elupedia')).toBeLessThan(
+      projet[0].indexOf('youtube.com/@elupedia'),
     );
   });
 
