@@ -55,6 +55,9 @@
  *   MIN_ROLLCALL_DAYS jours de scrutin, les compteurs sont remplacés par
  *   « pas assez de scrutins » (`insufficientData`), seul cas où un élu n'a pas
  *   ses chiffres.
+ *
+ * Mandats (#487) : les mandats `erroneous` (information fausse) sont exclus ; les
+ * `charge_de_mission` (mission validée) ne sont pas des membres du Gouvernement.
  */
 import BaseLayout from '../../../layouts/BaseLayout.astro';
 import { getDb } from '../../../lib/db.js';

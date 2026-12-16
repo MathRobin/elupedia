@@ -17,6 +17,9 @@
  * Id qui n'est pas un UUID ou scrutin absent : 404 nue (`lib/ballot-id.ts`).
  * Plusieurs chaînes exactes de ce fichier sont vérifiées par
  * tests/site-ballot-page.test.js : ne pas reformater les blocs cités.
+ *
+ * Mandats (#487) : les mandats `erroneous` (information fausse) sont exclus ; les
+ * `charge_de_mission` (mission validée) ne sont pas des membres du Gouvernement.
  */
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import { getDb } from '../../lib/db.js';

@@ -1,6 +1,8 @@
 import { describe, it, expect } from 'vitest';
 import {
+  applyMandateCorrection,
   checkMandateCorrection,
+  loadCorrectionGuards,
   correctionSourceKey,
   guardExistingMandates,
   guardSourceMandates,
@@ -160,5 +162,212 @@ describe('garde-fou de l ingestion', () => {
       'depute|2026-10-16',
       'ministre|2020-01-01',
     ]);
+  });
+});
+
+/**
+ * Faux client pour `applyMandateCorrection` et `loadCorrectionGuards` : chaque
+ * select consomme la prochaine entrée de `queue` ; `batch` enregistre les
+ * opérations écrites ensemble.
+ */
+function fakeDb(queue: unknown[][]) {
+  const DRIZZLE_NAME = Symbol.for('drizzle:Name');
+  const tableName = (t: unknown) =>
+    (t as Record<symbol, string>)[DRIZZLE_NAME] ?? 'unknown';
+  let i = 0;
+  const batches: {
+    table: string;
+    op: string;
+    values?: Record<string, unknown>;
+    set?: Record<string, unknown>;
+  }[][] = [];
+  const db = {
+    select: () => ({
+      from: () => {
+        const rows = queue[i++] ?? [];
+        return Object.assign(Promise.resolve(rows), {
+          where: () =>
+            Object.assign(Promise.resolve(rows), {
+              limit: () => Promise.resolve(rows),
+            }),
+          limit: () => Promise.resolve(rows),
+        });
+      },
+    }),
+    insert: (table: unknown) => ({
+      values: (values: Record<string, unknown>) => ({
+        table: tableName(table),
+        op: 'insert',
+        values,
+      }),
+    }),
+    update: (table: unknown) => ({
+      set: (set: Record<string, unknown>) => ({
+        where: () => ({ table: tableName(table), op: 'update', set }),
+      }),
+    }),
+    batch: async (ops: never[]) => {
+      batches.push(ops);
+      return [];
+    },
+  };
+  return { db, batches };
+}
+
+const mandateRow = {
+  id: 'm1',
+  officialId: 'o1',
+  type: 'ministre',
+  startDate: '2026-10-16',
+  endDate: null,
+  erroneous: false,
+};
+const provenanceRow = {
+  sourceName: 'Assemblée nationale - Open Data',
+  fetchedAt: new Date('2026-12-14T03:00:00Z'),
+};
+
+describe('applyMandateCorrection', () => {
+  it('écrit la décision et le type charge_de_mission dans un même batch', async () => {
+    const { db, batches } = fakeDb([
+      [mandateRow], // mandat
+      [], // décision existante
+      [{ anId: 'PA1' }], // officiel
+      [provenanceRow], // data_provenance
+    ]);
+    await applyMandateCorrection(db as never, {
+      mandateId: 'm1',
+      decision: 'mission_validee',
+      decidedBy: 'admin@example.org',
+    });
+    const [ops] = batches as unknown as {
+      table: string;
+      op: string;
+      values?: Record<string, unknown>;
+      set?: Record<string, unknown>;
+    }[][];
+    expect(ops).toHaveLength(2);
+    expect(ops[0]).toMatchObject({
+      table: 'mandate_corrections',
+      op: 'insert',
+    });
+    expect(ops[0].values).toMatchObject({
+      mandateId: 'm1',
+      decision: 'mission_validee',
+      previousType: 'ministre',
+      datasetName: 'Assemblée nationale - Open Data',
+      datasetFetchedAt: '2026-12-14',
+      endDate: null,
+    });
+    expect(ops[1]).toMatchObject({ table: 'mandates', op: 'update' });
+    expect(ops[1].set).toMatchObject({ type: 'charge_de_mission' });
+  });
+
+  it('fin_sourcee écrit end_date dans la décision et dans le mandat', async () => {
+    const { db, batches } = fakeDb([
+      [mandateRow],
+      [],
+      [{ anId: 'PA1' }],
+      [provenanceRow],
+    ]);
+    await applyMandateCorrection(db as never, {
+      mandateId: 'm1',
+      decision: 'fin_sourcee',
+      endDate: '2026-12-01',
+      sourceUrl: 'https://www.legifrance.gouv.fr/x',
+      decidedBy: 'admin@example.org',
+    });
+    const [ops] = batches as unknown as {
+      table: string;
+      values?: Record<string, unknown>;
+      set?: Record<string, unknown>;
+    }[][];
+    expect(ops[0].values).toMatchObject({
+      endDate: '2026-12-01',
+      sourceUrl: 'https://www.legifrance.gouv.fr/x',
+    });
+    expect(ops[1].set).toMatchObject({ endDate: '2026-12-01' });
+  });
+
+  it('information_fausse marque le mandat erroné sans le supprimer', async () => {
+    const { db, batches } = fakeDb([
+      [mandateRow],
+      [],
+      [{ anId: 'PA1' }],
+      [provenanceRow],
+    ]);
+    await applyMandateCorrection(db as never, {
+      mandateId: 'm1',
+      decision: 'information_fausse',
+      decidedBy: 'admin@example.org',
+    });
+    const [ops] = batches as unknown as {
+      table: string;
+      op: string;
+      set?: Record<string, unknown>;
+    }[][];
+    expect(ops[1].set).toMatchObject({ erroneous: true });
+    expect(ops.some((o) => o.op === 'delete')).toBe(false);
+  });
+
+  it('utilise la saisie quand data_provenance ne contient pas la fiche', async () => {
+    const { db, batches } = fakeDb([[mandateRow], [], [{ anId: null }], []]);
+    await applyMandateCorrection(db as never, {
+      mandateId: 'm1',
+      decision: 'information_fausse',
+      decidedBy: 'admin@example.org',
+      datasetName: 'Saisie manuelle',
+      datasetFetchedAt: '2026-12-10',
+    });
+    const [ops] = batches as unknown as {
+      values?: Record<string, unknown>;
+    }[][];
+    expect(ops[0].values).toMatchObject({
+      datasetName: 'Saisie manuelle',
+      datasetFetchedAt: '2026-12-10',
+    });
+  });
+
+  it('refuse sans provenance ni saisie, sans rien écrire', async () => {
+    const { db, batches } = fakeDb([[mandateRow], [], [{ anId: null }], []]);
+    await expect(
+      applyMandateCorrection(db as never, {
+        mandateId: 'm1',
+        decision: 'information_fausse',
+        decidedBy: 'admin@example.org',
+      }),
+    ).rejects.toThrow(/provenance absente/);
+    expect(batches).toHaveLength(0);
+  });
+
+  it('refuse un mandat qui a déjà une décision', async () => {
+    const { db, batches } = fakeDb([[mandateRow], [{ id: 'c1' }]]);
+    await expect(
+      applyMandateCorrection(db as never, {
+        mandateId: 'm1',
+        decision: 'information_fausse',
+        decidedBy: 'admin@example.org',
+      }),
+    ).rejects.toThrow(/déjà corrigé/);
+    expect(batches).toHaveLength(0);
+  });
+});
+
+describe('loadCorrectionGuards', () => {
+  it('renvoie une map vide sans décision', async () => {
+    const { db } = fakeDb([[]]);
+    const guards = await loadCorrectionGuards(db as never);
+    expect(guards.size).toBe(0);
+  });
+
+  it('regroupe par élu : mandats exclus et clés source (type antérieur)', async () => {
+    const { db } = fakeDb([
+      [{ mandateId: 'm1', previousType: 'ministre' }],
+      [{ id: 'm1', officialId: 'o1', startDate: '2026-10-16' }],
+    ]);
+    const guards = await loadCorrectionGuards(db as never);
+    const guard = guards.get('o1')!;
+    expect([...guard.excludedMandateIds]).toEqual(['m1']);
+    expect([...guard.sourceKeys]).toEqual(['ministre|2026-10-16']);
   });
 });

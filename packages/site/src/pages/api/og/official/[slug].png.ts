@@ -7,6 +7,9 @@
  * Référencée comme `og:image` par `pages/elus/[slug]/index.astro`, comme
  * `thumbnail_url` par `/api/oembed`, et montrée en exemple sur `/integrer`.
  * Rendu via `lib/og.ts` ; cache CDN 24 h, stale 7 jours.
+ *
+ * Mandats (#487) : les mandats `erroneous` (information fausse) sont exclus ; les
+ * `charge_de_mission` (mission validée) ne sont pas des membres du Gouvernement.
  */
 import type { APIRoute } from 'astro';
 import { getDb } from '../../../../lib/db.js';

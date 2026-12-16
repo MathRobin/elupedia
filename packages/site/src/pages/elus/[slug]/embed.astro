@@ -7,6 +7,9 @@
  * date de début, avec un lien vers la fiche complète. Utilisée par /integrer
  * et par la réponse oEmbed (/api/oembed). Les noms `row`, `startFormatted` et
  * `profileUrl` sont vérifiés par tests/embed-card.test.js.
+ *
+ * Mandats (#487) : les mandats `erroneous` (information fausse) sont exclus ; les
+ * `charge_de_mission` (mission validée) ne sont pas des membres du Gouvernement.
  */
 import { getDb } from '../../../lib/db.js';
 import { officials, mandates, mandateTypeLabel, pickPrimaryMandate } from '@elupedia/shared';
