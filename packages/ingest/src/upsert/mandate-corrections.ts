@@ -34,7 +34,7 @@
  * - `fin_sourcee` refuse de remplacer une fin existante différente sans
  *   `overwriteEndDate` ; avec, la fin précédente est consignée dans la note.
  * - La décision n'est jamais prise par l'ingestion : `applyMandateCorrection` est
- *   appelée par l'administration (ticket #484, à venir) ou à la main.
+ *   appelée par la page admin /gouvernement (#484) ou à la main.
  */
 import { type NeonHttpDatabase } from 'drizzle-orm/neon-http';
 import { and, eq, inArray } from 'drizzle-orm';

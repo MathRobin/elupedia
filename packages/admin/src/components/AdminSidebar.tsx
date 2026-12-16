@@ -37,7 +37,10 @@ const navItems = [
   },
   {
     label: 'Modération',
-    children: [{ label: 'Queue de modération', href: '/moderation' }],
+    children: [
+      { label: 'Queue de modération', href: '/moderation' },
+      { label: 'Mandats gouvernementaux', href: '/gouvernement' },
+    ],
   },
   {
     label: 'Présidentielle 2027',
