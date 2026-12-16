@@ -46,8 +46,14 @@ export const campaignAccounts = pgTable('campaign_accounts', {
   partyContributionsDeclared: integer('party_contributions_declared'),
   partyContributionsRetained: integer('party_contributions_retained'),
   reimbursement: integer('reimbursement'),
-  // Code de décision CNCCFP : A (approuvé), AR (approuvé après
-  // réformation), R (rejeté), DD (non déposé). Libellés côté site.
+  // Code de décision CNCCFP, légende du rapport d'activité 2023 (p. 64) :
+  // A (approbation), AR (approbation après réformation), R (rejet),
+  // HD (dépôt hors délai), AD (absence de dépôt), AM (approbation avec
+  // modulation), ARM (approbation après réformation avec modulation),
+  // ARR (approbation avec réduction du remboursement), ARRR (approbation
+  // après réformation avec réduction du remboursement). Présents en base
+  // sans définition sourcée : ARRM, ARRRM, DD. Libellés côté site
+  // (lib/campaign-decisions.ts).
   decision: varchar('decision', { length: 10 }).notNull(),
   updatedAt: timestamp('updated_at', { withTimezone: true })
     .defaultNow()

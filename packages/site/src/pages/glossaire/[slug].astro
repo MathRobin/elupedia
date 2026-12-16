@@ -6,8 +6,10 @@
  * la définition, les sections détaillées, les termes liés et un JSON-LD
  * DefinedTerm. Deux blocs sont conditionnels : les exemples chiffrés
  * (GlossaryExampleCard, termes électoraux seulement) et les sources officielles
- * (organes parlementaires). Une entrée sans l'un ni l'autre n'affiche pas le
- * titre correspondant.
+ * (organes parlementaires, statuts de financement de campagne). Une entrée sans
+ * l'un ni l'autre n'affiche pas le titre correspondant. Une section peut porter
+ * une `id` (ancre `#id` pour les liens depuis la fiche élu) et ses `sources`,
+ * affichées sous ses paragraphes.
  */
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import GlossaryExampleCard from '../../components/GlossaryExampleCard.astro';
@@ -76,13 +78,24 @@ const definedTermJsonLd = {
     <p class="mt-4 text-lg text-slate-600 dark:text-slate-400">{entry.intro}</p>
 
     {entry.sections.map((section) => (
-      <section class="mt-8">
+      <section id={section.id} class="mt-8 scroll-mt-20">
         <h2 class="text-xl font-semibold text-slate-900 dark:text-white">{section.heading}</h2>
         <div class="mt-3 space-y-3">
           {section.paragraphs.map((p) => (
             <p class="text-slate-700 dark:text-slate-300 leading-relaxed">{p}</p>
           ))}
         </div>
+        {section.sources && (
+          <p class="mt-3 text-sm text-slate-500 dark:text-slate-400">
+            Source{section.sources.length > 1 ? 's' : ''} :{' '}
+            {section.sources.map((source, i) => (
+              <>
+                {i > 0 && ' · '}
+                <a href={source.url} target="_blank" rel="noopener noreferrer" class="text-indigo-600 hover:text-indigo-700 underline dark:text-indigo-400">{source.name}</a>
+              </>
+            ))}
+          </p>
+        )}
       </section>
     ))}
   </div>

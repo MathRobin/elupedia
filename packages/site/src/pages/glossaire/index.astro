@@ -6,7 +6,8 @@
  * Page statique prérendue au build. Les entrées viennent de
  * lib/glossary.ts (pas de base de données) ; la liste filtrable est rendue par
  * le composant React GlossaryList. Expose un JSON-LD DefinedTermSet listant
- * tous les termes pour le référencement.
+ * tous les termes pour le référencement. Trois catégories : termes électoraux,
+ * organes parlementaires, financement de campagne (statuts CNCCFP).
  */
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import GlossaryList from '../../components/GlossaryList';
@@ -35,7 +36,7 @@ const definedTermSetJsonLd = {
   '@type': 'DefinedTermSet',
   name: 'Glossaire — Elupedia',
   description:
-    "Définitions des mécanismes électoraux français peu connus (panachage, prime majoritaire, triangulaires, communes nouvelles...) et des organes parlementaires (commissions, missions, délégations, groupes).",
+    "Définitions des mécanismes électoraux français peu connus (panachage, prime majoritaire, triangulaires, communes nouvelles...), des organes parlementaires (commissions, missions, délégations, groupes) et des codes de décision de la CNCCFP sur les comptes de campagne.",
   url: 'https://www.elupedia.fr/glossaire',
   hasDefinedTerm: entries.map((e) => ({
     '@type': 'DefinedTerm',
@@ -48,7 +49,7 @@ const definedTermSetJsonLd = {
 
 <BaseLayout
   title="Glossaire"
-  description="Comprendre les mécanismes électoraux français peu connus — panachage, prime majoritaire, triangulaires, communes nouvelles, secteurs PLM — et les organes parlementaires : commissions, missions, délégations, groupes."
+  description="Comprendre les mécanismes électoraux français peu connus — panachage, prime majoritaire, triangulaires, communes nouvelles, secteurs PLM —, les organes parlementaires (commissions, missions, délégations, groupes) et les décisions de la CNCCFP sur les comptes de campagne."
   jsonLd={breadcrumbJsonLd}
 >
   <Fragment slot="head">
@@ -69,6 +70,11 @@ const definedTermSetJsonLd = {
       La catégorie « Organes parlementaires » explique les commissions, missions,
       délégations et groupes : leur rôle, qui peut en être membre, leur durée et
       leurs sources officielles.
+    </p>
+    <p class="mt-3 text-lg text-slate-600 dark:text-slate-400">
+      La catégorie « Financement de campagne » explique les codes de décision de la
+      CNCCFP sur les comptes de campagne : approbation, réformation, rejet, dépôt hors
+      délai, absence de dépôt et réductions du remboursement.
     </p>
   </div>
 

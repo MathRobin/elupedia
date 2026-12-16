@@ -5,11 +5,14 @@
  * `sitemap-static.xml.ts` (une URL par entrée) et les fiches élus / commissions
  * (lien depuis le type d'organe, voir `committeeTypeGlossarySlug`).
  *
- * Deux familles d'entrées :
+ * Trois familles d'entrées :
  * - termes électoraux : exactement deux exemples réels et sourcés (`examples`),
  *   ce que le type impose via un tuple ;
  * - organes parlementaires (catégorie « Organes parlementaires ») : pas
- *   d'exemples chiffrés, `examples` absent, et `sources` (textes officiels).
+ *   d'exemples chiffrés, `examples` absent, et `sources` (textes officiels) ;
+ * - statuts de financement de campagne (catégorie « Financement de campagne ») :
+ *   pas d'exemples, une section par statut avec une `id` (ancre) reprise par
+ *   `lib/campaign-decisions.ts`, et `sources` (CNCCFP, Code électoral).
  *
  * `related` référence d'autres `slug` du glossaire : à maintenir à la main,
  * rien ne vérifie leur existence (sauf le test `glossary.test.ts`).
@@ -40,10 +43,17 @@ export interface GlossaryExample {
   sourceUrl: string;
 }
 
-/** Sous-partie de l'explication longue d'une entrée. */
+/**
+ * Sous-partie de l'explication longue d'une entrée. `id` optionnel : ancre
+ * stable (`#id`) pour un lien direct depuis une autre page (ex. statuts de
+ * financement de campagne, voir `campaign-decisions.ts`).
+ */
 export interface GlossarySection {
+  id?: string;
   heading: string;
   paragraphs: string[];
+  /** Sources propres à la section, affichées sous ses paragraphes. */
+  sources?: GlossarySource[];
 }
 
 /** Texte officiel cité en bas de page (Constitution, règlement, ordonnance). */
@@ -111,6 +121,39 @@ const SOURCE_REGLEMENT_AN = {
 const SOURCE_REGLEMENT_SENAT = {
   name: 'Règlement du Sénat et Instruction générale du Bureau',
   url: 'https://www.senat.fr/reglement/reglement.pdf',
+};
+/** Rapport d'activité 2023 de la CNCCFP (texte relu sur le PDF). */
+const RA2023_URL = 'https://www.vie-publique.fr/files/rapport/pdf/294652.pdf';
+/** Rapport d'activité 2021 de la CNCCFP. */
+const RA2021_URL =
+  'https://cnccfp.fr/wp-content/uploads/2022/06/cnccfp-rapport_d_activite_2021.pdf';
+const RA2023_LEGENDE = {
+  name: "CNCCFP, rapport d'activité 2023, p. 64 : légende des codes de décision",
+  url: RA2023_URL,
+};
+const RA2023_SAISINES = {
+  name: "CNCCFP, rapport d'activité 2023 : section « Les saisines du juge de l'élection par la Commission »",
+  url: RA2023_URL,
+};
+const RA2023_REMBOURSEMENT = {
+  name: "CNCCFP, rapport d'activité 2023 : section « La diminution du montant du remboursement »",
+  url: RA2023_URL,
+};
+const RA2023_DEPOT = {
+  name: "CNCCFP, rapport d'activité 2023 : section « a. Les comptes déposés » (sénatoriales 2023) et tableau des élections partielles, p. 64",
+  url: RA2023_URL,
+};
+const RA2023_CONCLUSION = {
+  name: "CNCCFP, rapport d'activité 2023, conclusion, p. 130 : réduction du remboursement",
+  url: RA2023_URL,
+};
+const RA2021_INTRO = {
+  name: "CNCCFP, rapport d'activité 2021, introduction, p. 14 (article L. 52-15 cité)",
+  url: RA2021_URL,
+};
+const SOURCE_CODE_ELECTORAL = {
+  name: 'Code électoral (Légifrance) : articles L. 52-11-1, L. 52-15 et L.O. 136-1',
+  url: 'https://www.legifrance.gouv.fr/codes/texte_lc/LEGITEXT000006070239/',
 };
 
 export const glossaryEntries: GlossaryEntry[] = [
@@ -923,6 +966,113 @@ export const glossaryEntries: GlossaryEntry[] = [
       SOURCE_REGLEMENT_SENAT,
     ],
     related: ['commission-permanente'],
+  },
+  {
+    slug: 'statuts-financement-campagne',
+    term: 'Statuts des comptes de campagne',
+    category: 'Financement de campagne',
+    shortDefinition:
+      'Ce que signifie chaque code de décision de la CNCCFP sur un compte de campagne : approbation, réformation, rejet, dépôt hors délai, absence de dépôt, modulation et réduction du remboursement.',
+    intro:
+      "En application de l'article L. 52-12 du code électoral, les candidats établissent un compte de campagne. La CNCCFP l'examine et rend une décision. Élupedia affiche le code de cette décision sur la fiche de l'élu. Cette page donne la signification de chaque code, d'après la légende publiée par la CNCCFP.",
+    sections: [
+      {
+        id: 'approuve',
+        heading: 'Approuvé (A)',
+        paragraphs: [
+          'Code A : approbation. La CNCCFP a approuvé le compte de campagne.',
+        ],
+        sources: [RA2023_LEGENDE],
+      },
+      {
+        id: 'approuve-apres-reformation',
+        heading: 'Approuvé après réformation (AR)',
+        paragraphs: [
+          'Code AR : approbation après réformation.',
+          "L'article L. 52-15 du code électoral prévoit que la Commission « approuve et, après procédure contradictoire, rejette ou réforme les comptes de campagne ».",
+        ],
+        sources: [RA2023_LEGENDE, RA2021_INTRO],
+      },
+      {
+        id: 'rejete',
+        heading: 'Rejeté (R)',
+        paragraphs: [
+          'Code R : rejet. La CNCCFP a rejeté le compte de campagne.',
+          "Lorsque la Commission rejette un compte de campagne, elle est tenue de saisir le juge de l'élection. Pour les élections législatives, ce juge est le Conseil constitutionnel, en application des articles L. 52-15 et L.O. 136-1 du code électoral.",
+        ],
+        sources: [RA2023_LEGENDE, RA2023_SAISINES, SOURCE_CODE_ELECTORAL],
+      },
+      {
+        id: 'depot-hors-delai',
+        heading: 'Dépôt hors délai (HD)',
+        paragraphs: [
+          'Code HD : dépôt hors délai. Le compte a été déposé après le délai prescrit.',
+          "Lorsque la Commission constate un dépôt hors délai, elle est tenue de saisir le juge de l'élection.",
+        ],
+        sources: [RA2023_LEGENDE, RA2023_SAISINES, SOURCE_CODE_ELECTORAL],
+      },
+      {
+        id: 'absence-de-depot',
+        heading: 'Absence de dépôt (AD)',
+        paragraphs: [
+          "Code AD : absence de dépôt. Le compte de campagne n'a pas été déposé auprès de la CNCCFP.",
+          "Le rapport distingue ce code des candidats dispensés de dépôt, qui figurent dans une colonne distincte de la légende (élections partielles 2023, p. 64). Selon le rapport 2023, les candidats ayant recueilli moins de 1 % des suffrages exprimés et n'ayant pas perçu de don étaient dispensés de dépôt (sénatoriales 2023).",
+          "Pour un candidat tenu de déposer, le constat d'absence de dépôt oblige la Commission à saisir le juge de l'élection.",
+        ],
+        sources: [
+          RA2023_LEGENDE,
+          RA2023_DEPOT,
+          RA2023_SAISINES,
+          SOURCE_CODE_ELECTORAL,
+        ],
+      },
+      {
+        id: 'approuve-avec-modulation',
+        heading: 'Approuvé avec modulation (AM)',
+        paragraphs: [
+          "Code AM : approbation avec modulation. La CNCCFP a approuvé le compte et modulé le remboursement de l'État.",
+          "La modulation réduit le remboursement forfaitaire de l'État. Elle repose sur l'article L. 52-11-1 du code électoral. Le rapport 2023 indique que, lorsqu'un manquement pourrait justifier le rejet du compte, la Commission peut se limiter à réduire le remboursement si l'irrégularité n'est pas significative.",
+        ],
+        sources: [RA2023_LEGENDE, RA2023_REMBOURSEMENT],
+      },
+      {
+        id: 'approuve-apres-reformation-avec-modulation',
+        heading: 'Approuvé après réformation avec modulation (ARM)',
+        paragraphs: [
+          "Code ARM : approbation après réformation avec modulation. La CNCCFP a réformé le compte, puis l'a approuvé avec modulation du remboursement de l'État.",
+          "La modulation repose sur l'article L. 52-11-1 du code électoral (voir le statut Approuvé avec modulation).",
+        ],
+        sources: [RA2023_LEGENDE, RA2023_REMBOURSEMENT],
+      },
+      {
+        id: 'approuve-avec-reduction-remboursement',
+        heading: 'Approuvé avec réduction du remboursement (ARR)',
+        paragraphs: [
+          "Code ARR : approbation avec réduction du remboursement. Le compte est approuvé et le remboursement de l'État est réduit.",
+          "Le rapport 2023 indique que, lorsque les irrégularités ne conduisent pas au rejet du compte, l'article L. 52-11-1 du code électoral permet à la Commission de réduire le montant du remboursement forfaitaire, en fonction de leur nombre et de leur gravité.",
+        ],
+        sources: [RA2023_LEGENDE, RA2023_CONCLUSION],
+      },
+      {
+        id: 'approuve-apres-reformation-reduction-remboursement',
+        heading:
+          'Approuvé après réformation avec réduction du remboursement (ARRR)',
+        paragraphs: [
+          "Code ARRR : approbation après réformation avec réduction du remboursement. Le compte a été réformé puis approuvé, et le remboursement de l'État est réduit.",
+          "Le rapport 2023 indique que, lorsque les irrégularités ne conduisent pas au rejet du compte, l'article L. 52-11-1 du code électoral permet à la Commission de réduire le montant du remboursement forfaitaire, en fonction de leur nombre et de leur gravité.",
+        ],
+        sources: [RA2023_LEGENDE, RA2023_CONCLUSION],
+      },
+    ],
+    sources: [
+      RA2023_LEGENDE,
+      RA2023_SAISINES,
+      RA2023_REMBOURSEMENT,
+      RA2023_DEPOT,
+      RA2023_CONCLUSION,
+      RA2021_INTRO,
+      SOURCE_CODE_ELECTORAL,
+    ],
   },
 ];
 
