@@ -31,6 +31,8 @@
  * Pièges :
  * - Le jeu de dates est au format `AAAA-MM-JJ` ; `data_provenance.fetched_at` est
  *   un timestamp converti en date UTC.
+ * - `fin_sourcee` refuse de remplacer une fin existante différente sans
+ *   `overwriteEndDate` ; avec, la fin précédente est consignée dans la note.
  * - La décision n'est jamais prise par l'ingestion : `applyMandateCorrection` est
  *   appelée par l'administration (ticket #484, à venir) ou à la main.
  */
@@ -65,6 +67,12 @@ export interface MandateCorrectionInput {
   /** Date de récupération du jeu de données, si `data_provenance` ne la fournit pas. */
   datasetFetchedAt?: string | null;
   note?: string | null;
+  /**
+   * Fin décidée : le mandat garde-t-il une fin existante différente ? Sans cet
+   * accord explicite, `fin_sourcee` est refusé ; avec, la fin précédente est
+   * consignée dans la note de la décision.
+   */
+  overwriteEndDate?: boolean;
   /** Identifiant de l'administrateur qui décide. */
   decidedBy: string;
   decidedAt?: Date;
@@ -284,6 +292,16 @@ export async function applyMandateCorrection(
   }
 
   const errors = checkMandateCorrection(input, row);
+  if (
+    input.decision === 'fin_sourcee' &&
+    row.endDate !== null &&
+    row.endDate !== input.endDate &&
+    !input.overwriteEndDate
+  ) {
+    errors.push(
+      `le mandat a déjà une fin (${row.endDate}) ; passer overwriteEndDate pour la remplacer`,
+    );
+  }
   if (errors.length > 0) {
     throw new Error(`décision refusée : ${errors.join(' ; ')}`);
   }
@@ -307,7 +325,15 @@ export async function applyMandateCorrection(
     sourceUrl,
     datasetName: dataset.name,
     datasetFetchedAt: dataset.fetchedAt,
-    note: input.note?.trim() || null,
+    note:
+      [
+        row.endDate !== null && row.endDate !== endDate
+          ? `Fin précédente : ${row.endDate}.`
+          : null,
+        input.note?.trim() || null,
+      ]
+        .filter(Boolean)
+        .join(' ') || null,
     decidedBy: input.decidedBy.trim(),
     decidedAt,
   });

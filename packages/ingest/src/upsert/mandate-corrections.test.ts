@@ -371,3 +371,47 @@ describe('loadCorrectionGuards', () => {
     expect([...guard.sourceKeys]).toEqual(['ministre|2026-10-16']);
   });
 });
+
+describe('fin existante sur fin_sourcee', () => {
+  const closedMandate = { ...mandateRow, endDate: '2026-11-01' };
+  const input = {
+    mandateId: 'm1',
+    decision: 'fin_sourcee' as const,
+    endDate: '2026-12-01',
+    sourceUrl: 'https://www.legifrance.gouv.fr/x',
+    decidedBy: 'admin@example.org',
+  };
+
+  it('refuse de remplacer une fin existante sans overwriteEndDate', async () => {
+    const { db, batches } = fakeDb([
+      [closedMandate],
+      [],
+      [{ anId: 'PA1' }],
+      [provenanceRow],
+    ]);
+    await expect(applyMandateCorrection(db as never, input)).rejects.toThrow(
+      /déjà une fin/,
+    );
+    expect(batches).toHaveLength(0);
+  });
+
+  it('remplace avec overwriteEndDate et consigne la fin précédente dans la note', async () => {
+    const { db, batches } = fakeDb([
+      [closedMandate],
+      [],
+      [{ anId: 'PA1' }],
+      [provenanceRow],
+    ]);
+    await applyMandateCorrection(db as never, {
+      ...input,
+      overwriteEndDate: true,
+      note: 'Vérifié',
+    });
+    const [ops] = batches as unknown as {
+      values?: Record<string, unknown>;
+    }[][];
+    expect(ops[0].values).toMatchObject({
+      note: 'Fin précédente : 2026-11-01. Vérifié',
+    });
+  });
+});
