@@ -20,13 +20,13 @@ Elupedia collecte les données publiques des portails open data institutionnels 
 
 ## Sources de données
 
-| Source                                                             | Données                                                       | Licence                      |
-| ------------------------------------------------------------------ | ------------------------------------------------------------- | ---------------------------- |
-| [data.assemblee-nationale.fr](https://data.assemblee-nationale.fr) | Députés, mandats, adresses, questions, votes, collaborateurs  | Licence Ouverte 2.0          |
-| [data.senat.fr](https://data.senat.fr)                             | Sénateurs, votes, groupes, commissions, places de l'hémicycle | Licence Ouverte 2.0          |
-| [HATVP](https://www.hatvp.fr/open-data/)                           | Déclarations d'intérêts                                       | Licence Ouverte 2.0          |
-| [Parlement européen](https://data.europarl.europa.eu)              | Eurodéputés français, votes, questions, présence en séance    | CC BY 4.0                    |
-| [data.gouv.fr](https://www.data.gouv.fr)                           | Répertoire national des élus, élections                       | Voir `docs/DATA-LICENSES.md` |
+| Source                                                             | Données                                                       | Licence                                      |
+| ------------------------------------------------------------------ | ------------------------------------------------------------- | -------------------------------------------- |
+| [data.assemblee-nationale.fr](https://data.assemblee-nationale.fr) | Députés, mandats, adresses, questions, votes, collaborateurs  | Licence Ouverte 2.0                          |
+| [data.senat.fr](https://data.senat.fr)                             | Sénateurs, votes, groupes, commissions, places de l'hémicycle | Licence Ouverte 2.0                          |
+| [HATVP](https://www.hatvp.fr/open-data/)                           | Déclarations d'intérêts                                       | Licence Ouverte 2.0                          |
+| [Parlement européen](https://data.europarl.europa.eu)              | Eurodéputés français, votes, questions, présence en séance    | CC BY 4.0 (à confirmer)                      |
+| [data.gouv.fr](https://www.data.gouv.fr)                           | Répertoire national des élus, élections                       | Voir `docs/DATA-LICENSES.md` (RNE à valider) |
 
 Les autres sources (Wikidata, Google Actualités, API Adresse, OpenStreetMap, MaDaDa.fr, Bursae, etc.) sont listées dans [docs/DATA-LICENSES.md](docs/DATA-LICENSES.md), avec leurs conditions de réutilisation.
 

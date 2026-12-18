@@ -268,7 +268,6 @@ Relevé lors de la vérification des chiffres du guide (`docs/livre-guide/02-chi
 - `pages/elus/[slug]/index.astro` : requête `communeElectionRows` redondante ; type `Interest` référencé sans import (invisible pour tsc) ; `sectionDates.votes` calculé après `slice(0, 20)` ; alt/crédit de l'icône GPS incohérents.
 - `upsert/votes.ts` : législature « 17 » en dur dans l'URL AN (fonction sans appelant hors tests). La page `scrutins/[id]` la lit désormais dans l'uid du scrutin.
 - `pages/elections/[type]/[id].astro` : pour les sénatoriales, candidats filtrés par année seule (`2026-2` = `2026-1`).
-- `pages/index.astro` : la date de la présidentielle (`PRESIDENTIAL_DATE`, libellé « 18 avril 2027 ») est une constante, pas une lecture en base.
 - `layouts/BaseLayout.astro` : import `ColorSchemeScript` de Mantine inutilisé dans le layout public (vérifier `tests/admin-mantine.test.js` avant retrait).
 - `components/BallotsList.tsx` lit l'URL dès le `useState` initial (risque de mismatch d'hydratation), contrairement à `OfficialsList`.
 - `components/TimelineDrawer.tsx` : deux événements ponctuels le même jour, seul le dernier est affiché.
