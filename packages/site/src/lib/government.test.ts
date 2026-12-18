@@ -381,8 +381,9 @@ describe('contrat de la page /gouvernement et de la navigation', () => {
     expect(pageSource).not.toMatch(/<img(?![^>]*\balt=)[^>]*>/);
   });
 
-  it('affiche les initiales quand il n’y a pas de photo, sans couleur seule', () => {
-    expect(pageSource).toMatch(/officialInitials\(m\)/);
+  it('affiche une silhouette neutre quand il n’y a pas de photo (#542), décorative', () => {
+    expect(pageSource).toMatch(/<PortraitSilhouette/);
+    expect(pageSource).not.toMatch(/officialInitials\(m\)/);
     expect(pageSource).toMatch(/aria-hidden="true"/);
   });
 

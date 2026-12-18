@@ -22,7 +22,8 @@
  *   Premier ministre, l'ordre est inchangé.
  * - Photo : `s3PhotoUrl` d'abord, sinon `photoUrl` (même priorité que
  *   embed.astro). Une chaîne vide compte comme absente, pour ne jamais rendre une
- *   balise img sans source. Sans photo, la page affiche les initiales.
+ *   balise img sans source. Sans photo, la page affiche une silhouette neutre
+ *   (#542, `PortraitSilhouette`) ; `officialInitials` reste disponible.
  * - `startDate` est une colonne `date` : Drizzle la renvoie en chaîne
  *   « AAAA-MM-JJ ». `formatIsoDateFr` la formate en UTC pour éviter le décalage
  *   d'un jour selon le fuseau du serveur.

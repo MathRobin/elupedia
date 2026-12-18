@@ -522,6 +522,7 @@ Next.js 16 (webpack), Auth.js (comptes dans `users`, rôles `admin`/`moderator`)
 - **DAG** : `dagu-dags/ingest-photos.yaml` (dimanche 01:30 UTC, voir `docs/INGESTION-SCHEDULE.md`)
 - **Bucket** : `elus/pp/{officialId}.jpg`
 - **Description** : Les photos des élus sont sauvegardées sur S3 pour éviter la dépendance aux URLs sources. Le site utilise `s3_photo_url` en priorité, avec fallback sur `photo_url`.
+- **Sans photo** (#542) : un membre du gouvernement (premier ministre, ministre, secrétaire d'État) jamais parlementaire n'a ni `photo_url` ni `s3_photo_url`. Le site affiche alors une silhouette neutre décorative (`components/PortraitSilhouette.tsx`) sur la page `/gouvernement`, la fiche élu, la carte de l'annuaire et l'image OG. Les autres élus sans photo gardent leurs initiales ; l'embed affiche la silhouette pour tout élu sans photo. Aucune photo n'est collectée hors AN et Sénat : une source info.gouv.fr ou ministérielle attend une autorisation écrite (ticket #542, option b).
 
 ## Décorations
 

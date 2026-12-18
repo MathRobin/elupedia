@@ -12,8 +12,9 @@
  * Affichage : un bloc par portefeuille (`mandates.district`), le Premier
  * ministre en premier (#519), les autres portefeuilles en ordre alphabétique,
  * « Portefeuille non renseigné » en fin de page. L'introduction annonce cet ordre. Chaque
- * membre a sa photo (s3_photo_url, sinon photo_url) ou ses initiales ; photo et
- * nom mènent à la fiche élu.
+ * membre a sa photo (s3_photo_url, sinon photo_url) ou, sans photo, une
+ * silhouette neutre (`PortraitSilhouette`, #542, décorative : le nom suit) ;
+ * photo et nom mènent à la fiche élu.
  *
  * Pièges :
  * - Erreur de lecture : message « données indisponibles », distinct de l'état
@@ -48,6 +49,7 @@
  * correction portent la note, pas la couleur.
  */
 import BaseLayout from '../layouts/BaseLayout.astro';
+import PortraitSilhouette from '../components/PortraitSilhouette.tsx';
 import { getDb } from '../lib/db.js';
 import { officials, mandates, mandateCorrections, GOVERNMENT_MANDATE_TYPES } from '@elupedia/shared';
 import { and, eq, inArray } from 'drizzle-orm';
@@ -59,7 +61,6 @@ import {
   latestUpdatedAt,
   officialFullName,
   officialHref,
-  officialInitials,
   officialPhotoUrl,
   type GovernmentMandateRow,
 } from '../lib/government.js';
@@ -243,9 +244,9 @@ const breadcrumbJsonLd = {
                         ) : (
                           <span
                             aria-hidden="true"
-                            class="flex h-16 w-16 items-center justify-center rounded-full bg-slate-200 text-lg font-semibold text-slate-700 dark:bg-slate-700 dark:text-slate-200"
+                            class="flex h-16 w-16 items-center justify-center rounded-full bg-slate-200 text-slate-600 dark:bg-slate-700 dark:text-slate-300"
                           >
-                            {officialInitials(m)}
+                            <PortraitSilhouette className="h-10 w-10" />
                           </span>
                         )}
                       </a>

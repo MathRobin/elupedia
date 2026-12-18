@@ -4,7 +4,7 @@ import { test, expect } from '@playwright/test';
 // regroupés par portefeuille (une section par portefeuille, titre h2).
 // Le contenu dépend de la base (mandats en cours), donc le test accepte les
 // trois états possibles : sections, aucun mandat en cours, données indisponibles.
-// Il vérifie aussi les photos (ou initiales), le lien vers la fiche et le
+// Il vérifie aussi les photos (ou silhouette neutre), le lien vers la fiche et le
 // lien depuis la navigation principale.
 
 const MEMBRES = 'section[aria-labelledby] li';
@@ -38,7 +38,7 @@ test.describe('Page Gouvernement', () => {
     ).toBeVisible();
   });
 
-  test('chaque membre a une photo avec texte alternatif, ou des initiales', async ({
+  test('chaque membre a une photo avec texte alternatif, ou une silhouette neutre (#542)', async ({
     page,
   }) => {
     await page.goto('/gouvernement');
@@ -47,9 +47,12 @@ test.describe('Page Gouvernement', () => {
     if (nbMembres === 0)
       test.skip(true, 'Aucun mandat gouvernemental en cours en base');
 
+    // Sans photo : une silhouette SVG décorative (aria-hidden), jamais un cercle vide.
     const photos = page.locator(`${MEMBRES} img`);
-    const initiales = page.locator(`${MEMBRES} span[aria-hidden="true"]`);
-    expect((await photos.count()) + (await initiales.count())).toBe(nbMembres);
+    const silhouettes = page.locator(`${MEMBRES} span[aria-hidden="true"] svg`);
+    expect((await photos.count()) + (await silhouettes.count())).toBe(
+      nbMembres,
+    );
 
     for (let i = 0; i < (await photos.count()); i++) {
       await expect(photos.nth(i)).toHaveAttribute('alt', /\S/);

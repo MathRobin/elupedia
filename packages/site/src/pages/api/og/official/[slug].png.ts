@@ -1,6 +1,7 @@
 /**
  * `GET /api/og/official/{slug}.png` : image Open Graph d'une fiche élu —
- * photo (ou initiales), nom, libellé du mandat, circonscription/département
+ * photo (ou initiales, ou silhouette neutre pour un membre du Gouvernement sans
+ * photo, #542), nom, libellé du mandat, circonscription/département
  * et groupe politique. `slug` peut aussi être l'UUID de l'élu (fiches sans
  * slug). 404 (corps vide) si l'élu n'existe pas ou n'a aucun mandat.
  *
@@ -18,6 +19,7 @@ import { resolveRenamedOfficialSlug } from '../../../../lib/official-slug-redire
 import {
   officials,
   mandates,
+  GOVERNMENT_MANDATE_TYPES,
   MANDATE_TYPE_LABELS,
   pickPrimaryMandate,
 } from '@elupedia/shared';
@@ -114,7 +116,23 @@ export const GET: APIRoute = async ({ params }) => {
             color: '#818cf8',
           },
         },
-        `${row.firstName[0]}${row.lastName[0]}`,
+        // Membre du Gouvernement sans photo : silhouette neutre décorative (#542),
+        // même règle que la fiche ; sinon les initiales.
+        GOVERNMENT_MANDATE_TYPES.has(row.mandateType)
+          ? h(
+              'svg',
+              {
+                width: Math.round(PHOTO_SIZE * 0.6),
+                height: Math.round(PHOTO_SIZE * 0.6),
+                viewBox: '0 0 24 24',
+                fill: '#818cf8',
+              },
+              h('circle', { cx: 12, cy: 8.25, r: 4.25 }),
+              h('path', {
+                d: 'M3.5 21.5c0-4.7 3.8-8.5 8.5-8.5s8.5 3.8 8.5 8.5z',
+              }),
+            )
+          : `${row.firstName[0]}${row.lastName[0]}`,
       );
 
   const png = await renderOgImage(
