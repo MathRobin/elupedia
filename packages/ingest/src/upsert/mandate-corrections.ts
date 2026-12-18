@@ -10,7 +10,7 @@
  *   http(s) ; `end_date` du mandat est renseignée.
  * - `information_fausse` : le mandat n'a jamais existé. Exige un lien http(s)
  *   public qui permet de constater l'erreur (#513, sans exception ; la base
- *   l'impose aussi, migration 0054). La ligne n'est pas supprimée :
+ *   l'impose aussi par une contrainte CHECK dès la migration 0054, #531). La ligne n'est pas supprimée :
  *   `mandates.erroneous` passe à vrai, elle est exclue des affichages publics.
  *
  * Tables écrites : `mandate_corrections` et `mandates` (type, end_date, erroneous),

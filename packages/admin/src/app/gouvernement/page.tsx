@@ -1029,7 +1029,13 @@ function MissionsTab({ onNotice }: { onNotice: (n: Notice) => void }) {
             </Alert>
           ) : null}
           <Group justify="flex-end">
-            <Button variant="default" onClick={() => setBatchOpen(false)}>
+            <Button
+              variant="default"
+              onClick={() => {
+                setBatchSourceUrl('');
+                setBatchOpen(false);
+              }}
+            >
               Annuler
             </Button>
             <Button color="red" loading={busy} onClick={submitBatch}>
