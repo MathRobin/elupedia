@@ -186,3 +186,22 @@ describe('Intégrer et docs du site (#523)', () => {
     expect(content).toContain('/mentions-legales');
   });
 });
+
+describe("Libellé de mandat de l'élu d'exemple (#523)", () => {
+  it('construit « Député — circonscription — département », avec repli', async () => {
+    const { buildMandateLine } =
+      await import('../packages/site/src/lib/doc-examples.ts');
+    expect(buildMandateLine('4e circonscription', 'Hérault')).toBe(
+      'Député — 4e circonscription — Hérault',
+    );
+    expect(buildMandateLine('4e circonscription', null)).toBe(
+      'Député — 4e circonscription',
+    );
+    expect(buildMandateLine(null, null)).toBe('Député');
+  });
+
+  it('la page mentions légales cite la licence MIT de la disposition du Sénat', () => {
+    expect(page('mentions-legales.astro')).toContain('Kurea/visu_senat');
+    expect(page('mentions-legales.astro')).toContain('MIT');
+  });
+});

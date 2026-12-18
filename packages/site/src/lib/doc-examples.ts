@@ -32,6 +32,15 @@ const FALLBACK: DocExample = {
   mandateLine: 'Député',
 };
 
+/** Libellé de mandat de l'exemple : « Député », puis circonscription et département s'ils existent. */
+export function buildMandateLine(
+  district: string | null,
+  department: string | null,
+): string {
+  const location = [district, department].filter(Boolean).join(' — ');
+  return location ? `Député — ${location}` : 'Député';
+}
+
 let cached: DocExample | null = null;
 
 /** Renvoie l'élu d'exemple (lecture DB au premier appel, puis cache mémoire). Ne lève jamais. */
@@ -65,11 +74,10 @@ export async function getDocExample(): Promise<DocExample> {
 
     if (!row?.slug) return FALLBACK;
 
-    const location = [row.district, row.department].filter(Boolean).join(' — ');
     cached = {
       slug: row.slug,
       fullName: `${row.firstName} ${row.lastName}`,
-      mandateLine: location ? `Député — ${location}` : 'Député',
+      mandateLine: buildMandateLine(row.district, row.department),
     };
     return cached;
   } catch {
