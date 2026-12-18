@@ -114,3 +114,4 @@ export {
   type CandidateDeclaration,
   type BallotThemeMethod,
 } from './programmes.js';
+export { senateSeats, SENATE_SEAT_COUNT } from './senate-seats.js';

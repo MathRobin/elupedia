@@ -87,6 +87,11 @@ export const NATURAL_KEYS: Record<string, readonly string[]> = {
   // qui vise un mandat supprimé comme doublon bloquerait cette suppression (clé
   // étrangère sans cascade) : la paire est alors ignorée (blockingProposalCount).
   mandate_proposals: ['kind', 'mandate_id'],
+  // Place dans l'hémicycle du Sénat (#511, lot 2a) : une ligne par fiche (clé
+  // primaire official_id). Limite : si la fiche conservée a déjà une place
+  // différente, le déplacement échoue sur la clé primaire (fusion annulée pour
+  // cette paire) ; l'ingestion Sénat recalcule la place de toute façon.
+  senate_seats: ['seat_number'],
 };
 
 /** Une paire à fusionner : `kept` = fiche Sénat conservée, `dup` = fiche AN. */
