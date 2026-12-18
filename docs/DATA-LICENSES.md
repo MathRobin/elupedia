@@ -197,7 +197,7 @@ Inventaire des sources de données utilisées par Elupedia et de leurs condition
 - **URL** : https://www.data.gouv.fr
 - **Jeux de données utilisés** :
   - **Municipales 2020** : CSV des résultats par commune, tour et liste
-  - **Législatives 2022 et 2024** : CSV des résultats par circonscription, tour et candidat
+  - **Législatives 2022 et 2024** : CSV des résultats par circonscription, tour et candidat. Le code (`packages/ingest/src/sources/legislative-elections.ts`) ne lit pas data.gouv.fr directement : il interroge le miroir S3 OVH `data-pipeline-open` (agrégats du ministère). La licence de ce miroir n'est pas documentée ici
   - **Sénatoriales 2023** : CSV des résultats par département, tour et candidat/liste
 - **Statut** : active. Législatives : étape `elections` de `ingest:an` (`run-an.ts`). Sénatoriales : fichier XLSX lu par `sources/senat-elections.ts`.
 
@@ -238,7 +238,7 @@ Inventaire des sources de données utilisées par Elupedia et de leurs condition
 ### Bursae (fiche budgétaire communale)
 
 - **Éditeur** : Bursae
-- **Licence** : intégration par oEmbed — aucune donnée n'est copiée ni stockée
+- **Licence** : intégration par oEmbed — aucune donnée n'est stockée en base (cache mémoire du site seulement, 24 h)
 - **Obligations** :
   - Le contenu reste servi et affiché par Bursae dans une iframe : Elupedia n'en est pas l'éditeur
   - Attribution native via les champs `provider_name` et `provider_url` de la réponse oEmbed
@@ -306,7 +306,7 @@ Inventaire des sources de données utilisées par Elupedia et de leurs condition
 | Annuaires de groupes        | Aucune (pages publiques)                     | Oui (page source)   | Liens + nom seulement | ✅ active (mensuel)      |
 | Font Awesome                | CC BY 4.0 (icônes)                           | Oui                 | Autorisé              | ✅ active                |
 | Places du Sénat (senat.fr)  | Licence Ouverte (Etalab), validée 18/12/2026 | Oui                 | Autorisé              | ✅ active                |
-| Bursae                      | Intégration oEmbed, aucune donnée copiée     | Oui (provider_name) | N/A                   | ✅ active (site)         |
+| Bursae                      | Intégration oEmbed, rien stocké en base      | Oui (provider_name) | N/A                   | ✅ active (site)         |
 | RNE (data.gouv.fr)          | À confirmer par Mathieu (aucune section)     | À confirmer         | À confirmer           | ⚠️ à valider             |
 | Photos élus AN/Sénat        | Non trouvée (aucune licence nommée)          | Non trouvée         | Non trouvé            | ⚠️ à valider par Mathieu |
 | Sites de campagne           | Droit d'auteur                               | Oui (extrait daté)  | Courte citation       | ⏸ investigation M23T1    |
