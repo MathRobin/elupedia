@@ -634,7 +634,10 @@ describe('fetchMinistereLines (#522)', () => {
       },
     };
     const zipBuffer = buildZipBuffer([{ uid: 'PA774954', data: acteur }], []);
-    const lines = await fetchMinistereLines(mockFetch(zipBuffer));
+    const { actorCount, lines } = await fetchMinistereLines(
+      mockFetch(zipBuffer),
+    );
+    expect(actorCount).toBe(1);
     expect(lines).toEqual([
       {
         anId: 'PA774954',

@@ -5,6 +5,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   missionCandidates,
+  mixedMissionActors,
   planMissionRequalifications,
   type GovernmentMandateRow,
 } from './mission-requalification.js';
@@ -98,7 +99,7 @@ describe('missionCandidates', () => {
 });
 
 describe('planMissionRequalifications', () => {
-  it('rapproche sur (anId, date de début) et ne retient que les mandats gouvernementaux', () => {
+  it('rapproche sur (anId, date de début) et ne retient que les mandats ministre', () => {
     const plan = planMissionRequalifications(
       [
         mission('PA1', '2018-05-07', '2018-10-16'),
@@ -126,8 +127,24 @@ describe('planMissionRequalifications', () => {
         anId: 'PA2',
         startDate: '2019-01-01',
         libQualite: 'en mission',
-        reason: 'aucun mandat gouvernemental à cette date',
+        reason: 'aucun mandat ministre à cette date',
       },
+    ]);
+  });
+
+  it("ne rapproche jamais un premier ministre ni un secrétaire d'État (#522 : type ministre seul)", () => {
+    const plan = planMissionRequalifications(
+      [mission('PA1', '2018-05-07'), mission('PA2', '2018-05-07')],
+      [
+        row('m1', 'PA1', '2018-05-07', 'premier_ministre'),
+        row('m2', 'PA2', '2018-05-07', 'secretaire_etat'),
+      ],
+      new Set(),
+    );
+    expect(plan.items).toEqual([]);
+    expect(plan.skipped.map((s) => s.reason)).toEqual([
+      'aucun mandat ministre à cette date',
+      'aucun mandat ministre à cette date',
     ]);
   });
 
@@ -141,22 +158,19 @@ describe('planMissionRequalifications', () => {
     expect(plan.skipped[0].reason).toBe('mandat déjà corrigé');
   });
 
-  it('écarte un rapprochement ambigu (deux mandats à la même date)', () => {
+  it('écarte un rapprochement ambigu (deux mandats ministre à la même date)', () => {
     const plan = planMissionRequalifications(
       [mission('PA1', '2018-05-07')],
-      [
-        row('m1', 'PA1', '2018-05-07'),
-        row('m2', 'PA1', '2018-05-07', 'secretaire_etat'),
-      ],
+      [row('m1', 'PA1', '2018-05-07'), row('m2', 'PA1', '2018-05-07')],
       new Set(),
     );
     expect(plan.items).toEqual([]);
     expect(plan.skipped[0].reason).toBe(
-      'plusieurs mandats gouvernementaux à cette date',
+      'plusieurs mandats ministre à cette date',
     );
   });
 
-  it('est idempotent : sans mandat gouvernemental restant, le plan est vide', () => {
+  it('est idempotent : sans mandat ministre restant, le plan est vide', () => {
     const plan = planMissionRequalifications(
       [mission('PA1', '2018-05-07')],
       [],
@@ -164,6 +178,35 @@ describe('planMissionRequalifications', () => {
     );
     expect(plan.items).toEqual([]);
     expect(plan.candidates).toBe(1);
+  });
+});
+
+describe('mixedMissionActors', () => {
+  it("liste un acteur avec une ligne « en mission » et une ligne gouvernementale à d'autres dates", () => {
+    const mixed = mixedMissionActors([
+      mission('PA1', '2018-05-07'),
+      gov('PA1', '2019-01-01'),
+    ]);
+    expect(mixed).toEqual([
+      {
+        anId: 'PA1',
+        missionDates: ['2018-05-07'],
+        governmentDates: ['2019-01-01'],
+      },
+    ]);
+  });
+
+  it('ne liste pas un acteur dont les lignes sont toutes de même date (écartées ailleurs)', () => {
+    expect(
+      mixedMissionActors([
+        mission('PA1', '2018-05-07'),
+        gov('PA1', '2018-05-07'),
+      ]),
+    ).toEqual([]);
+  });
+
+  it('ne liste pas un acteur sans ligne gouvernementale', () => {
+    expect(mixedMissionActors([mission('PA1', '2018-05-07')])).toEqual([]);
   });
 });
 

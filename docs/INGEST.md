@@ -96,17 +96,20 @@ Les propositions sont journalisées par `ingest:an` (« Proposition de fermeture
 ```bash
 yarn --cwd packages/ingest ingest:missions:requalifier                 # dry-run (défaut), rien écrit
 yarn --cwd packages/ingest ingest:missions:requalifier --dry-run
-DATABASE_URL=<base visée> yarn --cwd packages/ingest ingest:missions:requalifier --apply
+DATABASE_URL=<base visée> yarn --cwd packages/ingest ingest:missions:requalifier --apply --decided-by <e-mail>
 # options : --expected <n> (défaut 407), --accepter-ecart, --journal <fichier>
 ```
 
-- Périmètre, recalculé à chaque exécution : ligne MINISTERE de l'AMO30 de qualité exacte « en mission », sans ligne gouvernementale à la même date de début pour le même acteur, rapprochée d'un mandat gouvernemental (`premier_ministre`, `ministre`, `secretaire_etat`) sur (`officials.an_id`, `mandates.start_date`), non déjà corrigé. Un rapprochement ambigu (deux mandats à la même date) n'est pas écrit.
+- Périmètre, recalculé à chaque exécution : ligne MINISTERE de l'AMO30 de qualité exacte « en mission », sans ligne gouvernementale à la même date de début pour le même acteur, rapprochée d'un mandat de type `ministre` (seul type visé, #522) sur (`officials.an_id`, `mandates.start_date`), non déjà corrigé. Un rapprochement ambigu (deux mandats à la même date) n'est pas écrit.
 - `--apply` écrit une décision `mission_validee` par mandat via `applyMandateCorrection` (type `charge_de_mission`, hors `/gouvernement`, pas d'`information_fausse`). Aucune autre écriture.
-- Garde-fou : `--apply` refuse un lot qui s'écarte de `--expected` de plus de 5 %, sauf `--accepter-ecart`.
+- `--apply` exige `--decided-by <e-mail>` (auteur tracé dans `mandate_corrections.decided_by`) : pas de valeur par défaut.
+- Garde-fou : `--apply` refuse un plan non vide qui s'écarte de `--expected` de plus de 5 %, sauf `--accepter-ecart`. Un plan vide sort en 0 (second passage).
+- Périmètre limité au type `ministre` (#522). Le dry-run liste aussi les acteurs ayant une ligne « en mission » et une ligne gouvernementale à d'autres dates (non écartés, pour arbitrage).
+- Codes de sortie : 0 (dry-run, apply, plan vide), 1 (garde-fou, auteur manquant, jeu AN sans acteur, erreur de lecture), 2 (une décision en erreur).
 - `DATABASE_URL` doit être passée explicitement. Le script ne charge pas le `.env` racine (il pointe vers la prod) et affiche l'hôte visé avant toute écriture.
-- Avec `--apply`, un journal JSON est écrit (`packages/ingest/.mission-requalification-journal.json`, gitignoré) : une entrée par mandat (`applied` ou `error`), plus les écartés. Code de sortie 2 si une décision a échoué.
+- Avec `--apply`, un journal JSON est écrit (`packages/ingest/.mission-requalification-journal-<horodatage>.json`, gitignoré, un fichier par run : un run ultérieur n'écrase jamais le précédent) : une entrée par mandat (`applied` ou `error`), plus les écartés. Code de sortie 2 si une décision a échoué.
 - Idempotent : après un `--apply`, le second passage ne trouve plus rien (le mandat n'est plus gouvernemental).
-- Constat du 18/12/2026, base de dev : 410 lignes « en mission » ; 409 clés distinctes (une ligne AN exactement dupliquée, acteur PA718954, début 08/03/2021) ; 408 mandats rapprochés ; 1 clé sans mandat gouvernemental en base (PA774954, début 16/10/2026, écartée). L'audit du 15/12 comptait 407 mandats : la base a un mandat rapproché de plus aujourd'hui, non identifié (l'audit n'est pas conservé dans le dépôt).
+- Constat du 18/12/2026, base de dev : 410 lignes « en mission » ; 409 clés distinctes (une ligne AN exactement dupliquée, acteur PA718954, début 08/03/2021) ; 408 mandats rapprochés ; 1 clé sans mandat gouvernemental en base (PA774954, début 16/10/2026, écartée). Les lignes AN sont identiques au snapshot stocké dans `officials.full` (ingestion du 14/12) : l'écart 407 / 408 ne vient pas d'un changement côté AN. L'audit du 15/12 n'est pas conservé dans le dépôt : le 408e mandat n'est pas identifié.
 
 ### `ingest:an:partial` — AN partielle (activité)
 

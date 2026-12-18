@@ -3,13 +3,19 @@
  *
  * Commandes :
  * - `yarn --cwd packages/ingest ingest:missions:requalifier` (ou `--dry-run`) :
- *   liste le plan, n'écrit rien ;
- * - `yarn --cwd packages/ingest ingest:missions:requalifier --apply` : écrit
- *   une décision `mission_validee` par mandat (`applyMandateCorrection`).
+ *   liste le plan et les acteurs mixtes, n'écrit rien ;
+ * - `yarn --cwd packages/ingest ingest:missions:requalifier --apply --decided-by <e-mail>` :
+ *   écrit une décision `mission_validee` par mandat (`applyMandateCorrection`).
  *
- * Options : `--expected <n>` (défaut 407, audit du 18/12/2026) ;
- * `--accepter-ecart` (lot hors tolérance de 5 % accepté) ; `--journal <fichier>`
- * (défaut `.mission-requalification-journal.json`, écrit avec `--apply` seulement).
+ * Options : `--decided-by <e-mail>` (obligatoire avec `--apply`, pas de valeur par
+ * défaut : c'est l'auteur tracé dans `mandate_corrections.decided_by`) ;
+ * `--expected <n>` (défaut 407, audit du 18/12/2026) ; `--accepter-ecart` (plan non
+ * vide hors tolérance de 5 % accepté) ; `--journal <fichier>` (défaut
+ * `.mission-requalification-journal-<horodatage>.json`, un fichier par run, écrit
+ * avec `--apply` seulement).
+ *
+ * Codes de sortie : 0 (dry-run, apply réussi, plan vide), 1 (garde-fou, auteur
+ * manquant, jeu AN vide, erreur de lecture), 2 (au moins une décision en erreur).
  *
  * DATABASE_URL doit être passée explicitement dans l'environnement de la commande.
  * Ce script ne charge PAS le `.env` racine (il pointe vers la prod). L'hôte visé
@@ -17,7 +23,10 @@
  */
 import { createDb } from '@elupedia/shared';
 import { logger } from './logger.js';
-import { runMissionRequalification } from './run-mission-requalification.js';
+import {
+  missionExitCode,
+  runMissionRequalification,
+} from './run-mission-requalification.js';
 
 const argv = process.argv.slice(2);
 const apply = argv.includes('--apply');
@@ -39,13 +48,22 @@ if (!Number.isInteger(expected) || expected < 0) {
   logger.error(`--expected invalide : ${expectedRaw}`);
   process.exit(1);
 }
+const decidedBy = valueOf('--decided-by')?.trim();
+if (apply && (!decidedBy || !decidedBy.includes('@'))) {
+  logger.error(
+    '--apply exige --decided-by <e-mail> (auteur tracé dans mandate_corrections.decided_by).',
+  );
+  process.exit(1);
+}
+// Journal horodaté par run : un run ultérieur (même vide) n'écrase jamais le précédent.
 const journalPath =
-  valueOf('--journal') ?? '.mission-requalification-journal.json';
+  valueOf('--journal') ??
+  `.mission-requalification-journal-${new Date().toISOString().replace(/[:.]/g, '-')}.json`;
 
 const databaseUrl = process.env.DATABASE_URL;
 if (!databaseUrl) {
   logger.error(
-    'DATABASE_URL non définie (passer la base de dev explicitement).',
+    'DATABASE_URL non définie (passer la base visée explicitement).',
   );
   process.exit(1);
 }
@@ -64,12 +82,14 @@ runMissionRequalification(createDb(databaseUrl), {
   apply,
   expected,
   acceptSizeDeviation: argv.includes('--accepter-ecart'),
-  decidedBy: 'ingest:missions-requalifier (#522)',
+  decidedBy,
   journalPath: apply ? journalPath : undefined,
 })
   .then((result) => {
-    const errors = result.journal.filter((j) => j.status === 'error').length;
-    process.exit(errors > 0 ? 2 : 0);
+    const code = missionExitCode(result);
+    if (code !== 0)
+      logger.error(`Décisions en erreur : code de sortie ${code}`);
+    process.exit(code);
   })
   .catch((error) => {
     logger.error(`Requalification des missions échouée : ${error}`);
