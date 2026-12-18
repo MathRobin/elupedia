@@ -128,18 +128,20 @@ silence de tête et de queue, normalise le volume (-16 LUFS) et horodate les mot
 
 ## Commandes
 
-| Commande                                            | Rôle                                                                      |
-| --------------------------------------------------- | ------------------------------------------------------------------------- |
-| `select [--dry-run]`                                | classe les scrutins récents, crée les candidats                           |
-| `script [--id <id>] [--dry-run]`                    | génère le script d'un ou des candidats                                    |
-| `voiceover generate [--id <id>] [--force]`          | voix ElevenLabs, prises synthétisées + importées                          |
-| `voiceover sheet` / `voiceover import --id <id>`    | fiche de lecture / import des prises                                      |
-| `render [--id <id>] [--force] [--silent] [--draft]` | rend la vidéo et la vignette                                              |
-| `make <id>`                                         | script → voix → rendu pour un short                                       |
-| `review [list\|approve\|reject]`                    | revue humaine                                                             |
-| `publish [--max n] [--no-comment] [--dry-run]`      | publication YouTube des shorts approuvés, puis description en commentaire |
-| `youtube-auth`                                      | autorisation OAuth YouTube, une seule fois                                |
-| `preview`                                           | Remotion Studio pour retoucher la composition                             |
+| Commande                                            | Rôle                                                                                                              |
+| --------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| `select [--dry-run]`                                | classe les scrutins récents, crée les candidats                                                                   |
+| `script [--id <id>] [--dry-run]`                    | génère le script d'un ou des candidats                                                                            |
+| `voiceover generate [--id <id>] [--force]`          | voix ElevenLabs, prises synthétisées + importées                                                                  |
+| `voiceover sheet` / `voiceover import --id <id>`    | fiche de lecture / import des prises                                                                              |
+| `render [--id <id>] [--force] [--silent] [--draft]` | rend la vidéo et la vignette                                                                                      |
+| `make <id>`                                         | script → voix → rendu pour un short                                                                               |
+| `review [list\|approve\|reject]`                    | revue humaine                                                                                                     |
+| `review auto [--max n] [--dry-run]`                 | revue automatique des brouillons (DAG `review-shorts`), approuve ou laisse en brouillon, ne rejette jamais        |
+| `publish [--max n] [--no-comment] [--dry-run]`      | publication YouTube des shorts approuvés, puis description en commentaire                                         |
+| `stats [--list] [--id] [--force] [--dry-run]`       | relevé d'audience (vues, likes, commentaires) des shorts en ligne, un point par jour (DAG `collect-shorts-stats`) |
+| `youtube-auth`                                      | autorisation OAuth YouTube, une seule fois                                                                        |
+| `preview`                                           | Remotion Studio pour retoucher la composition                                                                     |
 
 Chaque commande accepte `--help`.
 
