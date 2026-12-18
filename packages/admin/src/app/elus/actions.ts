@@ -4,10 +4,12 @@
  * Fiches élus dans l'admin : recherche par nom, lecture d'une fiche avec ses
  * mandats, et corrections manuelles limitées à des champs que l'ingestion
  * ne réécrit pas systématiquement (date de naissance, date de décès, photo,
- * fin d'un mandat). « Information fausse » sur un mandat gouvernemental en
- * cours (#514) passe par `markMandateInformationFausse` de ../gouvernement/actions.ts
- * (trace dans `mandate_corrections`, pas dans `data_provenance`). Chaque correction est tracée dans `data_provenance`
+ * fin d'un mandat). Chaque correction est tracée dans `data_provenance`
  * (source « Admin Elupedia », valeur avant/après, auteur). Réservé aux admins.
+ *
+ * « Information fausse » sur un mandat gouvernemental en cours (#514) passe par
+ * `markMandateInformationFausse` (../gouvernement/actions.ts) : trace dans
+ * `mandate_corrections`, pas dans `data_provenance`.
  *
  * Limite connue : l'ingestion reste la source de vérité ; une passe AN/Sénat
  * peut remettre une date de naissance ou une photo depuis sa source, et le

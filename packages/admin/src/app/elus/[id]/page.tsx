@@ -276,7 +276,10 @@ export default function OfficialPage() {
                               typeLabel:
                                 GOVERNMENT_TYPE_LABELS[m.type] ?? m.type,
                               portfolio: m.district,
-                              startDate: m.startDate,
+                              startDate: m.startDate
+                                .split('-')
+                                .reverse()
+                                .join('/'),
                             });
                           }}
                         >

@@ -2,9 +2,12 @@
  * Tests de missions.ts (règles pures de la section « Mandats en mission ») :
  * repérage d'un mandat en mission sur la fiche AN, contrôle des saisies,
  * construction et filtrage des lignes, pagination, plafond et rapport de
- * l'action groupée, cible de « Information fausse » (#514). Aucune base : les fiches AN sont des JSON d'exemple.
+ * l'action groupée, cible de « Information fausse » (#514), alignement de
+ * `INFORMATION_FAUSSE_TYPES` sur `GOVERNMENT_MANDATE_TYPES`. Aucune base :
+ * les fiches AN sont des JSON d'exemple.
  */
 import { describe, expect, it } from 'vitest';
+import { GOVERNMENT_MANDATE_TYPES } from '@elupedia/shared';
 import {
   MAX_BATCH_SIZE,
   buildMissionRows,
@@ -12,6 +15,7 @@ import {
   checkBatchIds,
   checkInformationFausseTarget,
   guard,
+  INFORMATION_FAUSSE_TYPES,
   isInformationFausseType,
   isUuid,
   userMessage,
@@ -487,6 +491,12 @@ describe('runInformationFausseBatch', () => {
 });
 
 describe('isInformationFausseType (#514)', () => {
+  it('reste aligné sur GOVERNMENT_MANDATE_TYPES de @elupedia/shared', () => {
+    expect([...INFORMATION_FAUSSE_TYPES].sort()).toEqual(
+      [...GOVERNMENT_MANDATE_TYPES].sort(),
+    );
+  });
+
   it('accepte les trois types gouvernementaux', () => {
     for (const t of ['premier_ministre', 'ministre', 'secretaire_etat']) {
       expect(isInformationFausseType(t)).toBe(true);

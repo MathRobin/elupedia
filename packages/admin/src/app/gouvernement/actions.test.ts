@@ -5,6 +5,9 @@
  * identifiant qui n'est pas un UUID, pour une sélection au-delà de 100 ids ; et
  * qu'aucune écriture ni aucune lecture de base n'a lieu dans ces cas. Vérifie
  * aussi que les erreurs techniques ne sortent pas brutes vers le client.
+ * `markMandateInformationFausse` (#514) : refus (UUID, mandat introuvable, non
+ * gouvernemental, clos, déjà erroné, déjà corrigé), écriture avec l'email
+ * normalisé, jeu de données demandé si la provenance manque, revalidation.
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -376,6 +379,8 @@ describe('« Information fausse » sur un mandat gouvernemental en cours (#514)'
       state.selectResult = [mandate(over)];
       const r = await markMandateInformationFausse({ mandateId: UUID_A });
       expect(r.ok).toBe(false);
+      expect(r.message).toMatch(/mandat/);
+      expect(r.message).not.toContain('Erreur technique');
     }
     expect(state.apply).not.toHaveBeenCalled();
     expect(state.revalidated).toEqual([]);
