@@ -522,7 +522,7 @@ Next.js 16 (webpack), Auth.js (comptes dans `users`, rôles `admin`/`moderator`)
 - **DAG** : `dagu-dags/ingest-photos.yaml` (dimanche 01:30 UTC, voir `docs/INGESTION-SCHEDULE.md`)
 - **Bucket** : `elus/pp/{officialId}.jpg`
 - **Description** : Les photos des élus sont sauvegardées sur S3 pour éviter la dépendance aux URLs sources. Le site utilise `s3_photo_url` en priorité, avec fallback sur `photo_url`.
-- **Sans photo** (#542) : tout élu sans `photo_url` ni `s3_photo_url` (membres du gouvernement jamais parlementaires, maires, etc.) affiche une silhouette neutre décorative (`components/PortraitSilhouette.tsx`) sur toutes les surfaces : page `/gouvernement`, fiche élu, annuaire `/elus`, carte `scrutins/[id]` et `commissions/[slug]`, embed, image OG. Les initiales ne servent plus de repère. Aucune photo n'est collectée hors AN et Sénat : une source info.gouv.fr ou ministérielle attend une autorisation écrite (ticket #542, option b).
+- **Sans photo** (#542) : tout élu sans `photo_url` ni `s3_photo_url` (membres du gouvernement jamais parlementaires, maires, etc.) affiche une silhouette neutre décorative (`components/PortraitSilhouette.tsx`) sur toutes les surfaces : page `/gouvernement`, fiche élu, annuaire `/elus`, carte `scrutins/[id]` et `commissions/[slug]`, embed, image OG, image de partage Postiz (`scripts/generate-social-image.ts`, même forme en SVG satori). Les initiales ne servent plus de repère. Aucune photo n'est collectée hors AN et Sénat : une source info.gouv.fr ou ministérielle attend une autorisation écrite (ticket #542, option b).
 
 ## Décorations
 

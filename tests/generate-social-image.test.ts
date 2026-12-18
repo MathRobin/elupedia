@@ -98,7 +98,9 @@ describe('buildOfficialMarkup edge cases', () => {
     };
     const json = JSON.stringify(buildOfficialMarkup(minimal));
     expect(json).toContain('Jean Martin');
-    expect(json).toContain('JM');
+    // Sans photo : silhouette SVG, pas d'initiales (#542).
+    expect(json).toContain('"type":"svg"');
+    expect(json).not.toContain('"children":"JM"');
     expect(json).not.toContain('null');
   });
 });

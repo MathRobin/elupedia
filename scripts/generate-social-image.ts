@@ -226,12 +226,33 @@ export function buildOfficialMarkup(data: OfficialData) {
                         display: 'flex',
                         alignItems: 'center',
                         justifyContent: 'center',
-                        fontSize: 64,
-                        fontWeight: 700,
-                        color: '#4f46e5',
                         border: '4px solid #818cf8',
                       },
-                      children: `${data.firstName[0]}${data.lastName[0]}`,
+                      // Sans photo : silhouette neutre décorative (#542), même
+                      // forme que PortraitSilhouette et l'image OG (satori).
+                      children: [
+                        {
+                          type: 'svg',
+                          props: {
+                            width: 108,
+                            height: 108,
+                            viewBox: '0 0 24 24',
+                            fill: '#818cf8',
+                            children: [
+                              {
+                                type: 'circle',
+                                props: { cx: 12, cy: 8.25, r: 4.25 },
+                              },
+                              {
+                                type: 'path',
+                                props: {
+                                  d: 'M3.5 21.5c0-4.7 3.8-8.5 8.5-8.5s8.5 3.8 8.5 8.5z',
+                                },
+                              },
+                            ],
+                          },
+                        },
+                      ],
                     },
                   },
               {
