@@ -13,6 +13,7 @@
     "ingest:senat": "tsx --env-file-if-exists=../../.env src/main-senat.ts",
     "ingest:senat:candidacies": "tsx --env-file-if-exists=../../.env src/main-senat-candidacies.ts",
     "ingest:senat:resultats": "tsx --env-file-if-exists=../../.env src/main-senat-resultats.ts",
+    "ingest:senat:seats": "tsx src/main-senat-seats.ts",
     "ingest:senat:restore-an-full": "tsx --env-file-if-exists=../../.env src/main-an-full-restore.ts",
     "ingest:europe": "tsx --env-file-if-exists=../../.env src/main-europe.ts",
     "ingest:europe:history": "tsx --env-file-if-exists=../../.env src/main-europe-history.ts",

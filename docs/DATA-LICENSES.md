@@ -47,6 +47,14 @@ Inventaire des sources de données utilisées par Elupedia et de leurs condition
   - **Adresses/contacts** : API JSON (coordonnées)
   - **Historique électoral** : API JSON (résultats par sénateur)
 
+### Places des sénateurs dans l'hémicycle (senat.fr, #511)
+
+- **Éditeur** : Sénat
+- **Fichier** : https://www.senat.fr/api-senat/senateurs.json (champ `siege`)
+- **Licence** : à confirmer. Le jeu data.gouv « Les Sénateurs » (producteur Sénat) est publié sous « Licence Ouverte / Open Licence » ; l'endpoint `senat.fr/api-senat/senateurs.json` ne porte pas de mention de licence lisible. data.senat.fr n'était pas joignable au moment du relevé.
+- **Base légale RGPD** : hypothèse de travail, mission d'intérêt public (art. 6.1.e), place liée au mandat. Pas d'avis juridique. À présenter à Mathieu.
+- **Statut** : ingestion écrite, non activée (commande manuelle seulement).
+
 ### Photos des élus (Assemblée nationale et Sénat)
 
 - **Éditeurs** : Assemblée nationale (photos des députés), Sénat (photos des sénateurs)
