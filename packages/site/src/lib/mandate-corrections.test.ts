@@ -133,6 +133,14 @@ describe('buildOfficialNotes', () => {
     expect(notes[2].sourceUrl).toBeNull();
   });
 
+  it('information_fausse avec source : la note expose le lien « voir la source » (#513)', () => {
+    const [note] = buildOfficialNotes([
+      { ...fausse, sourceUrl: 'https://www.info.gouv.fr/gouvernement' },
+    ]);
+    expect(note.sourceUrl).toBe('https://www.info.gouv.fr/gouvernement');
+    expect(note.text).toContain('information erronée');
+  });
+
   it('liste vide : aucune note', () => {
     expect(buildOfficialNotes([])).toEqual([]);
   });

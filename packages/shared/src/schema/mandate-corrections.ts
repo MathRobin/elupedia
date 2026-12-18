@@ -12,6 +12,12 @@
  *   existé. La ligne `mandates` n'est pas supprimée : elle est marquée
  *   `erroneous` et exclue des affichages publics.
  *
+ * Source de `information_fausse` (#513) : la décision retire un mandat de
+ * l'affichage, la note publique est sa seule trace ; le lecteur doit pouvoir la
+ * vérifier. `source_url` (http/https) est donc obligatoire, sans exception : la
+ * contrainte `mandate_corrections_information_fausse_source_check` le garantit
+ * (migration 0054).
+ *
  * `previous_type` : type du mandat au moment de la décision (snapshot). Sert à
  * l'ingestion, qui reconnaît la ligne source corrigée (type publié + date de
  * début) même après un changement de type.
@@ -80,6 +86,10 @@ export const mandateCorrections = pgTable(
     check(
       'mandate_corrections_fin_sourcee_check',
       sql`${table.decision} <> 'fin_sourcee' or (${table.endDate} is not null and ${table.sourceUrl} is not null)`,
+    ),
+    check(
+      'mandate_corrections_information_fausse_source_check',
+      sql`${table.decision} <> 'information_fausse' or ${table.sourceUrl} is not null`,
     ),
     check(
       'mandate_corrections_source_url_check',

@@ -8,8 +8,10 @@
  *   Refusé pour un mandat qui n'est pas gouvernemental.
  * - `fin_sourcee` : la mission a une fin. Exige une date de fin et un lien
  *   http(s) ; `end_date` du mandat est renseignée.
- * - `information_fausse` : le mandat n'a jamais existé. La ligne n'est pas
- *   supprimée : `mandates.erroneous` passe à vrai, elle est exclue des affichages publics.
+ * - `information_fausse` : le mandat n'a jamais existé. Exige un lien http(s)
+ *   public qui permet de constater l'erreur (#513, sans exception ; la base
+ *   l'impose aussi par une contrainte CHECK dès la migration 0054, #531). La ligne n'est pas supprimée :
+ *   `mandates.erroneous` passe à vrai, elle est exclue des affichages publics.
  *
  * Tables écrites : `mandate_corrections` et `mandates` (type, end_date, erroneous),
  * dans un même `db.batch` (une seule transaction côté Neon HTTP).
@@ -49,6 +51,10 @@ import {
 } from '@elupedia/shared';
 import type { ExistingMandate, SourceMandate } from './mandate-match.js';
 
+/** Message de refus d'une `information_fausse` sans lien (#513). */
+export const INFORMATION_FAUSSE_SOURCE_MESSAGE =
+  'information_fausse exige un lien http(s) public qui permet de constater l’erreur (par exemple la liste officielle du Gouvernement)';
+
 /** Type Elupedia d'un chargé de mission (décision `mission_validee`). */
 export const CHARGE_DE_MISSION_TYPE = 'charge_de_mission';
 
@@ -60,7 +66,7 @@ export interface MandateCorrectionInput {
   decision: MandateCorrectionDecision;
   /** Date de fin (décision `fin_sourcee`), au format `AAAA-MM-JJ`. */
   endDate?: string | null;
-  /** Lien http(s) vers la source de la décision. Obligatoire pour `fin_sourcee`. */
+  /** Lien http(s) vers la source de la décision. Obligatoire pour `fin_sourcee` et `information_fausse`. */
   sourceUrl?: string | null;
   /** Nom du jeu de données, si `data_provenance` ne le fournit pas. */
   datasetName?: string | null;
@@ -120,6 +126,9 @@ export function checkMandateCorrection(
     if (sourceUrl === null) {
       errors.push('fin_sourcee exige un lien http(s) vers la source');
     }
+  }
+  if (input.decision === 'information_fausse' && sourceUrl === null) {
+    errors.push(INFORMATION_FAUSSE_SOURCE_MESSAGE);
   }
   if (
     input.decision === 'mission_validee' &&

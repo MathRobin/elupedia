@@ -12,9 +12,10 @@
  * le JSON-LD Person et la chronologie.
  *
  * Pièges :
- * - La date de naissance n'est ni lue, ni affichée, ni émise (JSON-LD,
- *   chronologie, âge) : décision de masquage RGPD (revue de la PR #434). Elle
- *   reste en base et dans l'admin. Ne pas la réintroduire sur le site public.
+ * - La date et le lieu de naissance ne sont ni lus, ni affichés, ni émis
+ *   (JSON-LD, chronologie, âge) : décision de masquage RGPD (revue de la PR
+ *   #434, lieu de naissance retiré du JSON-LD par #523). Ils restent en base
+ *   et dans l'admin. Ne pas les réintroduire sur le site public.
  * - `deputy` désigne l'élu quel que soit son mandat (député, sénateur, maire…),
  *   de même que le préfixe `deputyXxx` des jeux de données. Ces noms sont
  *   vérifiés tels quels par tests/site-deputy-page.test.js, ne pas renommer.
@@ -913,9 +914,9 @@ const metaDescription = [
 
 const personUrl = `https://www.elupedia.fr/elus/${deputy.slug ?? deputy.id}`;
 
-// --- Civilité et lieu de naissance, lus dans le JSON brut de la source -----
+// --- Civilité, lue dans le JSON brut de la source -------------------------
 // `officials.full` est le document source tel quel : chemin
-// acteur.etatCivil.ident.civ / infoNaissance pour l'open data AN, champ
+// acteur.etatCivil.ident.civ pour l'open data AN, champ
 // « Qualite » pour le RNE et le Sénat. Chargé à part : la colonne est lourde.
 const [officialFullRow] = await db
   .select({ full: officials.full })
@@ -929,9 +930,6 @@ const civility = (
 const honorificPrefix = (civility?.civ as string)
   ?? (officialFullJson?.Qualite as string)
   ?? null;
-const birthPlace = (
-  (officialFullJson?.acteur as Record<string, unknown>)?.etatCivil as Record<string, unknown>
-)?.infoNaissance as Record<string, unknown> | undefined;
 const gender = honorificPrefix === 'Mme' ? 'Female'
   : honorificPrefix === 'M.' ? 'Male'
   : undefined;
@@ -1001,19 +999,6 @@ const personJsonLd: Record<string, unknown> = {
   nationality: { '@type': 'Country', name: 'France' },
   knowsLanguage: 'fr',
   ...(photo && { image: { '@type': 'ImageObject', url: photo, contentUrl: photo } }),
-  ...(typeof birthPlace?.villeNais === 'string' && birthPlace.villeNais && {
-    birthPlace: {
-      '@type': 'Place',
-      name: birthPlace.villeNais,
-      ...(typeof birthPlace.depNais === 'string' && birthPlace.depNais && {
-        address: {
-          '@type': 'PostalAddress',
-          addressRegion: birthPlace.depNais,
-          addressCountry: typeof birthPlace.paysNais === 'string' && birthPlace.paysNais ? birthPlace.paysNais : 'France',
-        },
-      }),
-    },
-  }),
   ...(deputy.deathDate && { deathDate: deputy.deathDate }),
   ...(sameAs.length > 0 && { sameAs }),
   ...(worksForName && {
@@ -1148,7 +1133,7 @@ const openDataNote = deputy.mandateType === 'depute'
   : deputy.mandateType === 'senateur'
     ? 'L\'open data du Sénat est disponible depuis 2014 environ. Les mandats antérieurs peuvent être incomplets.'
     : isEurodepute
-      ? 'L\'open data du Parlement européen couvre la législature en cours (2024-2029). L\'historique des législatures antérieures n\'est pas encore ingéré.'
+      ? 'L\'open data du Parlement européen couvre la législature en cours (2024-2029). Les législatures 8 (2014-2019) et 9 (2019-2024) ne sont reprises que pour les eurodéputés français et leurs votes par appel nominal.'
       : 'Les données du Répertoire national des élus (RNE) ne couvrent que les mandats en cours.';
 
 const openDataCollabNote = 'La publication des noms des collaborateurs parlementaires est obligatoire depuis la loi pour la confiance dans la vie politique (septembre 2017).';

@@ -1,0 +1,1 @@
+ALTER TABLE "mandate_corrections" ADD CONSTRAINT "mandate_corrections_information_fausse_source_check" CHECK ("mandate_corrections"."decision" <> 'information_fausse' or "mandate_corrections"."source_url" is not null);
