@@ -9,6 +9,7 @@ import {
   SENATE_SEATS_TOTAL,
   senateSeatCoordinates,
   placeSenateVotes,
+  senateSeatsApply,
 } from './senate-layout.js';
 import { SENATE_SEAT_COUNT } from './schema/senate-seats.js';
 
@@ -21,6 +22,12 @@ describe('SENATE_LAYOUT', () => {
     expect(new Set(numbers).size).toBe(348);
     expect(Math.min(...numbers)).toBe(1);
     expect(Math.max(...numbers)).toBe(348);
+  });
+
+  it('porte le siège 16 (écrit « 15 » deux fois dans la source tierce)', () => {
+    expect(numbers.filter((n) => n === 15)).toHaveLength(1);
+    expect(numbers).toContain(16);
+    expect(SENATE_LAYOUT[1][0].slice(0, 4)).toEqual([14, 15, 16, 17]);
   });
 
   it('numérote les sièges dans l’ordre de lecture (rang, bloc, place)', () => {
@@ -109,5 +116,14 @@ describe('placeSenateVotes', () => {
     ]);
     expect(placed.size).toBe(0);
     expect(unplaced).toHaveLength(2);
+  });
+});
+
+describe('senateSeatsApply', () => {
+  it('refuse les scrutins d’avant le renouvellement de 2026, accepte ceux d’après', () => {
+    expect(senateSeatsApply('2025-10-09')).toBe(false);
+    expect(senateSeatsApply('2026-09-30')).toBe(false);
+    expect(senateSeatsApply('2026-10-01')).toBe(true);
+    expect(senateSeatsApply('2026-12-10')).toBe(true);
   });
 });

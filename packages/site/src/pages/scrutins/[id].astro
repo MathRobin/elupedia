@@ -24,7 +24,7 @@
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import { getDb } from '../../lib/db.js';
 import { isBallotId } from '../../lib/ballot-id.js';
-import { ballots, votes, officials, mandates, ballotGroupPositions, officialBallotSources, senateSeats } from '@elupedia/shared';
+import { ballots, votes, officials, mandates, ballotGroupPositions, officialBallotSources, senateSeats, senateSeatsApply } from '@elupedia/shared';
 import { eq, isNull, and, or, inArray, lte, gte } from 'drizzle-orm';
 import { DEPARTMENT_CODES } from '../../lib/department-codes.js';
 import DepartmentMapWrapper from '../../components/DepartmentMapWrapper';
@@ -78,9 +78,12 @@ const officialMap = new Map(officialRows.map((o) => [o.id, o]));
 // Sénat : le votes.seat_number est vide (le JSON de scrutin donne un `siege`
 // qui diffère de la liste courante pour ~40 % des votes, il n'est pas lu).
 // La place vient de `senate_seats` ; sans place connue, le vote n'est pas
-// placé dans l'hémicycle (compté à part), jamais déduit (#511).
+// placé dans l'hémicycle (compté à part), jamais déduit (#511). `senate_seats`
+// ne porte que les places actuelles : avant le renouvellement du 1er octobre
+// 2026 elles ne valent pas, l'hémicycle n'est alors pas dessiné.
 const isSenate = ballot.anId?.startsWith('senat-scrutin-') ?? false;
-const senateSeatRows = isSenate && officialIds.length > 0
+const senateSeatsAvailable = isSenate && senateSeatsApply(ballot.date);
+const senateSeatRows = senateSeatsAvailable && officialIds.length > 0
   ? await db.select({ officialId: senateSeats.officialId, seatNumber: senateSeats.seatNumber }).from(senateSeats).where(inArray(senateSeats.officialId, officialIds))
   : [];
 const senateSeatMap = new Map(senateSeatRows.map((r) => [r.officialId, r.seatNumber]));
@@ -309,6 +312,11 @@ const sourceUrl = isEuroparl
         <h2 class="text-lg font-semibold border-l-4 border-indigo-500 pl-3 dark:text-white">
           Hémicycle
         </h2>
+        {isSenate && !senateSeatsAvailable ? (
+          <p class="mt-4 text-sm text-slate-600 dark:text-slate-400">
+            Les places des sénateurs ne sont pas disponibles pour les scrutins d'avant le renouvellement d'octobre 2026 : l'hémicycle n'est pas dessiné. Les votes figurent dans la liste ci-dessous.
+          </p>
+        ) : (
         <div class="mt-4 max-w-2xl mx-auto">
           <HemicycleChart
             client:load
@@ -324,6 +332,7 @@ const sourceUrl = isEuroparl
             }))}
           />
         </div>
+        )}
       </section>
     )}
 

@@ -13,6 +13,7 @@ import {
   officialBallotSources,
   placeSenateVotes,
   politicalBloc,
+  senateSeatsApply,
   type BallotSourceLink,
 } from '@elupedia/shared';
 import { CHAMBER_SIZE_FALLBACK, chamberOf } from './select-candidates.js';
@@ -67,14 +68,24 @@ export type SeatVotePosition = 'for' | 'against' | 'abstain' | 'absent';
 export interface SenateSeating {
   seats: { seatNumber: number; position: SeatVotePosition }[];
   unplaced: number;
+  /**
+   * Faux pour un scrutin d'avant le renouvellement de 2026 : `senate_seats`
+   * ne porte que les places actuelles, aucun vote n'est posé.
+   */
+  available: boolean;
 }
 
 /** Pose les votes d'un scrutin du Sénat sur leurs sièges ; pur, testable. */
 export function buildSenateSeating(
   voteRows: { seatNumber: number | null; position: string }[],
+  ballotDate: string,
 ): SenateSeating {
+  if (!senateSeatsApply(ballotDate)) {
+    return { seats: [], unplaced: voteRows.length, available: false };
+  }
   const { placed, unplaced } = placeSenateVotes(voteRows);
   return {
+    available: true,
     seats: [...placed.entries()]
       .sort(([a], [b]) => a - b)
       .map(([seatNumber, v]) => ({
@@ -91,13 +102,14 @@ export function buildSenateSeating(
 export async function loadSenateSeating(
   db: NeonHttpDatabase,
   ballotId: string,
+  ballotDate: string,
 ): Promise<SenateSeating> {
   const rows = await db
     .select({ position: votes.position, seatNumber: senateSeats.seatNumber })
     .from(votes)
     .leftJoin(senateSeats, eq(senateSeats.officialId, votes.officialId))
     .where(eq(votes.ballotId, ballotId));
-  return buildSenateSeating(rows);
+  return buildSenateSeating(rows, ballotDate);
 }
 
 /**
@@ -113,7 +125,10 @@ export async function withSenateSeating(
   const ballots = await Promise.all(
     facts.ballots.map(async (b) =>
       b.chamber === 'Sénat'
-        ? { ...b, senateSeating: await loadSenateSeating(db, b.ballotId) }
+        ? {
+            ...b,
+            senateSeating: await loadSenateSeating(db, b.ballotId, b.date),
+          }
         : b,
     ),
   );
@@ -421,7 +436,7 @@ export function buildBallotFacts(input: {
     groups,
     senateSeating:
       chamber === 'senat' && input.senateVotes
-        ? buildSenateSeating(input.senateVotes)
+        ? buildSenateSeating(input.senateVotes, input.date)
         : null,
     blocs: {
       left: buildBlocFacts(groups, 'left'),

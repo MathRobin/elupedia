@@ -283,7 +283,13 @@ export const HemicycleScene: React.FC<{ ballot: BallotFacts }> = ({
           sur {ballot.counts.seats} n'ont pas pris part au vote
         </span>
       </div>
-      {senateSeating && senateSeating.unplaced > 0 ? (
+      {senateSeating && !senateSeating.available ? (
+        <div style={{ fontFamily: FONT, fontSize: 28, color: COLORS.muted }}>
+          Places des sénateurs non disponibles avant le renouvellement d'octobre
+          2026
+        </div>
+      ) : null}
+      {senateSeating?.available && senateSeating.unplaced > 0 ? (
         <div style={{ fontFamily: FONT, fontSize: 28, color: COLORS.muted }}>
           {senateSeating.unplaced} vote{senateSeating.unplaced > 1 ? 's' : ''}{' '}
           non placé{senateSeating.unplaced > 1 ? 's' : ''} (place du sénateur

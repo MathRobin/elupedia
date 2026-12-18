@@ -16,6 +16,7 @@
  * - disposition générique (`generateHemicycleSeats`) sinon (Parlement
  *   européen), où l'ordre des points suit l'ordre de `seats`.
  *
+ * La position d'un siège se lit à sa forme et à sa couleur (`SeatMark`).
  * Les viewBox de l'AN et du Sénat sont calculés une fois, à l'import, à partir
  * de leurs coordonnées ; la disposition générique partage le repère de l'AN.
  * Le Sénat est dessiné en arche (tribune en bas), l'AN en cuvette.
@@ -106,6 +107,86 @@ const PODIUM_OFFSET_Y = 2;
 const PODIUM_LABEL_OFFSET_Y = 3;
 
 type PositionedSeat = { seat: Seat; x: number; y: number };
+
+/**
+ * Marque d'un siège : la position se lit à la forme autant qu'à la couleur
+ * (point plein = pour, anneau = contre, carré = abstention, petit point =
+ * absent), pour qu'un lecteur qui ne distingue pas les couleurs lise le
+ * graphique. Mêmes formes que les vidéos (`vote-icons.tsx`) et la légende.
+ */
+function SeatMark({
+  position,
+  x,
+  y,
+  scale = 1,
+  ...handlers
+}: {
+  position: VotePosition;
+  x: number;
+  y: number;
+  /** Échelle de la forme (légende : plus grande, en pixels). */
+  scale?: number;
+} & React.SVGProps<SVGElement>) {
+  const color = POSITION_COLORS[position];
+  const events = handlers as Record<string, unknown>;
+  // Seules les marques du graphique (avec info-bulle) sont interactives ; celles de la légende non.
+  const common = events.onMouseEnter
+    ? { className: 'cursor-pointer', pointerEvents: 'all' as const }
+    : {};
+  switch (position) {
+    case 'against':
+      return (
+        <circle
+          cx={x}
+          cy={y}
+          r={SEAT_RADIUS * 0.8 * scale}
+          fill="none"
+          stroke={color}
+          strokeWidth={0.6 * scale}
+          {...common}
+          {...events}
+        />
+      );
+    case 'abstain':
+      return (
+        <rect
+          x={x - SEAT_RADIUS * 0.9 * scale}
+          y={y - SEAT_RADIUS * 0.9 * scale}
+          width={SEAT_RADIUS * 1.8 * scale}
+          height={SEAT_RADIUS * 1.8 * scale}
+          fill={color}
+          stroke="white"
+          strokeWidth={0.3 * scale}
+          {...common}
+          {...events}
+        />
+      );
+    case 'absent':
+      return (
+        <circle
+          cx={x}
+          cy={y}
+          r={SEAT_RADIUS * 0.65 * scale}
+          fill={color}
+          {...common}
+          {...events}
+        />
+      );
+    default:
+      return (
+        <circle
+          cx={x}
+          cy={y}
+          r={SEAT_RADIUS * scale}
+          fill={color}
+          stroke="white"
+          strokeWidth={0.3 * scale}
+          {...common}
+          {...events}
+        />
+      );
+  }
+}
 
 export default function HemicycleChart({ seats, chamber = 'other' }: Props) {
   // Info-bulle : siège survolé et position en pixels dans le conteneur.
@@ -251,16 +332,14 @@ export default function HemicycleChart({ seats, chamber = 'other' }: Props) {
         </text>
 
         {positioned.map(({ seat, x, y }) => (
-          <circle
+          <SeatMark
             key={seat.officialId}
-            cx={x}
-            cy={y}
-            r={SEAT_RADIUS}
-            fill={POSITION_COLORS[seat.position]}
-            stroke="white"
-            strokeWidth={0.3}
-            className="cursor-pointer"
-            onMouseEnter={(e) => handleMouseEnter(seat, x, y, e)}
+            position={seat.position}
+            x={x}
+            y={y}
+            onMouseEnter={(e: React.MouseEvent) =>
+              handleMouseEnter(seat, x, y, e)
+            }
             onMouseLeave={handleMouseLeave}
           />
         ))}
@@ -302,10 +381,9 @@ export default function HemicycleChart({ seats, chamber = 'other' }: Props) {
         {(Object.entries(POSITION_LABELS) as [VotePosition, string][]).map(
           ([position, label]) => (
             <span key={position} className="flex items-center gap-1">
-              <span
-                className="inline-block h-2.5 w-2.5 rounded-full"
-                style={{ backgroundColor: POSITION_COLORS[position] }}
-              />
+              <svg viewBox="-2 -2 4 4" className="h-3 w-3" aria-hidden="true">
+                <SeatMark position={position} x={0} y={0} scale={1.1} />
+              </svg>
               {label}
             </span>
           ),

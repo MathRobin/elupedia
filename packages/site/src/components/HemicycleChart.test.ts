@@ -25,9 +25,19 @@ const seat = (
 const html = (seats: ReturnType<typeof seat>[], chamber: 'senat' | 'other') =>
   renderToStaticMarkup(createElement(HemicycleChart, { seats, chamber }));
 
-/** Nombre de cercles remplis avec cette couleur (hors légende, en `style`). */
+/**
+ * Nombre de marques de cette couleur dans le graphique (le SVG du graphique,
+ * pas la légende, plus petite et sans `cursor-pointer`).
+ */
 const filled = (markup: string, color: string) =>
-  (markup.match(new RegExp(`<circle[^>]*fill="${color}"`, 'g')) ?? []).length;
+  (
+    markup.match(
+      new RegExp(
+        `<(?:circle|rect)[^>]*(?:fill|stroke)="${color}"[^>]*cursor-pointer`,
+        'g',
+      ),
+    ) ?? []
+  ).length;
 
 describe('HemicycleChart, Sénat', () => {
   it('dessine 348 sièges : les votes placés pleins, les autres en creux', () => {
@@ -68,9 +78,34 @@ describe('HemicycleChart, Sénat', () => {
   it('place chaque vote à des coordonnées différentes selon son siège, pas selon son sens', () => {
     const x = (markup: string) =>
       Number(/<circle cx="([-\d.]+)"[^>]*fill="#10b981"/.exec(markup)?.[1]);
+    const y = (markup: string) =>
+      Number(
+        /<circle cx="[-\d.]+" cy="([-\d.]+)"[^>]*fill="#10b981"/.exec(
+          markup,
+        )?.[1],
+      );
     const left = html([seat('a', 'for', 20)], 'senat');
     const right = html([seat('a', 'for', 320)], 'senat');
     expect(x(left)).toBeLessThan(0);
     expect(x(right)).toBeGreaterThan(0);
+    // Arche tribune en bas : les sièges sont au-dessus de la ligne y = 0 (y SVG négatif).
+    expect(y(left)).toBeLessThanOrEqual(0);
+    expect(y(right)).toBeLessThanOrEqual(0);
+  });
+
+  it('distingue les positions par la forme, pas seulement par la couleur', () => {
+    const out = html(
+      [
+        seat('a', 'for', 1),
+        seat('b', 'against', 2),
+        seat('c', 'abstain', 3),
+        seat('d', 'absent', 4),
+      ],
+      'senat',
+    );
+    // Contre : anneau (fill none, trait rouge) ; abstention : carré.
+    expect(out).toMatch(/<circle[^>]*fill="none"[^>]*stroke="#ef4444"/);
+    expect(out).toMatch(/<rect[^>]*fill="#f59e0b"/);
+    expect(out).toMatch(/<circle[^>]*fill="#10b981"/);
   });
 });

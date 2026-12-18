@@ -8,17 +8,18 @@
  * l'AN et du Parlement européen, qui reste dans `hemicycle-layout.ts`.
  *
  * Source de la table : `index.html` de https://github.com/Kurea/visu_senat
- * (licence MIT), une visualisation tierce qui charge le même
+ * (licence MIT, © son auteur ; seule la table des numéros est reprise), une visualisation tierce qui charge le même
  * `senat.fr/api-senat/senateurs.json` (champ `siege`, voir `senate_seats`).
- * Le Sénat ne publie pas de plan nominatif de la salle : cette table est
- * écrite à la main par ce tiers, elle n'est pas officielle. Seule correction
+ * Aucun plan nominatif officiel de la salle n'a été trouvé (ticket #511,
+ * journal du lot 1) : cette table est écrite à la main par ce tiers, elle
+ * n'est pas officielle. Seule correction
  * faite ici : le siège 16 (écrit « 15 » deux fois dans la source, le 16
  * manquant). Les 0 sont des emplacements sans siège (retraits de la salle),
  * qui occupent de la place dans le rang sans être dessinés.
  *
- * Contrôle (dans `senate-layout.test.ts` : structure ; contrôle de fond fait
- * à la main le 2026-12-18, non rejoué par les tests, car il lit le JSON du
- * Sénat) : avec les sièges de `senateurs.json`, l'angle moyen de chaque
+ * Contrôle (`senate-layout.test.ts` : structure et siège 16 ; contrôle de
+ * fond fait à la main le 2026-12-18, sans script dans le dépôt donc non
+ * reproductible tel quel, car il lit le JSON du Sénat) : avec les sièges de `senateurs.json`, l'angle moyen de chaque
  * groupe suit l'ordre politique attendu de gauche à droite (CRCE-K, SER,
  * Écologistes, RTLI et RDPI, RDSE, UC, LR, puis UNT à l'extrême droite),
  * avec un écart-type de 3 à 21 degrés par groupe (sur 180). Cela
@@ -29,9 +30,23 @@
  *
  * Géométrie : les rangs sont des arcs de 180° de rayon croissant (de
  * 34 à 95), les blocs d'un rang sont séparés par des allées (1 place de
- * siège, 0,7 pour les petites allées des rangs à plus de 4 blocs), de sorte
+ * siège ; rangs à plus de 4 blocs : les allées alternent 0,7 puis 1), de sorte
  * que l'écart entre sièges d'un même rang reste à peu près constant.
+ *
+ * Validité des places : `senate_seats` est un instantané des sénateurs
+ * actuels. Avant le renouvellement du 1er octobre 2026 (début des mandats
+ * issus des sénatoriales 2026), la place d'un sénateur pouvait être
+ * différente : `senateSeatsApply` n'autorise la pose des votes que pour les
+ * scrutins à partir de cette date.
  */
+
+/** Premier jour où les places de `senate_seats` valent pour un scrutin (AAAA-MM-JJ). */
+export const SENATE_SEATS_VALID_FROM = '2026-10-01';
+
+/** Les places de `senate_seats` s'appliquent-elles à un scrutin de cette date (AAAA-MM-JJ) ? */
+export function senateSeatsApply(ballotDate: string): boolean {
+  return ballotDate >= SENATE_SEATS_VALID_FROM;
+}
 
 /** Rangs du premier (près de la tribune) au dernier, chacun une liste de blocs de sièges. */
 export const SENATE_LAYOUT: readonly (readonly (readonly number[])[])[] = [
@@ -145,8 +160,9 @@ export function senateSeatCoordinates(): ReadonlyMap<number, [number, number]> {
       (rowIndex * (SENATE_MAX_RADIUS - SENATE_MIN_RADIUS)) / (rowCount - 1);
     const slots = row.reduce((sum, block) => sum + block.length, 0);
     const alleys = row.length - 1;
-    // Rangs à 4 blocs : trois allées pleines. Au-delà : les trois premières
-    // allées sont pleines puis les suivantes plus étroites.
+    // Rangs à 4 blocs : trois allées pleines. Au-delà : trois pleines en
+    // largeur totale, les autres étroites (voir le saut ci-dessous, qui
+    // alterne étroite / pleine entre les blocs).
     const alleyUnits =
       alleys === 3
         ? alleys * ALLEY_WIDTH
