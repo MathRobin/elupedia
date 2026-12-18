@@ -10,6 +10,7 @@ vi.mock('./logger.js', () => ({
   logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() },
 }));
 
+import { logger } from './logger.js';
 import { runSenatSeats, type RunSenatSeatsOptions } from './run-senat-seats.js';
 
 const senators = (n: number) =>
@@ -108,5 +109,42 @@ describe('runSenatSeats', () => {
     expect(writes[0]).toBe('delete');
     expect(writes).toContain('insert');
     expect(writes.indexOf('delete')).toBeLessThan(writes.indexOf('insert'));
+  });
+
+  it('en dry-run : un garde-fou bloquant est journalisé sans lever d’erreur ni écrire', async () => {
+    const { db, writes } = makeDb({ officials: [] });
+    await expect(
+      runSenatSeats({ dryRun: true, db, fetchFn: fetchOf(senators(348)) }),
+    ).resolves.toMatchObject({ attached: 0 });
+    expect(logger.error).toHaveBeenCalledWith(
+      expect.stringContaining('abandon sans écriture'),
+    );
+    expect(writes).toEqual([]);
+  });
+
+  it('en dry-run : un changement massif est signalé sans lever d’erreur ni écrire', async () => {
+    const current = Array.from({ length: 60 }, (_, i) => ({
+      officialId: `x${i}`,
+      seatNumber: i + 1,
+    }));
+    const { db, writes } = makeDb({ officials: linked348, current });
+    await expect(
+      runSenatSeats({ dryRun: true, db, fetchFn: fetchOf(senators(348)) }),
+    ).resolves.toMatchObject({ deleted: 60 });
+    expect(logger.warn).toHaveBeenCalledWith(
+      expect.stringContaining('suppressions'),
+    );
+    expect(writes).toEqual([]);
+  });
+
+  it('table vide : tout est inséré, rien n’est supprimé', async () => {
+    const { db, writes } = makeDb({ officials: linked348, current: [] });
+    const report = await runSenatSeats({
+      dryRun: false,
+      db,
+      fetchFn: fetchOf(senators(348)),
+    });
+    expect(report).toMatchObject({ current: 0, deleted: 0, inserted: 348 });
+    expect(writes).toEqual(['insert']);
   });
 });

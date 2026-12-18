@@ -10,6 +10,11 @@
  *   supprimée (place vidée, jamais déduite) ;
  * - un matricule sans fiche dans `officials` : compté « non rattaché », rien écrit.
  *
+ * Garde-fous exportés, appliqués par run-senat-seats.ts avant `applySenateSeats` :
+ * - `blockingProblem` : moins de MIN_ATTACHED (300) rattachements, jamais contournable ;
+ * - `largeChangeProblem` : plus de MAX_DELETE_ABSOLUTE (20) suppressions et plus de
+ *   MAX_DELETE_SHARE (10 %) des lignes actuelles, contournable par --accept-large-change.
+ *
  * Le dry-run appelle `planSenateSeats` seul : lecture, aucune écriture.
  * L'écriture n'est pas transactionnelle (driver Neon HTTP) : une exécution
  * interrompue se rattrape en la relançant.

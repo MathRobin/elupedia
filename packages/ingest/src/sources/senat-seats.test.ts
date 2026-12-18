@@ -112,6 +112,21 @@ describe('fetchSenateSeats', () => {
     expect(FETCH_TIMEOUT_MS).toBe(30_000);
   });
 
+  it('annule la requête au délai et lève une erreur', async () => {
+    // Faux fetch qui n'répond jamais et rejette à l'annulation du signal.
+    const hangingFetch = vi.fn(
+      (_url: unknown, init: RequestInit) =>
+        new Promise((_resolve, reject) => {
+          init.signal?.addEventListener('abort', () =>
+            reject(init.signal?.reason),
+          );
+        }),
+    ) as unknown as typeof fetch;
+    await expect(fetchSenateSeats(hangingFetch, 20)).rejects.toMatchObject({
+      name: 'TimeoutError',
+    });
+  });
+
   it('lève une erreur sur HTTP non 2xx', async () => {
     await expect(fetchSenateSeats(fakeFetch([], 503))).rejects.toThrow(
       /HTTP 503/,

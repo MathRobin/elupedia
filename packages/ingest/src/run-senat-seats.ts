@@ -4,6 +4,12 @@
  * (upsert/senat-seats.ts), puis l'applique sauf en dry-run. Testable sans
  * processus : pas de process.exit(), pas de parsing d'arguments.
  *
+ * Garde-fous (upsert/senat-seats.ts) : un rattachement insuffisant (moins de
+ * 300) bloque toujours l'écriture ; un changement massif (plus de 20 suppressions
+ * et plus de 10 % des lignes) est refusé sauf `acceptLargeChange`
+ * (`--accept-large-change`, renouvellement sénatorial). En dry-run, les garde-fous
+ * sont seulement journalisés, sans lever d'erreur.
+ *
  * Hors DAG : ce script n'est pas branché dans `ingest:senat` ni dans dagu-dags/
  * (branchement hebdomadaire en attente de validation, docs/INGEST.md).
  */

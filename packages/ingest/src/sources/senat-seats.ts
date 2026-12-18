@@ -128,9 +128,10 @@ export function parseSenateSeats(payload: unknown): ParsedSenatSeats {
  */
 export async function fetchSenateSeats(
   fetchFn: typeof fetch = fetch,
+  timeoutMs: number = FETCH_TIMEOUT_MS,
 ): Promise<ParsedSenatSeats> {
   const res = await fetchFn(SENATEURS_JSON_URL, {
-    signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
+    signal: AbortSignal.timeout(timeoutMs),
   });
   if (!res.ok) {
     throw new Error(`senateurs.json : HTTP ${res.status}`);
