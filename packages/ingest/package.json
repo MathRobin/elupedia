@@ -8,6 +8,7 @@
     "ingest:an": "tsx --env-file-if-exists=../../.env src/main-an.ts",
     "ingest:an:partial": "tsx --env-file-if-exists=../../.env src/main-an-partial.ts",
     "ingest:missions:requalifier": "tsx src/main-mission-requalification.ts",
+    "ingest:missions:valider-decrets": "tsx src/main-mission-validee-decrees.ts",
     "ingest:an:gov-proposals": "tsx --env-file-if-exists=../../.env src/main-an-gov-proposals.ts",
     "ingest:an:questions-history": "tsx --env-file-if-exists=../../.env src/main-an-questions-history.ts",
     "ingest:an:votes-history": "tsx --env-file-if-exists=../../.env src/main-an-votes-history.ts",

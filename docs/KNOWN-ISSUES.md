@@ -188,6 +188,11 @@ Hooks, branche `main`).
 - Une « ouverture » valide une proposition est une réouverture du mandat existant clos (`end_date` remise à vide), pas une création.
 - Acceptation d'une proposition (`decideMandateProposal`) : un batch (une transaction Neon HTTP), proposition d'abord (verrou sur la ligne), mandat ensuite gardé par la proposition acceptée avec le même `decided_at` ; un statut relu après le batch lève « déjà décidée ». Hors batch, les contrôles de lecture (autre mandat du même type déjà en cours pour une réouverture, mandat déjà corrigé, erroné) peuvent être dépassés par une décision concurrente : fenêtre de course mineure, non couverte par un test en base.
 
+## Dix mandats « information fausse » sans lien source (#535)
+
+- Ticket #535 : 10 mandats `ministre` marqués `information_fausse` avant #522 (mission existante, décret LO 144) n'ont pas de `source_url`, ce qui bloque la migration 0054 de #531 en prod. Script `ingest:missions:valider-decrets` prêt, mais la dev n'est plus dans l'état attendu (corrections déjà en `mission_validee`, ids différents) : il refuse. Reste à faire : dry-run puis `--apply` sur la prod par Mathieu, après vérification de l'état prod.
+- Dates de début Gernigon (décret du 5 novembre, autre date du 3 circulant) et Naegelen : écart entre décret et base, non tranché. `start_date` non modifiée. Seul le décret Guedj est relu sur Légifrance.
+
 ## Missions AN enregistrées comme mandats ministériels (#522)
 
 - Constat du 18/12/2026 sur la base de dev : 408 mandats gouvernementaux rapprochés d'une ligne MINISTERE « en mission » de l'AN (dont 11 ouverts). Décision de Mathieu (option A) : `mission_validee` en lot, type `charge_de_mission`. Dev : 408 décisions écrites le 18/12/2026, second dry-run à 0.
