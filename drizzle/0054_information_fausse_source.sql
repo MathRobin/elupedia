@@ -1,6 +1,1 @@
-ALTER TABLE "mandate_corrections" ADD COLUMN IF NOT EXISTS "source_absent" boolean DEFAULT false NOT NULL;--> statement-breakpoint
-UPDATE "mandate_corrections" SET "source_absent" = true, "note" = CASE WHEN "note" IS NULL OR btrim("note") = '' THEN 'Aucune source publique renseignée (décision antérieure à l''obligation de source, #513).' ELSE "note" END WHERE "decision" = 'information_fausse' AND "source_url" IS NULL;--> statement-breakpoint
-ALTER TABLE "mandate_corrections" DROP CONSTRAINT IF EXISTS "mandate_corrections_information_fausse_source_check";--> statement-breakpoint
-ALTER TABLE "mandate_corrections" ADD CONSTRAINT "mandate_corrections_information_fausse_source_check" CHECK ("mandate_corrections"."decision" <> 'information_fausse' or "mandate_corrections"."source_url" is not null or ("mandate_corrections"."source_absent" and "mandate_corrections"."note" is not null and btrim("mandate_corrections"."note") <> ''));--> statement-breakpoint
-ALTER TABLE "mandate_corrections" DROP CONSTRAINT IF EXISTS "mandate_corrections_source_absent_check";--> statement-breakpoint
-ALTER TABLE "mandate_corrections" ADD CONSTRAINT "mandate_corrections_source_absent_check" CHECK (not "mandate_corrections"."source_absent" or ("mandate_corrections"."decision" = 'information_fausse' and "mandate_corrections"."source_url" is null));
+ALTER TABLE "mandate_corrections" ADD CONSTRAINT "mandate_corrections_information_fausse_source_check" CHECK ("mandate_corrections"."decision" <> 'information_fausse' or "mandate_corrections"."source_url" is not null);

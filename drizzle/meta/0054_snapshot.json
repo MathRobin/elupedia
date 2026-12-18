@@ -1,5 +1,5 @@
 {
-  "id": "3e7bb04f-231a-46f3-ae5c-a5b9f182f97d",
+  "id": "f2ea2d55-6409-413a-bbe6-43daa1bfe3f4",
   "prevId": "c18c5569-ef70-4a7e-a4ce-e81e1f52beae",
   "version": "7",
   "dialect": "postgresql",
@@ -2142,13 +2142,6 @@
           "primaryKey": false,
           "notNull": false
         },
-        "source_absent": {
-          "name": "source_absent",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": false
-        },
         "dataset_name": {
           "name": "dataset_name",
           "type": "varchar(255)",
@@ -2230,11 +2223,7 @@
         },
         "mandate_corrections_information_fausse_source_check": {
           "name": "mandate_corrections_information_fausse_source_check",
-          "value": "\"mandate_corrections\".\"decision\" <> 'information_fausse' or \"mandate_corrections\".\"source_url\" is not null or (\"mandate_corrections\".\"source_absent\" and \"mandate_corrections\".\"note\" is not null and btrim(\"mandate_corrections\".\"note\") <> '')"
-        },
-        "mandate_corrections_source_absent_check": {
-          "name": "mandate_corrections_source_absent_check",
-          "value": "not \"mandate_corrections\".\"source_absent\" or (\"mandate_corrections\".\"decision\" = 'information_fausse' and \"mandate_corrections\".\"source_url\" is null)"
+          "value": "\"mandate_corrections\".\"decision\" <> 'information_fausse' or \"mandate_corrections\".\"source_url\" is not null"
         },
         "mandate_corrections_source_url_check": {
           "name": "mandate_corrections_source_url_check",
