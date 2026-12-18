@@ -25,9 +25,19 @@ describe('Changelog (#523)', () => {
       'Liens TikTok, YouTube et Instagram en cartes',
       'Page Gouvernement',
       'Glossaire des organes parlementaires',
+      'Présidentielle 2027 : propositions et votes par thème',
+      "Votes de l'Assemblée nationale depuis 2012",
+      'Votes du Parlement européen, législatures 8 et 9',
+      'Lieu de naissance retiré des données structurées',
     ]) {
       expect(content).toContain(title);
     }
+  });
+
+  it('dit que la revue éditoriale des pages par thème est inachevée', () => {
+    expect(content).toContain(
+      "La revue éditoriale de ces pages n'est pas terminée",
+    );
   });
 
   it('a une entrée datée du jour de la dernière évolution', () => {
@@ -82,6 +92,16 @@ describe('Données personnelles (#523)', () => {
 
   it('dit que les dates de naissance ne sont pas publiées', () => {
     expect(content).toContain('Les dates de naissance ne sont pas publiées');
+  });
+
+  it('ne liste plus le lieu de naissance parmi les données émises', () => {
+    expect(content).not.toContain('Lieu de naissance, dans les données');
+    const fiche = readFileSync(
+      resolve(root, 'packages/site/src/pages/elus/[slug]/index.astro'),
+      'utf-8',
+    );
+    expect(fiche).not.toContain('birthPlace');
+    expect(fiche).not.toContain('infoNaissance');
   });
 
   it("cite les tiers qui reçoivent l'adresse IP du visiteur", () => {

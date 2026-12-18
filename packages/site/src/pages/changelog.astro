@@ -10,9 +10,10 @@
  *
  * Règle de rédaction : une entrée publique par évolution visible, en langage
  * clair, sans jugement sur un élu et sans annoncer ce qui n'est pas en ligne.
- * Dernière mise à jour : 2026-12-18 (#523). Non annoncé volontairement :
- * propositions et votes par thème de la présidentielle (revue M23T7 non close),
- * votes historiques AN 14-16 et PE 8-9 (exécution en production non confirmée).
+ * Dernière mise à jour : 2026-12-18 (#523). Entrées ajoutées sur décision de
+ * Mathieu, dates tirées de l'historique git (fusions du 08 et du 09/12) :
+ * propositions et votes par thème de la présidentielle, votes historiques AN
+ * 14-16 et PE 8-9. La revue éditoriale M23T7 reste non close : l'entrée le dit.
  */
 import BaseLayout from '../layouts/BaseLayout.astro';
 
@@ -29,6 +30,12 @@ interface ChangelogEntry {
 // Journal maintenu à la main, dans l'ordre d'écriture : le regroupement par
 // date et le tri anti-chronologique sont recalculés plus bas.
 const changelog: ChangelogEntry[] = [
+  {
+    date: '2026-12-18',
+    title: 'Lieu de naissance retiré des données structurées',
+    description: "Le lieu de naissance n'est plus émis dans les données structurées (JSON-LD) des fiches d'élus. Il n'était déjà pas affiché sur la page.",
+    tag: 'feature',
+  },
   {
     date: '2026-12-18',
     title: 'Hémicycle du Sénat, place par place',
@@ -85,9 +92,27 @@ const changelog: ChangelogEntry[] = [
   },
   {
     date: '2026-12-09',
+    title: 'Présidentielle 2027 : propositions et votes par thème',
+    description: "Pour les candidats dont la fiche a été saisie, une page par candidat met côte à côte, thème par thème, les propositions de son programme (citation ou résumé, avec la source et la date) et ses votes de parlementaire sur le même thème. Aucun score, aucune conclusion : un vote seul ne dit pas l'intention, et le classement des scrutins par thème est automatique, donc un scrutin peut être mal classé ou ne l'être sur aucun thème. La revue éditoriale de ces pages n'est pas terminée.",
+    tag: 'feature',
+  },
+  {
+    date: '2026-12-09',
     title: 'Dates de naissance masquées',
     description: "Les dates de naissance ne sont plus affichées sur les fiches d'élus, ni dans leurs données structurées, ni dans la chronologie.",
     tag: 'feature',
+  },
+  {
+    date: '2026-12-08',
+    title: "Votes de l'Assemblée nationale depuis 2012",
+    description: "Les scrutins des XIVe, XVe et XVIe législatures (2012-2024) sont repris de l'open data de l'Assemblée nationale, avec les votes des anciens députés qui ont une fiche. Pour la XIVe (2012-2017), l'Assemblée ne publie la liste complète des votants que pour une partie des scrutins.",
+    tag: 'data',
+  },
+  {
+    date: '2026-12-08',
+    title: 'Votes du Parlement européen, législatures 8 et 9',
+    description: "Les scrutins par appel nominal du Parlement européen des législatures 8 (2014-2019) et 9 (2019-2024) sont repris, avec les positions des eurodéputés français de ces législatures. Les votes à main levée ne le sont pas.",
+    tag: 'data',
   },
   {
     date: '2026-12-08',

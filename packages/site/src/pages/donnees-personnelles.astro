@@ -12,8 +12,7 @@
  * absents, faute de décision de Mathieu : responsable du traitement, durée de
  * conservation, base légale des photos (#482) et du RNE, consentement à Vercel Analytics, Google Fonts
  * et cdnjs. Les dates de naissance ne sont ni lues ni affichées (#436) ; le
- * lieu de naissance (JSON-LD `birthPlace`) est listé tel qu'émis : si Mathieu le
- * retire du JSON-LD, retirer la ligne de la liste.
+ * lieu de naissance n'est plus émis dans le JSON-LD des fiches (#523).
  */
 import BaseLayout from '../layouts/BaseLayout.astro';
 ---
@@ -46,7 +45,6 @@ import BaseLayout from '../layouts/BaseLayout.astro';
       <li>Déclarations d'intérêts publiées par la HATVP&nbsp;;</li>
       <li>Collaborateurs parlementaires (noms et périodes d'emploi)&nbsp;;</li>
       <li>Coordonnées professionnelles publiques&nbsp;;</li>
-      <li>Lieu de naissance, dans les données structurées des fiches&nbsp;;</li>
       <li>Résultats électoraux, comptes de campagne, parrainages de candidats à
       l'élection présidentielle publiés par le Conseil constitutionnel et
       décorations officielles&nbsp;;</li>
