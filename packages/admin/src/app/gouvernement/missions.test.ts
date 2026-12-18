@@ -2,15 +2,21 @@
  * Tests de missions.ts (règles pures de la section « Mandats en mission ») :
  * repérage d'un mandat en mission sur la fiche AN, contrôle des saisies,
  * construction et filtrage des lignes, pagination, plafond et rapport de
- * l'action groupée. Aucune base : les fiches AN sont des JSON d'exemple.
+ * l'action groupée, cible de « Information fausse » (#514), alignement de
+ * `INFORMATION_FAUSSE_TYPES` sur `GOVERNMENT_MANDATE_TYPES`. Aucune base :
+ * les fiches AN sont des JSON d'exemple.
  */
 import { describe, expect, it } from 'vitest';
+import { GOVERNMENT_MANDATE_TYPES } from '@elupedia/shared';
 import {
   MAX_BATCH_SIZE,
   buildMissionRows,
   DecisionError,
   checkBatchIds,
+  checkInformationFausseTarget,
   guard,
+  INFORMATION_FAUSSE_TYPES,
+  isInformationFausseType,
   isUuid,
   userMessage,
   filterMissionRows,
@@ -481,5 +487,78 @@ describe('runInformationFausseBatch', () => {
       throw 'brut';
     });
     expect(report.failures[0].message).toContain('Erreur technique');
+  });
+});
+
+describe('isInformationFausseType (#514)', () => {
+  it('reste aligné sur GOVERNMENT_MANDATE_TYPES de @elupedia/shared', () => {
+    expect([...INFORMATION_FAUSSE_TYPES].sort()).toEqual(
+      [...GOVERNMENT_MANDATE_TYPES].sort(),
+    );
+  });
+
+  it('accepte les trois types gouvernementaux', () => {
+    for (const t of ['premier_ministre', 'ministre', 'secretaire_etat']) {
+      expect(isInformationFausseType(t)).toBe(true);
+    }
+  });
+
+  it('refuse les autres types, dont charge_de_mission', () => {
+    for (const t of ['depute', 'maire', 'charge_de_mission', '']) {
+      expect(isInformationFausseType(t)).toBe(false);
+    }
+  });
+});
+
+describe('checkInformationFausseTarget (#514)', () => {
+  it('accepte un mandat gouvernemental en cours non erroné', () => {
+    expect(
+      checkInformationFausseTarget({
+        type: 'ministre',
+        endDate: null,
+        erroneous: false,
+      }),
+    ).toBeNull();
+  });
+
+  it('refuse un mandat déjà erroné', () => {
+    expect(
+      checkInformationFausseTarget({
+        type: 'ministre',
+        endDate: null,
+        erroneous: true,
+      }),
+    ).toContain('déjà');
+  });
+
+  it('refuse un mandat qui n’est pas gouvernemental', () => {
+    expect(
+      checkInformationFausseTarget({
+        type: 'depute',
+        endDate: null,
+        erroneous: false,
+      }),
+    ).toContain('mandat gouvernemental');
+  });
+
+  it('refuse un mandat qui a une fin', () => {
+    expect(
+      checkInformationFausseTarget({
+        type: 'secretaire_etat',
+        endDate: '2024-09-21',
+        erroneous: false,
+      }),
+    ).toContain('en cours');
+  });
+
+  it('ses messages passent tels quels par userMessage une fois portés par DecisionError', () => {
+    const message = checkInformationFausseTarget({
+      type: 'depute',
+      endDate: null,
+      erroneous: false,
+    })!;
+    expect(userMessage(new DecisionError(message))).toContain(
+      'Premier ministre',
+    );
   });
 });

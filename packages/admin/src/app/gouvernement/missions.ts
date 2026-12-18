@@ -23,6 +23,13 @@
  *   Sénat), le mandat n'est pas repéré.
  * - `MissionDecision` duplique `MANDATE_CORRECTION_DECISIONS` de
  *   `@elupedia/shared` : le garder aligné si une décision est ajoutée.
+ * - `INFORMATION_FAUSSE_TYPES` duplique `GOVERNMENT_MANDATE_TYPES` de
+ *   `@elupedia/shared` (le client ne l'importe pas) : même remarque.
+ *
+ * « Information fausse » hors de l'onglet « en mission » (#514) :
+ * `isInformationFausseType` (la fiche /elus/[id] n'affiche le bouton que pour
+ * ces types) et `checkInformationFausseTarget` (contrôle serveur : mandat
+ * gouvernemental, en cours, pas déjà erroné).
  */
 
 export type MissionDecision =
@@ -41,6 +48,38 @@ export const GOVERNMENT_TYPE_LABELS: Record<string, string> = {
   secretaire_etat: "Secrétaire d'État",
   charge_de_mission: 'Chargé de mission',
 };
+
+/** Types de mandat sur lesquels « Information fausse » est proposé hors « en mission » (#514). */
+export const INFORMATION_FAUSSE_TYPES: readonly string[] = [
+  'premier_ministre',
+  'ministre',
+  'secretaire_etat',
+];
+
+/** Vrai si le type de mandat est gouvernemental (premier_ministre, ministre, secretaire_etat). */
+export function isInformationFausseType(type: string): boolean {
+  return INFORMATION_FAUSSE_TYPES.includes(type);
+}
+
+/**
+ * Contrôle d'un mandat avant « Information fausse » depuis /gouvernement ou la
+ * fiche élu : gouvernemental, en cours (sans fin), pas déjà erroné. Renvoie le
+ * message à montrer, ou null si la décision peut suivre.
+ */
+export function checkInformationFausseTarget(mandate: {
+  type: string;
+  endDate: string | null;
+  erroneous: boolean;
+}): string | null {
+  if (mandate.erroneous) return 'mandat déjà marqué comme information fausse';
+  if (!isInformationFausseType(mandate.type)) {
+    return 'aucun mandat gouvernemental : « Information fausse » ne s’applique ici qu’à un Premier ministre, un ministre ou un secrétaire d’État';
+  }
+  if (mandate.endDate !== null) {
+    return 'aucun mandat en cours : ce mandat gouvernemental a déjà une fin';
+  }
+  return null;
+}
 
 /** Filtre de la liste : « à traiter » = pas encore de décision. */
 export type MissionFilter = 'a_traiter' | MissionDecision | 'toutes';

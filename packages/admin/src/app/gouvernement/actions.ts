@@ -19,6 +19,15 @@
  * par `userMessage` (missions.ts) : texte métier seulement, générique sinon.
  * Les identifiants sont contrôlés (UUID) avant toute requête. Chaque écriture
  * revalide /gouvernement.
+ *
+ * `markMandateInformationFausse` (#514) : « Information fausse » sur un seul
+ * mandat gouvernemental en cours, appelée par l'onglet « Mandats
+ * gouvernementaux en cours » et par la fiche /elus/[id] (modale partagée
+ * InformationFausseModal.tsx). Elle relit le mandat (type gouvernemental, sans
+ * fin, pas déjà erroné), puis passe par `applyMandateCorrection` : même trace
+ * (`mandate_corrections`, email de l'admin) que l'action groupée. Note
+ * facultative ; pas de source exigée (voir #513). Revalide /gouvernement et la
+ * fiche admin de l'élu.
  */
 import { and, asc, eq, inArray, isNull, or, sql } from 'drizzle-orm';
 import {
@@ -38,6 +47,8 @@ import {
   DecisionError,
   buildMissionRows,
   checkBatchIds,
+  checkInformationFausseTarget,
+  isIsoDate,
   filterMissionRows,
   guard,
   isUuid,
@@ -450,5 +461,74 @@ export async function markInformationFausse(
     };
   } catch (e) {
     return { ok: false, message: userMessage(e) };
+  }
+}
+
+export interface InformationFausseInput {
+  mandateId: string;
+  note?: string;
+  /** Seulement si la fiche AN de l'élu manque (provenance absente). */
+  datasetName?: string;
+  datasetFetchedAt?: string;
+}
+
+/**
+ * « Information fausse » sur un mandat gouvernemental en cours (#514), depuis
+ * /gouvernement ou la fiche élu. Même mécanisme que l'onglet « en mission » :
+ * `applyMandateCorrection`, décision `information_fausse`, auteur = email de la
+ * session. Refuse un mandat qui n'est pas gouvernemental, a une fin ou est
+ * déjà erroné.
+ */
+export async function markMandateInformationFausse(
+  input: InformationFausseInput,
+): Promise<ActionResult> {
+  try {
+    const decidedBy = await requireAdmin();
+    if (!isUuid(input.mandateId)) {
+      return { ok: false, message: 'identifiant de mandat invalide' };
+    }
+    const fetched = input.datasetFetchedAt?.trim() ?? '';
+    if (fetched !== '' && !isIsoDate(fetched)) {
+      return {
+        ok: false,
+        message: 'la date de récupération du jeu de données est invalide',
+      };
+    }
+    const [mandate] = await db
+      .select({
+        officialId: mandates.officialId,
+        type: mandates.type,
+        endDate: mandates.endDate,
+        erroneous: mandates.erroneous,
+      })
+      .from(mandates)
+      .where(eq(mandates.id, input.mandateId))
+      .limit(1);
+    if (!mandate) return { ok: false, message: 'mandat introuvable' };
+    const refusal = checkInformationFausseTarget(mandate);
+    if (refusal) return { ok: false, message: refusal };
+
+    await applyMandateCorrection(db, {
+      mandateId: input.mandateId,
+      decision: 'information_fausse',
+      note: input.note?.trim() || undefined,
+      datasetName: input.datasetName?.trim() || undefined,
+      datasetFetchedAt: fetched || undefined,
+      decidedBy,
+    });
+    revalidatePath(PATH);
+    revalidatePath(`/elus/${mandate.officialId}`);
+    return {
+      ok: true,
+      message:
+        'Mandat marqué comme information fausse : il sort de /gouvernement et de la fiche publique.',
+    };
+  } catch (e) {
+    const message = userMessage(e);
+    return {
+      ok: false,
+      message,
+      needsDataset: message.includes('provenance absente'),
+    };
   }
 }
