@@ -443,6 +443,8 @@ describe('fiche élu : note corrective (#488)', () => {
     expect(page).toContain('Décret de mission');
     expect(page).toContain('fa-arrow-up-right-from-square');
     expect(page).toContain("(s'ouvre dans un nouvel onglet)");
+    // Lien souligné : pas de couleur seule pour distinguer un lien (daltonisme).
+    expect(page).toContain('text-indigo-600 underline hover:text-indigo-800');
     expect(page).toMatch(/target="_blank"\s+rel="noopener noreferrer"/);
   });
 });
