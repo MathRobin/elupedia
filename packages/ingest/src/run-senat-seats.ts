@@ -10,8 +10,8 @@
  * (`--accept-large-change`, renouvellement sénatorial). En dry-run, les garde-fous
  * sont seulement journalisés, sans lever d'erreur.
  *
- * Hors DAG : ce script n'est pas branché dans `ingest:senat` ni dans dagu-dags/
- * (branchement hebdomadaire en attente de validation, docs/INGEST.md).
+ * Commande autonome, hors `ingest:senat` : branchée dans le DAG `ingest-senat`
+ * (dagu-dags/ingest-senat.yaml, mardi), sans --accept-large-change.
  */
 import { createDb } from '@elupedia/shared';
 import { logger } from './logger.js';

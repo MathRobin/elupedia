@@ -51,9 +51,9 @@ Inventaire des sources de données utilisées par Elupedia et de leurs condition
 
 - **Éditeur** : Sénat
 - **Fichier** : https://www.senat.fr/api-senat/senateurs.json (champ `siege`)
-- **Licence** : à confirmer. Le jeu data.gouv « Les Sénateurs » (producteur Sénat) est publié sous « Licence Ouverte / Open Licence » ; l'endpoint `senat.fr/api-senat/senateurs.json` ne porte pas de mention de licence lisible. data.senat.fr n'était pas joignable au moment du relevé.
-- **Base légale RGPD** : hypothèse de travail, mission d'intérêt public (art. 6.1.e), place liée au mandat. Pas d'avis juridique. À présenter à Mathieu.
-- **Statut** : ingestion écrite, non activée (commande manuelle seulement).
+- **Licence** : Licence Ouverte / Open Licence (Etalab), validée par Mathieu le 2026-12-18. Le jeu data.gouv « Les Sénateurs » (producteur Sénat) porte cette licence ; l'endpoint `senat.fr/api-senat/senateurs.json` ne porte pas de mention lisible (relevé du 2026-12-18, data.senat.fr non joignable à ce moment).
+- **Base légale RGPD** : mission d'intérêt public (art. 6.1.e), place liée au mandat, validée par Mathieu le 2026-12-18. Pas d'avis juridique externe.
+- **Statut** : actif. Étape `ingest-senat` hebdomadaire (mardi, DAG Dagu, commande `ingest:senat:seats`). Limite : `siege` non vérifié contre un plan officiel (voir docs/KNOWN-ISSUES.md).
 
 ### Photos des élus (Assemblée nationale et Sénat)
 

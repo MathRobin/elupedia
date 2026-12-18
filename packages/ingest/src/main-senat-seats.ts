@@ -7,7 +7,8 @@
  *   yarn --cwd packages/ingest ingest:senat:seats --accept-large-change   # renouvellement : plus de 20 et 10 % de suppressions
  *
  * Convention du package : ce fichier ne fait que lire les arguments et lancer
- * runSenatSeats (run-senat-seats.ts). Non branché dans le DAG Dagu.
+ * runSenatSeats (run-senat-seats.ts). Appelée par le DAG ingest-senat (mardi), sans
+ * --accept-large-change.
  */
 import { logger } from './logger.js';
 import { runSenatSeats } from './run-senat-seats.js';
