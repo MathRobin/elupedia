@@ -111,6 +111,23 @@ DATABASE_URL=<base visée> yarn --cwd packages/ingest ingest:missions:requalifie
 - Idempotent : après un `--apply`, le second passage ne trouve plus rien (le mandat n'est plus gouvernemental).
 - Constat du 18/12/2026, base de dev : 410 lignes « en mission » ; 409 clés distinctes (une ligne AN exactement dupliquée, acteur PA718954, début 08/03/2021) ; 408 mandats rapprochés ; 1 clé sans mandat gouvernemental en base (PA774954, début 16/10/2026, écartée). Les lignes AN sont identiques au snapshot stocké dans `officials.full` (ingestion du 14/12) : l'écart 407 / 408 ne vient pas d'un changement côté AN. L'audit du 15/12 n'est pas conservé dans le dépôt : le 408e mandat n'est pas identifié.
 
+### `ingest:missions:valider-decrets` — 10 corrections « information fausse » → « mission validée » (#535)
+
+```bash
+yarn --cwd packages/ingest ingest:missions:valider-decrets --dry-run                 # défaut, rien écrit
+DATABASE_URL=<base visée> yarn --cwd packages/ingest ingest:missions:valider-decrets --apply --backup <fichier>
+DATABASE_URL=<base visée> yarn --cwd packages/ingest ingest:missions:valider-decrets --restore <fichier>
+```
+
+- Table figée dans `upsert/mission-validee-decrees.ts` : 10 ids de `mandate_corrections` (fournis dans le ticket #535), identité contrôlée (`an_id`, début du mandat), décret JORF par entrée. Lien écrit : `https://www.legifrance.gouv.fr/jorf/id/<JORFTEXT…>`.
+- État attendu avant : décision `information_fausse`, `source_url` NULL, mandat `ministre` erroné. Après : `mission_validee`, lien du décret, mandat `charge_de_mission` non erroné, `previous_type` et `decided_by` conservés, note de traçabilité ajoutée. `mandates.start_date` n'est jamais modifiée.
+- Une entrée dans un autre état, ou une identité qui ne correspond pas, fait refuser le run entier : rien n'est écrit. Une entrée déjà requalifiée est ignorée (second passage sans effet).
+- `--apply` écrit d'abord la sauvegarde JSON (état avant des entrées à écrire), puis une entrée à la fois (décision et mandat dans un même batch). Un échec arrête le run.
+- `--restore` rétablit l'état de la sauvegarde pour les entrées requalifiées ; refusé si une entrée n'est plus dans l'état requalifié.
+- `DATABASE_URL` doit être passée explicitement : le script ne charge pas le `.env` racine (prod), et affiche l'hôte visé.
+- Points à vérifier par Mathieu : les dates de début de Gernigon (décret du 5 novembre, autre date du 3 circulant) et de Naegelen ne concordent pas avec le décret ; `start_date` n'est pas touchée par ce script. Seul le décret Guedj a été relu sur Légifrance.
+- Constat du 18/12/2026, base de dev : les 10 mandats existent (même `an_id` et même début), mais les corrections n'ont pas les ids du ticket et sont déjà en `mission_validee` sans lien (requalification #522). Le script refuse donc sur dev ; il ne s'applique qu'à une base qui est encore en `information_fausse`.
+
 ### `ingest:an:partial` — AN partielle (activité)
 
 ```bash
