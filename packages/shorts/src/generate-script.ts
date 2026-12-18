@@ -150,10 +150,22 @@ function parseCall(
 }
 
 export function factsMessage(facts: ShortFacts): string {
+  // Les places du Sénat ne servent qu'au dessin de l'hémicycle : le modèle
+  // n'en a pas besoin et la voix ne doit jamais en citer.
+  const forModel = {
+    ...facts,
+    ballots: facts.ballots.map((b) => {
+      const rest: Omit<typeof b, 'senateSeating'> & {
+        senateSeating?: unknown;
+      } = { ...b };
+      delete rest.senateSeating;
+      return rest;
+    }),
+  };
   return [
     'Voici les faits du ou des scrutrins à présenter, au format JSON. Écris le script.',
     '',
-    JSON.stringify(facts, null, 2),
+    JSON.stringify(forModel, null, 2),
   ].join('\n');
 }
 

@@ -152,7 +152,9 @@ export function assignSeats(
 
 /**
  * Colore un hémicycle générique de gauche à droite (pour à gauche, contre à
- * droite, comme la convention des graphiques de scrutin) : les sièges sont
+ * droite, comme la convention des graphiques de scrutin) : repli de l'AN quand
+ * les effectifs de groupe manquent (jamais le Sénat, voir
+ * `assignSeatsBySeatNumber`). Les sièges sont
  * attribués par angle croissant autour du podium, pas dans l'ordre des
  * rangées, sinon on obtient des anneaux concentriques.
  */
@@ -172,6 +174,20 @@ export function assignSeatsByAngle(
   return positions;
 }
 
+/**
+ * Hémicycle du Sénat : la position de chaque siège (dans l'ordre de
+ * `seatNumbers`) est celle du vote de son occupant (`senate_seats`, #511).
+ * Un siège sans vote posé reste « absent » (gris) : aucune place n'est
+ * déduite du sens d'un vote.
+ */
+export function assignSeatsBySeatNumber(
+  seating: { seatNumber: number; position: SeatPosition }[],
+  seatNumbers: readonly number[],
+): SeatPosition[] {
+  const byNumber = new Map(seating.map((s) => [s.seatNumber, s.position]));
+  return seatNumbers.map((n) => byNumber.get(n) ?? 'absent');
+}
+
 export interface GroupSeatCounts {
   name: string;
   memberCount: number | null;
@@ -185,8 +201,8 @@ export interface GroupSeatCounts {
  * selon son placement politique (`politicalGroupRank`), et chaque siège du
  * bloc prend la couleur du vote de son occupant — pour, abstention, puis en
  * gris les membres n'ayant pas pris part au vote, puis contre. La division
- * d'un groupe se lit ainsi dans son propre bloc. Sans effectifs de groupe
- * (Sénat), se rabattre sur `assignSeatsByAngle`.
+ * d'un groupe se lit ainsi dans son propre bloc. Le Sénat n'utilise pas ce
+ * placement : ses votes sont posés par siège (`assignSeatsBySeatNumber`).
  */
 /**
  * Répartition des membres d'un groupe : pour, abstention, sans vote (membres

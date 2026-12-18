@@ -1,8 +1,9 @@
 /**
  * Génère une disposition générique en hémicycle pour N sièges, quand on ne
  * dispose pas d'un plan de salle réel (cf. hemicycle-seats.json pour
- * l'Assemblée nationale, dont les votes portent un numéro de siège officiel —
- * ce n'est pas le cas des scrutins du Sénat). Consommé par `HemicycleChart`.
+ * l'Assemblée nationale, dont les votes portent un numéro de siège officiel ;
+ * le Sénat a sa propre disposition, `senate-layout.ts`). Consommé par
+ * `HemicycleChart` (Parlement européen) et par la scène hémicycle des shorts (AN).
  *
  * Répartit les sièges sur des rangées concentriques en arc de 180°, avec un
  * nombre de sièges par rangée proportionnel à son rayon (densité angulaire

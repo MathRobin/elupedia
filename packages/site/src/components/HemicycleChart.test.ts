@@ -1,0 +1,120 @@
+/**
+ * Tests de rendu de `HemicycleChart` pour le Sénat (#511), en rendu serveur :
+ * les 348 sièges sont dessinés (pleins pour les votes placés, en creux sinon),
+ * un vote sans place connue n'est pas posé mais compté à part.
+ */
+import { describe, it, expect } from 'vitest';
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import HemicycleChart from './HemicycleChart';
+
+const seat = (
+  id: string,
+  position: 'for' | 'against' | 'abstain' | 'absent',
+  seatNumber: number | null,
+) => ({
+  officialId: id,
+  firstName: 'Prénom',
+  lastName: id,
+  position,
+  politicalGroup: null,
+  slug: id,
+  seatNumber,
+});
+
+const html = (seats: ReturnType<typeof seat>[], chamber: 'senat' | 'other') =>
+  renderToStaticMarkup(createElement(HemicycleChart, { seats, chamber }));
+
+/**
+ * Nombre de marques de cette couleur dans le graphique (le SVG du graphique,
+ * pas la légende, plus petite et sans `cursor-pointer`).
+ */
+const filled = (markup: string, color: string) =>
+  (
+    markup.match(
+      new RegExp(
+        `<(?:circle|rect)[^>]*(?:fill|stroke)="${color}"[^>]*cursor-pointer`,
+        'g',
+      ),
+    ) ?? []
+  ).length;
+
+describe('HemicycleChart, Sénat', () => {
+  it('signale une disposition indicative et non officielle', () => {
+    const out = html([seat('a', 'for', 1)], 'senat');
+    expect(out).toContain('Disposition indicative');
+    expect(out).toContain('pas été comparée à un plan officiel');
+    expect(html([seat('a', 'for', 1)], 'other')).not.toContain(
+      'Disposition indicative',
+    );
+  });
+
+  it('dessine 348 sièges : les votes placés pleins, les autres en creux', () => {
+    const out = html(
+      [
+        seat('a', 'for', 1),
+        seat('b', 'against', 200),
+        seat('c', 'abstain', 348),
+      ],
+      'senat',
+    );
+    expect(filled(out, '#10b981')).toBe(1);
+    expect(filled(out, '#ef4444')).toBe(1);
+    expect(filled(out, '#f59e0b')).toBe(1);
+    // 345 sièges sans vote posé, dessinés en creux (fill="none").
+    expect(
+      (out.match(/<circle[^>]*fill="none"[^>]*stroke="#e2e8f0"/g) ?? []).length,
+    ).toBe(345);
+    expect(out).not.toContain('non placé');
+  });
+
+  it('ne pose pas un vote sans place connue : il est compté à part', () => {
+    const out = html(
+      [seat('a', 'for', 5), seat('b', 'for', null), seat('c', 'against', null)],
+      'senat',
+    );
+    expect(filled(out, '#10b981')).toBe(1);
+    expect(filled(out, '#ef4444')).toBe(0);
+    expect(out).toContain('2 votes non placés');
+  });
+
+  it('table des places vide : aucun vote posé, tous non placés', () => {
+    const out = html([seat('a', 'for', null)], 'senat');
+    expect(filled(out, '#10b981')).toBe(0);
+    expect(out).toContain('1 vote non placé');
+  });
+
+  it('place chaque vote à des coordonnées différentes selon son siège, pas selon son sens', () => {
+    const x = (markup: string) =>
+      Number(/<circle cx="([-\d.]+)"[^>]*fill="#10b981"/.exec(markup)?.[1]);
+    const y = (markup: string) =>
+      Number(
+        /<circle cx="[-\d.]+" cy="([-\d.]+)"[^>]*fill="#10b981"/.exec(
+          markup,
+        )?.[1],
+      );
+    const left = html([seat('a', 'for', 20)], 'senat');
+    const right = html([seat('a', 'for', 320)], 'senat');
+    expect(x(left)).toBeLessThan(0);
+    expect(x(right)).toBeGreaterThan(0);
+    // Arche tribune en bas : les sièges sont au-dessus de la ligne y = 0 (y SVG négatif).
+    expect(y(left)).toBeLessThanOrEqual(0);
+    expect(y(right)).toBeLessThanOrEqual(0);
+  });
+
+  it('distingue les positions par la forme, pas seulement par la couleur', () => {
+    const out = html(
+      [
+        seat('a', 'for', 1),
+        seat('b', 'against', 2),
+        seat('c', 'abstain', 3),
+        seat('d', 'absent', 4),
+      ],
+      'senat',
+    );
+    // Contre : anneau (fill none, trait rouge) ; abstention : carré.
+    expect(out).toMatch(/<circle[^>]*fill="none"[^>]*stroke="#ef4444"/);
+    expect(out).toMatch(/<rect[^>]*fill="#f59e0b"/);
+    expect(out).toMatch(/<circle[^>]*fill="#10b981"/);
+  });
+});

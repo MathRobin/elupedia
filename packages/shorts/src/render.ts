@@ -13,7 +13,7 @@ import {
 } from '@remotion/renderer';
 import { logger } from './logger.js';
 import type { StoredScript } from './generate-script.js';
-import type { ShortFacts } from './script-facts.js';
+import { withSenateSeating, type ShortFacts } from './script-facts.js';
 import { buildDescription, isSyntheticVoice } from './description.js';
 import type { StoredVoiceover } from './voiceover.js';
 import type { ShortProps } from './remotion/props.js';
@@ -293,14 +293,15 @@ export async function renderShorts(
       voiceover = estimatedVoiceover(stored.script);
     }
     const shortDir = path.join(options.outputDir, target.id);
+    // Les places du Sénat ne sont pas dans les faits d'un script antérieur au
+    // #511 : relues en base (la voix ne les énonce jamais).
+    const facts = await withSenateSeating(db, stored.facts);
     const props: ShortProps = {
-      facts: stored.facts,
+      facts,
       script: stored.script,
       voiceover,
       broll: await listBroll(shortDir),
-      photos: options.dryRun
-        ? {}
-        : await fetchProposerPhotos(stored.facts, shortDir),
+      photos: options.dryRun ? {} : await fetchProposerPhotos(facts, shortDir),
     };
     const timeline = buildTimeline(props.script, props.voiceover, FPS);
     const plannedSec = Math.round((timeline.totalFrames / FPS) * 10) / 10;
