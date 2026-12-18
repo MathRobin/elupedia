@@ -42,3 +42,35 @@ describe('mandate_corrections : source de information_fausse (#513)', () => {
     expect(migration).not.toMatch(/UPDATE|ADD COLUMN|DROP/i);
   });
 });
+
+describe('mandate_corrections : colonne mission_subject (#546, PR 1)', () => {
+  const config = getTableConfig(mandateCorrections);
+
+  it('déclare la colonne nullable, sans CHECK dédié au-delà de la longueur', () => {
+    const column = config.columns.find((c) => c.name === 'mission_subject');
+    expect(column).toBeDefined();
+    expect(column?.notNull).toBe(false);
+    expect(column?.getSQLType()).toBe('text');
+    const names = config.checks.map((c) => c.name);
+    expect(names).toContain('mandate_corrections_mission_subject_check');
+  });
+
+  it('la migration 0055 ajoute la colonne et la contrainte, sans toucher aux lignes', () => {
+    const migration = readFileSync(
+      fileURLToPath(
+        new URL(
+          '../../../../drizzle/0055_mission_subject.sql',
+          import.meta.url,
+        ),
+      ),
+      'utf-8',
+    );
+    expect(migration).toContain(
+      `ALTER TABLE "mandate_corrections" ADD COLUMN "mission_subject" text;`,
+    );
+    expect(migration).toContain(
+      `ADD CONSTRAINT "mandate_corrections_mission_subject_check" CHECK ("mandate_corrections"."mission_subject" is null or char_length("mandate_corrections"."mission_subject") between 1 and 500)`,
+    );
+    expect(migration).not.toMatch(/UPDATE|DROP|DELETE|NOT NULL/i);
+  });
+});
