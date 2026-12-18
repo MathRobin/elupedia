@@ -242,7 +242,7 @@ En dry-run, les garde-fous sont signalés sans bloquer.
 
 **Pourquoi le script ne charge pas `../../.env`** : c'est un choix délibéré. Les autres scripts `ingest:*` chargent la racine `.env`, qui pointe la base de production (ticket #447). Celui-ci lit `DATABASE_URL` uniquement dans l'environnement du processus : une exécution sur la base de dev se fait en passant la variable à la commande, sans fichier chargé. Ne pas ajouter `--env-file-if-exists` à ce script.
 
-Branché dans le DAG `ingest-senat` (`dagu-dags/ingest-senat.yaml`, #517), le mardi à 01:30 UTC, juste après `ingest:senat`. Sans `--accept-large-change` : un changement massif arrête l'étape, à traiter à la main. Premier run en base : à confirmer par Mathieu.
+Branché dans le DAG `ingest-senat` (`dagu-dags/ingest-senat.yaml`, #517), le mardi à 01:30 UTC, juste après `ingest:senat`. Sans `--accept-large-change` : un changement massif arrête l'étape, à traiter à la main. Premier run en base : fait le 18/12/2026, 348 places insérées.
 
 ### `ingest:senat:candidacies`, `ingest:senat:resultats` — Sénatoriales 2026
 
