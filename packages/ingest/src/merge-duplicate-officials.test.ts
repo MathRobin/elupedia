@@ -14,8 +14,10 @@ vi.mock('./logger.js', () => ({
 
 import {
   NATURAL_KEYS,
+  applyTableMerge,
   finalSlug,
   mergeDuplicateOfficials,
+  planTableMerge,
 } from './merge-duplicate-officials.js';
 
 function tablesReferencingOfficials(): string[] {
@@ -229,5 +231,53 @@ describe('mergeDuplicateOfficials', () => {
     });
     expect(summary).toMatchObject({ pairs: 0, skipped: 1 });
     expect(statements).toHaveLength(1);
+  });
+});
+
+describe('senate_seats : une place par fiche (#511)', () => {
+  type Pair = Parameters<typeof planTableMerge>[1];
+  type Db = Parameters<typeof planTableMerge>[0];
+  const pair = { keptId: 'kept-id', dupId: 'dup-id' } as unknown as Pair;
+
+  function fakeDb(rows: Record<string, unknown>[] = []) {
+    const queries: { text: string; params: unknown[] }[] = [];
+    const db = {
+      execute: vi.fn(async (query: unknown) => {
+        const rendered = new PgDialect().sqlToQuery(query as never);
+        queries.push({ text: rendered.sql, params: rendered.params });
+        return { rows };
+      }),
+    };
+    return { db: db as unknown as Db, queries };
+  }
+
+  it('planifie une suppression quand les deux fiches ont une place', async () => {
+    const { db } = fakeDb([{ dropped: 1, moved: 0 }]);
+    await expect(planTableMerge(db, pair, 'senate_seats')).resolves.toEqual({
+      table: 'senate_seats',
+      dropped: 1,
+      moved: 0,
+    });
+  });
+
+  it('planifie une réaffectation quand seule la fiche en doublon a une place', async () => {
+    const { db } = fakeDb([{ dropped: 0, moved: 1 }]);
+    await expect(planTableMerge(db, pair, 'senate_seats')).resolves.toEqual({
+      table: 'senate_seats',
+      dropped: 0,
+      moved: 1,
+    });
+  });
+
+  it('supprime la ligne du doublon avant de la réaffecter (pas de collision sur la clé primaire)', async () => {
+    const { db, queries } = fakeDb();
+    await applyTableMerge(db, pair, 'senate_seats');
+    expect(queries).toHaveLength(2);
+    expect(queries[0].text).toMatch(/^\s*delete from/);
+    expect(queries[0].text).toMatch(/exists/);
+    expect(queries[1].text).toMatch(/^\s*update/);
+    expect(queries[1].text).not.toMatch(/delete/);
+    expect(queries.every((q) => q.params.includes('kept-id'))).toBe(true);
+    expect(queries.every((q) => q.params.includes('dup-id'))).toBe(true);
   });
 });

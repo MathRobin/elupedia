@@ -87,7 +87,19 @@ export const NATURAL_KEYS: Record<string, readonly string[]> = {
   // qui vise un mandat supprimé comme doublon bloquerait cette suppression (clé
   // étrangère sans cascade) : la paire est alors ignorée (blockingProposalCount).
   mandate_proposals: ['kind', 'mandate_id'],
+  // Place dans l'hémicycle du Sénat (#511) : une seule ligne par fiche, traitée
+  // à part (voir ONE_ROW_PER_OFFICIAL). La colonne ne sert qu'au test de couverture.
+  senate_seats: ['seat_number'],
 };
+
+/**
+ * Tables à au plus une ligne par fiche (clé primaire official_id). Une
+ * réaffectation simple ferait collision sur la clé primaire quand les deux
+ * fiches ont chacune une ligne. Règle : la fiche conservée garde sa ligne si
+ * elle en a une (la ligne du doublon est supprimée), sinon la ligne du doublon
+ * lui est réaffectée. L'ingestion Sénat recalcule la place de toute façon.
+ */
+const ONE_ROW_PER_OFFICIAL = new Set(['senate_seats']);
 
 /** Une paire à fusionner : `kept` = fiche Sénat conservée, `dup` = fiche AN. */
 export interface DuplicatePair {
@@ -290,6 +302,19 @@ export async function planTableMerge(
   pair: DuplicatePair,
   table: string,
 ): Promise<TablePlan> {
+  if (ONE_ROW_PER_OFFICIAL.has(table)) {
+    // La ligne du doublon (au plus une) : supprimée si la fiche conservée en a
+    // une, réaffectée sinon.
+    const rows = await db.execute(sql`
+      select
+        count(*) filter (where exists (select 1 from ${sql.identifier(table)} k where k.official_id = ${pair.keptId}))::int as dropped,
+        count(*) filter (where not exists (select 1 from ${sql.identifier(table)} k where k.official_id = ${pair.keptId}))::int as moved
+      from ${sql.identifier(table)} d
+      where d.official_id = ${pair.dupId}
+    `);
+    const row = rows.rows[0] as { dropped: number; moved: number };
+    return { table, dropped: row.dropped, moved: row.moved };
+  }
   const result = await db.execute(sql`
     select
       count(*) filter (where ${sameKeyExists(table, pair.keptId)})::int as dropped,
@@ -306,11 +331,25 @@ export async function planTableMerge(
  * connues de la fiche conservée, puis réaffecte les autres. Les deux requêtes
  * sont idempotentes.
  */
-async function applyTableMerge(
+export async function applyTableMerge(
   db: NeonHttpDatabase,
   pair: DuplicatePair,
   table: string,
 ): Promise<void> {
+  if (ONE_ROW_PER_OFFICIAL.has(table)) {
+    // Ordre important : supprimer d'abord la ligne du doublon si la fiche
+    // conservée en a une, pour que la réaffectation ne heurte pas la clé primaire.
+    await db.execute(sql`
+      delete from ${sql.identifier(table)} d
+      where d.official_id = ${pair.dupId}
+        and exists (select 1 from ${sql.identifier(table)} k where k.official_id = ${pair.keptId})
+    `);
+    await db.execute(sql`
+      update ${sql.identifier(table)} set official_id = ${pair.keptId}
+      where official_id = ${pair.dupId}
+    `);
+    return;
+  }
   await db.execute(sql`
     delete from ${sql.identifier(table)} d
     where d.official_id = ${pair.dupId}
