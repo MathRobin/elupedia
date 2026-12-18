@@ -7,26 +7,28 @@
  * (packages/shorts) ; ne pas confondre avec la disposition générique de
  * l'AN et du Parlement européen, qui reste dans `hemicycle-layout.ts`.
  *
- * Source de la table : `index.html` de https://github.com/Kurea/visu_senat
- * (licence MIT, © son auteur ; seule la table des numéros est reprise), une visualisation tierce qui charge le même
+ * Source de la table : `index.html` de https://github.com/Kurea/visu_senat,
+ * une visualisation tierce qui charge le même
  * `senat.fr/api-senat/senateurs.json` (champ `siege`, voir `senate_seats`).
+ * Seule la table des numéros est reprise. Licence MIT, « Copyright (c) 2025
+ * Kurea » : permission d'usage accordée sous réserve de conserver cette
+ * mention et la licence (https://github.com/Kurea/visu_senat/blob/main/LICENSE).
  * Aucun plan nominatif officiel de la salle n'a été trouvé (ticket #511,
  * journal du lot 1) : cette table est écrite à la main par ce tiers, elle
- * n'est pas officielle. Seule correction
- * faite ici : le siège 16 (écrit « 15 » deux fois dans la source, le 16
- * manquant). Les 0 sont des emplacements sans siège (retraits de la salle),
- * qui occupent de la place dans le rang sans être dessinés.
+ * n'est pas officielle. Seule correction : le siège 16 (écrit « 15 » deux
+ * fois dans la source, le 16 manquant). Les 0 sont des emplacements sans
+ * siège, qui occupent de la place dans le rang sans être dessinés.
  *
- * Contrôle (`senate-layout.test.ts` : structure et siège 16 ; contrôle de
+ * Contrôle (`senate-layout.test.ts` : structure et siège 16). Contrôle de
  * fond fait à la main le 2026-12-18, sans script dans le dépôt donc non
- * reproductible tel quel, car il lit le JSON du Sénat) : avec les sièges de `senateurs.json`, l'angle moyen de chaque
- * groupe suit l'ordre politique attendu de gauche à droite (CRCE-K, SER,
- * Écologistes, RTLI et RDPI, RDSE, UC, LR, puis UNT à l'extrême droite),
- * avec un écart-type de 3 à 21 degrés par groupe (sur 180). Cela
- * valide les blocs, pas la place exacte de chaque sénateur. Les `siege` des
- * JSON de scrutins donnent le même classement de groupes mais diffèrent
- * d'environ 40 % des sièges (médiane de 9 degrés d'écart sur 180) :
- * écart non expliqué, voir docs/KNOWN-ISSUES.md.
+ * reproductible tel quel (il lit le JSON du Sénat) : avec les sièges de
+ * `senateurs.json`, l'angle moyen de chaque groupe suit l'ordre politique
+ * attendu de gauche à droite (CRCE-K, SER, Écologistes, RTLI et RDPI, RDSE,
+ * UC, LR, puis UNT à l'extrême droite), avec un écart-type de 3 à 21 degrés
+ * par groupe (sur 180). Cela valide les blocs, pas la place exacte de chaque
+ * sénateur. Les `siege` des JSON de scrutins donnent le même classement de
+ * groupes mais diffèrent d'environ 40 % des sièges (médiane de 9 degrés
+ * d'écart sur 180) : écart non expliqué, voir docs/KNOWN-ISSUES.md.
  *
  * Géométrie : les rangs sont des arcs de 180° de rayon croissant (de
  * 34 à 95), les blocs d'un rang sont séparés par des allées (1 place de
