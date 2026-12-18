@@ -4,30 +4,41 @@ Mémoire du chef de projet Claude Code. Lu au démarrage, mis à jour par `/clot
 
 ## Dernière mise à jour
 
-- Date : 2026-12-09
-- Session : queue de modération (tri, liens publiés en icônes), dates de naissance masquées, ingestion RNE des conseillers municipaux, organisation agents
+- Date : 2026-12-19
+- Session : requalification des 10 missions parlementaires (#535, décrets JORF), `source_url` obligatoire pour « information fausse » (#513), pages d'information du site (#523), lien « Décret de mission » (#536), silhouette pour tout élu sans photo (#542), objet de la mission (#546, lot 1)
 
 ## En cours
 
-- Rien de bloqué. Tickets M25T4 à M25T9 (#276 à #281) en In Review, sans PR trouvée (voir Questions ouvertes).
+- #542 (portraits des membres du gouvernement) : lot 2 livré (silhouette neutre, PR #545 mergée). Le lot 3 (vrais portraits) attend l'autorisation écrite du Service d'information du Gouvernement ; la demande est à envoyer par Mathieu (ticket manuel #544).
+- #546 (objet de la mission affiché sur la fiche) : lot 1 livré (colonne `mission_subject`, migration 0055, saisie dans l'admin, PR #547 et #548 mergées). Lot 2 : renseigner l'objet des 10 décrets déjà liés (textes à fournir par Mathieu, Légifrance refuse l'accès automatisé). Lot 3 : affichage sur la fiche publique.
+- #504 : lots 1 et 2 mergés ; exécution en prod du script de correction des slugs encore à faire.
+- Aucune PR ouverte.
 
 ## PR en attente de merge
 
-- [#414](https://github.com/MathRobin/elupedia/pull/414) : bump @astrojs/vercel 11.0.22 → 12.0.0 (Dependabot). Conflit (`DIRTY`), rebase demandé à Dependabot ; à relire après rebase, ou à fermer si le bump est reporté.
+- Aucune.
 
 ## Décisions
 
 - Source de vérité des tickets : GitHub Project (Backlog, Ready, In Progress, In Review, Done).
-- Une branche et une PR par ticket, pas de push direct sur `main`.
-- Ticket Done automatiquement au merge de la PR.
-- Branche Neon de dev créée le 2026-12-09 depuis la prod ; pas de recopie en cours de session.
-- Dates de naissance masquées sur les fiches publiques (#436).
-- Queue `/moderation` triée par prénom puis nom de l'élu, collation française (#439, #441, #443).
-- Liens publiés d'un élu affichés en icônes Font Awesome brands dans la queue, colonne Plateforme avec tous les libellés (#444, #445, #446). Pas de prévisualisation dans un tiroir : la plupart des réseaux refusent l'affichage en cadre.
-- Consigne « raisonnement » retirée des agents et d'`AGENTS.md`, journal de ticket sans raisonnement détaillé (#437).
-- Lien HATVP : la fiche HATVP de l'élu reste le lien affiché. Le modèle d'URL par déclaration testé (`/interets/<uuid>/pdf`) répond 404 : pas retenu.
+- Une branche et une PR par ticket, pas de push direct sur `main`. Un seul agent écrit à la fois dans le worktree de session (garde-fou) : les tickets s'enchaînent.
+- Ticket Done au merge de la PR quand elle le ferme ; une PR « Refs » laisse le ticket ouvert.
+- Mission parlementaire (« en mission ») : mandat requalifié en `charge_de_mission` (`mission_validee`) sur la foi du décret individuel du JORF, lien conservé dans `mandate_corrections.source_url`. Plus aucune décision `information_fausse` en prod ; cette décision exige désormais un `source_url` (contrainte en base, #513).
+- Légifrance et les sites des ministères refusent l'accès automatisé (blocage anti-bot, jamais contourné) : les textes des décrets sont collés à la main par Mathieu.
+- Pages d'information du site : lieu de naissance masqué (JSON-LD compris), consentement via tarteaucitron à compléter (Vercel Analytics à brancher comme service, ticket #540), mention légale de l'éditeur et de l'hébergeur (#533 mergée).
+- Portraits du gouvernement : pas de collecte automatisée sur info.gouv.fr ni sur les sites ministériels sans autorisation écrite (option b) ; silhouette neutre pour tout élu sans photo, sur toutes les surfaces (fiche, annuaire, page gouvernement, images de partage, embed, scrutins, commissions).
+- Migrations en deux PR quand le code lit ou écrit la colonne (expand puis code) ; `drizzle.config.ts` pointe sur `schema/index.ts` (les fichiers de test du schéma faisaient échouer drizzle-kit).
+- Branche Neon de dev recopiée depuis la prod le 2026-12-18.
+- Exception ponctuelle : Mathieu a ordonné la fusion de #548 par le chef de projet ; la règle « Mathieu merge » reste la règle.
 
 ## Questions ouvertes
 
-- Tickets M25T4 à M25T9 (#276 à #281) : statut In Review, mais aucune PR ouverte ni mergée ne les cite. Vérifier s'ils ont été livrés, ou les repasser en In Progress.
+- Demande d'autorisation au SIG (#544) : non envoyée à ce jour.
+- Valeurs de l'éditeur et de l'hébergeur de #533 : à confirmer après déploiement.
+- Dates de deux décrets de mission différentes de celles de la base : à trancher par Mathieu, hors #535.
+- Tickets #523 (pages d'information, valeurs Neon à confirmer) et #457 (page gouvernement, PR mergée) : encore In Review / In Progress alors que leurs PR sont mergées ; à passer en Done si Mathieu confirme.
+- Rattachement des candidats aux législatives par nom + date de naissance (ticket rédigé, non créé).
+- Source des résultats d'élections (#541) et consentement des tiers (#540) : en Backlog, à planifier.
+- #537 (contrôle des 36 mandats / JORF) créé sans validation préalable : à garder ou fermer.
 - Attribution Font Awesome (CC BY 4.0) absente de `docs/DATA-LICENSES.md` (site et admin).
+- `docs/ADMIN-VERCEL.md` présente encore comme todolist une mise en place déjà faite.
