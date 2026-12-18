@@ -40,6 +40,12 @@
  *   dépendre de la requête.
  * - `previous_type` est le type publié par la source avant la décision ; il
  *   porte le libellé du mandat dans la note.
+ * - Lien « Décret de mission » (#536) : `mission_validee` ne produit aucune
+ *   note (#488, inchangé). Sur la fiche, seul le mandat `charge_de_mission`
+ *   porteur d'un `source_url` http(s) reçoit un lien (`missionDecreeUrl`,
+ *   `buildMissionDecreeLinks`). Sans `source_url`, rien ne change. Le lien ne
+ *   sort pas de ce module : #538 (`mandates.decree_url`) remplacera
+ *   `missionDecreeUrl`.
  */
 import { MANDATE_TYPE_LABELS } from '@elupedia/shared';
 import {
@@ -69,6 +75,16 @@ function isGovernmentNoteDecision(decision: string): boolean {
   return (GOVERNMENT_NOTE_DECISIONS as readonly string[]).includes(decision);
 }
 
+/**
+ * Décisions lues pour la fiche élu : celles de la note (#488) et
+ * `mission_validee`, pour le lien « Décret de mission » (#536). La note ignore
+ * cette dernière (`buildOfficialNotes`).
+ */
+export const OFFICIAL_QUERY_DECISIONS = [
+  ...OFFICIAL_NOTE_DECISIONS,
+  'mission_validee',
+] as const;
+
 /** Une décision lue en base pour la fiche d'un élu (jointe à son mandat). */
 export interface OfficialCorrectionRow {
   decision: string;
@@ -81,6 +97,14 @@ export interface OfficialCorrectionRow {
   datasetName: string;
   /** Date de récupération du jeu de données, « AAAA-MM-JJ ». */
   datasetFetchedAt: string;
+}
+
+/** Une décision lue en base pour le lien « Décret de mission » (#536). */
+export interface MissionDecreeRow {
+  /** Mandat corrigé (`mandates.id`). */
+  mandateId: string;
+  decision: string;
+  sourceUrl: string | null;
 }
 
 /** Une décision lue en base pour `/gouvernement`. */
@@ -189,6 +213,34 @@ export function officialNoteText(row: OfficialCorrectionRow): string {
   return `${subject} a publié une information incomplète sur ${mandate}. ${end}${
     safeHttpUrl(row.sourceUrl) ? " d'après la source indiquée." : '.'
   }`;
+}
+
+/**
+ * Source du lien « Décret de mission » (#536) : le `source_url` d'une correction
+ * `mission_validee`, seulement s'il est http(s) (`safeHttpUrl`, comme
+ * `/gouvernement`). C'est la seule fonction qui choisit la source du lien : le
+ * ticket #538 (`mandates.decree_url`) la remplacera ici, sans toucher à la page.
+ */
+export function missionDecreeUrl(row: {
+  decision: string;
+  sourceUrl: string | null;
+}): string | null {
+  return row.decision === 'mission_validee' ? safeHttpUrl(row.sourceUrl) : null;
+}
+
+/**
+ * Liens « Décret de mission » par id de mandat. Un mandat sans lien http(s)
+ * n'a pas d'entrée. Le type `charge_de_mission` est vérifié par la page.
+ */
+export function buildMissionDecreeLinks(
+  rows: readonly MissionDecreeRow[],
+): Map<string, string> {
+  const links = new Map<string, string>();
+  for (const row of rows) {
+    const url = missionDecreeUrl(row);
+    if (url) links.set(row.mandateId, url);
+  }
+  return links;
 }
 
 /**
