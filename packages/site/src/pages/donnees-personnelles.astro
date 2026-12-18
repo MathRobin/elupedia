@@ -13,6 +13,8 @@
  * conservation, base légale des photos (#482) et du RNE, consentement à Vercel Analytics, Google Fonts
  * et cdnjs. Les dates de naissance ne sont ni lues ni affichées (#436) ; le
  * lieu de naissance n'est plus émis dans le JSON-LD des fiches (#523).
+ * Hébergement des données : Neon, LLC (filiale de Databricks, Inc.) ; région
+ * non documentée dans le dépôt, donc non affichée.
  */
 import BaseLayout from '../layouts/BaseLayout.astro';
 ---
@@ -166,6 +168,14 @@ import BaseLayout from '../layouts/BaseLayout.astro';
       Analytics pour mesurer son audience. Les polices (Google Fonts) et les
       icônes (Font Awesome, servies par cdnjs) sont chargées depuis des serveurs
       tiers, qui reçoivent à cette occasion l'adresse IP du visiteur.
+    </p>
+
+    <h2>Hébergement des données</h2>
+
+    <p>
+      Les données d'Élupedia sont stockées dans une base PostgreSQL hébergée par
+      Neon, LLC, filiale de Databricks, Inc. Le site et l'interface
+      d'administration sont hébergés par Vercel Inc.
     </p>
 
     <h2>Cookies et traceurs</h2>

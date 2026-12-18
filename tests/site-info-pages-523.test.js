@@ -104,6 +104,11 @@ describe('Données personnelles (#523)', () => {
     expect(fiche).not.toContain('infoNaissance');
   });
 
+  it("décrit l'hébergement des données chez Neon", () => {
+    expect(content).toContain('Hébergement des données');
+    expect(content).toContain('Neon, LLC');
+  });
+
   it("cite les tiers qui reçoivent l'adresse IP du visiteur", () => {
     expect(content).toContain('Vercel Analytics');
     expect(content).toContain('Google Fonts');
@@ -147,6 +152,16 @@ describe('Mentions légales (#523)', () => {
       'Directeur de la publication : Mathieu KIM ROBIN',
     );
     expect(content).toContain('mailto:contact@elupedia.fr');
+  });
+
+  it("cite Neon et l'hébergement de l'admin sans adresse ni région non confirmées", () => {
+    expect(content).toContain('<strong>Neon, LLC</strong>');
+    expect(content).toContain('filiale de Databricks, Inc.');
+    expect(content).toContain(
+      "L'interface d'administration (admin.elupedia.fr)",
+    );
+    expect(content).not.toContain('Sansome');
+    expect(content).not.toContain('eu-central');
   });
 
   it("donne l'adresse de Vercel relevée sur vercel.com/legal", () => {
