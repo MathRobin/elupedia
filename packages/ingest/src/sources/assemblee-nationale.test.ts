@@ -6,6 +6,7 @@ import { describe, it, expect, vi } from 'vitest';
 import {
   fetchDeputes,
   fetchOrganeLabels,
+  fetchMinistereLines,
   DATASET_URL,
 } from './assemblee-nationale.js';
 import AdmZip from 'adm-zip';
@@ -590,5 +591,63 @@ describe('fetchOrganeLabels', () => {
     expect(labels.get('PO730964')).toBe('La République en Marche (LaREM)');
     expect(labels.get('PO286005')).toBe('Les Républicains (LR)');
     expect(labels.has('PO999999')).toBe(false);
+  });
+});
+
+describe('fetchMinistereLines (#522)', () => {
+  it('renvoie toutes les lignes MINISTERE, toutes qualités confondues, sans les autres organes', async () => {
+    const acteur = {
+      acteur: {
+        uid: { '#text': 'PA774954' },
+        etatCivil: {
+          ident: { civ: 'Mme', prenom: 'Anne', nom: 'Blin' },
+          infoNaissance: { dateNais: '1984-01-01' },
+        },
+        mandats: {
+          mandat: [
+            {
+              uid: 'PM2',
+              typeOrgane: 'MINISTERE',
+              dateDebut: '2026-10-16',
+              dateFin: null,
+              infosQualite: { libQualite: 'en mission' },
+              organes: { organeRef: 'PO873635' },
+            },
+            {
+              uid: 'PM3',
+              typeOrgane: 'MINISTERE',
+              dateDebut: '2018-05-07',
+              dateFin: '2018-10-16',
+              infosQualite: { libQualite: 'Ministre' },
+              organes: { organeRef: 'PO873636' },
+            },
+            {
+              uid: 'PM4',
+              typeOrgane: 'GP',
+              dateDebut: '2024-07-07',
+              dateFin: null,
+              infosQualite: { libQualite: 'membre' },
+              organes: { organeRef: 'PO800001' },
+            },
+          ],
+        },
+      },
+    };
+    const zipBuffer = buildZipBuffer([{ uid: 'PA774954', data: acteur }], []);
+    const lines = await fetchMinistereLines(mockFetch(zipBuffer));
+    expect(lines).toEqual([
+      {
+        anId: 'PA774954',
+        libQualite: 'en mission',
+        dateDebut: '2026-10-16',
+        dateFin: undefined,
+      },
+      {
+        anId: 'PA774954',
+        libQualite: 'Ministre',
+        dateDebut: '2018-05-07',
+        dateFin: '2018-10-16',
+      },
+    ]);
   });
 });
