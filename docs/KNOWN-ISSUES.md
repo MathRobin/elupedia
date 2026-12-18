@@ -273,7 +273,6 @@ Relevé lors de la vérification des chiffres du guide (`docs/livre-guide/02-chi
 - `components/OfficialsList.tsx` : les filtres par type de mandat sont codés en dur (12 cases, table `TYPE_FILTER_KEY`) ; les types sans case (`charge_de_mission`, `conseiller_municipal`, `president`) passent toujours le filtre.
 
 - `api/commune/[code].ts` : aucun en-tête `Access-Control-*` n'est posé (la doc le dit depuis #523, un CORS ouvert reste à décider) ; `selectDistinctOn([officials.id])` sans `orderBy`, le mandat renvoyé pour un cumulant est non déterministe.
-- `api/og/official/[slug].png.ts` : initiales `undefined` si le prénom est vide.
 - `api/og/scrutin/[id].png.ts` et `components/BallotsList.tsx` : « Adopté » = `pour > contre` sur les votes stockés, pas un résultat officiel ; une égalité est « Rejeté ».
 - `pages/sitemap-elus.xml.ts` : pas de découpage, limite du protocole 50 000 URLs.
 - `pages/elus/[slug]/index.astro` : requête `communeElectionRows` redondante ; type `Interest` référencé sans import (invisible pour tsc) ; `sectionDates.votes` calculé après `slice(0, 20)` ; alt/crédit de l'icône GPS incohérents.

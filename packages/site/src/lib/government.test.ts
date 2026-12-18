@@ -17,7 +17,6 @@ import {
   latestUpdatedAt,
   officialFullName,
   officialHref,
-  officialInitials,
   officialPhotoUrl,
   portfolioName,
   sortGovernmentMandates,
@@ -285,19 +284,6 @@ describe('photo et initiales', () => {
     expect(officialPhotoUrl({ s3PhotoUrl: null, photoUrl: null })).toBeNull();
   });
 
-  it('donne les initiales : première lettre du prénom et du nom, en majuscules', () => {
-    expect(officialInitials({ firstName: 'jean', lastName: 'dupont' })).toBe(
-      'JD',
-    );
-    expect(officialInitials({ firstName: 'Élise', lastName: 'Ébrard' })).toBe(
-      'ÉÉ',
-    );
-  });
-
-  it('renvoie « ? » quand le prénom et le nom sont vides', () => {
-    expect(officialInitials({ firstName: ' ', lastName: '' })).toBe('?');
-  });
-
   it('forme le nom complet utilisé comme texte alternatif', () => {
     expect(officialFullName({ firstName: 'Jean', lastName: 'Dupont' })).toBe(
       'Jean Dupont',
@@ -381,8 +367,9 @@ describe('contrat de la page /gouvernement et de la navigation', () => {
     expect(pageSource).not.toMatch(/<img(?![^>]*\balt=)[^>]*>/);
   });
 
-  it('affiche les initiales quand il n’y a pas de photo, sans couleur seule', () => {
-    expect(pageSource).toMatch(/officialInitials\(m\)/);
+  it('affiche une silhouette neutre quand il n’y a pas de photo (#542), décorative', () => {
+    expect(pageSource).toMatch(/<PortraitSilhouette/);
+    expect(pageSource).not.toMatch(/Initials/);
     expect(pageSource).toMatch(/aria-hidden="true"/);
   });
 

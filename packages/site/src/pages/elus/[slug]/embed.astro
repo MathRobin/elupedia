@@ -8,6 +8,9 @@
  * et par la réponse oEmbed (/api/oembed). Les noms `row`, `startFormatted` et
  * `profileUrl` sont vérifiés par tests/embed-card.test.js.
  *
+ * Sans photo, la carte affiche une silhouette neutre décorative (#542) au lieu
+ * d'un cercle vide ; le nom suit dans la carte.
+ *
  * Ancien permalien (#504) : 301 vers l'embed du slug courant (lib/official-slug-redirect.ts).
  *
  * Mandats (#487) : les mandats `erroneous` (information fausse) sont exclus.
@@ -16,6 +19,7 @@ import { getDb } from '../../../lib/db.js';
 import { resolveRenamedOfficialSlug } from '../../../lib/official-slug-redirect.js';
 import { officials, mandates, mandateTypeLabel, pickPrimaryMandate } from '@elupedia/shared';
 import { and, eq, or, desc } from 'drizzle-orm';
+import PortraitSilhouette from '../../../components/PortraitSilhouette.tsx';
 
 export const prerender = false;
 
@@ -145,6 +149,13 @@ const startFormatted = new Date(row.startDate).toLocaleDateString('fr-FR', {
       flex-shrink: 0;
       background: #f1f5f9;
     }
+    .photo-silhouette {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: #64748b;
+    }
+    .photo-silhouette svg { width: 60%; height: 60%; }
     .info { min-width: 0; }
     .name {
       font-size: 17px;
@@ -180,6 +191,7 @@ const startFormatted = new Date(row.startDate).toLocaleDateString('fr-FR', {
       body { background: #0f172a; color: #e2e8f0; }
       .card { border-color: #334155; }
       .photo { background: #1e293b; }
+      .photo-silhouette { color: #94a3b8; }
       .role { color: #94a3b8; }
       .since { color: #64748b; }
       .link { color: #818cf8; }
@@ -196,7 +208,7 @@ const startFormatted = new Date(row.startDate).toLocaleDateString('fr-FR', {
     {photo ? (
       <img class="photo" src={photo} alt={fullName} loading="lazy" />
     ) : (
-      <div class="photo" />
+      <div class="photo photo-silhouette"><PortraitSilhouette /></div>
     )}
     <div class="info">
       <div class="name">{fullName}</div>

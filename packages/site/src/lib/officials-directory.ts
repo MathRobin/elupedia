@@ -3,8 +3,8 @@
  * des badges de mandat.
  *
  * Appelants : `pages/elus/index.astro` (build : `groupMandatesByOfficial`,
- * une entrée par `officials.id`) et `components/OfficialsList.tsx` (libellés
- * et couleurs de badge).
+ * une entrée par `officials.id`) et `components/OfficialsList.tsx` (libellés,
+ * couleurs de badge ; silhouette `PortraitSilhouette` sans photo, #542).
  *
  * Règle de déduplication (#501) : une carte par élu. Pour chaque type de
  * mandat, tous les mandats en cours sont gardés (un par territoire), à défaut

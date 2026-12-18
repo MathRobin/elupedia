@@ -61,7 +61,7 @@ describe('Styling grille de cartes (#52)', () => {
     'packages/site/src/components/OfficialsList.tsx',
   );
 
-  it('displays photo or initials fallback', () => {
+  it('displays photo or silhouette fallback', () => {
     const content = readFileSync(listPath, 'utf-8');
     expect(content).toContain('d.photoUrl');
     expect(content).toContain('<img');

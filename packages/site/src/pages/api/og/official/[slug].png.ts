@@ -1,6 +1,7 @@
 /**
  * `GET /api/og/official/{slug}.png` : image Open Graph d'une fiche élu —
- * photo (ou initiales), nom, libellé du mandat, circonscription/département
+ * photo (ou silhouette neutre décorative sans photo, #542), nom, libellé du
+ * mandat, circonscription/département
  * et groupe politique. `slug` peut aussi être l'UUID de l'élu (fiches sans
  * slug). 404 (corps vide) si l'élu n'existe pas ou n'a aucun mandat.
  *
@@ -30,7 +31,7 @@ export const prerender = false;
 const UUID_PATTERN =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
-/** Côté du carré photo / initiales, en px dans l'image 1200×630. */
+/** Côté du carré photo / silhouette, en px dans l'image 1200×630. */
 const PHOTO_SIZE = 240;
 
 export const GET: APIRoute = async ({ params }) => {
@@ -97,7 +98,9 @@ export const GET: APIRoute = async ({ params }) => {
           border: '4px solid rgba(129, 140, 248, 0.6)',
         },
       })
-    : h(
+    : // Sans photo : silhouette neutre décorative (#542), même forme que
+      // `PortraitSilhouette` (satori ne rend pas les composants React du site).
+      h(
         'div',
         {
           style: {
@@ -109,12 +112,21 @@ export const GET: APIRoute = async ({ params }) => {
             borderRadius: '24px',
             backgroundColor: 'rgba(129, 140, 248, 0.15)',
             border: '4px solid rgba(129, 140, 248, 0.6)',
-            fontSize: '80px',
-            fontWeight: 700,
-            color: '#818cf8',
           },
         },
-        `${row.firstName[0]}${row.lastName[0]}`,
+        h(
+          'svg',
+          {
+            width: Math.round(PHOTO_SIZE * 0.6),
+            height: Math.round(PHOTO_SIZE * 0.6),
+            viewBox: '0 0 24 24',
+            fill: '#818cf8',
+          },
+          h('circle', { cx: 12, cy: 8.25, r: 4.25 }),
+          h('path', {
+            d: 'M3.5 21.5c0-4.7 3.8-8.5 8.5-8.5s8.5 3.8 8.5 8.5z',
+          }),
+        ),
       );
 
   const png = await renderOgImage(
