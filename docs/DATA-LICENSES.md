@@ -259,7 +259,7 @@ Inventaire des sources de données utilisées par Elupedia et de leurs condition
 ### Parlement européen (data.europarl.europa.eu)
 
 - **Éditeur** : Parlement européen
-- **Licence** : CC BY 4.0 (Attribution 4.0 International) : mention déjà écrite dans ce document, à confirmer par Mathieu (question ouverte du ticket #523)
+- **Licence** : CC BY 4.0 (Attribution 4.0 International), validée par Mathieu le 2026-12-18
 - **Obligations** :
   - Attribution obligatoire : mentionner le Parlement européen comme source
   - Pas de restriction sur l'usage commercial
@@ -302,7 +302,7 @@ Inventaire des sources de données utilisées par Elupedia et de leurs condition
 | Légion d'honneur            | Données publiques                            | Oui                 | Non précisé           | ✅ active                |
 | MaDada.fr                   | Données publiques                            | Oui                 | Non précisé           | ✅ active                |
 | Google Fact Check           | Google APIs ToS                              | N/A                 | Métadonnées only      | ✅ active                |
-| Parlement européen          | CC BY 4.0                                    | Oui                 | Autorisé              | à confirmer              |
+| Parlement européen          | CC BY 4.0                                    | Oui                 | Autorisé              | ✅ active                |
 | Annuaires de groupes        | Aucune (pages publiques)                     | Oui (page source)   | Liens + nom seulement | ✅ active (mensuel)      |
 | Font Awesome                | CC BY 4.0 (icônes)                           | Oui                 | Autorisé              | ✅ active                |
 | Places du Sénat (senat.fr)  | Licence Ouverte (Etalab), validée 18/12/2026 | Oui                 | Autorisé              | ✅ active                |
