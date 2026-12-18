@@ -255,6 +255,18 @@ Inventaire des sources de données utilisées par Elupedia et de leurs condition
 - **URL** : https://fontawesome.com
 - **Utilisation** : feuille de style chargée depuis cdnjs (`cdnjs.cloudflare.com`, version 6.7.2, avec intégrité SRI) sur le site public (`packages/site`, `BaseLayout.astro`) et sur l'admin (`packages/admin`, `app/layout.tsx`)
 
+### Parlement européen (data.europarl.europa.eu)
+
+- **Éditeur** : Parlement européen
+- **Licence** : CC BY 4.0 (Attribution 4.0 International) : mention déjà écrite dans ce document, à confirmer par Mathieu (question ouverte du ticket #523)
+- **Obligations** :
+  - Attribution obligatoire : mentionner le Parlement européen comme source
+  - Pas de restriction sur l'usage commercial
+- **URL** : https://data.europarl.europa.eu
+- **Jeux de données utilisés** : API Open Data v2, format JSON-LD (voir [DOMAINS.md](DOMAINS.md#eurodéputés-parlement-européen--m24t1) pour le détail des endpoints)
+- **Limite technique** : 500 requêtes / 5 minutes par endpoint
+- **Statut** : active (`ingest:europe`, DAG `ingest-europe`)
+
 ## Sources prévues (non encore actives)
 
 ### data.gouv.fr (résultats électoraux AN)
@@ -266,18 +278,6 @@ Inventaire des sources de données utilisées par Elupedia et de leurs condition
   - Pas de restriction sur l'usage commercial
 - **URL** : https://www.data.gouv.fr
 - **Statut** : source API à câbler
-
-### Parlement européen (data.europarl.europa.eu)
-
-- **Éditeur** : Parlement européen
-- **Licence** : CC BY 4.0 (Attribution 4.0 International)
-- **Obligations** :
-  - Attribution obligatoire : mentionner le Parlement européen comme source
-  - Pas de restriction sur l'usage commercial
-- **URL** : https://data.europarl.europa.eu
-- **Jeux de données utilisés** : API Open Data v2, format JSON-LD (voir [DOMAINS.md](DOMAINS.md#eurodéputés-parlement-européen--m24t1) pour le détail des endpoints)
-- **Limite technique** : 500 requêtes / 5 minutes par endpoint
-- **Statut** : source à câbler (M24T3 à T7)
 
 ### Sites de campagne et de partis (programmes présidentielle 2027)
 
@@ -295,27 +295,30 @@ Inventaire des sources de données utilisées par Elupedia et de leurs condition
 
 ## Résumé des obligations
 
-| Source               | Licence                             | Attribution        | Usage commercial      | Statut                   |
-| -------------------- | ----------------------------------- | ------------------ | --------------------- | ------------------------ |
-| Assemblée nationale  | Licence Ouverte 2.0                 | Oui                | Autorisé              | ✅ active                |
-| HATVP                | Licence Ouverte 2.0                 | Oui                | Autorisé              | ✅ active                |
-| Sénat                | Licence Ouverte 2.0                 | Oui                | Autorisé              | ✅ active                |
-| Google Actualités    | RSS public                          | N/A                | Titres + liens        | ✅ active                |
-| Wikidata/Commons     | CC0 / CC BY-SA                      | Non / Oui          | Autorisé              | ✅ active                |
-| OpenStreetMap        | ODbL / CC BY-SA 2.0                 | Oui                | Autorisé              | ✅ active                |
-| API Adresse          | Licence Ouverte 2.0                 | Oui                | Autorisé              | ✅ active                |
-| CNCCFP               | Licence Ouverte 2.0                 | Oui                | Autorisé              | ✅ active                |
-| Conseil constit.     | Domaine Public                      | Non                | Autorisé              | ✅ active                |
-| INSEE                | Licence Ouverte 2.0                 | Oui                | Autorisé              | ✅ active                |
-| data.gouv.fr (élec)  | Licence Ouverte 2.0                 | Oui                | Autorisé              | ✅ active                |
-| Légion d'honneur     | Données publiques                   | Oui                | Non précisé           | ✅ active                |
-| MaDada.fr            | Données publiques                   | Oui                | Non précisé           | ✅ active                |
-| Google Fact Check    | Google APIs ToS                     | N/A                | Métadonnées only      | ✅ active                |
-| Parlement européen   | CC BY 4.0                           | Oui                | Autorisé              | ⏳ à câbler              |
-| Annuaires de groupes | Aucune (pages publiques)            | Oui (page source)  | Liens + nom seulement | ✅ active (mensuel)      |
-| Font Awesome         | CC BY 4.0 (icônes)                  | Oui                | Autorisé              | ✅ active                |
-| Photos élus AN/Sénat | Non trouvée (aucune licence nommée) | Non trouvée        | Non trouvé            | ⚠️ à valider par Mathieu |
-| Sites de campagne    | Droit d'auteur                      | Oui (extrait daté) | Courte citation       | ⏸ investigation M23T1    |
+| Source                      | Licence                                      | Attribution         | Usage commercial      | Statut                      |
+| --------------------------- | -------------------------------------------- | ------------------- | --------------------- | --------------------------- |
+| Assemblée nationale         | Licence Ouverte 2.0                          | Oui                 | Autorisé              | ✅ active                   |
+| HATVP                       | Licence Ouverte 2.0                          | Oui                 | Autorisé              | ✅ active                   |
+| Sénat                       | Licence Ouverte 2.0                          | Oui                 | Autorisé              | ✅ active                   |
+| Google Actualités           | RSS public                                   | N/A                 | Titres + liens        | ✅ active                   |
+| Wikidata/Commons            | CC0 / CC BY-SA                               | Non / Oui           | Autorisé              | ✅ active                   |
+| OpenStreetMap               | ODbL / CC BY-SA 2.0                          | Oui                 | Autorisé              | ✅ active                   |
+| API Adresse                 | Licence Ouverte 2.0                          | Oui                 | Autorisé              | ✅ active                   |
+| CNCCFP                      | Licence Ouverte 2.0                          | Oui                 | Autorisé              | ✅ active                   |
+| Conseil constit.            | Domaine Public                               | Non                 | Autorisé              | ✅ active                   |
+| INSEE                       | Licence Ouverte 2.0                          | Oui                 | Autorisé              | ✅ active                   |
+| data.gouv.fr (résultats AN) | Licence Ouverte 2.0                          | Oui                 | Autorisé              | ⏸ prévue, non branchée      |
+| Légion d'honneur            | Données publiques                            | Oui                 | Non précisé           | ✅ active                   |
+| MaDada.fr                   | Données publiques                            | Oui                 | Non précisé           | ✅ active                   |
+| Google Fact Check           | Google APIs ToS                              | N/A                 | Métadonnées only      | ✅ active                   |
+| Parlement européen          | CC BY 4.0                                    | Oui                 | Autorisé              | ✅ active                   |
+| Annuaires de groupes        | Aucune (pages publiques)                     | Oui (page source)   | Liens + nom seulement | ✅ active (mensuel)         |
+| Font Awesome                | CC BY 4.0 (icônes)                           | Oui                 | Autorisé              | ✅ active                   |
+| Places du Sénat (senat.fr)  | Licence Ouverte (Etalab), validée 18/12/2026 | Oui                 | Autorisé              | ✅ active                   |
+| Bursae                      | Intégration oEmbed, aucune donnée copiée     | Oui (provider_name) | N/A                   | ✅ active (site)            |
+| RNE (data.gouv.fr)          | À confirmer par Mathieu (aucune section)     | À confirmer         | À confirmer           | ✅ active, question ouverte |
+| Photos élus AN/Sénat        | Non trouvée (aucune licence nommée)          | Non trouvée         | Non trouvé            | ⚠️ à valider par Mathieu    |
+| Sites de campagne           | Droit d'auteur                               | Oui (extrait daté)  | Courte citation       | ⏸ investigation M23T1       |
 
 ## Licence du code source
 

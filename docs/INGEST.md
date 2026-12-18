@@ -34,6 +34,8 @@ Options :
 
 Les deux options sont mutuellement exclusives.
 
+Étapes transverses du run complet (hors sous-orchestrateurs, `COMMON_STEP_NAMES` dans `src/cli.ts`) : `interests`, `geocode`, `maps`, `campaign-accounts`.
+
 ### `ingest:an` — Assemblée nationale (complète)
 
 ```bash
@@ -42,7 +44,7 @@ yarn --cwd packages/ingest ingest:an --only deputes
 yarn --cwd packages/ingest ingest:an --only deputes,collaborateurs,activity
 ```
 
-8 étapes (`AN_STEP_NAMES` dans `src/cli.ts`) : `deputes`, `affiliations`, `collaborateurs`, `addresses`, `activity`, `committees`, `votes`, `elections`
+9 étapes (`AN_STEP_NAMES` dans `src/cli.ts`) : `deputes`, `affiliations`, `collaborateurs`, `addresses`, `activity`, `committees`, `votes`, `ballot-proposers`, `elections`
 
 Accepte `--only`, `--skip`, `--help`.
 
@@ -220,7 +222,7 @@ En dry-run, les garde-fous sont signalés sans bloquer.
 
 **Pourquoi le script ne charge pas `../../.env`** : c'est un choix délibéré. Les autres scripts `ingest:*` chargent la racine `.env`, qui pointe la base de production (ticket #447). Celui-ci lit `DATABASE_URL` uniquement dans l'environnement du processus : une exécution sur la base de dev se fait en passant la variable à la commande, sans fichier chargé. Ne pas ajouter `--env-file-if-exists` à ce script.
 
-Branché dans le DAG `ingest-senat` (`dagu-dags/ingest-senat.yaml`), le mardi à 01:30 UTC, après `ingestion-senat`. Sans `--accept-large-change` : un changement massif arrête l'étape, à traiter à la main. Premier run manuel : à lancer par Mathieu.
+Branché dans le DAG `ingest-senat` (`dagu-dags/ingest-senat.yaml`, #517), le mardi à 01:30 UTC, juste après `ingest:senat`. Sans `--accept-large-change` : un changement massif arrête l'étape, à traiter à la main. Premier run en base : à confirmer par Mathieu.
 
 ### `ingest:senat:candidacies`, `ingest:senat:resultats` — Sénatoriales 2026
 
@@ -263,6 +265,16 @@ yarn --cwd packages/ingest ingest:wikipedia     # lien Wikipédia via Wikidata (
 Demander le titre de l'article (`schema:name`) ou le libellé Wikidata (`rdfs:label`) triple le temps de requête : le nom vient du dernier segment de l'URL de l'article, qui est ce titre à l'encodage près.
 
 Rendement attendu : faible. Le périmètre restant est surtout composé de maires de petites communes et de conseillers communautaires, qui n'ont pas d'article — 9 correspondances pour 79 289 élus sans lien au 3 décembre 2026 (run à blanc de 9 min 36 s, 0 ambiguïté, 1 élu sans date de naissance). Un run qui trouve peu n'est donc pas une panne. `--dry-run` interroge et rapproche sans écrire ni liens ni rapport de changements : c'est la façon de relire les correspondances avant de les poser en base.
+
+### `ballot-themes` — classification thématique des scrutins (M23T4)
+
+```bash
+yarn --cwd packages/ingest ballot-themes:seed        # synchronise le référentiel de thèmes (idempotent) ; avant tout classement
+yarn --cwd packages/ingest ballot-themes --dry-run   # mesure seule : taux de scrutins classés par chambre, échantillon pour contrôle
+yarn --cwd packages/ingest ballot-themes             # écrit ballot_themes (method = 'keyword'), en remplaçant les seuls liens calculés précédemment
+```
+
+Périmètre AN, Sénat et Parlement européen (`src/run-ballot-themes.ts`, référentiel `packages/shared/src/themes.ts`). Commande manuelle, hors DAG. Détail dans `docs/DOMAINS.md`, « Présidentielle 2027 : propositions et votes ».
 
 ### Outils de maintenance
 

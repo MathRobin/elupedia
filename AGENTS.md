@@ -24,6 +24,7 @@ elupedia/
 │   ├── site/      # Site public Astro/React
 │   ├── book/      # Livre imprimé : tableaux depuis la base (data.json) et gabarit Typst, brouillons des chapitres dans docs/livre/
 │   └── e2e/       # Tests end-to-end (Playwright)
+├── dagu-dags/     # Planification Dagu : ingestion, shorts, régression visuelle (docs/INGESTION-SCHEDULE.md)
 ├── docs/          # Documentation projet
 └── tests/         # Tests racine (structure, intégration)
 ```
@@ -128,6 +129,15 @@ yarn --cwd packages/ingest reconcile --dry-run   # n'écrit rien ; compte ce qui
 yarn --cwd packages/ingest ingest:decorations
 yarn --cwd packages/ingest reconcile:decorations   # revérifie les rattachements existants : dry-run, --apply (avec --backup), --restore <fichier>
 
+# Places des sénateurs dans l'hémicycle (#511) : DATABASE_URL passée à la commande, le .env racine n'est pas chargé
+yarn --cwd packages/ingest ingest:senat:seats --dry-run
+# Fiches élus en doublon (même nom + naissance) : sans --apply, rien n'est écrit ; --slug limite à une paire
+yarn --cwd packages/ingest merge:duplicate-officials
+# Slugs élus mal translittérés (#504) : DATABASE_URL doit être dans l'environnement
+yarn --cwd packages/ingest ingest:official-slugs --dry-run
+# Relance du site (étape finale des DAG) : Deploy Hook Vercel si un rapport signale des changements
+yarn --cwd packages/ingest rebuild:site --report ingest-report-an.json
+
 # Dédoublonnage des commissions (fusionne « nom » et « nom (abrégé) »)
 yarn --cwd packages/ingest dedupe:committees --dry-run
 
@@ -157,6 +167,7 @@ La documentation se trouve dans `docs/` :
 - `INGESTION-SCHEDULE.md` — calendrier des DAGs Dagu d'ingestion
 - `KNOWN-ISSUES.md` — anomalies et dettes connues
 - `ADMIN-VERCEL.md` — hébergement de l'admin sur Vercel (admin.elupedia.fr), todolist de mise en place
+- `M23-revue-editoriale.md` — checklist de revue avant publication des pages présidentielle 2027 (non close)
 
 ## Workflow d'un ticket
 

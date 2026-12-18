@@ -26,7 +26,7 @@ catchup_window: '' # sinon tout cron manqué dans les 6 h est rejoué au redéma
 ```
 
 Puis `sudo systemctl restart dagu`, et vérifier avec `DAGU_HOME=/var/lib/dagu dagu ls`
-(les 28 DAGs doivent apparaître). **Ce redémarrage ne concerne que la configuration**
+(les 29 DAGs du dépôt doivent apparaître). **Ce redémarrage ne concerne que la configuration**
 (`config.yaml`, `base.yaml`) : l'ajout d'un DAG n'en demande pas, le scheduler relit
 `dags_dir` de lui-même — vérifié le 04/12/2026 avec `collect-shorts-stats.yaml`, arrivé
 dans le dossier par l'étape git-pull d'un autre DAG quatre heures après le démarrage du
@@ -337,7 +337,7 @@ pull` sont sérialisés par le flock. Le même chevauchement à 00 h existait av
 
 Chaque DAG lit `DATABASE_URL` et `VERCEL_DEPLOY_HOOK_URL` (rebuild du site en fin
 de DAG) dans le `.env` de la racine via `base.yaml` ; `ingest-votes` y lit aussi
-`ANTHROPIC_API_KEY` et `ELEVENLABS_API_KEY` / `ELEVENLABS_VOICE_ID` (short du jour). Les DAGs touchant S3 (`ingest-photos.yaml`, `ingest-maps.yaml`)
+`ANTHROPIC_API_KEY` et `ELEVENLABS_API_KEY` / `ELEVENLABS_VOICE_ID` (short du jour). `review-shorts` lit `ANTHROPIC_API_KEY` (vocabulaire) ; `publish-shorts` et `collect-shorts-stats` lisent les `YOUTUBE_*`. Les DAGs touchant S3 (`ingest-photos.yaml`, `ingest-maps.yaml`)
 attendent en plus `MAPS_S3_BUCKET`, `MAPS_S3_REGION`, `AWS_ACCESS_KEY_ID`,
 `AWS_SECRET_ACCESS_KEY` (et `MAPS_BASE_URL` pour les cartes). Tout est lu dans le
 `.env` de la racine du checkout d'ingestion, pas dans les secrets du dépôt
