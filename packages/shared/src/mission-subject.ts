@@ -25,7 +25,7 @@ export interface MissionSubjectCheck {
 
 // Caractères refusés : contrôles C0 et DEL, contrôles C1 (U+0080–U+009F),
 // séparateurs de ligne et de paragraphe (U+2028, U+2029) et marques de sens
-// d'écriture (U+202A–U+202E, U+2066–U+2069, qui inversent l'affichage).
+// d'écriture (ALM U+061C, LRM U+200E, RLM U+200F, U+202A–U+202E, U+2066–U+2069).
 // Tabulation, fin de ligne et retour chariot restent tolérés.
 function hasForbiddenChar(value: string): boolean {
   for (const ch of value) {
@@ -33,6 +33,9 @@ function hasForbiddenChar(value: string): boolean {
     if (code === 0x09 || code === 0x0a || code === 0x0d) continue;
     if (code < 0x20 || (code >= 0x7f && code <= 0x9f)) return true;
     if (code === 0x2028 || code === 0x2029) return true;
+    // Marques bidi : ALM U+061C, LRM U+200E, RLM U+200F, embeddings et
+    // overrides U+202A–U+202E, isolats U+2066–U+2069.
+    if (code === 0x061c || code === 0x200e || code === 0x200f) return true;
     if (
       (code >= 0x202a && code <= 0x202e) ||
       (code >= 0x2066 && code <= 0x2069)

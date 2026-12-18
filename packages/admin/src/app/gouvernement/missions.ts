@@ -177,6 +177,31 @@ export function isIsoDate(value: string): boolean {
   return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === value;
 }
 
+/** Erreurs de la modale « Mission validée » (#546), une par champ, null si valide. */
+export interface MissionEditFieldErrors {
+  subject: string | null;
+  url: string | null;
+}
+
+/**
+ * Contrôle côté client de l'édition d'un « Mission validée » : chaque champ a
+ * son propre contrôle, donc pas de routage des messages par mot-clé. Le serveur
+ * refait le même contrôle (`updateMissionValidee`).
+ */
+export function checkMissionEditFields(input: {
+  missionSubject: string;
+  sourceUrl: string;
+}): MissionEditFieldErrors {
+  const url = input.sourceUrl.trim();
+  return {
+    subject: normalizeMissionSubject(input.missionSubject).error,
+    url:
+      url !== '' && !HTTP_URL.test(url)
+        ? 'le lien source doit commencer par http:// ou https://'
+        : null,
+  };
+}
+
 export interface MissionFormInput {
   decision: string;
   endDate?: string;

@@ -25,6 +25,7 @@ import {
   paginateRows,
   runInformationFausseBatch,
   validateMissionInput,
+  checkMissionEditFields,
   INFORMATION_FAUSSE_SOURCE_HELP,
   checkInformationFausseSource,
   type MissionCandidate,
@@ -658,5 +659,22 @@ describe('objet de la mission (#546)', () => {
     const byId = Object.fromEntries(rows.map((r) => [r.mandateId, r.decision]));
     expect(byId['1']?.missionSubject).toBe('la laïcité');
     expect(byId['2']?.missionSubject).toBeNull();
+  });
+});
+
+describe('erreurs de la modale d’édition, par champ (#546)', () => {
+  it('range l’objet et le lien dans leur champ, sans routage par mot-clé', () => {
+    expect(
+      checkMissionEditFields({
+        missionSubject: 'a'.repeat(501),
+        sourceUrl: 'javascript:x',
+      }),
+    ).toEqual({
+      subject: expect.stringContaining('500 caractères'),
+      url: expect.stringContaining('http'),
+    });
+    expect(
+      checkMissionEditFields({ missionSubject: 'la laïcité', sourceUrl: '' }),
+    ).toEqual({ subject: null, url: null });
   });
 });

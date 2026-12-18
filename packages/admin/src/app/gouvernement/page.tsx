@@ -65,6 +65,7 @@ import {
   MAX_BATCH_SIZE,
   MISSION_FILTER_LABELS,
   checkInformationFausseSource,
+  checkMissionEditFields,
   validateMissionInput,
   type MissionDecision,
   type MissionFilter,
@@ -602,15 +603,6 @@ function MissionsTab({ onNotice }: { onNotice: (n: Notice) => void }) {
     setEditFieldErrors({});
   }
 
-  /** Répartit les messages sur le champ qu'ils concernent (le texte reste aussi dans l'Alert). */
-  function showEditErrors(errors: string[]) {
-    setEditError(errors.join(' ; '));
-    setEditFieldErrors({
-      subject: errors.find((e) => /objet/i.test(e)),
-      url: errors.find((e) => /lien/i.test(e)),
-    });
-  }
-
   async function submitEdit() {
     if (!editing) return;
     const input = {
@@ -627,13 +619,13 @@ function MissionsTab({ onNotice }: { onNotice: (n: Notice) => void }) {
       closeEdit();
       return;
     }
-    const errors = validateMissionInput({
-      decision: 'mission_validee',
-      sourceUrl: input.sourceUrl,
-      missionSubject: input.missionSubject,
-    });
-    if (errors.length > 0) {
-      showEditErrors(errors);
+    const fields = checkMissionEditFields(input);
+    if (fields.subject || fields.url) {
+      setEditFieldErrors({
+        subject: fields.subject ?? undefined,
+        url: fields.url ?? undefined,
+      });
+      setEditError([fields.subject, fields.url].filter(Boolean).join(' ; '));
       return;
     }
     setBusy(true);
@@ -646,7 +638,9 @@ function MissionsTab({ onNotice }: { onNotice: (n: Notice) => void }) {
       setBusy(false);
     }
     if (!result.ok) {
-      showEditErrors([result.message]);
+      // Erreur du serveur : pas de champ identifié, seul l'Alert la montre.
+      setEditFieldErrors({});
+      setEditError(result.message);
       return;
     }
     const name = editing.row.name;
@@ -936,7 +930,7 @@ function MissionsTab({ onNotice }: { onNotice: (n: Notice) => void }) {
                         size="compact-xs"
                         variant="default"
                         onClick={() => openEdit(r)}
-                        aria-label={`Modifier l’objet et le lien de ${r.name}`}
+                        aria-label={`Modifier l'objet et le lien de ${r.name}`}
                       >
                         Modifier l&apos;objet et le lien
                       </Button>

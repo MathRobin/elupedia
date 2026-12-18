@@ -65,6 +65,24 @@ describe('normalizeMissionSubject', () => {
     }
   });
 
+  it('refuse les marques LRM, RLM et ALM', () => {
+    for (const bad of ['a\u200Eb', 'a\u200Fb', 'a\u061Cb']) {
+      expect(normalizeMissionSubject(bad).error).toMatch(/contrôle/);
+    }
+  });
+
+  it('laisse passer guillemets, apostrophes typographiques, accents et espace insécable', () => {
+    for (const ok of [
+      'la « défense » de la laïcité',
+      'l’application du principe',
+      "l'application du principe",
+      'élu, été, œuvre, Ça',
+      'Ministère\u00A0de l’Intérieur',
+    ]) {
+      expect(normalizeMissionSubject(ok)).toEqual({ value: ok, error: null });
+    }
+  });
+
   it('tolère tabulation et fin de ligne au milieu du texte', () => {
     expect(normalizeMissionSubject('a\tb\nc').error).toBeNull();
   });
