@@ -71,13 +71,13 @@ if (!databaseUrl) {
 }
 let host: string;
 try {
-  host = new URL(databaseUrl!).hostname;
+  host = new URL(databaseUrl).hostname;
 } catch {
   fail('DATABASE_URL invalide.');
 }
 logger.info(`Cible : ${host} (mode ${mode})`);
 
-runMissionValideeDecrees(createDb(databaseUrl!), {
+runMissionValideeDecrees(createDb(databaseUrl), {
   mode,
   backupPath: mode === 'apply' ? backupPath : undefined,
   restorePath: values.restore,

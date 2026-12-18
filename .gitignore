@@ -30,5 +30,4 @@ docs/livre-guide/build/out/
 packages/admin/next-env.d.ts
 packages/ingest/.mission-requalification-journal*.json
 # Sauvegardes #535 : ids de mandats et d'élus, ne jamais committer
-packages/ingest/mission-validee-decrees-backup*.json
 mission-validee-decrees-backup*.json

@@ -34,8 +34,14 @@
  * interdirait le passage à `charge_de_mission` si l'élu en a déjà un à la même
  * date. `classifyDecree` refuse ce cas avant écriture (`collision`).
  *
+ * Autres fonctions exportées : `explainPairedUpdateError` (traduit l'erreur de la
+ * garde SQL, division par zéro, et de la collision, clé unique, en message clair)
+ * et `countUnsourcedInformationFausse` (contrôle global, lecture seule).
+ *
  * Appelé par run-mission-validee-decrees.ts. Testé dans
- * mission-validee-decrees.test.ts (pures : table, URL, classification, builders).
+ * mission-validee-decrees.test.ts (pures : table, URL, classification, builders,
+ * traduction d'erreur). Le contrôle global et les écritures SQL ne sont testés
+ * qu'en base (dev), pas en unitaire.
  *
  * Pièges :
  * - L'URL de chaque décret suit le format
