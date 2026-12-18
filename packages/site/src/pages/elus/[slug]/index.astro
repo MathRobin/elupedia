@@ -80,6 +80,12 @@
  * votes ni activité (conditionnés au type de mandat) ; l'image OG et le lien
  * oEmbed sont omis (leurs routes renvoient 404 sans mandat public). Un élu
  * sans aucun mandat erroné ni public garde la redirection vers /elus.
+ *
+ * Décret de mission (#536) : sur la ligne d'un mandat `charge_de_mission` dont
+ * la correction `mission_validee` a un `source_url` http(s), un lien « Décret de
+ * mission » (lib/mandate-corrections.ts, `buildMissionDecreeLinks`). Aucune note
+ * pour `mission_validee` (#488). Même requête que la note corrective, avec
+ * `mandates.id` en plus dans `deputyMandates` pour relier le lien à sa ligne.
  */
 import BaseLayout from '../../../layouts/BaseLayout.astro';
 import { getDb } from '../../../lib/db.js';
@@ -98,8 +104,9 @@ import { committeeTypeGlossarySlug } from '../../../lib/glossary.js';
 import { isHttpUrl, shortUrl, sortByLabel } from '../../../lib/link-cards.js';
 import CampaignAccountCard from '../../../components/CampaignAccountCard.astro';
 import {
+  buildMissionDecreeLinks,
   buildOfficialNotes,
-  OFFICIAL_NOTE_DECISIONS,
+  OFFICIAL_QUERY_DECISIONS,
 } from '../../../lib/mandate-corrections.js';
 
 export const prerender = false;
@@ -227,6 +234,7 @@ const isMaire = primaryMandateRow.mandateType === 'maire';
 
 const deputyMandates = await db
   .select({
+    id: mandates.id,
     officialId: mandates.officialId,
     type: mandates.type,
     district: mandates.district,
@@ -243,27 +251,30 @@ const deputyMandates = await db
 // Notes correctives (#488) : décisions `information_fausse` et `fin_sourcee` sur
 // les mandats de l'élu, mandats erronés compris (jointure sans filtre erroneous,
 // voulue : c'est la seule trace publique d'un mandat erroné).
-const correctionNotes = buildOfficialNotes(
-  await db
-    .select({
-      decision: mandateCorrections.decision,
-      previousType: mandateCorrections.previousType,
-      mandateStartDate: mandates.startDate,
-      endDate: mandateCorrections.endDate,
-      sourceUrl: mandateCorrections.sourceUrl,
-      datasetName: mandateCorrections.datasetName,
-      datasetFetchedAt: mandateCorrections.datasetFetchedAt,
-    })
-    .from(mandateCorrections)
-    .innerJoin(mandates, eq(mandates.id, mandateCorrections.mandateId))
-    .where(
-      and(
-        eq(mandates.officialId, officialId),
-        inArray(mandateCorrections.decision, [...OFFICIAL_NOTE_DECISIONS]),
-      ),
-    )
-    .orderBy(mandates.startDate),
-);
+// Décret de mission (#536) : même requête, `mission_validee` en plus ; l'id du
+// mandat sert à relier le lien à sa ligne dans « Tous les mandats ».
+const correctionRows = await db
+  .select({
+    mandateId: mandates.id,
+    decision: mandateCorrections.decision,
+    previousType: mandateCorrections.previousType,
+    mandateStartDate: mandates.startDate,
+    endDate: mandateCorrections.endDate,
+    sourceUrl: mandateCorrections.sourceUrl,
+    datasetName: mandateCorrections.datasetName,
+    datasetFetchedAt: mandateCorrections.datasetFetchedAt,
+  })
+  .from(mandateCorrections)
+  .innerJoin(mandates, eq(mandates.id, mandateCorrections.mandateId))
+  .where(
+    and(
+      eq(mandates.officialId, officialId),
+      inArray(mandateCorrections.decision, [...OFFICIAL_QUERY_DECISIONS]),
+    ),
+  )
+  .orderBy(mandates.startDate);
+const correctionNotes = buildOfficialNotes(correctionRows);
+const missionDecreeLinks = buildMissionDecreeLinks(correctionRows);
 
 // Votes : seuls les plus récents sont affichés. Tri et limite faits en SQL
 // (index votes_official_id_idx) : avec les législatures AN 14 à 16, un député
@@ -1564,6 +1575,20 @@ for (const sp of deputySponsorships) {
                   {' → '}
                   {m.endDate ? new Date(m.endDate).toLocaleDateString('fr-FR') : "aujourd'hui"}
                 </p>
+                {m.type === 'charge_de_mission' && missionDecreeLinks.get(m.id) && (
+                  <p class="mt-1 text-xs">
+                    <a
+                      href={missionDecreeLinks.get(m.id)}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      class="inline-flex items-center gap-1 text-indigo-600 underline hover:text-indigo-800 transition-colors dark:text-indigo-400 dark:hover:text-indigo-300"
+                    >
+                      <i class="fa-solid fa-arrow-up-right-from-square text-xs" aria-hidden="true"></i>
+                      Décret de mission
+                      <span class="sr-only">(s'ouvre dans un nouvel onglet)</span>
+                    </a>
+                  </p>
+                )}
               </div>
             ))}
           </div>

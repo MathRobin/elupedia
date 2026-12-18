@@ -9,12 +9,16 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import {
   buildGovernmentNotes,
+  buildMissionDecreeLinks,
   decisionLabel,
+  missionDecreeUrl,
+  OFFICIAL_QUERY_DECISIONS,
   type GovernmentCorrectionDetailRow,
   buildOfficialNotes,
   officialNoteText,
   safeHttpUrl,
   type GovernmentCorrectionRow,
+  type MissionDecreeRow,
   type OfficialCorrectionRow,
 } from './mandate-corrections.js';
 
@@ -364,13 +368,58 @@ describe('buildGovernmentNotes : liste des mandats corrigés (#519)', () => {
   });
 });
 
+describe('décret de mission (#536)', () => {
+  const mission = (sourceUrl: string | null): MissionDecreeRow => ({
+    mandateId: 'm1',
+    decision: 'mission_validee',
+    sourceUrl,
+  });
+
+  it('missionDecreeUrl : le source_url d une mission_validee, seulement http(s)', () => {
+    expect(missionDecreeUrl(mission(fin.sourceUrl))).toBe(fin.sourceUrl);
+    expect(missionDecreeUrl(mission(null))).toBeNull();
+    expect(missionDecreeUrl(mission('javascript:alert(1)'))).toBeNull();
+    expect(
+      missionDecreeUrl({ ...mission(fin.sourceUrl), decision: 'fin_sourcee' }),
+    ).toBeNull();
+  });
+
+  it('buildMissionDecreeLinks : un lien par mandat, sans entrée pour les mandats sans source', () => {
+    const links = buildMissionDecreeLinks([
+      mission(fin.sourceUrl),
+      { mandateId: 'm2', decision: 'mission_validee', sourceUrl: null },
+      {
+        mandateId: 'm3',
+        decision: 'information_fausse',
+        sourceUrl: fin.sourceUrl,
+      },
+    ]);
+    expect([...links.keys()]).toEqual(['m1']);
+    expect(links.get('m1')).toBe(fin.sourceUrl);
+  });
+
+  it('aucune note pour mission_validee, même avec une source (#488 inchangé)', () => {
+    expect(
+      buildOfficialNotes([{ ...fin, decision: 'mission_validee' }]),
+    ).toEqual([]);
+  });
+
+  it('la requête de la fiche lit mission_validee en plus de la note', () => {
+    expect(OFFICIAL_QUERY_DECISIONS).toEqual([
+      'information_fausse',
+      'fin_sourcee',
+      'mission_validee',
+    ]);
+  });
+});
+
 describe('fiche élu : note corrective (#488)', () => {
   const page = read('pages/elus/[slug]/index.astro');
 
-  it('lit mandate_corrections pour les décisions information_fausse et fin_sourcee, mandats erronés compris', () => {
+  it('lit mandate_corrections pour les décisions de la note et la mission, mandats erronés compris', () => {
     expect(page).toContain('.from(mandateCorrections)');
     expect(page).toContain(
-      'inArray(mandateCorrections.decision, [...OFFICIAL_NOTE_DECISIONS])',
+      'inArray(mandateCorrections.decision, [...OFFICIAL_QUERY_DECISIONS])',
     );
     expect(page).toContain('eq(mandates.officialId, officialId)');
   });
@@ -393,6 +442,18 @@ describe('fiche élu : note corrective (#488)', () => {
 
   it('la liste des mandats reste filtrée sur erroneous = false', () => {
     expect(page).toContain('eq(mandates.erroneous, false)');
+  });
+
+  it('lien « Décret de mission » : seulement pour charge_de_mission, externe et sûr (#536)', () => {
+    expect(page).toContain(
+      "m.type === 'charge_de_mission' && missionDecreeLinks.get(m.id)",
+    );
+    expect(page).toContain('Décret de mission');
+    expect(page).toContain('fa-arrow-up-right-from-square');
+    expect(page).toContain("(s'ouvre dans un nouvel onglet)");
+    // Lien souligné : pas de couleur seule pour distinguer un lien (daltonisme).
+    expect(page).toContain('text-indigo-600 underline hover:text-indigo-800');
+    expect(page).toMatch(/target="_blank"\s+rel="noopener noreferrer"/);
   });
 });
 
