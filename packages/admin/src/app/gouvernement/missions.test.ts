@@ -25,6 +25,8 @@ import {
   paginateRows,
   runInformationFausseBatch,
   validateMissionInput,
+  INFORMATION_FAUSSE_SOURCE_HELP,
+  checkInformationFausseSource,
   type MissionCandidate,
   type MissionCorrection,
   type MissionRow,
@@ -124,6 +126,40 @@ describe('validateMissionInput', () => {
     ).toEqual([]);
   });
 
+  it('exige un lien http(s) pour information_fausse, sans exception (#513)', () => {
+    for (const sourceUrl of [undefined, '', '   ']) {
+      expect(
+        validateMissionInput({ decision: 'information_fausse', sourceUrl }),
+      ).toEqual([INFORMATION_FAUSSE_SOURCE_HELP]);
+    }
+    expect(INFORMATION_FAUSSE_SOURCE_HELP).toContain(
+      'liste officielle du Gouvernement',
+    );
+    expect(
+      validateMissionInput({
+        decision: 'information_fausse',
+        sourceUrl: 'ftp://exemple.test/a',
+      }),
+    ).toEqual(['le lien source doit commencer par http:// ou https://']);
+    expect(
+      validateMissionInput({
+        decision: 'information_fausse',
+        sourceUrl: 'https://www.info.gouv.fr/gouvernement',
+      }),
+    ).toEqual([]);
+  });
+
+  it('checkInformationFausseSource : lien obligatoire et http(s)', () => {
+    expect(checkInformationFausseSource(undefined)).toBe(
+      INFORMATION_FAUSSE_SOURCE_HELP,
+    );
+    expect(checkInformationFausseSource(' ')).toBe(
+      INFORMATION_FAUSSE_SOURCE_HELP,
+    );
+    expect(checkInformationFausseSource('javascript:alert(1)')).toMatch(/http/);
+    expect(checkInformationFausseSource('https://exemple.test/a')).toBeNull();
+  });
+
   it('refuse une décision inconnue', () => {
     expect(validateMissionInput({ decision: 'supprimer' })).toEqual([
       'décision inconnue',
@@ -134,6 +170,7 @@ describe('validateMissionInput', () => {
     expect(
       validateMissionInput({
         decision: 'information_fausse',
+        sourceUrl: 'https://www.info.gouv.fr/gouvernement',
         datasetFetchedAt: '16/12/2026',
       }),
     ).toHaveLength(1);

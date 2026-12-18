@@ -183,7 +183,6 @@ Hooks, branche `main`).
 ## Mandats « en mission » : repérage et décisions (#484)
 
 - Une décision « Information fausse » (unitaire, groupée, ou depuis l'onglet « Mandats gouvernementaux en cours » et la fiche élu, #514) n'a pas d'annulation dans l'admin : elle se défait en base.
-- « Information fausse » depuis `/gouvernement` ou la fiche élu ne demande pas de source (note facultative) : un mandat jamais exercé n'a pas forcément de source à citer. L'exigence de `source_url` (#513) devra traiter cette exception.
 - `markMandateInformationFausse` lit le mandat (gouvernemental, en cours, non erroné) puis appelle `applyMandateCorrection`, qui ne relit pas la fin ni le type avant son batch : si un autre admin clôt le mandat entre les deux, un mandat clos peut être marqué erroné. Fenêtre mineure, non couverte par un test en base.
 - Une « ouverture » valide une proposition est une réouverture du mandat existant clos (`end_date` remise à vide), pas une création.
 - Acceptation d'une proposition (`decideMandateProposal`) : un batch (une transaction Neon HTTP), proposition d'abord (verrou sur la ligne), mandat ensuite gardé par la proposition acceptée avec le même `decided_at` ; un statut relu après le batch lève « déjà décidée ». Hors batch, les contrôles de lecture (autre mandat du même type déjà en cours pour une réouverture, mandat déjà corrigé, erroné) peuvent être dépassés par une décision concurrente : fenêtre de course mineure, non couverte par un test en base.
@@ -273,9 +272,8 @@ Relevé lors de la vérification des chiffres du guide (`docs/livre-guide/02-chi
 
 - `components/OfficialsList.tsx` : les filtres par type de mandat sont codés en dur (12 cases, table `TYPE_FILTER_KEY`) ; les types sans case (`charge_de_mission`, `conseiller_municipal`, `president`) passent toujours le filtre.
 
-- `api/commune/[code].ts` : la doc annonce 400 pour un code INSEE invalide (c'est une redirection 302) et un CORS ouvert (aucun en-tête `Access-Control-*` n'est posé) ; `selectDistinctOn([officials.id])` sans `orderBy`, le mandat renvoyé pour un cumulant est non déterministe.
+- `api/commune/[code].ts` : aucun en-tête `Access-Control-*` n'est posé (la doc le dit depuis #523, un CORS ouvert reste à décider) ; `selectDistinctOn([officials.id])` sans `orderBy`, le mandat renvoyé pour un cumulant est non déterministe.
 - `api/og/scrutin/[id].png.ts` et `components/BallotsList.tsx` : « Adopté » = `pour > contre` sur les votes stockés, pas un résultat officiel ; une égalité est « Rejeté ».
-- `pages/docs/oembed.astro` : le corps de réponse d'exemple est en dur (« Manuel Bompard ») alors que le slug est dynamique.
 - `pages/sitemap-elus.xml.ts` : pas de découpage, limite du protocole 50 000 URLs.
 - `pages/elus/[slug]/index.astro` : requête `communeElectionRows` redondante ; type `Interest` référencé sans import (invisible pour tsc) ; `sectionDates.votes` calculé après `slice(0, 20)` ; alt/crédit de l'icône GPS incohérents.
 - `upsert/votes.ts` : législature « 17 » en dur dans l'URL AN (fonction sans appelant hors tests). La page `scrutins/[id]` la lit désormais dans l'uid du scrutin.
