@@ -192,8 +192,8 @@ Hooks, branche `main`).
 
 - Constat du 18/12/2026 sur la base de dev : 408 mandats gouvernementaux rapprochés d'une ligne MINISTERE « en mission » de l'AN (dont 11 ouverts). Décision de Mathieu (option A) : `mission_validee` en lot, type `charge_de_mission`. Dev : 408 décisions écrites le 18/12/2026, second dry-run à 0.
 - Reste à faire : exécution en prod par Mathieu (`ingest:missions:requalifier --apply` avec l'URL de prod, après un dry-run). La prod n'a pas été auditée ; ce constat vaut pour la dev seulement. Retirer cette entrée une fois la prod traitée.
-- Écart de 3 lignes (410 AN, 407 en base, audit du 15/12) : une ligne AN exactement dupliquée, une clé sans mandat en base (PA774954, 16/10/2026, rien à requalifier), et un mandat rapproché de plus aujourd'hui que dans l'audit, non identifié.
-- Après un `--apply`, le dry-run liste les 408 mandats requalifiés comme « écartés » (« aucun mandat gouvernemental à cette date ») et affiche un avertissement de taille à 0 : bruit attendu, pas une erreur. Une liste des décisions déjà prises serait plus lisible.
+- Écart de 3 lignes (410 AN, 407 en base, audit du 15/12) : une ligne AN exactement dupliquée, une clé sans mandat en base (PA774954, 16/10/2026, rien à requalifier). Reste 408 mandats rapprochés, pas 407 : les lignes AN sont identiques au snapshot stocké (`officials.full`, 14/12), et l'audit n'est pas dans le dépôt. Le 408e mandat n'est pas identifié.
+- Après un `--apply`, le dry-run liste les 408 mandats requalifiés comme « écartés » (« aucun mandat gouvernemental à cette date ») bruit attendu, pas une erreur. Une liste des décisions déjà prises serait plus lisible.
 - Au 18/12/2026, aucune proposition `mandate_proposals` n'existe sur la dev : rien à traiter pour les 11 mandats ouverts sur ce point.
 
 ## Mandats gouvernementaux restés ouverts alors que la source AN les publie ouverts (#475)

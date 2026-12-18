@@ -1,8 +1,5 @@
-# Généré automatiquement à partir de .github/workflows/ingest-maires.yml
-# Cron repris tel quel (UTC — GitHub Actions n'exécute qu'en UTC).
-# Vérifier que Dagu/systemd interprète bien ce cron en UTC (TZ=UTC),
-# sinon les horaires réels seront décalés par rapport au calendrier
-# documenté dans docs/INGESTION-SCHEDULE.md.
+# Cron en UTC (fuseau `tz: UTC` de la config Dagu, voir docs/INGESTION-SCHEDULE.md,
+# où le calendrier est documenté).
 name: ingest-maires
 description: Ingest — Maires (RNE, adresses, photos, municipales)
 schedule: '0 22 */5 * *'

@@ -29,10 +29,15 @@
  *   finit dans un `href`.
  * - Un mandat `information_fausse` n'est pas affiché dans la liste des mandats
  *   (filtre `mandates.erroneous`) : la note est alors la seule trace publique.
- * - `mission_validee` n'a pas de note sur la fiche (le mandat reste affiché avec
- *   son nouveau type, « Chargé de mission »). Sur `/gouvernement`, les trois
- *   décisions comptent : elles corrigent toutes une ligne publiée comme mandat
- *   gouvernemental (`previous_type` dans GOVERNMENT_MANDATE_TYPES).
+ * - `mission_validee` n'a de note nulle part (#527) : le mandat reste affiché
+ *   sur la fiche avec son nouveau type, « Chargé de mission », et la ligne est
+ *   bien publiée comme mission par la source (l'erreur venait de l'ingestion
+ *   Élupedia, pas du jeu de données). Sur `/gouvernement`, seules
+ *   `information_fausse` et `fin_sourcee` comptent (`GOVERNMENT_NOTE_DECISIONS`),
+ *   sur les mandats dont `previous_type` est dans GOVERNMENT_MANDATE_TYPES. Si
+ *   seules des missions validées existent, aucune note. La page filtre déjà en
+ *   SQL ; `buildGovernmentNotes` refiltre (décompte et liste) pour ne jamais
+ *   dépendre de la requête.
  * - `previous_type` est le type publié par la source avant la décision ; il
  *   porte le libellé du mandat dans la note.
  */
@@ -53,6 +58,16 @@ export const OFFICIAL_NOTE_DECISIONS = [
   'information_fausse',
   'fin_sourcee',
 ] as const;
+
+/** Décisions comptées et listées par la note de `/gouvernement` (#527) : pas `mission_validee`. */
+export const GOVERNMENT_NOTE_DECISIONS = [
+  'information_fausse',
+  'fin_sourcee',
+] as const;
+
+function isGovernmentNoteDecision(decision: string): boolean {
+  return (GOVERNMENT_NOTE_DECISIONS as readonly string[]).includes(decision);
+}
 
 /** Une décision lue en base pour la fiche d'un élu (jointe à son mandat). */
 export interface OfficialCorrectionRow {
@@ -212,7 +227,8 @@ function governmentItem(
 }
 
 /**
- * Notes de `/gouvernement` : les décisions sont regroupées par jeu de données
+ * Notes de `/gouvernement` : les décisions `mission_validee` sont ignorées
+ * (#527, `rows` comme `details`) ; les autres sont regroupées par jeu de données
  * et date de récupération ; chaque groupe donne une phrase avec le nombre de
  * mandats, sans nom d'élu, puis la liste des mandats corrigés quand `details`
  * (lecture jointe à `officials` et `mandates`) est fournie : une ligne par
@@ -234,6 +250,7 @@ export function buildGovernmentNotes(
     }
   >();
   for (const row of rows) {
+    if (!isGovernmentNoteDecision(row.decision)) continue;
     const key = `${row.datasetFetchedAt}|${row.datasetName}`;
     const group = groups.get(key) ?? {
       datasetName: row.datasetName,
@@ -266,6 +283,7 @@ export function buildGovernmentNotes(
       items: details
         .filter(
           (d) =>
+            isGovernmentNoteDecision(d.decision) &&
             d.datasetFetchedAt === g.datasetFetchedAt &&
             d.datasetName === g.datasetName,
         )

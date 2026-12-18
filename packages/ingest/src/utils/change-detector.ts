@@ -1,8 +1,9 @@
 /**
- * Bilan de fin de run pour l'orchestrateur externe (Dagu, anciennement
- * GitHub Actions) : à partir des StepResult, décide si quelque chose a
- * changé en base (→ rebuild du site), écrit un rapport JSON à la racine du
- * package et, en CI GitHub, exporte les mêmes valeurs dans $GITHUB_OUTPUT.
+ * Bilan de fin de run pour l'orchestrateur externe (Dagu) : à partir des
+ * StepResult, décide si quelque chose a changé en base (→ rebuild du site)
+ * et écrit un rapport JSON à la racine du package. Exporte aussi les mêmes
+ * valeurs dans $GITHUB_OUTPUT quand cette variable existe (aucun DAG ne la
+ * pose : reliquat de l'ancienne exécution sur GitHub Actions).
  *
  * Appelé par chaque main-*.ts après son run-*.ts. Le StepResult local est
  * un sous-ensemble structurel de celui de run-helpers.ts (durationMs
@@ -73,7 +74,8 @@ export function writeChangeReport(
 
 /**
  * Exporte le rapport en sorties d'étape GitHub Actions (has_changes, …).
- * Sans $GITHUB_OUTPUT (cas Dagu, exécution locale), ne fait rien.
+ * Sans $GITHUB_OUTPUT (cas Dagu, exécution locale), ne fait rien : reliquat
+ * de l'ancienne exécution sur GitHub Actions, aucun appelant n'en dépend.
  */
 export function setGitHubOutput(report: ChangeReport): void {
   const outputFile = process.env.GITHUB_OUTPUT;

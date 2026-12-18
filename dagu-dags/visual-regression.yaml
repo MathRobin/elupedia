@@ -4,7 +4,7 @@
 # consommer les minutes Actions. Le script exécute la suite dans l'image Playwright
 # officielle (même rendu de police que les baselines) — voir
 # scripts/visual-regression-docker.sh. Un échec apparaît dans l'historique du DAG ;
-# le rapport HTML reste dans packages/e2e/playwright-report/ (non versionné).
+# le rapport HTML reste dans le dossier playwright-report du paquet e2e (non versionné).
 # Cron en UTC — voir docs/INGESTION-SCHEDULE.md. Aucun accès aux tables d'ingestion.
 name: visual-regression
 description: Visual — régression visuelle complète des pages publiques, chaque jour
