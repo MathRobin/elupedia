@@ -369,6 +369,15 @@ export default function HemicycleChart({ seats, chamber = 'other' }: Props) {
         </div>
       )}
 
+      {isSenate && (
+        <p className="mt-2 text-center text-xs text-slate-600 dark:text-slate-400">
+          Disposition indicative : la place de chaque sénateur vient du relevé
+          du Sénat, la disposition de la salle n&apos;est pas officielle et
+          n&apos;a pas été comparée à un plan officiel. Places valables pour les
+          scrutins à partir du 1er octobre 2026.
+        </p>
+      )}
+
       {unplacedCount > 0 && (
         <p className="mt-2 text-center text-xs text-slate-600 dark:text-slate-400">
           {unplacedCount} vote{unplacedCount > 1 ? 's' : ''} non placé

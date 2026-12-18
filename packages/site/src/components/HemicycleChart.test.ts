@@ -40,6 +40,15 @@ const filled = (markup: string, color: string) =>
   ).length;
 
 describe('HemicycleChart, Sénat', () => {
+  it('signale une disposition indicative et non officielle', () => {
+    const out = html([seat('a', 'for', 1)], 'senat');
+    expect(out).toContain('Disposition indicative');
+    expect(out).toContain('pas été comparée à un plan officiel');
+    expect(html([seat('a', 'for', 1)], 'other')).not.toContain(
+      'Disposition indicative',
+    );
+  });
+
   it('dessine 348 sièges : les votes placés pleins, les autres en creux', () => {
     const out = html(
       [
