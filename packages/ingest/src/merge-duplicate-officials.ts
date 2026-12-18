@@ -1,6 +1,11 @@
 /**
  * Fusion des fiches `officials` en doublon entre l'open data Sénat et l'AN.
  *
+ * Exception `ONE_ROW_PER_OFFICIAL` (#511) : `senate_seats` a une seule ligne par
+ * fiche (clé primaire official_id), donc elle ne passe pas par NATURAL_KEYS. Si
+ * la fiche conservée a une place, la ligne du doublon est supprimée ; sinon elle
+ * lui est réaffectée. Le dry-run (planTableMerge) suit la même règle.
+ *
  * Contexte : le jeu AMO30 de l'AN décrit aussi les sénateurs ; avant que le
  * rapprochement nom + prénom + date de naissance existe dans
  * upsert/officials.ts et upsert/senators.ts, une même personne a pu recevoir
@@ -87,8 +92,9 @@ export const NATURAL_KEYS: Record<string, readonly string[]> = {
   // qui vise un mandat supprimé comme doublon bloquerait cette suppression (clé
   // étrangère sans cascade) : la paire est alors ignorée (blockingProposalCount).
   mandate_proposals: ['kind', 'mandate_id'],
-  // Place dans l'hémicycle du Sénat (#511) : une seule ligne par fiche, traitée
-  // à part (voir ONE_ROW_PER_OFFICIAL). La colonne ne sert qu'au test de couverture.
+  // Place dans l'hémicycle du Sénat (#511). Utilisée uniquement par le test de
+  // couverture (tables référençant officials). Aucune requête ne lit cette clé : la
+  // règle réelle est ONE_ROW_PER_OFFICIAL, plus bas.
   senate_seats: ['seat_number'],
 };
 

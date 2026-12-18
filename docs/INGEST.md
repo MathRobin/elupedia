@@ -200,6 +200,28 @@ yarn --cwd packages/ingest ingest:conseillers-municipaux             # écrit (b
 
 Une étape (`conseillers-municipaux`) : ~510 000 lignes, ~509 500 mandats `conseiller_municipal` après dédoublonnage (maire + maire délégué d'une commune nouvelle). Tous les conseillers sont ingérés, sans filtre de cumul ; les maires reçoivent un mandat de plus sur leur fiche. Écriture par lots de 1 000 lignes avec point de reprise (`~/.elupedia/checkpoints/upsert-conseillers-municipaux.json`) : un run interrompu se relance tel quel tant que le fichier source est inchangé (checkpoint lié à une empreinte du fichier ; un fichier différent repart du début). Les lignes rejetées (trop courtes, champ clé vide) sont comptées et journalisées, et leurs titulaires ne sont pas clôturés ; règles de clôture dans `docs/DOMAINS.md`. Pas de DAG ni de passage dans `ingest` (run complet) : à lancer à la main. Détail et volumes dans `docs/DOMAINS.md`, « Source conseillers municipaux ».
 
+### `ingest:senat:seats` — places dans l'hémicycle du Sénat (#511)
+
+```bash
+yarn --cwd packages/ingest ingest:senat:seats --dry-run                 # lit, compte, n'écrit rien
+yarn --cwd packages/ingest ingest:senat:seats                           # écrit dans senate_seats
+yarn --cwd packages/ingest ingest:senat:seats --accept-large-change     # renouvellement sénatorial
+```
+
+Lit `senateurs.json` (voir `docs/DOMAINS.md`, « Places dans l'hémicycle du Sénat »). Idempotent : une seconde exécution sans changement donne 0 insérée, 0 supprimée.
+
+Garde-fous (abandon avant toute écriture, message explicite) :
+
+- moins de 300 sénateurs rattachés à une fiche (`officials.senat_id`) : bloquant, sans dérogation. Un `senat_id` vide ne vide donc jamais `senate_seats` ;
+- plus de 20 suppressions et plus de 10 % des lignes actuelles : refusé, sauf `--accept-large-change` (un renouvellement sénatorial peut légitimement dépasser ce seuil) ;
+- réponse non 2xx, tronquée, vide, ou moins de 300 places valides à la lecture : erreur, rien n'est écrit. Délai de la requête : 30 s.
+
+En dry-run, les garde-fous sont signalés sans bloquer.
+
+**Pourquoi le script ne charge pas `../../.env`** : c'est un choix délibéré. Les autres scripts `ingest:*` chargent la racine `.env`, qui pointe la base de production (ticket #447). Celui-ci lit `DATABASE_URL` uniquement dans l'environnement du processus : une exécution sur la base de dev se fait en passant la variable à la commande, sans fichier chargé. Ne pas ajouter `--env-file-if-exists` à ce script.
+
+Non branché dans `ingest:senat` ni dans `dagu-dags/` : le branchement hebdomadaire (mardi) est **en attente de validation de Mathieu** (licence, base légale, fréquence).
+
 ### `ingest:senat:candidacies`, `ingest:senat:resultats` — Sénatoriales 2026
 
 ```bash

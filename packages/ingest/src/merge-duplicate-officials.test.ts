@@ -281,3 +281,20 @@ describe('senate_seats : une place par fiche (#511)', () => {
     expect(queries.every((q) => q.params.includes('dup-id'))).toBe(true);
   });
 });
+
+describe("senate_seats : aucune place de part et d'autre (#511)", () => {
+  it('ne planifie ni suppression ni réaffectation', async () => {
+    const pair = {
+      keptId: 'kept-id',
+      dupId: 'dup-id',
+    } as unknown as Parameters<typeof planTableMerge>[1];
+    const db = {
+      execute: vi.fn(async () => ({ rows: [{ dropped: 0, moved: 0 }] })),
+    } as unknown as Parameters<typeof planTableMerge>[0];
+    await expect(planTableMerge(db, pair, 'senate_seats')).resolves.toEqual({
+      table: 'senate_seats',
+      dropped: 0,
+      moved: 0,
+    });
+  });
+});

@@ -276,6 +276,10 @@ Relevé lors de la vérification des chiffres du guide (`docs/livre-guide/02-chi
 - `lib/static-map.ts` : vestige sans appelant (doublon de `packages/ingest/src/services/static-map.ts`).
 - `lib/election-types.ts` : `PanoramaCandidate` mélange champs français (`nom`, `prenom`, `liste`, `sortant`) et anglais.
 
+## Places de l'hémicycle du Sénat : `siege` non vérifié (#511)
+
+`senate_seats` est alimentée depuis `senat.fr/api-senat/senateurs.json`. Ce champ `siege` n'est pas vérifié contre un plan officiel. Il diverge d'environ 40 % des `siege` portés par les JSON de scrutins (relevé sur les 60 premiers scrutins de la session 2025 : 9 788 concordances, 6 992 écarts sur 16 780 votes comparables, taux stable sur toute la session). Aucune cause n'est établie. Les JSON de scrutins ne sont pas utilisés pour la place. À lever avant tout rendu public de l'hémicycle du Sénat (shorts, site).
+
 ## Régression visuelle : le bloc « Mandat en cours » dépend encore de l'ingestion
 
 `packages/e2e/tests/visual.spec.ts` capture le bloc `#mandat` de la fiche de
