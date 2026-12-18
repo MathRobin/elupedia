@@ -12,7 +12,7 @@
  *
  * Options : `--backup <fichier>` (défaut `mission-validee-decrees-backup-<date>.json`,
  * écrit avec `--apply` seulement) ; `--restore <fichier>` (incompatible avec
- * `--apply`).
+ * `--apply` et avec `--dry-run`, qui serait trompeur : la restauration écrit).
  *
  * Codes de sortie : 0 (dry-run, apply, restore réussis, ou rien à faire),
  * 1 (argument invalide, entrée inattendue, erreur de lecture ou d'écriture).
@@ -24,7 +24,10 @@
 import { parseArgs } from 'node:util';
 import { createDb } from '@elupedia/shared';
 import { logger } from './logger.js';
-import { runMissionValideeDecrees } from './run-mission-validee-decrees.js';
+import {
+  parseDecreeMode,
+  runMissionValideeDecrees,
+} from './run-mission-validee-decrees.js';
 
 const { values } = parseArgs({
   options: {
@@ -35,18 +38,13 @@ const { values } = parseArgs({
   },
 });
 
-if (values.apply && values['dry-run']) {
-  logger.error(
-    '--apply et --dry-run sont incompatibles ; sans flag, le script fait un dry-run.',
-  );
+let mode: ReturnType<typeof parseDecreeMode>;
+try {
+  mode = parseDecreeMode(values);
+} catch (error) {
+  logger.error(error instanceof Error ? error.message : String(error));
   process.exit(1);
 }
-if (values.apply && values.restore) {
-  logger.error('--apply et --restore sont incompatibles.');
-  process.exit(1);
-}
-
-const mode = values.apply ? 'apply' : values.restore ? 'restore' : 'dry-run';
 const backupPath =
   values.backup ??
   `mission-validee-decrees-backup-${new Date().toISOString().slice(0, 10)}.json`;

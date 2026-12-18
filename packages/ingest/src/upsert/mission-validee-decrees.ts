@@ -23,9 +23,16 @@
  * - `unexpected` : tout autre état, ou identité (an_id, début) qui ne correspond
  *   pas → le run refuse d'écrire.
  *
- * `applyMissionValideeDecree` relit l'état juste avant d'écrire et écrit la
- * décision et le mandat dans un même `db.batch`, avec des gardes sur l'état
- * attendu. `buildRestoreUpdate` rétablit l'état d'une sauvegarde (`--restore`).
+ * `applyMissionValideeDecree` et `restoreMissionValideeDecree` écrivent la
+ * correction et le mandat dans une seule instruction SQL (CTE). Les gardes sur
+ * l'état attendu sont dans les `where`. Si l'une des deux mises à jour ne touche
+ * pas exactement une ligne, une division par zéro annule toute l'instruction :
+ * le lot ne s'écrit jamais à moitié. `buildRestoreUpdate` rétablit l'état d'une
+ * sauvegarde (`--restore`).
+ *
+ * R4 : la clé unique `mandates_official_type_start_idx` (élu, type, début)
+ * interdirait le passage à `charge_de_mission` si l'élu en a déjà un à la même
+ * date. `classifyDecree` refuse ce cas avant écriture (`collision`).
  *
  * Appelé par run-mission-validee-decrees.ts. Testé dans
  * mission-validee-decrees.test.ts (pures : table, URL, classification, builders).
@@ -36,7 +43,7 @@
  * - Les 10 contrôles d'identité (an_id, début) échouent avant toute écriture si la
  *   base de la cible ne correspond pas à la table (autre base, autre date).
  */
-import { and, eq, inArray, isNull } from 'drizzle-orm';
+import { eq, inArray, sql } from 'drizzle-orm';
 import type { NeonHttpDatabase } from 'drizzle-orm/neon-http';
 import { mandateCorrections, mandates, officials } from '@elupedia/shared';
 
@@ -154,6 +161,8 @@ export interface DecreeState {
   mandateStartDate: string;
   mandateErroneous: boolean;
   anId: string | null;
+  /** Vrai si l'élu a déjà un autre `charge_de_mission` à la même date de début. */
+  collision: boolean;
 }
 
 export type DecreeVerdict = 'pending' | 'done' | 'unexpected';
@@ -193,6 +202,14 @@ export function classifyDecree(
     );
   }
   if (reasons.length > 0) return { verdict: 'unexpected', reasons };
+  if (state.collision) {
+    return {
+      verdict: 'unexpected',
+      reasons: [
+        `collision : un autre mandat ${CHARGE_DE_MISSION} existe déjà pour cet élu à la date ${state.mandateStartDate} (clé unique mandates_official_type_start_idx)`,
+      ],
+    };
+  }
 
   const isBefore =
     state.decision === 'information_fausse' &&
@@ -293,6 +310,7 @@ export async function loadDecreeStates(
       mandateStartDate: mandates.startDate,
       mandateErroneous: mandates.erroneous,
       anId: officials.anId,
+      collision: sql<boolean>`exists (select 1 from ${mandates} as m2 where m2.official_id = ${mandates.officialId} and m2.type = ${CHARGE_DE_MISSION} and m2.start_date = ${mandates.startDate} and m2.id <> ${mandates.id})`,
     })
     .from(mandateCorrections)
     .innerJoin(mandates, eq(mandates.id, mandateCorrections.mandateId))
@@ -312,24 +330,59 @@ export async function applyMissionValideeDecree(
   now: Date,
 ): Promise<void> {
   const update = buildMissionValideeUpdate(entry, state, now);
-  await db.batch([
-    db
-      .update(mandateCorrections)
-      .set(update.correction)
-      .where(
-        and(
-          eq(mandateCorrections.id, state.correctionId),
-          eq(mandateCorrections.decision, 'information_fausse'),
-          isNull(mandateCorrections.sourceUrl),
-        ),
-      ),
-    db
-      .update(mandates)
-      .set(update.mandate)
-      .where(
-        and(eq(mandates.id, state.mandateId), eq(mandates.erroneous, true)),
-      ),
-  ]);
+  await runPairedUpdate(db, {
+    correctionId: state.correctionId,
+    mandateId: state.mandateId,
+    correctionSet: update.correction,
+    mandateSet: update.mandate,
+    correctionGuard: sql`decision = 'information_fausse' and source_url is null`,
+    mandateGuard: sql`erroneous = true and type = ${SOURCE_MANDATE_TYPE}`,
+    now,
+  });
+}
+
+/**
+ * Met à jour une correction et son mandat dans une seule instruction SQL.
+ * Chaque `update` doit toucher exactement une ligne ; sinon `1 / 0` fait échouer
+ * l'instruction entière, qui est annulée (rien n'est écrit). Sans cela, un
+ * écart de garde sur l'une des deux tables laisserait l'autre écrite.
+ */
+async function runPairedUpdate(
+  db: NeonHttpDatabase,
+  args: {
+    correctionId: string;
+    mandateId: string;
+    correctionSet: {
+      decision: string;
+      sourceUrl: string | null;
+      note: string | null;
+    };
+    mandateSet: { type: string; erroneous: boolean; updatedAt: Date };
+    correctionGuard: ReturnType<typeof sql>;
+    mandateGuard: ReturnType<typeof sql>;
+    now: Date;
+  },
+): Promise<void> {
+  await db.execute(sql`
+    with c as (
+      update mandate_corrections
+      set decision = ${args.correctionSet.decision},
+          source_url = ${args.correctionSet.sourceUrl},
+          note = ${args.correctionSet.note}
+      where id = ${args.correctionId} and ${args.correctionGuard}
+      returning mandate_id
+    ), m as (
+      update mandates
+      set type = ${args.mandateSet.type},
+          erroneous = ${args.mandateSet.erroneous},
+          updated_at = ${args.mandateSet.updatedAt.toISOString()}
+      where id = ${args.mandateId}
+        and id in (select mandate_id from c)
+        and ${args.mandateGuard}
+      returning id
+    )
+    select 1 / (case when (select count(*) from c) = 1 and (select count(*) from m) = 1 then 1 else 0 end) as ok
+  `);
 }
 
 /**
@@ -343,25 +396,13 @@ export async function restoreMissionValideeDecree(
   now: Date,
 ): Promise<void> {
   const update = buildRestoreUpdate(before, now);
-  await db.batch([
-    db
-      .update(mandateCorrections)
-      .set(update.correction)
-      .where(
-        and(
-          eq(mandateCorrections.id, before.correctionId),
-          eq(mandateCorrections.decision, 'mission_validee'),
-          eq(mandateCorrections.sourceUrl, decreeUrl(entry.jorfId)),
-        ),
-      ),
-    db
-      .update(mandates)
-      .set(update.mandate)
-      .where(
-        and(
-          eq(mandates.id, before.mandateId),
-          eq(mandates.type, CHARGE_DE_MISSION),
-        ),
-      ),
-  ]);
+  await runPairedUpdate(db, {
+    correctionId: before.correctionId,
+    mandateId: before.mandateId,
+    correctionSet: update.correction,
+    mandateSet: update.mandate,
+    correctionGuard: sql`decision = 'mission_validee' and source_url = ${decreeUrl(entry.jorfId)}`,
+    mandateGuard: sql`type = ${CHARGE_DE_MISSION} and erroneous = false`,
+    now,
+  });
 }

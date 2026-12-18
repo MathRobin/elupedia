@@ -24,6 +24,7 @@ const before: DecreeState = {
   mandateStartDate: entry.startDate,
   mandateErroneous: true,
   anId: entry.anId,
+  collision: false,
 };
 
 const after: DecreeState = {
@@ -168,6 +169,19 @@ describe('classifyDecree', () => {
       ...before,
       previousType: 'secretaire_etat',
     });
+    expect(c.verdict).toBe('unexpected');
+  });
+});
+
+describe('classifyDecree, collision (R4)', () => {
+  it('refuse avant écriture si un autre charge_de_mission existe à la même date', () => {
+    const c = classifyDecree(entry, { ...before, collision: true });
+    expect(c.verdict).toBe('unexpected');
+    expect(c.reasons.join(' ')).toMatch(/collision/);
+  });
+
+  it('refuse aussi un état déjà fait si la collision existe', () => {
+    const c = classifyDecree(entry, { ...after, collision: true });
     expect(c.verdict).toBe('unexpected');
   });
 });

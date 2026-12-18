@@ -19,8 +19,10 @@
  * `dataset_name` et `dataset_fetched_at` : lus dans `data_provenance` quand la
  * ligne existe, sinon saisis par la décision (voir `upsert/mandate-corrections.ts`).
  *
- * Écrite uniquement par `applyMandateCorrection` (ingest), appelée par la page admin
- * /gouvernement (#484). Jamais supprimée.
+ * Écrite par `applyMandateCorrection` (ingest), appelée par la page admin
+ * /gouvernement (#484), et par la requalification one-shot #535 (`upsert/mission-validee-decrees.ts`,
+ * `applyMissionValideeDecree` et `restoreMissionValideeDecree`, SQL direct, gardes
+ * sur l'état). Jamais supprimée.
  * `decided_by` : identifiant de l'administrateur qui décide.
  */
 import {
