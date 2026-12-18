@@ -27,6 +27,17 @@ test.describe('Page Gouvernement', () => {
     await expect(portefeuilles.first().or(vide).or(indisponible)).toBeVisible();
   });
 
+  test("l'introduction annonce l'ordre alphabétique et le Premier ministre en premier", async ({
+    page,
+  }) => {
+    await page.goto('/gouvernement');
+    await expect(
+      page.getByText(
+        'Les ministères sont classés par ordre alphabétique, le Premier ministre faisant exception : il figure en premier.',
+      ),
+    ).toBeVisible();
+  });
+
   test('chaque membre a une photo avec texte alternatif, ou des initiales', async ({
     page,
   }) => {
@@ -72,7 +83,24 @@ test.describe('Page Gouvernement', () => {
       /Le jeu de données « .+ », récupéré le (1er|\d{1,2}) \p{L}+ \d{4}/u,
     );
     await expect(note.locator('i[aria-hidden="true"]').first()).toBeAttached();
-    for (const lien of await note.locator('a').all()) {
+    // Liste des mandats corrigés (#519) : nom avec lien vers la fiche, mandat
+    // publié et correction écrite en toutes lettres (jamais la couleur seule).
+    // Absente si la lecture de la liste a échoué : la note garde son décompte.
+    const lignes = note
+      .getByRole('list', { name: 'Mandats corrigés' })
+      .first()
+      .locator('li');
+    if ((await lignes.count()) > 0) {
+      await expect(lignes.first().locator('a').first()).toHaveAttribute(
+        'href',
+        /^\/elus\/.+/,
+      );
+      await expect(lignes.first()).toContainText(
+        /mandat publié par la source « .+ », correction : (information fausse|mission validée|fin sourcée)\./,
+      );
+    }
+    // Liens de source (externes) : les liens vers les fiches élus (/elus/...) sont vérifiés plus haut.
+    for (const lien of await note.locator('a[target="_blank"]').all()) {
       await expect(lien).toHaveAttribute('href', /^https?:\/\//);
     }
   });

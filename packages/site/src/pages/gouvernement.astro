@@ -9,8 +9,9 @@
  * regroupement par portefeuille, libellés et date de mise à jour dans
  * lib/government.ts.
  *
- * Affichage : un bloc par portefeuille (`mandates.district`), portefeuilles en
- * ordre alphabétique, « Portefeuille non renseigné » en fin de page. Chaque
+ * Affichage : un bloc par portefeuille (`mandates.district`), le Premier
+ * ministre en premier (#519), les autres portefeuilles en ordre alphabétique,
+ * « Portefeuille non renseigné » en fin de page. L'introduction annonce cet ordre. Chaque
  * membre a sa photo (s3_photo_url, sinon photo_url) ou ses initiales ; photo et
  * nom mènent à la fiche élu.
  *
@@ -34,9 +35,14 @@
  * Note corrective (#488) : une note de bas de page lit `mandate_corrections`
  * (décisions dont `previous_type` est un type gouvernemental) et dit, par jeu de
  * données et date de récupération, que des informations ont été corrigées à la
- * main. Texte dans lib/mandate-corrections.ts : il vise le jeu de données, sans
- * nom d'élu. Une lecture en échec n'empêche pas la page : la note est omise.
- * Le libellé « Note corrective » et l'icône portent la note, pas la couleur.
+ * main. Texte dans lib/mandate-corrections.ts : la phrase vise le jeu de données.
+ * Depuis #519, la note liste aussi les mandats corrigés (nom avec lien vers la
+ * fiche, mandat publié, correction en toutes lettres), lus par une seconde
+ * requête jointe à `mandates` et `officials` (règle changée : #488 interdisait
+ * tout nom d'élu). Une lecture en échec n'empêche pas la page : si le décompte
+ * échoue, la note est omise ; si seule la liste échoue, la note garde son texte
+ * de décompte. Le libellé « Note corrective », l'icône et les mots de la
+ * correction portent la note, pas la couleur.
  */
 import BaseLayout from '../layouts/BaseLayout.astro';
 import { getDb } from '../lib/db.js';
@@ -56,6 +62,7 @@ import {
 } from '../lib/government.js';
 import {
   buildGovernmentNotes,
+  type GovernmentCorrectionDetailRow,
   type GovernmentCorrectionRow,
 } from '../lib/mandate-corrections.js';
 
@@ -65,6 +72,7 @@ let rows: GovernmentMandateRow[] = [];
 let allRows: (GovernmentMandateRow & { endDate: string | null })[] = [];
 let loadError = false;
 let corrections: GovernmentCorrectionRow[] = [];
+let correctionDetails: GovernmentCorrectionDetailRow[] = [];
 
 try {
   const db = getDb();
@@ -113,7 +121,29 @@ try {
 } catch (e) {
   console.error('[gouvernement] lecture des corrections impossible', e);
 }
-const correctionNotes = buildGovernmentNotes(corrections);
+// Liste nominative (#519) : lecture séparée, sa panne laisse la note de décompte.
+try {
+  correctionDetails = await getDb()
+    .select({
+      decision: mandateCorrections.decision,
+      previousType: mandateCorrections.previousType,
+      sourceUrl: mandateCorrections.sourceUrl,
+      datasetName: mandateCorrections.datasetName,
+      datasetFetchedAt: mandateCorrections.datasetFetchedAt,
+      officialId: officials.id,
+      slug: officials.slug,
+      firstName: officials.firstName,
+      lastName: officials.lastName,
+      district: mandates.district,
+    })
+    .from(mandateCorrections)
+    .innerJoin(mandates, eq(mandates.id, mandateCorrections.mandateId))
+    .innerJoin(officials, eq(officials.id, mandates.officialId))
+    .where(inArray(mandateCorrections.previousType, [...GOVERNMENT_MANDATE_TYPES]));
+} catch (e) {
+  console.error('[gouvernement] lecture de la liste des corrections impossible', e);
+}
+const correctionNotes = buildGovernmentNotes(corrections, correctionDetails);
 
 const portfolios = groupGovernmentByPortfolio(rows);
 const lastUpdated = latestUpdatedAt(allRows);
@@ -144,6 +174,7 @@ const breadcrumbJsonLd = {
     <p class="mt-2 text-sm text-slate-600 dark:text-slate-400">
       Membres du Gouvernement dont le mandat est en cours, tels qu'enregistrés dans la base Élupedia.
       Les données viennent des mandats enregistrés, sans complément ni déduction.
+      Les ministères sont classés par ordre alphabétique, le Premier ministre faisant exception : il figure en premier.
     </p>
 
     {!loadError && lastUpdated && (
@@ -238,6 +269,16 @@ const breadcrumbJsonLd = {
           {correctionNotes.map((note) => (
             <li>
               <p>{note.text}</p>
+              {note.items.length > 0 && (
+                <ul class="mt-2 list-disc space-y-1 pl-5" aria-label="Mandats corrigés">
+                  {note.items.map((item) => (
+                    <li>
+                      <a href={item.href} class="font-medium text-slate-900 underline hover:text-indigo-600 dark:text-white dark:hover:text-indigo-400">{item.fullName}</a>
+                      {' : '}mandat publié par la source « {item.mandate} », correction : {item.decisionLabel}.
+                    </li>
+                  ))}
+                </ul>
+              )}
               {note.sourceUrls.length > 0 && (
                 <p class="mt-1 text-xs text-slate-500 dark:text-slate-400">
                   {note.sourceUrls.length === 1 ? 'Source de la correction : ' : 'Sources des corrections : '}
