@@ -33,7 +33,10 @@
  * `charge_de_mission` (mission validée) ne sont pas des membres du Gouvernement.
  *
  * Note corrective (#488) : une note de bas de page lit `mandate_corrections`
- * (décisions dont `previous_type` est un type gouvernemental) et dit, par jeu de
+ * (décisions `information_fausse` et `fin_sourcee` dont `previous_type` est un
+ * type gouvernemental ; `mission_validee` en est exclue, #527 : l'erreur venait
+ * de l'ingestion Élupedia, pas de la source, et le mandat reste affiché en
+ * « Chargé de mission » ailleurs) et dit, par jeu de
  * données et date de récupération, que des informations ont été corrigées à la
  * main. Texte dans lib/mandate-corrections.ts : la phrase vise le jeu de données.
  * Depuis #519, la note liste aussi les mandats corrigés (nom avec lien vers la
@@ -62,6 +65,7 @@ import {
 } from '../lib/government.js';
 import {
   buildGovernmentNotes,
+  GOVERNMENT_NOTE_DECISIONS,
   type GovernmentCorrectionDetailRow,
   type GovernmentCorrectionRow,
 } from '../lib/mandate-corrections.js';
@@ -117,7 +121,12 @@ try {
       datasetFetchedAt: mandateCorrections.datasetFetchedAt,
     })
     .from(mandateCorrections)
-    .where(inArray(mandateCorrections.previousType, [...GOVERNMENT_MANDATE_TYPES]));
+    .where(
+      and(
+        inArray(mandateCorrections.previousType, [...GOVERNMENT_MANDATE_TYPES]),
+        inArray(mandateCorrections.decision, [...GOVERNMENT_NOTE_DECISIONS]),
+      ),
+    );
 } catch (e) {
   console.error('[gouvernement] lecture des corrections impossible', e);
 }
@@ -139,7 +148,12 @@ try {
     .from(mandateCorrections)
     .innerJoin(mandates, eq(mandates.id, mandateCorrections.mandateId))
     .innerJoin(officials, eq(officials.id, mandates.officialId))
-    .where(inArray(mandateCorrections.previousType, [...GOVERNMENT_MANDATE_TYPES]));
+    .where(
+      and(
+        inArray(mandateCorrections.previousType, [...GOVERNMENT_MANDATE_TYPES]),
+        inArray(mandateCorrections.decision, [...GOVERNMENT_NOTE_DECISIONS]),
+      ),
+    );
 } catch (e) {
   console.error('[gouvernement] lecture de la liste des corrections impossible', e);
 }
