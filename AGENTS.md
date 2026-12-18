@@ -95,6 +95,11 @@ yarn --cwd packages/ingest ingest:conseillers-municipaux
 # Ingestion membres des assemblées à statut particulier (RNE, Corse/Guyane/DOM-TOM/Métropole de Lyon, voir docs/DOMAINS.md)
 yarn --cwd packages/ingest ingest:membres-assemblee
 
+# Requalification de 10 corrections « information fausse » en « mission validée » (#535, one-shot) : dry-run par défaut, --apply (sauvegarde avant écriture, idempotent), --restore <fichier>. DATABASE_URL explicite, voir docs/INGEST.md
+yarn --cwd packages/ingest ingest:missions:valider-decrets --dry-run
+yarn --cwd packages/ingest ingest:missions:valider-decrets --apply --backup <fichier>
+yarn --cwd packages/ingest ingest:missions:valider-decrets --restore <fichier>
+
 # Propositions gouvernementales AN (#475) : fermetures (absence ou fin publiée) et réouvertures de mandats gouvernementaux, écrites dans mandate_proposals par ingest:an (étape deputes). Dry-run seul : liste les propositions sans rien écrire
 yarn --cwd packages/ingest ingest:an:gov-proposals --dry-run
 
