@@ -519,6 +519,10 @@ function MissionsTab({ onNotice }: { onNotice: (n: Notice) => void }) {
 
   const [editing, setEditing] = useState<MissionEdit | null>(null);
   const [editError, setEditError] = useState<string | null>(null);
+  const [editFieldErrors, setEditFieldErrors] = useState<{
+    subject?: string;
+    url?: string;
+  }>({});
 
   const [batchOpen, setBatchOpen] = useState(false);
   const [batchSourceUrl, setBatchSourceUrl] = useState('');
@@ -589,11 +593,22 @@ function MissionsTab({ onNotice }: { onNotice: (n: Notice) => void }) {
       sourceUrl: row.decision?.sourceUrl ?? '',
     });
     setEditError(null);
+    setEditFieldErrors({});
   }
 
   function closeEdit() {
     setEditing(null);
     setEditError(null);
+    setEditFieldErrors({});
+  }
+
+  /** Répartit les messages sur le champ qu'ils concernent (le texte reste aussi dans l'Alert). */
+  function showEditErrors(errors: string[]) {
+    setEditError(errors.join(' ; '));
+    setEditFieldErrors({
+      subject: errors.find((e) => /objet/i.test(e)),
+      url: errors.find((e) => /lien/i.test(e)),
+    });
   }
 
   async function submitEdit() {
@@ -603,13 +618,22 @@ function MissionsTab({ onNotice }: { onNotice: (n: Notice) => void }) {
       missionSubject: editing.missionSubject.trim(),
       sourceUrl: editing.sourceUrl.trim(),
     };
+    const original = editing.row.decision;
+    if (
+      input.missionSubject === (original?.missionSubject ?? '') &&
+      input.sourceUrl === (original?.sourceUrl ?? '')
+    ) {
+      // Rien à changer : fermeture sans erreur ni notification.
+      closeEdit();
+      return;
+    }
     const errors = validateMissionInput({
       decision: 'mission_validee',
       sourceUrl: input.sourceUrl,
       missionSubject: input.missionSubject,
     });
     if (errors.length > 0) {
-      setEditError(errors.join(' ; '));
+      showEditErrors(errors);
       return;
     }
     setBusy(true);
@@ -622,7 +646,7 @@ function MissionsTab({ onNotice }: { onNotice: (n: Notice) => void }) {
       setBusy(false);
     }
     if (!result.ok) {
-      setEditError(result.message);
+      showEditErrors([result.message]);
       return;
     }
     const name = editing.row.name;
@@ -912,6 +936,7 @@ function MissionsTab({ onNotice }: { onNotice: (n: Notice) => void }) {
                         size="compact-xs"
                         variant="default"
                         onClick={() => openEdit(r)}
+                        aria-label={`Modifier l’objet et le lien de ${r.name}`}
                       >
                         Modifier l&apos;objet et le lien
                       </Button>
@@ -1140,6 +1165,7 @@ function MissionsTab({ onNotice }: { onNotice: (n: Notice) => void }) {
               label="Objet de la mission (facultatif)"
               description="Recopier tel quel l'objet indiqué dans le décret JORF. Texte seul, 500 caractères au plus. Vide = retirer l'objet."
               maxLength={500}
+              error={editFieldErrors.subject}
               value={editing.missionSubject}
               onChange={(e) =>
                 setEditing({
@@ -1152,6 +1178,7 @@ function MissionsTab({ onNotice }: { onNotice: (n: Notice) => void }) {
               label="Lien vers le décret (facultatif, http ou https)"
               description="Vide = retirer le lien."
               placeholder="https://"
+              error={editFieldErrors.url}
               value={editing.sourceUrl}
               onChange={(e) =>
                 setEditing({ ...editing, sourceUrl: e.currentTarget.value })

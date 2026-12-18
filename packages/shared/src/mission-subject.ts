@@ -6,7 +6,8 @@
  * côté serveur (ingest, admin). Règles :
  * - texte seul : espaces de bord retirés ; chaîne vide = absence d'objet (null) ;
  * - 500 caractères au plus (même borne que la contrainte CHECK, migration 0055) ;
- * - pas de balises : `<` et `>` refusés, et caractères de contrôle refusés.
+ * - pas de balises : `<` et `>` refusés ; contrôles C0/C1, séparateurs U+2028/U+2029
+ *   et marques de sens d'écriture (bidi) refusés.
  *
  * Appelants : `applyMandateCorrection` et `updateMissionValideeDecision`
  * (packages/ingest/src/upsert/mandate-corrections.ts), validation du formulaire
@@ -22,13 +23,22 @@ export interface MissionSubjectCheck {
   error: string | null;
 }
 
-// Caractères de contrôle refusés. Tabulation, fin de ligne et retour chariot
-// sont tolérés ; le reste des codes C0 et DEL est refusé.
-function hasControlChar(value: string): boolean {
-  for (let i = 0; i < value.length; i++) {
-    const code = value.charCodeAt(i);
+// Caractères refusés : contrôles C0 et DEL, contrôles C1 (U+0080–U+009F),
+// séparateurs de ligne et de paragraphe (U+2028, U+2029) et marques de sens
+// d'écriture (U+202A–U+202E, U+2066–U+2069, qui inversent l'affichage).
+// Tabulation, fin de ligne et retour chariot restent tolérés.
+function hasForbiddenChar(value: string): boolean {
+  for (const ch of value) {
+    const code = ch.codePointAt(0) ?? 0;
     if (code === 0x09 || code === 0x0a || code === 0x0d) continue;
-    if (code < 0x20 || code === 0x7f) return true;
+    if (code < 0x20 || (code >= 0x7f && code <= 0x9f)) return true;
+    if (code === 0x2028 || code === 0x2029) return true;
+    if (
+      (code >= 0x202a && code <= 0x202e) ||
+      (code >= 0x2066 && code <= 0x2069)
+    ) {
+      return true;
+    }
   }
   return false;
 }
@@ -50,10 +60,11 @@ export function normalizeMissionSubject(
       error: "l'objet de la mission ne contient pas de chevrons < ou >",
     };
   }
-  if (hasControlChar(value)) {
+  if (hasForbiddenChar(value)) {
     return {
       value: null,
-      error: "l'objet de la mission ne contient pas de caractères de contrôle",
+      error:
+        "l'objet de la mission ne contient pas de caractères de contrôle ou de mise en forme invisible",
     };
   }
   return { value, error: null };

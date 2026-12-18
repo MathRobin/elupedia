@@ -45,7 +45,7 @@
  *   appelée par la page admin /gouvernement (#484) ou à la main.
  */
 import { type NeonHttpDatabase } from 'drizzle-orm/neon-http';
-import { and, eq, inArray } from 'drizzle-orm';
+import { and, eq, inArray, isNull } from 'drizzle-orm';
 import {
   dataProvenance,
   mandateCorrections,
@@ -503,6 +503,12 @@ export async function updateMissionValideeDecision(
   if (!plan.set) {
     throw new Error('aucune modification à enregistrer');
   }
+  // Condition sur la note relue : une modification concurrente qui a déjà
+  // changé la note ne doit pas être écrasée (la trace serait perdue).
+  const noteUnchanged =
+    current.note === null
+      ? isNull(mandateCorrections.note)
+      : eq(mandateCorrections.note, current.note);
   const updated = await db
     .update(mandateCorrections)
     .set(plan.set)
@@ -510,12 +516,13 @@ export async function updateMissionValideeDecision(
       and(
         eq(mandateCorrections.id, current.id),
         eq(mandateCorrections.decision, 'mission_validee'),
+        noteUnchanged,
       ),
     )
     .returning({ id: mandateCorrections.id });
   if (updated.length === 0) {
     throw new Error(
-      'la décision a changé pendant la modification : relire et recommencer',
+      'la décision a changé pendant la modification (note relue différente) : relire la fiche et recommencer',
     );
   }
 }
