@@ -154,18 +154,19 @@ export interface MinistereLine {
   dateFin?: string;
 }
 
-/**
- * Toutes les lignes MINISTERE de l'AMO30 (membres du Gouvernement et
- * « en mission »), sans filtrage de qualité : c'est le rapprochement
- * (`upsert/mission-requalification.ts`) qui décide. Lève si le téléchargement
- * échoue. Une ligne sans qualité est renvoyée avec une qualité vide.
- */
+/** Lecture AMO30 des lignes MINISTERE (#522) : nombre d'acteurs et lignes. */
 export interface MinistereExtract {
   /** Acteurs lus (fichiers acteur valides). Zéro = jeu illisible ou format changé. */
   actorCount: number;
   lines: MinistereLine[];
 }
 
+/**
+ * Toutes les lignes MINISTERE de l'AMO30 (membres du Gouvernement et
+ * « en mission »), sans filtrage de qualité : c'est le rapprochement
+ * (`upsert/mission-requalification.ts`) qui décide. Lève si le téléchargement
+ * échoue. Une ligne sans qualité est renvoyée avec une qualité vide.
+ */
 export async function fetchMinistereLines(
   fetchFn: typeof fetch = fetch,
 ): Promise<MinistereExtract> {

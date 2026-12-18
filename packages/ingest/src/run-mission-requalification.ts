@@ -222,6 +222,30 @@ export async function runMissionRequalification(
     deps.applyDecision ??
     ((input: MandateCorrectionInput) => applyMandateCorrection(db, input));
   const journal: MissionJournalEntry[] = [];
+  // Journal réécrit après chaque décision : s'il reste un fichier, il contient
+  // tout ce qui a été écrit avant un arrêt brutal du process.
+  const writeJournal = async (): Promise<void> => {
+    if (!options.journalPath) return;
+    await writeFile(
+      options.journalPath,
+      JSON.stringify(
+        {
+          runAt: now.toISOString(),
+          decidedBy: options.decidedBy!.trim(),
+          dataset: PROPOSAL_DATASET,
+          datasetFetchedAt,
+          expected: options.expected,
+          planned: plan.items.length,
+          skipped: plan.skipped,
+          entries: journal,
+        },
+        null,
+        2,
+      ),
+      'utf-8',
+    );
+  };
+  await writeJournal();
   for (const item of plan.items) {
     const base = {
       mandateId: item.mandateId,
@@ -241,10 +265,12 @@ export async function runMissionRequalification(
         decidedAt: now,
       });
       journal.push({ ...base, status: 'applied' });
+      await writeJournal();
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       logger.error(`  échec ${item.mandateId} : ${message}`);
       journal.push({ ...base, status: 'error', error: message });
+      await writeJournal();
     }
   }
 
@@ -254,24 +280,6 @@ export async function runMissionRequalification(
   );
 
   if (options.journalPath) {
-    await writeFile(
-      options.journalPath,
-      JSON.stringify(
-        {
-          runAt: now.toISOString(),
-          decidedBy: options.decidedBy!.trim(),
-          dataset: PROPOSAL_DATASET,
-          datasetFetchedAt,
-          expected: options.expected,
-          planned: plan.items.length,
-          skipped: plan.skipped,
-          entries: journal,
-        },
-        null,
-        2,
-      ),
-      'utf-8',
-    );
     logger.info(`Journal écrit : ${options.journalPath}`);
   }
   return { plan, journal };

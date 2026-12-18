@@ -201,3 +201,28 @@ describe('runMissionRequalification : chemin --apply', () => {
     expect(calls).toEqual([]);
   });
 });
+
+describe('journal incrémental', () => {
+  it('le fichier existe dès le début et reflète les décisions déjà écrites pendant le lot', async () => {
+    const tmp = await mkdtemp(join(tmpdir(), 'mission-journal-'));
+    const journalPath = join(tmp, 'journal.json');
+    const { lines, mandates } = fixture(3);
+    const seenBeforeEach: number[] = [];
+    const { deps } = fakeDeps(lines, mandates);
+    const inner = deps.applyDecision!;
+    deps.applyDecision = async (input) => {
+      const current = JSON.parse(await readFile(journalPath, 'utf-8'));
+      seenBeforeEach.push(current.entries.length);
+      await inner(input);
+    };
+    await runMissionRequalification(
+      DB,
+      { apply: true, expected: 3, decidedBy: AUTHOR, journalPath },
+      deps,
+    );
+    // Avant la 1re décision : 0 entrée ; avant la 2e : 1 ; avant la 3e : 2.
+    expect(seenBeforeEach).toEqual([0, 1, 2]);
+    const final = JSON.parse(await readFile(journalPath, 'utf-8'));
+    expect(final.entries).toHaveLength(3);
+  });
+});

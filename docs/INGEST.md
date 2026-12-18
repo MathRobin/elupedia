@@ -98,7 +98,7 @@ DATABASE_URL=<base visée> yarn --cwd packages/ingest ingest:missions:requalifie
 # options : --expected <n> (défaut 407), --accepter-ecart, --journal <fichier>
 ```
 
-- Périmètre, recalculé à chaque exécution : ligne MINISTERE de l'AMO30 de qualité exacte « en mission », sans ligne gouvernementale à la même date de début pour le même acteur, rapprochée d'un mandat gouvernemental (`premier_ministre`, `ministre`, `secretaire_etat`) sur (`officials.an_id`, `mandates.start_date`), non déjà corrigé. Un rapprochement ambigu (deux mandats à la même date) n'est pas écrit.
+- Périmètre, recalculé à chaque exécution : ligne MINISTERE de l'AMO30 de qualité exacte « en mission », sans ligne gouvernementale à la même date de début pour le même acteur, rapprochée d'un mandat de type `ministre` (seul type visé, #522) sur (`officials.an_id`, `mandates.start_date`), non déjà corrigé. Un rapprochement ambigu (deux mandats à la même date) n'est pas écrit.
 - `--apply` écrit une décision `mission_validee` par mandat via `applyMandateCorrection` (type `charge_de_mission`, hors `/gouvernement`, pas d'`information_fausse`). Aucune autre écriture.
 - `--apply` exige `--decided-by <e-mail>` (auteur tracé dans `mandate_corrections.decided_by`) : pas de valeur par défaut.
 - Garde-fou : `--apply` refuse un plan non vide qui s'écarte de `--expected` de plus de 5 %, sauf `--accepter-ecart`. Un plan vide sort en 0 (second passage).
