@@ -15,6 +15,12 @@
  *
  * Tables écrites : `mandate_corrections` et `mandates` (type, end_date, erroneous),
  * dans un même `db.batch` (une seule transaction côté Neon HTTP).
+ *
+ * Objet de la mission (#546) : `missionSubject`, seulement pour `mission_validee`
+ * (normalisé par `normalizeMissionSubject`, 500 caractères au plus). Sa
+ * modification sur une décision existante passe par `updateMissionValideeDecision`
+ * (`planMissionValideeEdit`, fonction pure) : le mandat, la décision et
+ * `decided_by` / `decided_at` ne changent pas ; la trace va dans `note`.
  * Tables lues : `mandates`, `officials`, `data_provenance` (nom du jeu de données
  * et date de récupération, sinon saisis par la décision).
  *
@@ -39,7 +45,7 @@
  *   appelée par la page admin /gouvernement (#484) ou à la main.
  */
 import { type NeonHttpDatabase } from 'drizzle-orm/neon-http';
-import { and, eq, inArray } from 'drizzle-orm';
+import { and, eq, inArray, isNull } from 'drizzle-orm';
 import {
   dataProvenance,
   mandateCorrections,
@@ -47,6 +53,7 @@ import {
   officials,
   GOVERNMENT_MANDATE_TYPES,
   MANDATE_CORRECTION_DECISIONS,
+  normalizeMissionSubject,
   type MandateCorrectionDecision,
 } from '@elupedia/shared';
 import type { ExistingMandate, SourceMandate } from './mandate-match.js';
@@ -73,6 +80,12 @@ export interface MandateCorrectionInput {
   /** Date de récupération du jeu de données, si `data_provenance` ne la fournit pas. */
   datasetFetchedAt?: string | null;
   note?: string | null;
+  /**
+   * Objet de la mission (#546), décision `mission_validee` seulement : texte
+   * recopié du décret. Facultatif ; chaîne vide = absent. Refusé pour les
+   * autres décisions.
+   */
+  missionSubject?: string | null;
   /**
    * Fin décidée : le mandat garde-t-il une fin existante différente ? Sans cet
    * accord explicite, `fin_sourcee` est refusé ; avec, la fin précédente est
@@ -140,6 +153,13 @@ export function checkMandateCorrection(
   }
   if (input.datasetFetchedAt && !ISO_DATE.test(input.datasetFetchedAt)) {
     errors.push('date de récupération du jeu de données invalide (AAAA-MM-JJ)');
+  }
+  const subject = normalizeMissionSubject(input.missionSubject);
+  if (subject.error) errors.push(subject.error);
+  if (input.decision !== 'mission_validee' && subject.value !== null) {
+    errors.push(
+      "l'objet de la mission ne s'applique qu'à une décision mission_validee",
+    );
   }
   return errors;
 }
@@ -334,6 +354,10 @@ export async function applyMandateCorrection(
     sourceUrl,
     datasetName: dataset.name,
     datasetFetchedAt: dataset.fetchedAt,
+    missionSubject:
+      input.decision === 'mission_validee'
+        ? normalizeMissionSubject(input.missionSubject).value
+        : null,
     note:
       [
         row.endDate !== null && row.endDate !== endDate
@@ -360,4 +384,145 @@ export async function applyMandateCorrection(
     .where(eq(mandates.id, row.id));
 
   await db.batch([insertCorrection, updateMandate]);
+}
+
+/** Modification d'une décision `mission_validee` existante (#546). */
+export interface MissionValideeEditInput {
+  mandateId: string;
+  /** Objet de la mission ; null ou chaîne vide = retirer l'objet. */
+  missionSubject: string | null;
+  /** Lien http(s) vers le décret ; null ou chaîne vide = retirer le lien. */
+  sourceUrl: string | null;
+  /** Administrateur qui modifie : tracé dans la note, à côté de la date. */
+  updatedBy: string;
+  updatedAt?: Date;
+}
+
+/** État d'une décision `mission_validee` lu avant modification. */
+export interface MissionValideeCurrent {
+  decision: string;
+  missionSubject: string | null;
+  sourceUrl: string | null;
+  note: string | null;
+}
+
+export interface MissionValideePlan {
+  errors: string[];
+  /** Valeurs à écrire, absentes si refus ou si rien ne change. */
+  set: {
+    missionSubject: string | null;
+    sourceUrl: string | null;
+    note: string | null;
+  } | null;
+}
+
+function quoteOrEmpty(value: string | null): string {
+  return value === null ? 'vide' : `« ${value} »`;
+}
+
+/**
+ * Fonction pure : décide de la modification d'une décision `mission_validee`.
+ * Ne change ni le mandat, ni la décision, ni `decided_by` / `decided_at` (auteur
+ * et date de la décision d'origine). La trace de la modification (date, auteur,
+ * ancienne et nouvelle valeur) s'ajoute à la note, sans effacer l'existant.
+ */
+export function planMissionValideeEdit(
+  current: MissionValideeCurrent,
+  input: MissionValideeEditInput,
+): MissionValideePlan {
+  if (current.decision !== 'mission_validee') {
+    return {
+      errors: ['la décision n’est pas mission_validee : modification refusée'],
+      set: null,
+    };
+  }
+  const errors: string[] = [];
+  const subject = normalizeMissionSubject(input.missionSubject);
+  if (subject.error) errors.push(subject.error);
+  const url = input.sourceUrl?.trim() || null;
+  if (url !== null && !HTTP_URL.test(url)) {
+    errors.push('lien source invalide (http ou https attendu)');
+  }
+  if (!input.updatedBy || input.updatedBy.trim() === '') {
+    errors.push('auteur de la modification manquant');
+  }
+  if (errors.length > 0) return { errors, set: null };
+
+  const nextSubject = subject.value;
+  const subjectChanged = nextSubject !== current.missionSubject;
+  const urlChanged = url !== current.sourceUrl;
+  if (!subjectChanged && !urlChanged) return { errors: [], set: null };
+
+  const day = (input.updatedAt ?? new Date()).toISOString().slice(0, 10);
+  const changes = [
+    subjectChanged
+      ? `objet : ${quoteOrEmpty(current.missionSubject)} remplacé par ${quoteOrEmpty(nextSubject)}`
+      : null,
+    urlChanged
+      ? `lien source : ${quoteOrEmpty(current.sourceUrl)} remplacé par ${quoteOrEmpty(url)}`
+      : null,
+  ].filter(Boolean);
+  const trace = `Modifié le ${day} par ${input.updatedBy.trim()} (${changes.join(' ; ')}).`;
+  return {
+    errors: [],
+    set: {
+      missionSubject: nextSubject,
+      sourceUrl: url,
+      note: [current.note?.trim() || null, trace].filter(Boolean).join(' '),
+    },
+  };
+}
+
+/**
+ * Modifie l'objet et le lien source d'une décision `mission_validee` existante
+ * (#546). Lève une erreur si le mandat n'a pas de décision `mission_validee`,
+ * si la saisie est refusée ou s'il n'y a rien à changer.
+ */
+export async function updateMissionValideeDecision(
+  db: NeonHttpDatabase,
+  input: MissionValideeEditInput,
+): Promise<void> {
+  const [current] = await db
+    .select({
+      id: mandateCorrections.id,
+      decision: mandateCorrections.decision,
+      missionSubject: mandateCorrections.missionSubject,
+      sourceUrl: mandateCorrections.sourceUrl,
+      note: mandateCorrections.note,
+    })
+    .from(mandateCorrections)
+    .where(eq(mandateCorrections.mandateId, input.mandateId))
+    .limit(1);
+  if (!current) {
+    throw new Error(`aucune décision pour ce mandat : ${input.mandateId}`);
+  }
+  const plan = planMissionValideeEdit(current, input);
+  if (plan.errors.length > 0) {
+    throw new Error(`modification refusée : ${plan.errors.join(' ; ')}`);
+  }
+  if (!plan.set) {
+    throw new Error('aucune modification à enregistrer');
+  }
+  // Condition sur la note relue : une modification concurrente qui a déjà
+  // changé la note ne doit pas être écrasée (la trace serait perdue).
+  const noteUnchanged =
+    current.note === null
+      ? isNull(mandateCorrections.note)
+      : eq(mandateCorrections.note, current.note);
+  const updated = await db
+    .update(mandateCorrections)
+    .set(plan.set)
+    .where(
+      and(
+        eq(mandateCorrections.id, current.id),
+        eq(mandateCorrections.decision, 'mission_validee'),
+        noteUnchanged,
+      ),
+    )
+    .returning({ id: mandateCorrections.id });
+  if (updated.length === 0) {
+    throw new Error(
+      'la décision a changé pendant la modification (note relue différente) : relire la fiche et recommencer',
+    );
+  }
 }

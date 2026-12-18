@@ -33,7 +33,10 @@
  *
  * `mission_subject` (#546, migration 0055) : objet de la mission (décret JORF),
  * texte nullable de 1 à 500 caractères (CHECK `mandate_corrections_mission_subject_check`).
- * Lot 1 : colonne posée, aucun code applicatif ne la lit ni ne l'écrit.
+ * Écrite par `applyMandateCorrection` pour `mission_validee` (saisie à la
+ * validation) et par `updateMissionValideeDecision` (modification d'une décision
+ * existante, condition sur la note relue). Lue par la page /gouvernement (admin).
+ * Non affichée publiquement (lot 3 : front).
  */
 import {
   pgTable,

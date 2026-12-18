@@ -9,7 +9,10 @@ import {
   guardSourceMandates,
   type CorrectionGuard,
   type CorrectionTarget,
+  planMissionValideeEdit,
+  updateMissionValideeDecision,
   type MandateCorrectionInput,
+  type MissionValideeCurrent,
 } from './mandate-corrections.js';
 
 const ministre: CorrectionTarget = {
@@ -188,8 +191,11 @@ describe('garde-fou de l ingestion', () => {
  * select consomme la prochaine entrée de `queue` ; `batch` enregistre les
  * opérations écrites ensemble.
  */
-function fakeDb(queue: unknown[][]) {
+function fakeDb(queue: unknown[][], returningQueue: unknown[][] = []) {
   const DRIZZLE_NAME = Symbol.for('drizzle:Name');
+  let u = 0;
+  const updates: { table: string; op: string; set: Record<string, unknown> }[] =
+    [];
   const tableName = (t: unknown) =>
     (t as Record<symbol, string>)[DRIZZLE_NAME] ?? 'unknown';
   let i = 0;
@@ -221,7 +227,15 @@ function fakeDb(queue: unknown[][]) {
     }),
     update: (table: unknown) => ({
       set: (set: Record<string, unknown>) => ({
-        where: () => ({ table: tableName(table), op: 'update', set }),
+        where: () => {
+          const op = { table: tableName(table), op: 'update', set };
+          updates.push(op);
+          return {
+            ...op,
+            returning: () =>
+              Promise.resolve(returningQueue[u++] ?? [{ id: 'c1' }]),
+          };
+        },
       }),
     }),
     batch: async (ops: never[]) => {
@@ -229,7 +243,7 @@ function fakeDb(queue: unknown[][]) {
       return [];
     },
   };
-  return { db, batches };
+  return { db, batches, updates };
 }
 
 const SOURCE = 'https://www.info.gouv.fr/gouvernement';
@@ -468,5 +482,265 @@ describe('fin existante sur fin_sourcee', () => {
     expect(ops[0].values).toMatchObject({
       note: 'Fin précédente : 2026-11-01. Vérifié',
     });
+  });
+});
+
+describe('objet de la mission (#546)', () => {
+  it('accepte un objet sur mission_validee', () => {
+    expect(
+      checkMandateCorrection(
+        input({
+          decision: 'mission_validee',
+          missionSubject: '  la laïcité  ',
+        }),
+        ministre,
+      ),
+    ).toEqual([]);
+  });
+
+  it('refuse un objet sur une autre décision, vide accepté', () => {
+    const errors = checkMandateCorrection(
+      input({
+        decision: 'information_fausse',
+        sourceUrl: 'https://example.org/liste',
+        missionSubject: 'la laïcité',
+      }),
+      ministre,
+    );
+    expect(errors.join(' ')).toMatch(
+      /ne s'applique qu'à une décision mission_validee/,
+    );
+    expect(
+      checkMandateCorrection(
+        input({
+          decision: 'information_fausse',
+          sourceUrl: 'https://example.org/liste',
+          missionSubject: '   ',
+        }),
+        ministre,
+      ),
+    ).toEqual([]);
+  });
+
+  it('refuse un objet de plus de 500 caractères ou contenant des chevrons', () => {
+    expect(
+      checkMandateCorrection(
+        input({ decision: 'mission_validee', missionSubject: 'a'.repeat(501) }),
+        ministre,
+      )[0],
+    ).toMatch(/500 caractères/);
+    expect(
+      checkMandateCorrection(
+        input({ decision: 'mission_validee', missionSubject: '<b>x</b>' }),
+        ministre,
+      )[0],
+    ).toMatch(/chevrons/);
+  });
+});
+
+describe('planMissionValideeEdit (#546)', () => {
+  const current: MissionValideeCurrent = {
+    decision: 'mission_validee',
+    missionSubject: null,
+    sourceUrl: 'https://www.legifrance.gouv.fr/jorf/id/JORFTEXT000001',
+    note: null,
+  };
+  const day = new Date('2026-12-18T10:00:00Z');
+
+  it('ajoute l’objet, garde le lien, trace auteur et date dans la note', () => {
+    const plan = planMissionValideeEdit(current, {
+      mandateId: 'm1',
+      missionSubject: 'la défense de la laïcité',
+      sourceUrl: current.sourceUrl,
+      updatedBy: 'Admin@Example.org',
+      updatedAt: day,
+    });
+    expect(plan.errors).toEqual([]);
+    expect(plan.set?.missionSubject).toBe('la défense de la laïcité');
+    expect(plan.set?.sourceUrl).toBe(current.sourceUrl);
+    expect(plan.set?.note).toBe(
+      'Modifié le 2026-12-18 par Admin@Example.org (objet : vide remplacé par « la défense de la laïcité »).',
+    );
+  });
+
+  it('conserve la note existante et ne réécrit que ce qui change', () => {
+    const plan = planMissionValideeEdit(
+      { ...current, missionSubject: 'ancien', note: 'Contexte.' },
+      {
+        mandateId: 'm1',
+        missionSubject: 'ancien',
+        sourceUrl: 'https://example.org/decret',
+        updatedBy: 'admin@example.org',
+        updatedAt: day,
+      },
+    );
+    expect(plan.set?.missionSubject).toBe('ancien');
+    expect(plan.set?.sourceUrl).toBe('https://example.org/decret');
+    expect(plan.set?.note).toMatch(
+      /^Contexte\. Modifié le 2026-12-18 par admin@example\.org \(lien source : /,
+    );
+    expect(plan.set?.note).not.toMatch(/objet :/);
+  });
+
+  it('ne fait rien quand rien ne change', () => {
+    const plan = planMissionValideeEdit(
+      { ...current, missionSubject: 'la laïcité' },
+      {
+        mandateId: 'm1',
+        missionSubject: 'la laïcité',
+        sourceUrl: current.sourceUrl,
+        updatedBy: 'admin@example.org',
+      },
+    );
+    expect(plan).toEqual({ errors: [], set: null });
+  });
+
+  it('refuse une décision autre que mission_validee', () => {
+    const plan = planMissionValideeEdit(
+      { ...current, decision: 'fin_sourcee' },
+      {
+        mandateId: 'm1',
+        missionSubject: 'x',
+        sourceUrl: null,
+        updatedBy: 'admin@example.org',
+      },
+    );
+    expect(plan.set).toBeNull();
+    expect(plan.errors[0]).toMatch(/mission_validee/);
+  });
+
+  it('refuse un lien non http(s), un objet trop long et un auteur vide', () => {
+    const plan = planMissionValideeEdit(current, {
+      mandateId: 'm1',
+      missionSubject: 'a'.repeat(501),
+      sourceUrl: 'javascript:alert(1)',
+      updatedBy: ' ',
+    });
+    expect(plan.set).toBeNull();
+    expect(plan.errors).toHaveLength(3);
+  });
+});
+
+describe('objet de la mission dans l’insert (#546)', () => {
+  it('écrit l’objet recopié pour mission_validee, null si vide', async () => {
+    const { db, batches } = fakeDb([
+      [mandateRow],
+      [],
+      [{ anId: 'PA1' }],
+      [provenanceRow],
+    ]);
+    await applyMandateCorrection(db as never, {
+      mandateId: 'm1',
+      decision: 'mission_validee',
+      missionSubject: '  la défense de la laïcité  ',
+      decidedBy: 'admin@example.org',
+    });
+    const [ops] = batches as unknown as {
+      values?: Record<string, unknown>;
+    }[][];
+    expect(ops[0].values?.missionSubject).toBe('la défense de la laïcité');
+
+    const vide = fakeDb([[mandateRow], [], [{ anId: 'PA1' }], [provenanceRow]]);
+    await applyMandateCorrection(vide.db as never, {
+      mandateId: 'm1',
+      decision: 'mission_validee',
+      missionSubject: '   ',
+      decidedBy: 'admin@example.org',
+    });
+    const [vOps] = vide.batches as unknown as {
+      values?: Record<string, unknown>;
+    }[][];
+    expect(vOps[0].values?.missionSubject).toBeNull();
+  });
+
+  it('écrit null pour une autre décision', async () => {
+    const { db, batches } = fakeDb([
+      [mandateRow],
+      [],
+      [{ anId: 'PA1' }],
+      [provenanceRow],
+    ]);
+    await applyMandateCorrection(db as never, {
+      mandateId: 'm1',
+      decision: 'information_fausse',
+      sourceUrl: SOURCE,
+      decidedBy: 'admin@example.org',
+    });
+    const [ops] = batches as unknown as {
+      values?: Record<string, unknown>;
+    }[][];
+    expect(ops[0].values?.missionSubject).toBeNull();
+  });
+});
+
+describe('updateMissionValideeDecision (#546)', () => {
+  const current = {
+    id: 'c1',
+    decision: 'mission_validee',
+    missionSubject: null,
+    sourceUrl: 'https://www.legifrance.gouv.fr/jorf/id/JORFTEXT000001',
+    note: null,
+  };
+  const at = new Date('2026-12-18T10:00:00Z');
+
+  it('écrit objet et note tracée, sans toucher à decided_by ni decided_at', async () => {
+    const { db, updates } = fakeDb([[current]]);
+    await updateMissionValideeDecision(db as never, {
+      mandateId: 'm1',
+      missionSubject: 'la laïcité',
+      sourceUrl: current.sourceUrl,
+      updatedBy: 'admin@example.org',
+      updatedAt: at,
+    });
+    expect(updates).toHaveLength(1);
+    expect(updates[0].set.missionSubject).toBe('la laïcité');
+    expect(updates[0].set.note).toMatch(
+      /^Modifié le 2026-12-18 par admin@example\.org/,
+    );
+    expect(Object.keys(updates[0].set).sort()).toEqual([
+      'missionSubject',
+      'note',
+      'sourceUrl',
+    ]);
+  });
+
+  it('refuse proprement si aucune ligne n’est mise à jour (note changée entre-temps)', async () => {
+    const { db } = fakeDb([[{ ...current, note: 'Trace A.' }]], [[]]);
+    await expect(
+      updateMissionValideeDecision(db as never, {
+        mandateId: 'm1',
+        missionSubject: 'la laïcité',
+        sourceUrl: current.sourceUrl,
+        updatedBy: 'admin@example.org',
+        updatedAt: at,
+      }),
+    ).rejects.toThrow(/note relue différente/);
+  });
+
+  it('enchaîne deux modifications : les deux traces restent dans la note', async () => {
+    const first = fakeDb([[current]]);
+    await updateMissionValideeDecision(first.db as never, {
+      mandateId: 'm1',
+      missionSubject: 'la laïcité',
+      sourceUrl: current.sourceUrl,
+      updatedBy: 'a@example.org',
+      updatedAt: at,
+    });
+    const note1 = first.updates[0].set.note as string;
+    const second = fakeDb([
+      [{ ...current, missionSubject: 'la laïcité', note: note1 }],
+    ]);
+    await updateMissionValideeDecision(second.db as never, {
+      mandateId: 'm1',
+      missionSubject: 'la laïcité',
+      sourceUrl: 'https://example.org/decret',
+      updatedBy: 'b@example.org',
+      updatedAt: new Date('2026-12-19T09:00:00Z'),
+    });
+    const note2 = second.updates[0].set.note as string;
+    expect(note2.startsWith(note1)).toBe(true);
+    expect(note2).toMatch(/Modifié le 2026-12-19 par b@example\.org/);
+    expect(second.updates[0].set).not.toHaveProperty('decidedBy');
+    expect(second.updates[0].set).not.toHaveProperty('decidedAt');
   });
 });

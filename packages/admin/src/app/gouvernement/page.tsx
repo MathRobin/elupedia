@@ -12,6 +12,10 @@
  *   validée », « Fin sourcée », « Information fausse », filtres, pagination,
  *   action groupée « Information fausse ». Le lien source http(s) est
  *   obligatoire pour « Information fausse », partout (#513).
+ *   « Mission validée » accepte un objet de la mission (texte, 500 caractères
+ *   au plus, #546) et un lien vers le décret, facultatifs. La décision déjà
+ *   prise se modifie (objet et lien) sans changer le mandat : la modification
+ *   est tracée dans la note (date et auteur). Affichage en texte seul.
  *
  * Aucun état n'est porté par la couleur seule : chaque état est écrit en
  * clair (libellé de Badge, texte de décision, intitulé du bouton).
@@ -49,6 +53,7 @@ import {
   listMissionRows,
   listPendingProposals,
   markInformationFausse,
+  updateMissionValidee,
   type BatchResult,
   type GovernmentMandateRow,
   type MissionDecisionInput,
@@ -60,6 +65,7 @@ import {
   MAX_BATCH_SIZE,
   MISSION_FILTER_LABELS,
   checkInformationFausseSource,
+  checkMissionEditFields,
   validateMissionInput,
   type MissionDecision,
   type MissionFilter,
@@ -429,6 +435,8 @@ interface MissionForm {
   overwriteEndDate: boolean;
   datasetName: string;
   datasetFetchedAt: string;
+  /** Objet de la mission (#546), « Mission validée » seulement. */
+  missionSubject: string;
 }
 
 const EMPTY_FORM: MissionForm = {
@@ -438,7 +446,15 @@ const EMPTY_FORM: MissionForm = {
   overwriteEndDate: false,
   datasetName: '',
   datasetFetchedAt: '',
+  missionSubject: '',
 };
+
+/** Modification d'un objet et d'un lien sur une décision « Mission validée » (#546). */
+interface MissionEdit {
+  row: MissionRow;
+  missionSubject: string;
+  sourceUrl: string;
+}
 
 function decisionCell(row: MissionRow) {
   if (!row.decision) {
@@ -459,6 +475,25 @@ function decisionCell(row: MissionRow) {
       </Text>
       {d.decision === 'fin_sourcee' && d.endDate ? (
         <Text size="xs">Fin : {dateFr(d.endDate)}</Text>
+      ) : null}
+      {d.decision === 'mission_validee' ? (
+        <>
+          <Text size="xs">Objet : {d.missionSubject ?? 'non renseigné'}</Text>
+          {d.sourceUrl ? (
+            <Anchor
+              href={d.sourceUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              size="xs"
+            >
+              Lien source (décret)
+            </Anchor>
+          ) : (
+            <Text size="xs" c="dimmed">
+              Pas de lien source
+            </Text>
+          )}
+        </>
       ) : null}
     </>
   );
@@ -482,6 +517,13 @@ function MissionsTab({ onNotice }: { onNotice: (n: Notice) => void }) {
   const [needDataset, setNeedDataset] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+
+  const [editing, setEditing] = useState<MissionEdit | null>(null);
+  const [editError, setEditError] = useState<string | null>(null);
+  const [editFieldErrors, setEditFieldErrors] = useState<{
+    subject?: string;
+    url?: string;
+  }>({});
 
   const [batchOpen, setBatchOpen] = useState(false);
   const [batchSourceUrl, setBatchSourceUrl] = useState('');
@@ -545,6 +587,68 @@ function MissionsTab({ onNotice }: { onNotice: (n: Notice) => void }) {
     setFormError(null);
   }
 
+  function openEdit(row: MissionRow) {
+    setEditing({
+      row,
+      missionSubject: row.decision?.missionSubject ?? '',
+      sourceUrl: row.decision?.sourceUrl ?? '',
+    });
+    setEditError(null);
+    setEditFieldErrors({});
+  }
+
+  function closeEdit() {
+    setEditing(null);
+    setEditError(null);
+    setEditFieldErrors({});
+  }
+
+  async function submitEdit() {
+    if (!editing) return;
+    const input = {
+      mandateId: editing.row.mandateId,
+      missionSubject: editing.missionSubject.trim(),
+      sourceUrl: editing.sourceUrl.trim(),
+    };
+    const original = editing.row.decision;
+    if (
+      input.missionSubject === (original?.missionSubject ?? '') &&
+      input.sourceUrl === (original?.sourceUrl ?? '')
+    ) {
+      // Rien à changer : fermeture sans erreur ni notification.
+      closeEdit();
+      return;
+    }
+    const fields = checkMissionEditFields(input);
+    if (fields.subject || fields.url) {
+      setEditFieldErrors({
+        subject: fields.subject ?? undefined,
+        url: fields.url ?? undefined,
+      });
+      setEditError([fields.subject, fields.url].filter(Boolean).join(' ; '));
+      return;
+    }
+    setBusy(true);
+    let result;
+    try {
+      result = await updateMissionValidee(input);
+    } catch (e) {
+      result = { ok: false as const, message: errText(e) };
+    } finally {
+      setBusy(false);
+    }
+    if (!result.ok) {
+      // Erreur du serveur : pas de champ identifié, seul l'Alert la montre.
+      setEditFieldErrors({});
+      setEditError(result.message);
+      return;
+    }
+    const name = editing.row.name;
+    closeEdit();
+    onNotice({ kind: 'success', text: `${name} : ${result.message}` });
+    setReload((n) => n + 1);
+  }
+
   async function submitAction() {
     if (!action) return;
     const input: MissionDecisionInput = {
@@ -552,6 +656,10 @@ function MissionsTab({ onNotice }: { onNotice: (n: Notice) => void }) {
       decision: action.decision,
       endDate: form.endDate || undefined,
       sourceUrl: form.sourceUrl.trim() || undefined,
+      missionSubject:
+        action.decision === 'mission_validee'
+          ? form.missionSubject.trim() || undefined
+          : undefined,
       note: form.note.trim() || undefined,
       overwriteEndDate: form.overwriteEndDate,
       datasetName: needDataset
@@ -817,7 +925,16 @@ function MissionsTab({ onNotice }: { onNotice: (n: Notice) => void }) {
                   </Table.Td>
                   <Table.Td>{decisionCell(r)}</Table.Td>
                   <Table.Td>
-                    {r.decision === null ? (
+                    {r.decision?.decision === 'mission_validee' ? (
+                      <Button
+                        size="compact-xs"
+                        variant="default"
+                        onClick={() => openEdit(r)}
+                        aria-label={`Modifier l'objet et le lien de ${r.name}`}
+                      >
+                        Modifier l&apos;objet et le lien
+                      </Button>
+                    ) : r.decision === null ? (
                       <Stack gap={4}>
                         <Button
                           size="compact-xs"
@@ -938,6 +1055,29 @@ function MissionsTab({ onNotice }: { onNotice: (n: Notice) => void }) {
               </>
             ) : null}
 
+            {action.decision === 'mission_validee' ? (
+              <>
+                <TextInput
+                  label="Objet de la mission (facultatif)"
+                  description="Recopier tel quel l'objet indiqué dans le décret JORF. Texte seul, 500 caractères au plus."
+                  maxLength={500}
+                  value={form.missionSubject}
+                  onChange={(e) =>
+                    setForm({ ...form, missionSubject: e.currentTarget.value })
+                  }
+                />
+                <TextInput
+                  label="Lien vers le décret (facultatif, http ou https)"
+                  description="Affiché sur la fiche de l'élu comme « Décret de mission »."
+                  placeholder="https://"
+                  value={form.sourceUrl}
+                  onChange={(e) =>
+                    setForm({ ...form, sourceUrl: e.currentTarget.value })
+                  }
+                />
+              </>
+            ) : null}
+
             {needDataset ? (
               <Alert color="yellow" title="Fiche AN absente">
                 <Text size="sm">
@@ -997,6 +1137,58 @@ function MissionsTab({ onNotice }: { onNotice: (n: Notice) => void }) {
                 {action.decision === 'information_fausse'
                   ? 'Confirmer : information fausse'
                   : `Enregistrer : ${MISSION_DECISION_LABELS[action.decision]}`}
+              </Button>
+            </Group>
+          </Stack>
+        ) : null}
+      </Modal>
+
+      <Modal
+        opened={editing !== null}
+        onClose={closeEdit}
+        title={editing ? `Modifier la mission : ${editing.row.name}` : ''}
+        size="lg"
+      >
+        {editing ? (
+          <Stack gap="md">
+            <Text size="sm">
+              La décision et le mandat ne changent pas. La modification est
+              tracée dans la note de la décision (date et auteur).
+            </Text>
+            <TextInput
+              label="Objet de la mission (facultatif)"
+              description="Recopier tel quel l'objet indiqué dans le décret JORF. Texte seul, 500 caractères au plus. Vide = retirer l'objet."
+              maxLength={500}
+              error={editFieldErrors.subject}
+              value={editing.missionSubject}
+              onChange={(e) =>
+                setEditing({
+                  ...editing,
+                  missionSubject: e.currentTarget.value,
+                })
+              }
+            />
+            <TextInput
+              label="Lien vers le décret (facultatif, http ou https)"
+              description="Vide = retirer le lien."
+              placeholder="https://"
+              error={editFieldErrors.url}
+              value={editing.sourceUrl}
+              onChange={(e) =>
+                setEditing({ ...editing, sourceUrl: e.currentTarget.value })
+              }
+            />
+            {editError ? (
+              <Alert color="red" title="Modification refusée">
+                {editError}
+              </Alert>
+            ) : null}
+            <Group justify="flex-end">
+              <Button variant="default" onClick={closeEdit}>
+                Annuler
+              </Button>
+              <Button loading={busy} onClick={submitEdit}>
+                Enregistrer la modification
               </Button>
             </Group>
           </Stack>
