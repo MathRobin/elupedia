@@ -189,6 +189,14 @@ Hooks, branche `main`).
 - Une « ouverture » valide une proposition est une réouverture du mandat existant clos (`end_date` remise à vide), pas une création.
 - Acceptation d'une proposition (`decideMandateProposal`) : un batch (une transaction Neon HTTP), proposition d'abord (verrou sur la ligne), mandat ensuite gardé par la proposition acceptée avec le même `decided_at` ; un statut relu après le batch lève « déjà décidée ». Hors batch, les contrôles de lecture (autre mandat du même type déjà en cours pour une réouverture, mandat déjà corrigé, erroné) peuvent être dépassés par une décision concurrente : fenêtre de course mineure, non couverte par un test en base.
 
+## Missions AN enregistrées comme mandats ministériels (#522)
+
+- Constat du 18/12/2026 sur la base de dev : 408 mandats gouvernementaux rapprochés d'une ligne MINISTERE « en mission » de l'AN (dont 11 ouverts). Décision de Mathieu (option A) : `mission_validee` en lot, type `charge_de_mission`. Dev : 408 décisions écrites le 18/12/2026, second dry-run à 0.
+- Reste à faire : exécution en prod par Mathieu (`ingest:missions:requalifier --apply` avec l'URL de prod, après un dry-run). La prod n'a pas été auditée ; ce constat vaut pour la dev seulement. Retirer cette entrée une fois la prod traitée.
+- Écart de 3 lignes (410 AN, 407 en base, audit du 15/12) : une ligne AN exactement dupliquée, une clé sans mandat en base (PA774954, 16/10/2026, rien à requalifier), et un mandat rapproché de plus aujourd'hui que dans l'audit, non identifié.
+- Après un `--apply`, le dry-run liste les 408 mandats requalifiés comme « écartés » (« aucun mandat gouvernemental à cette date ») et affiche un avertissement de taille à 0 : bruit attendu, pas une erreur. Une liste des décisions déjà prises serait plus lisible.
+- Au 18/12/2026, aucune proposition `mandate_proposals` n'existe sur la dev : rien à traiter pour les 11 mandats ouverts sur ce point.
+
 ## Mandats gouvernementaux restés ouverts alors que la source AN les publie ouverts (#475)
 
 Constat de l'audit de la base de dev du 15/12/2026 (snapshot AN du 14/12/2026, `data_provenance`) : 47 mandats `ministre` / `premier_ministre` / `secretaire_etat` sont ouverts en base. 11 n'ont qu'une entrée AN « en mission », non gouvernementale : le correctif `5fd4522` les rend éligibles à une proposition de fermeture (`mandate_proposals`) au premier run qui l'intègre, sous réserve que l'élu reste présent dans le jeu AN (voir `DOMAINS.md`). Non vérifié en base. Traitement : décision à prendre mandat par mandat dans `mandate_corrections` (#487, aucune décision automatique). Les 36 autres ont une entrée gouvernementale ouverte côté AN (sans date de fin dans le JSON AN) : aucune proposition ne les vise, la source ne les a pas retirés. À trancher : faire confiance à l'AN (ce qui est en place), ou ajouter une règle de fin de gouvernement qui ne vient pas de la source.

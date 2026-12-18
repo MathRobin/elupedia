@@ -10,7 +10,9 @@
  * ou MINISTERE (membres du Gouvernement, parlementaires ou non : l'AN les
  * suit pour les questions au gouvernement). Une ligne MINISTERE de qualité
  * « en mission » (chargé de mission) n'est pas un mandat gouvernemental et
- * est ignorée (voir `isGovernmentQuality`). Le mandat parlementaire le plus
+ * est ignorée (voir `isGovernmentQuality`). `fetchMinistereLines` renvoie
+ * toutes les lignes MINISTERE sans filtre, pour le repérage #522
+ * (`run-mission-requalification.ts`). Le mandat parlementaire le plus
  * récent fixe le type (`depute` / `senateur`), la circonscription et les
  * dates ; `allMandates` conserve
  * l'historique complet des mandats parlementaires. Le groupe est celui du
@@ -144,6 +146,61 @@ export async function fetchDeputes(
   );
 }
 
+/** Ligne MINISTERE d'un acteur, toutes qualités confondues (#522). */
+export interface MinistereLine {
+  anId: string;
+  libQualite: string;
+  dateDebut: string;
+  dateFin?: string;
+}
+
+/**
+ * Toutes les lignes MINISTERE de l'AMO30 (membres du Gouvernement et
+ * « en mission »), sans filtrage de qualité : c'est le rapprochement
+ * (`upsert/mission-requalification.ts`) qui décide. Lève si le téléchargement
+ * échoue. Une ligne sans qualité est renvoyée avec une qualité vide.
+ */
+export async function fetchMinistereLines(
+  fetchFn: typeof fetch = fetch,
+): Promise<MinistereLine[]> {
+  return withAmo30(fetchFn, loadMinistereLines);
+}
+
+async function loadMinistereLines(
+  extractDir: string,
+): Promise<MinistereLine[]> {
+  const acteurDir = join(extractDir, 'json', 'acteur');
+  let files: string[];
+  try {
+    files = await readdir(acteurDir);
+  } catch {
+    return [];
+  }
+  const lines: MinistereLine[] = [];
+  for (const file of files) {
+    if (!file.endsWith('.json')) continue;
+    const parsed = ActeurFileSchema.safeParse(
+      JSON.parse(await readFile(join(acteurDir, file), 'utf-8')),
+    );
+    if (!parsed.success) continue;
+    const acteur = parsed.data.acteur;
+    const anId = acteur.uid['#text'];
+    const mandats = Array.isArray(acteur.mandats.mandat)
+      ? acteur.mandats.mandat
+      : [acteur.mandats.mandat];
+    for (const mandat of mandats) {
+      if (mandat.typeOrgane !== 'MINISTERE') continue;
+      lines.push({
+        anId,
+        libQualite: (mandat.infosQualite?.libQualite ?? '').trim(),
+        dateDebut: mandat.dateDebut,
+        dateFin: mandat.dateFin ?? undefined,
+      });
+    }
+  }
+  return lines;
+}
+
 /**
  * Libellés des organes AMO30 (groupes AN et Sénat de toutes les
  * législatures, portefeuilles ministériels), indexés par uid. Sert à nommer
@@ -240,7 +297,9 @@ function resolveDepartmentName(lieu: ElectionLieu | undefined): string {
 const GOVERNMENT_QUALITY = /ministre|secr[ée]taire d.[ée]tat|haut-commissaire/i;
 
 /** Vrai si la qualité AN désigne un membre du Gouvernement. */
-function isGovernmentQuality(libQualite: string | null | undefined): boolean {
+export function isGovernmentQuality(
+  libQualite: string | null | undefined,
+): boolean {
   return GOVERNMENT_QUALITY.test(libQualite ?? '');
 }
 
