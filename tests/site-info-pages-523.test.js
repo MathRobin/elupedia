@@ -113,6 +113,12 @@ describe('Données personnelles (#523)', () => {
 describe('Accessibilité (#523)', () => {
   const content = page('accessibilite.astro');
 
+  it("n'affirme pas qu'un audit a été réalisé et donne le contact", () => {
+    expect(content).not.toContain('Un audit interne a été réalisé');
+    expect(content).toContain("Aucun audit d'accessibilité n'a été réalisé");
+    expect(content).toContain('mailto:contact@elupedia.fr');
+  });
+
   it('décrit les formes en plus de la couleur sur les hémicycles', () => {
     expect(content).toContain('disque plein');
     expect(content).toContain('anneau');
@@ -132,6 +138,21 @@ describe('Accessibilité (#523)', () => {
 
 describe('Mentions légales (#523)', () => {
   const content = page('mentions-legales.astro');
+
+  it("nomme l'éditeur, le directeur de la publication et le contact", () => {
+    expect(content).toContain(
+      'Le site est édité par Mathieu KIM ROBIN, rue du Transvaal, 33600 Pessac.',
+    );
+    expect(content).toContain(
+      'Directeur de la publication : Mathieu KIM ROBIN',
+    );
+    expect(content).toContain('mailto:contact@elupedia.fr');
+  });
+
+  it("donne l'adresse de Vercel relevée sur vercel.com/legal", () => {
+    expect(content).toContain('440 N Barranca Avenue #4133, Covina, CA 91723');
+    expect(content).not.toContain('Walnut');
+  });
 
   it('ne prétend plus que toutes les sources sont en Licence Ouverte 2.0', () => {
     expect(content).not.toContain('Toutes les sources sont publiées');

@@ -9,7 +9,8 @@
  * Revue 2026-12-18 (#523) : les limites citées viennent du code
  * (HemicycleChart.tsx, FranceDepartmentMap.tsx, packages/shorts). Pas de taux
  * de conformité ni de méthode d'audit chiffrés : aucun rapport d'audit dans le
- * dépôt. À refaire à chaque nouveau composant graphique. Les formes en plus de
+ * dépôt, deux tests e2e de base seulement (packages/e2e/tests/accessibility.spec.ts ;
+ * ne pas écrire qu'un audit a été fait). Contact : contact@elupedia.fr, fourni par Mathieu. À refaire à chaque nouveau composant graphique. Les formes en plus de
  * la couleur ne rendent pas l'hémicycle accessible au clavier : l'info-bulle
  * reste à la souris. `tests/site-accessibility-page.test.js` vérifie des
  * chaînes exactes.
@@ -40,8 +41,10 @@ import BaseLayout from '../layouts/BaseLayout.astro';
     <h2>Résultats des tests</h2>
 
     <p>
-      Un audit interne a été réalisé. Les mesures suivantes ont été mises en
-      place :
+      Aucun audit d'accessibilité n'a été réalisé à ce jour. Les seuls tests
+      automatisés portant sur l'accessibilité sont deux tests de base&nbsp;: la
+      langue de la page et le lien d'accès rapide, puis la navigation
+      principale. Les mesures suivantes ont été mises en place&nbsp;:
     </p>
 
     <ul>
@@ -121,7 +124,9 @@ import BaseLayout from '../layouts/BaseLayout.astro';
 
     <p>
       Si vous rencontrez un défaut d'accessibilité vous empêchant d'accéder à un
-      contenu ou une fonctionnalité, vous pouvez ouvrir une issue sur
+      contenu ou une fonctionnalité, vous pouvez écrire à
+      <a href="mailto:contact@elupedia.fr">contact@elupedia.fr</a> ou ouvrir une
+      issue sur
       <a href="https://github.com/MathRobin/elupedia/issues" target="_blank" rel="noopener noreferrer">
         le dépôt GitHub du projet</a>
       pour obtenir une alternative accessible.

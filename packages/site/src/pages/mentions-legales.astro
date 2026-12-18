@@ -7,8 +7,11 @@
  * docs/DATA-LICENSES.md : toutes les sources ne sont pas en Licence Ouverte).
  * Le texte est vérifié par tests/site-legal-page.test.js (chaînes exactes).
  *
- * Revue 2026-12-18 (#523). À trancher par Mathieu : identité de l'éditeur et
- * du directeur de publication (absente, LCEN art. 6) ; RNE et photos AN/Sénat
+ * Revue 2026-12-18 (#523). Éditeur, directeur de la publication et contact
+ * fournis par Mathieu (LCEN art. 6) ; adresse de Vercel relevée sur
+ * vercel.com/legal/privacy-notice (l'ancienne adresse du site n'y figure
+ * plus) ; aucun téléphone publié par Vercel, donc aucun n'est affiché. À
+ * trancher par Mathieu : RNE et photos AN/Sénat
  * listés « En cours de vérification » faute de licence documentée (#479, #480,
  * #482) ; législatives lues sur le miroir S3 OVH, licence du miroir non
  * documentée (non citée ici).
@@ -23,6 +26,13 @@ import BaseLayout from '../layouts/BaseLayout.astro';
     <h2>Éditeur</h2>
 
     <p>
+      Le site est édité par Mathieu KIM ROBIN, rue du Transvaal, 33600 Pessac.
+      Directeur de la publication : Mathieu KIM ROBIN.
+    </p>
+    <p>
+      Contact : <a href="mailto:contact@elupedia.fr">contact@elupedia.fr</a>
+    </p>
+    <p>
       Élupedia est un projet open source publié sous licence
       <a href="https://www.gnu.org/licenses/agpl-3.0.html" target="_blank" rel="noopener noreferrer">
         GNU Affero General Public License v3.0 (AGPL-3.0)</a>.
@@ -36,7 +46,7 @@ import BaseLayout from '../layouts/BaseLayout.astro';
     <h2>Hébergement</h2>
 
     <p>
-      Le site est hébergé par <strong>Vercel Inc.</strong>, 340 S Lemon Ave #4133, Walnut, CA 91789, États-Unis.
+      Le site est hébergé par <strong>Vercel Inc.</strong>, 440 N Barranca Avenue #4133, Covina, CA 91723, États-Unis.
     </p>
 
     <h2>Sources de données</h2>
