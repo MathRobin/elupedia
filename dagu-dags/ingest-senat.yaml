@@ -24,6 +24,15 @@ steps:
     command: yarn --cwd packages/ingest ingest:senat
     depends:
       - install-dependencies
+  # Places des sénateurs dans l'hémicycle (#511), table senate_seats. Commande
+  # autonome : DATABASE_URL vient de l'environnement Dagu (bloc env ci-dessus), pas
+  # d'un fichier .env. Sans --accept-large-change : un changement massif (plus de
+  # 20 suppressions et plus de 10 %) ou moins de 300 rattachements arrête l'étape,
+  # sans écrire ; à traiter à la main (docs/INGEST.md).
+  - name: ingestion-senat-seats
+    command: yarn --cwd packages/ingest ingest:senat:seats
+    depends:
+      - ingestion-senat
   # Une même personne peut recevoir deux fiches `officials` quand une seconde
   # source la crée avant que le rapprochement nom + date de naissance joue.
   # Ce rapprochement n'a lieu qu'à la création, donc les doublons anciens ne se

@@ -3,8 +3,8 @@
  *
  * Source : `https://www.senat.fr/api-senat/senateurs.json`, un tableau de
  * 348 sénateurs. On lit `matricule` (clé de jointure avec `officials.senat_id`)
- * et `siege` (1 à 348). Licence et base légale : à confirmer par Mathieu
- * avant activation (voir docs/DATA-LICENSES.md, docs/DOMAINS.md).
+ * et `siege` (1 à 348). Licence et base légale validées par Mathieu le 2026-12-18
+ * (voir docs/DATA-LICENSES.md, docs/DOMAINS.md).
  *
  * Limite : `siege` n'est pas vérifié contre un plan officiel. Il diverge
  * d'environ 40 % des `siege` portés par les JSON de scrutins

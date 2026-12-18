@@ -220,7 +220,7 @@ En dry-run, les garde-fous sont signalés sans bloquer.
 
 **Pourquoi le script ne charge pas `../../.env`** : c'est un choix délibéré. Les autres scripts `ingest:*` chargent la racine `.env`, qui pointe la base de production (ticket #447). Celui-ci lit `DATABASE_URL` uniquement dans l'environnement du processus : une exécution sur la base de dev se fait en passant la variable à la commande, sans fichier chargé. Ne pas ajouter `--env-file-if-exists` à ce script.
 
-Non branché dans `ingest:senat` ni dans `dagu-dags/` : le branchement hebdomadaire (mardi) est **en attente de validation de Mathieu** (licence, base légale, fréquence).
+Branché dans le DAG `ingest-senat` (`dagu-dags/ingest-senat.yaml`), le mardi à 01:30 UTC, après `ingestion-senat`. Sans `--accept-large-change` : un changement massif arrête l'étape, à traiter à la main. Premier run manuel : à lancer par Mathieu.
 
 ### `ingest:senat:candidacies`, `ingest:senat:resultats` — Sénatoriales 2026
 

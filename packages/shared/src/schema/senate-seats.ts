@@ -2,8 +2,8 @@
  * Table `senate_seats` : place de chaque sénateur actuel dans l'hémicycle du
  * Sénat (348 sièges, numérotés 1 à 348). Ticket #511, lot 2a.
  *
- * Alimentation : commande autonome `ingest:senat:seats`, non branchée dans
- * `ingest:senat` ni dans le DAG Dagu, à partir de
+ * Alimentation : commande autonome `ingest:senat:seats`, étape du DAG `ingest-senat`
+ * (mardi), à partir de
  * `https://www.senat.fr/api-senat/senateurs.json` (champ `siege`), rattachée à
  * `officials` par `senat_id` = matricule. Les JSON de scrutins
  * (`siege` par vote) ne sont pas une source de place : ils concordent à environ

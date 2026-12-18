@@ -152,7 +152,7 @@ Cartographie des domaines couverts par Elupedia, avec les tables DB et sources a
 
 - **Source** : `https://www.senat.fr/api-senat/senateurs.json` (tableau de 348 sénateurs). Champs lus : `matricule` (jointure avec `officials.senat_id`) et `siege` (1 à 348). Code : `packages/ingest/src/sources/senat-seats.ts`, `upsert/senat-seats.ts`, commande `ingest:senat:seats`.
 - **Table** : `senate_seats` (une ligne par sénateur placé, `seat_number` unique entre 1 et 348).
-- **Statut** : licence, base légale (art. 6.1.e RGPD, hypothèse de travail) et fréquence **à valider par Mathieu avant activation**. La commande n'est pas branchée dans `ingest:senat` ni dans le DAG Dagu.
+- **Statut** : actif depuis la validation de Mathieu le 2026-12-18 (licence Licence Ouverte, base légale art. 6.1.e, fréquence hebdomadaire). Étape `ingest-senat` du DAG Dagu, le mardi, après `ingest:senat`. Commande autonome `ingest:senat:seats`, hors `ingest:senat`.
 - **Limite** : `siege` n'est pas vérifié contre un plan officiel. Il diverge d'environ 40 % des `siege` portés par les JSON de scrutins (`senat-scrutins.ts`), qui ne sont jamais lus pour cette table. Cause non établie. Ne pas présenter la place comme vérifiée.
 - **Règles** : un sénateur absent du relevé, ou dont l'entrée est rejetée (siège hors 1..348, siège ou matricule en double), perd sa place. Aucune place n'est déduite du vote. Un matricule sans fiche est compté « non rattaché ».
 - **Rendu** : pas encore (shorts et site viendront après).
