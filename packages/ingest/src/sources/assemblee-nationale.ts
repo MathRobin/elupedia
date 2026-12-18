@@ -160,22 +160,29 @@ export interface MinistereLine {
  * (`upsert/mission-requalification.ts`) qui décide. Lève si le téléchargement
  * échoue. Une ligne sans qualité est renvoyée avec une qualité vide.
  */
+export interface MinistereExtract {
+  /** Acteurs lus (fichiers acteur valides). Zéro = jeu illisible ou format changé. */
+  actorCount: number;
+  lines: MinistereLine[];
+}
+
 export async function fetchMinistereLines(
   fetchFn: typeof fetch = fetch,
-): Promise<MinistereLine[]> {
+): Promise<MinistereExtract> {
   return withAmo30(fetchFn, loadMinistereLines);
 }
 
 async function loadMinistereLines(
   extractDir: string,
-): Promise<MinistereLine[]> {
+): Promise<MinistereExtract> {
   const acteurDir = join(extractDir, 'json', 'acteur');
   let files: string[];
   try {
     files = await readdir(acteurDir);
   } catch {
-    return [];
+    return { actorCount: 0, lines: [] };
   }
+  let actorCount = 0;
   const lines: MinistereLine[] = [];
   for (const file of files) {
     if (!file.endsWith('.json')) continue;
@@ -183,6 +190,7 @@ async function loadMinistereLines(
       JSON.parse(await readFile(join(acteurDir, file), 'utf-8')),
     );
     if (!parsed.success) continue;
+    actorCount++;
     const acteur = parsed.data.acteur;
     const anId = acteur.uid['#text'];
     const mandats = Array.isArray(acteur.mandats.mandat)
@@ -198,7 +206,7 @@ async function loadMinistereLines(
       });
     }
   }
-  return lines;
+  return { actorCount, lines };
 }
 
 /**

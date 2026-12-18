@@ -1,41 +1,50 @@
 /**
  * Requalification en lot des « missions » AN en `charge_de_mission` (#522).
  *
- * Orchestration : télécharge l'AMO30 (lignes MINISTERE), lit les mandats
- * gouvernementaux et les corrections existantes, calcule le plan
- * (`upsert/mission-requalification.ts`). Avec `apply`, écrit une décision
- * `mission_validee` par mandat via `applyMandateCorrection` et consigne le
- * tout dans un journal JSON. Sans `apply`, n'écrit rien.
+ * Orchestration : télécharge l'AMO30 (lignes MINISTERE), lit les mandats `ministre`
+ * et les corrections existantes, calcule le plan (`upsert/mission-requalification.ts`).
+ * Avec `apply`, écrit une décision `mission_validee` par mandat via
+ * `applyMandateCorrection` et consigne le tout dans un journal JSON. Sans `apply`,
+ * n'écrit rien et liste les acteurs mixtes (« en mission » et gouvernementaux à
+ * d'autres dates) pour arbitrage.
  *
- * Garde-fou de taille : avec `apply`, refuse un lot qui s'écarte de `expected`
- * de plus de 5 % (arrondi, au moins 1), sauf `acceptSizeDeviation`.
- * Relançable : un second passage ne retrouve plus les mandats requalifiés
- * (plus de type gouvernemental) ; une décision déjà prise est signalée.
+ * Garde-fous :
+ * - `apply` exige un auteur (`decidedBy`, e-mail de Mathieu) : pas de valeur par défaut ;
+ * - AMO30 lu sans aucun acteur : erreur explicite (jeu illisible ou format changé) ;
+ * - `apply` refuse un plan non vide qui s'écarte de `expected` de plus de 5 %
+ *   (arrondi, au moins 1), sauf `acceptSizeDeviation`. Un plan vide passe : c'est
+ *   le second passage ;
+ * - relançable : un mandat requalifié n'est plus de type `ministre`, et une
+ *   décision déjà prise est exclue du plan.
  *
- * Appelé par main-mission-requalification.ts. Le client DB est injecté (tests).
+ * Appelé par main-mission-requalification.ts. La base et les lectures/écritures
+ * sont injectables (`deps`) pour les tests.
  */
 import { writeFile } from 'node:fs/promises';
 import { and, eq, isNotNull, inArray } from 'drizzle-orm';
 import type { NeonHttpDatabase } from 'drizzle-orm/neon-http';
-import {
-  mandateCorrections,
-  mandates,
-  officials,
-  GOVERNMENT_MANDATE_TYPES,
-} from '@elupedia/shared';
+import { mandateCorrections, mandates, officials } from '@elupedia/shared';
 
 import { logger } from './logger.js';
 import { withRetry } from './utils/retry.js';
-import { fetchMinistereLines } from './sources/assemblee-nationale.js';
 import {
+  fetchMinistereLines,
+  type MinistereExtract,
+} from './sources/assemblee-nationale.js';
+import {
+  mixedMissionActors,
   planMissionRequalifications,
+  REQUALIFIABLE_MANDATE_TYPE,
   type GovernmentMandateRow,
   type MissionPlan,
 } from './upsert/mission-requalification.js';
-import { applyMandateCorrection } from './upsert/mandate-corrections.js';
+import {
+  applyMandateCorrection,
+  type MandateCorrectionInput,
+} from './upsert/mandate-corrections.js';
 import { PROPOSAL_DATASET } from './upsert/mandate-proposals.js';
 
-/** Écart toléré avant refus d'un lot (fraction du périmètre attendu). */
+/** Écart toléré avant refus d'un lot non vide (fraction du périmètre attendu). */
 export const SIZE_TOLERANCE = 0.05;
 
 export interface MissionRunOptions {
@@ -44,11 +53,21 @@ export interface MissionRunOptions {
   expected: number;
   /** Accepte un lot hors tolérance (drapeau explicite). */
   acceptSizeDeviation?: boolean;
-  /** Auteur de la décision (`mandate_corrections.decided_by`). */
-  decidedBy: string;
+  /** Auteur de la décision (`mandate_corrections.decided_by`), requis avec `apply`. */
+  decidedBy?: string;
   /** Fichier où consigner le journal (écrit seulement avec `apply`). */
   journalPath?: string;
   now?: Date;
+}
+
+/** Points d'entrée remplaçables (tests). Par défaut : AN réel, base réelle. */
+export interface MissionRunDeps {
+  fetchLines?: () => Promise<MinistereExtract>;
+  loadState?: () => Promise<{
+    mandates: GovernmentMandateRow[];
+    corrected: Set<string>;
+  }>;
+  applyDecision?: (input: MandateCorrectionInput) => Promise<void>;
 }
 
 export interface MissionJournalEntry {
@@ -66,7 +85,7 @@ export interface MissionRunResult {
   journal: MissionJournalEntry[];
 }
 
-/** Écart de taille au-delà duquel `apply` refuse le lot. */
+/** Écart de taille au-delà duquel `apply` refuse un plan non vide. */
 export function sizeDeviationExceeded(
   count: number,
   expected: number,
@@ -77,8 +96,13 @@ export function sizeDeviationExceeded(
   );
 }
 
-/** Lit les mandats gouvernementaux rattachés à une fiche AN, et les corrections. */
-async function loadState(db: NeonHttpDatabase): Promise<{
+/** Code de sortie d'un run : 2 si une décision a échoué, 0 sinon. */
+export function missionExitCode(result: MissionRunResult): number {
+  return result.journal.some((e) => e.status === 'error') ? 2 : 0;
+}
+
+/** Lit les mandats `ministre` rattachés à une fiche AN, et les corrections. */
+async function loadStateFromDb(db: NeonHttpDatabase): Promise<{
   mandates: GovernmentMandateRow[];
   corrected: Set<string>;
 }> {
@@ -96,7 +120,7 @@ async function loadState(db: NeonHttpDatabase): Promise<{
     .where(
       and(
         isNotNull(officials.anId),
-        inArray(mandates.type, [...GOVERNMENT_MANDATE_TYPES]),
+        inArray(mandates.type, [REQUALIFIABLE_MANDATE_TYPE]),
       ),
     );
   const corrections = await db
@@ -110,19 +134,35 @@ async function loadState(db: NeonHttpDatabase): Promise<{
 
 /**
  * Calcule le plan (lecture seule), puis, avec `apply`, applique chaque décision.
- * Lève si le téléchargement AN ou la lecture échoue, ou si le garde-fou de taille refuse.
+ * Lève si l'auteur manque (apply), si le jeu AN est vide, si la lecture échoue,
+ * ou si le garde-fou de taille refuse un plan non vide.
  */
 export async function runMissionRequalification(
   db: NeonHttpDatabase,
   options: MissionRunOptions,
-  fetchFn: typeof fetch = fetch,
+  deps: MissionRunDeps = {},
 ): Promise<MissionRunResult> {
-  const lines = await withRetry(() => fetchMinistereLines(fetchFn), {
-    source: 'assemblee-nationale',
-  });
-  const state = await loadState(db);
+  if (options.apply && !options.decidedBy?.trim()) {
+    throw new Error(
+      '--decided-by <e-mail> est requis avec --apply (pas de valeur par défaut)',
+    );
+  }
+
+  const extract = await (deps.fetchLines
+    ? deps.fetchLines()
+    : withRetry(() => fetchMinistereLines(), {
+        source: 'assemblee-nationale',
+      }));
+  if (extract.actorCount === 0) {
+    throw new Error(
+      'aucun acteur lu dans le jeu AN (AMO30) : fichiers json/acteur absents ou format changé ; arrêt sans plan',
+    );
+  }
+  logger.info(`Acteurs lus dans l'AMO30 : ${extract.actorCount}`);
+
+  const state = await (deps.loadState ? deps.loadState() : loadStateFromDb(db));
   const plan = planMissionRequalifications(
-    lines,
+    extract.lines,
     state.mandates,
     state.corrected,
   );
@@ -131,7 +171,7 @@ export async function runMissionRequalification(
     `Lignes MINISTERE « en mission » : ${plan.missionLines} ; candidats après regroupement : ${plan.candidates} ; écartés (ligne gouvernementale à la même date) : ${plan.excludedByGovernmentLine}`,
   );
   logger.info(
-    `Mandats à requalifier : ${plan.items.length} ; écartés sans écriture : ${plan.skipped.length}`,
+    `Mandats à requalifier (type ministre) : ${plan.items.length} ; écartés sans écriture : ${plan.skipped.length}`,
   );
   for (const s of plan.skipped) {
     logger.info(
@@ -143,9 +183,21 @@ export async function runMissionRequalification(
       `  ${options.apply ? 'requalifie' : '[dry-run] requalifierait'} ${item.mandateId} (${item.anId}, ${item.previousType} débuté le ${item.startDate})`,
     );
   }
+  const mixed = mixedMissionActors(extract.lines);
+  logger.info(
+    `Acteurs avec une ligne « en mission » et une ligne gouvernementale à d'autres dates (non écartés, pour arbitrage) : ${mixed.length}`,
+  );
+  for (const m of mixed) {
+    logger.info(
+      `  mixte ${m.anId} : en mission ${m.missionDates.join(', ')} ; gouvernemental ${m.governmentDates.join(', ')}`,
+    );
+  }
 
   if (!options.apply) {
-    if (sizeDeviationExceeded(plan.items.length, options.expected)) {
+    if (
+      plan.items.length > 0 &&
+      sizeDeviationExceeded(plan.items.length, options.expected)
+    ) {
       logger.warn(
         `[dry-run] taille ${plan.items.length} hors tolérance par rapport à ${options.expected} : l'apply refusera sans --accepter-ecart`,
       );
@@ -155,6 +207,7 @@ export async function runMissionRequalification(
   }
 
   if (
+    plan.items.length > 0 &&
     sizeDeviationExceeded(plan.items.length, options.expected) &&
     !options.acceptSizeDeviation
   ) {
@@ -165,6 +218,9 @@ export async function runMissionRequalification(
 
   const now = options.now ?? new Date();
   const datasetFetchedAt = now.toISOString().slice(0, 10);
+  const applyDecision =
+    deps.applyDecision ??
+    ((input: MandateCorrectionInput) => applyMandateCorrection(db, input));
   const journal: MissionJournalEntry[] = [];
   for (const item of plan.items) {
     const base = {
@@ -175,13 +231,13 @@ export async function runMissionRequalification(
       libQualite: item.libQualite,
     };
     try {
-      await applyMandateCorrection(db, {
+      await applyDecision({
         mandateId: item.mandateId,
         decision: 'mission_validee',
         datasetName: PROPOSAL_DATASET,
         datasetFetchedAt,
         note: `Qualité AN « ${item.libQualite} » (ligne MINISTERE du ${item.startDate}${item.endDate ? ` au ${item.endDate}` : ''}) : mission, pas un mandat gouvernemental. Lot #522.`,
-        decidedBy: options.decidedBy,
+        decidedBy: options.decidedBy!.trim(),
         decidedAt: now,
       });
       journal.push({ ...base, status: 'applied' });
@@ -203,7 +259,7 @@ export async function runMissionRequalification(
       JSON.stringify(
         {
           runAt: now.toISOString(),
-          decidedBy: options.decidedBy,
+          decidedBy: options.decidedBy!.trim(),
           dataset: PROPOSAL_DATASET,
           datasetFetchedAt,
           expected: options.expected,
