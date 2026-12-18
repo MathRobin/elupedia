@@ -99,7 +99,8 @@ test.describe('Page Gouvernement', () => {
         /mandat publié par la source « .+ », correction : (information fausse|mission validée|fin sourcée)\./,
       );
     }
-    for (const lien of await note.locator('a').all()) {
+    // Liens de source (externes) : les liens vers les fiches élus (/elus/...) sont vérifiés plus haut.
+    for (const lien of await note.locator('a[target="_blank"]').all()) {
       await expect(lien).toHaveAttribute('href', /^https?:\/\//);
     }
   });
