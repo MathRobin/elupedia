@@ -96,7 +96,7 @@ test.describe('Page Gouvernement', () => {
         /^\/elus\/.+/,
       );
       await expect(lignes.first()).toContainText(
-        /mandat publié par la source « .+ », correction : (information fausse|mission validée|fin sourcée)\./,
+        /mandat publié par la source « .+ », correction : (information fausse|fin sourcée)\./,
       );
     }
     // Liens de source (externes) : les liens vers les fiches élus (/elus/...) sont vérifiés plus haut.
