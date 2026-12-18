@@ -75,7 +75,43 @@ export function diffSeats(
   return { toDelete, toInsert, unchanged };
 }
 
+/** Garde-fous (ticket #511, revue). */
+/** Rattachements minimum : en dessous, le relevé ou la base sont anormaux. Bloquant, sans dérogation. */
+export const MIN_ATTACHED = 300;
+/** Suppressions au-delà desquelles on refuse (si elles dépassent aussi MAX_DELETE_SHARE). */
+export const MAX_DELETE_ABSOLUTE = 20;
+/** Part de lignes actuelles au-delà de laquelle on refuse (avec MAX_DELETE_ABSOLUTE). */
+export const MAX_DELETE_SHARE = 0.1;
+
+/**
+ * Problème bloquant : moins de MIN_ATTACHED rattachements (dont 0 si
+ * `officials.senat_id` est vide). Jamais contournable : rien ne doit vider la table.
+ */
+export function blockingProblem(report: SenatSeatsReport): string | null {
+  if (report.attached < MIN_ATTACHED) {
+    return `seulement ${report.attached} sénateurs rattachés (minimum ${MIN_ATTACHED}) : abandon sans écriture (vérifier officials.senat_id)`;
+  }
+  return null;
+}
+
+/**
+ * Changement massif : plus de MAX_DELETE_ABSOLUTE suppressions ET plus de
+ * MAX_DELETE_SHARE des lignes actuelles. Un renouvellement sénatorial peut
+ * légitimement dépasser ce seuil : l'exécution demande alors --accept-large-change.
+ */
+export function largeChangeProblem(report: SenatSeatsReport): string | null {
+  if (
+    report.deleted > MAX_DELETE_ABSOLUTE &&
+    report.deleted > report.current * MAX_DELETE_SHARE
+  ) {
+    return `${report.deleted} suppressions sur ${report.current} places actuelles (seuil : plus de ${MAX_DELETE_ABSOLUTE} et plus de ${MAX_DELETE_SHARE * 100} %) : abandon sans écriture, sauf --accept-large-change`;
+  }
+  return null;
+}
+
 export interface SenatSeatsReport {
+  /** Lignes actuelles de senate_seats avant l'exécution. */
+  current: number;
   /** Entrées valides du relevé. */
   valid: number;
   /** Entrées rejetées par la validation (hors 1..348, en double, sans matricule). */
@@ -105,7 +141,9 @@ export async function planSenateSeats(
     .from(officials)
     .where(isNotNull(officials.senatId));
   const officialByMatricule = new Map(
-    linked.map((o) => [o.senatId as string, o.id]),
+    linked
+      .filter((o) => o.senatId !== null && o.senatId.trim() !== '')
+      .map((o) => [(o.senatId as string).trim(), o.id]),
   );
 
   const current = await db
@@ -118,7 +156,7 @@ export async function planSenateSeats(
   const desired: DesiredSeat[] = [];
   let unattached = 0;
   for (const entry of parsed.entries as SenatSeatEntry[]) {
-    const officialId = officialByMatricule.get(entry.matricule);
+    const officialId = officialByMatricule.get(entry.matricule.trim());
     if (!officialId) {
       unattached++;
       continue;
@@ -128,6 +166,7 @@ export async function planSenateSeats(
 
   const plan = diffSeats(current, desired);
   const report: SenatSeatsReport = {
+    current: current.length,
     valid: parsed.entries.length,
     rejected: parsed.rejected.length,
     attached: desired.length,

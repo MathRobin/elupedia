@@ -92,9 +92,9 @@ export const NATURAL_KEYS: Record<string, readonly string[]> = {
   // qui vise un mandat supprimé comme doublon bloquerait cette suppression (clé
   // étrangère sans cascade) : la paire est alors ignorée (blockingProposalCount).
   mandate_proposals: ['kind', 'mandate_id'],
-  // Place dans l'hémicycle du Sénat (#511). Traitée à part (ONE_ROW_PER_OFFICIAL) :
-  // cette clé n'est lue par aucune requête. Elle ne sert qu'au test de couverture
-  // (table référençant officials) et doit exister dans le schéma.
+  // Place dans l'hémicycle du Sénat (#511). Utilisée uniquement par le test de
+  // couverture (tables référençant officials). Aucune requête ne lit cette clé : la
+  // règle réelle est ONE_ROW_PER_OFFICIAL, plus bas.
   senate_seats: ['seat_number'],
 };
 

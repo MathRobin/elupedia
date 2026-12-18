@@ -3,8 +3,15 @@
  * sans réseau. Cas : entrée valide, siège hors bornes, siège non entier,
  * matricule absent, matricule ou siège en double, réponse non tableau.
  */
-import { describe, it, expect } from 'vitest';
-import { parseSenateSeats, SEAT_MAX, SEAT_MIN } from './senat-seats.js';
+import { describe, it, expect, vi } from 'vitest';
+import {
+  FETCH_TIMEOUT_MS,
+  MIN_VALID_ENTRIES,
+  fetchSenateSeats,
+  parseSenateSeats,
+  SEAT_MAX,
+  SEAT_MIN,
+} from './senat-seats.js';
 
 describe('parseSenateSeats', () => {
   it('garde les entrées valides et leur place', () => {
@@ -79,5 +86,53 @@ describe('parseSenateSeats', () => {
 
   it("refuse une réponse qui n'est pas un tableau", () => {
     expect(() => parseSenateSeats({ senateurs: [] })).toThrow(/tableau/);
+  });
+});
+
+describe('fetchSenateSeats', () => {
+  const fixture = (n: number) =>
+    Array.from({ length: n }, (_, i) => ({
+      matricule: `M${i + 1}`,
+      siege: i + 1,
+    }));
+  const fakeFetch = (body: string | unknown[], status = 200) =>
+    vi.fn(async () =>
+      typeof body === 'string'
+        ? new Response(body, { status })
+        : new Response(JSON.stringify(body), { status }),
+    ) as unknown as typeof fetch;
+
+  it('renvoie les places valides et passe un délai à la requête', async () => {
+    const fetchFn = fakeFetch(fixture(348));
+    const parsed = await fetchSenateSeats(fetchFn);
+    expect(parsed.entries).toHaveLength(348);
+    const init = (fetchFn as unknown as ReturnType<typeof vi.fn>).mock
+      .calls[0][1] as RequestInit;
+    expect(init.signal).toBeDefined();
+    expect(FETCH_TIMEOUT_MS).toBe(30_000);
+  });
+
+  it('lève une erreur sur HTTP non 2xx', async () => {
+    await expect(fetchSenateSeats(fakeFetch([], 503))).rejects.toThrow(
+      /HTTP 503/,
+    );
+  });
+
+  it('refuse une réponse vide', async () => {
+    await expect(fetchSenateSeats(fakeFetch([]))).rejects.toThrow(
+      /places valides/,
+    );
+  });
+
+  it('refuse une réponse tronquée (JSON invalide)', async () => {
+    await expect(
+      fetchSenateSeats(fakeFetch('[{"matricule":"M1","siege":1},')),
+    ).rejects.toThrow();
+  });
+
+  it(`refuse sous le seuil de ${MIN_VALID_ENTRIES} places valides`, async () => {
+    await expect(
+      fetchSenateSeats(fakeFetch(fixture(MIN_VALID_ENTRIES - 1))),
+    ).rejects.toThrow(/places valides/);
   });
 });

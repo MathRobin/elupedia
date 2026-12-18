@@ -12,6 +12,8 @@ import { logger } from './logger.js';
 import { fetchSenateSeats } from './sources/senat-seats.js';
 import {
   applySenateSeats,
+  blockingProblem,
+  largeChangeProblem,
   planSenateSeats,
   type SenatSeatsReport,
 } from './upsert/senat-seats.js';
@@ -21,6 +23,8 @@ export interface RunSenatSeatsOptions {
   /** Connexion injectée (tests) ; sinon createDb() lit DATABASE_URL. */
   db?: ReturnType<typeof createDb>;
   fetchFn?: typeof fetch;
+  /** Autorise un changement massif (renouvellement sénatorial), voir largeChangeProblem. */
+  acceptLargeChange?: boolean;
 }
 
 export async function runSenatSeats(
@@ -45,6 +49,21 @@ export async function runSenatSeats(
   logger.info(
     `  plan : ${report.inserted} insérées, ${report.deleted} supprimées, ${report.unchanged} inchangées`,
   );
+
+  // Garde-fous : un problème bloquant interrompt l'écriture ; un changement
+  // massif ne passe qu'avec --accept-large-change. En dry-run, on signale seulement.
+  const fatal = blockingProblem(report);
+  if (fatal) {
+    if (!options.dryRun) throw new Error(fatal);
+    logger.error(`  ${fatal}`);
+  }
+  const large = largeChangeProblem(report);
+  if (large) {
+    if (!options.dryRun && !options.acceptLargeChange) throw new Error(large);
+    logger.warn(
+      `  ${large}${options.acceptLargeChange ? ` (accepté : --accept-large-change)` : ''}`,
+    );
+  }
 
   if (!options.dryRun) {
     await applySenateSeats(db, plan, new Date());

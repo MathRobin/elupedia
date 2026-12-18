@@ -31,8 +31,11 @@ export const SENATEURS_JSON_URL =
 export const SEAT_MIN = 1;
 export const SEAT_MAX = 348;
 
-/** En dessous, la réponse est considérée comme tronquée et rien n'est écrit. */
+/** En dessous, la réponse est considérée comme tronquée : erreur à la lecture, rien n'est écrit. */
 export const MIN_VALID_ENTRIES = 300;
+
+/** Délai maximal de la requête HTTP (ms). */
+export const FETCH_TIMEOUT_MS = 30_000;
 
 export interface SenatSeatEntry {
   matricule: string;
@@ -120,12 +123,15 @@ export function parseSenateSeats(payload: unknown): ParsedSenatSeats {
 
 /**
  * Télécharge senateurs.json et le valide. Lève une erreur si HTTP non 2xx ou
- * si moins de MIN_VALID_ENTRIES entrées sont valides (garde-fou).
+ * si moins de MIN_VALID_ENTRIES entrées sont valides, ou si la requête dépasse
+ * FETCH_TIMEOUT_MS. Le garde-fou sur l'effet en base est dans upsert/senat-seats.ts.
  */
 export async function fetchSenateSeats(
   fetchFn: typeof fetch = fetch,
 ): Promise<ParsedSenatSeats> {
-  const res = await fetchFn(SENATEURS_JSON_URL);
+  const res = await fetchFn(SENATEURS_JSON_URL, {
+    signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
+  });
   if (!res.ok) {
     throw new Error(`senateurs.json : HTTP ${res.status}`);
   }
