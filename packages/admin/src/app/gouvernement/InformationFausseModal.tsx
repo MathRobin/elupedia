@@ -5,14 +5,15 @@
  * partagée par l'onglet « Mandats gouvernementaux en cours » de /gouvernement
  * et par la fiche /elus/[id]. Confirmation écrite (le mandat reste en base,
  * marqué erroné, sort de /gouvernement et de la fiche publique ; pas
- * d'annulation dans l'admin), note facultative, auteur tracé côté serveur
+ * d'annulation dans l'admin), lien source http(s) obligatoire sans exception
+ * (#513), note facultative, auteur tracé côté serveur
  * (email de la session). Appelle `markMandateInformationFausse`
  * (./actions.ts) ; aucune information n'est portée par la couleur seule.
  *
  * Si la fiche AN de l'élu manque, le serveur répond « provenance absente » :
  * la modale demande alors le nom du jeu de données et sa date de récupération.
- * Pour ajouter un champ (par exemple le lien source, #513), l'ajouter à
- * `InformationFausseInput` (actions.ts) et au formulaire ci-dessous.
+ * Pour ajouter un champ, l'ajouter à `InformationFausseInput` (actions.ts) et
+ * au formulaire ci-dessous.
  */
 import { useState } from 'react';
 import {
@@ -29,6 +30,7 @@ import {
   markMandateInformationFausse,
   type InformationFausseInput,
 } from './actions';
+import { checkInformationFausseSource } from './missions';
 
 /** Mandat visé par la modale : de quoi l'identifier à l'écran. */
 export interface InformationFausseTarget {
@@ -54,6 +56,7 @@ export function InformationFausseModal({
   onDone: (target: InformationFausseTarget, message: string) => void;
 }) {
   const [note, setNote] = useState('');
+  const [sourceUrl, setSourceUrl] = useState('');
   const [needDataset, setNeedDataset] = useState(false);
   const [datasetName, setDatasetName] = useState('');
   const [datasetFetchedAt, setDatasetFetchedAt] = useState('');
@@ -63,6 +66,7 @@ export function InformationFausseModal({
   function close() {
     if (busy) return;
     setNote('');
+    setSourceUrl('');
     setNeedDataset(false);
     setDatasetName('');
     setDatasetFetchedAt('');
@@ -72,6 +76,11 @@ export function InformationFausseModal({
 
   async function submit() {
     if (!target) return;
+    const sourceError = checkInformationFausseSource(sourceUrl);
+    if (sourceError) {
+      setError(sourceError);
+      return;
+    }
     if (needDataset && (!datasetName.trim() || !datasetFetchedAt.trim())) {
       setError(
         'fiche AN absente : renseigner le nom du jeu de données et sa date de récupération',
@@ -80,6 +89,7 @@ export function InformationFausseModal({
     }
     const input: InformationFausseInput = {
       mandateId: target.mandateId,
+      sourceUrl: sourceUrl.trim(),
       note: note.trim() || undefined,
       datasetName: needDataset ? datasetName.trim() : undefined,
       datasetFetchedAt: needDataset ? datasetFetchedAt.trim() : undefined,
@@ -105,6 +115,7 @@ export function InformationFausseModal({
     }
     const done = target;
     setNote('');
+    setSourceUrl('');
     setNeedDataset(false);
     setDatasetName('');
     setDatasetFetchedAt('');
@@ -153,6 +164,15 @@ export function InformationFausseModal({
               />
             </Alert>
           ) : null}
+
+          <TextInput
+            label="Lien vers la source (http ou https)"
+            description="Obligatoire : une page publique qui permet de constater l'erreur, par exemple la liste officielle du Gouvernement."
+            required
+            placeholder="https://"
+            value={sourceUrl}
+            onChange={(e) => setSourceUrl(e.currentTarget.value)}
+          />
 
           <Textarea
             label="Note (optionnelle)"

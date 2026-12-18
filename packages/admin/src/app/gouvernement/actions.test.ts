@@ -8,6 +8,8 @@
  * `markMandateInformationFausse` (#514) : refus (UUID, mandat introuvable, non
  * gouvernemental, clos, déjà erroné, déjà corrigé), écriture avec l'email
  * normalisé, jeu de données demandé si la provenance manque, revalidation.
+ * Lien source obligatoire pour toute « information fausse » (#513) : action
+ * unitaire, modale et action groupée refusent sans lien, avant toute lecture.
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -157,6 +159,7 @@ import {
 } from './actions';
 
 const UUID_A = '11111111-2222-4333-8444-555555555555';
+const SRC = 'https://www.info.gouv.fr/gouvernement';
 const UUID_B = '66666666-7777-4888-8999-aaaaaaaaaaaa';
 
 function adminSession(email = 'Admin@Exemple.test') {
@@ -216,10 +219,13 @@ describe('refus d’accès : aucune lecture ni écriture', () => {
       });
       expect(mission.ok).toBe(false);
 
-      const batch = await markInformationFausse([UUID_A]);
+      const batch = await markInformationFausse([UUID_A], SRC);
       expect(batch.ok).toBe(false);
 
-      const single = await markMandateInformationFausse({ mandateId: UUID_A });
+      const single = await markMandateInformationFausse({
+        mandateId: UUID_A,
+        sourceUrl: SRC,
+      });
       expect(single.ok).toBe(false);
       expect(single.message).toContain('accès réservé');
 
@@ -251,7 +257,7 @@ describe('identifiants : contrôle avant toute écriture', () => {
   });
 
   it('markInformationFausse refuse une sélection au-delà de 100 ids', async () => {
-    const r = await markInformationFausse(uuidList(101));
+    const r = await markInformationFausse(uuidList(101), SRC);
     expect(r.ok).toBe(false);
     expect(r.message).toContain('100');
     expect(state.apply).not.toHaveBeenCalled();
@@ -259,14 +265,14 @@ describe('identifiants : contrôle avant toute écriture', () => {
   });
 
   it('markInformationFausse refuse toute la sélection si un seul id est invalide', async () => {
-    const r = await markInformationFausse([UUID_A, 'pas-un-uuid']);
+    const r = await markInformationFausse([UUID_A, 'pas-un-uuid'], SRC);
     expect(r.ok).toBe(false);
     expect(state.apply).not.toHaveBeenCalled();
     expect(state.dbCalls).toEqual([]);
   });
 
   it('markInformationFausse refuse une sélection vide', async () => {
-    const r = await markInformationFausse([]);
+    const r = await markInformationFausse([], SRC);
     expect(r.ok).toBe(false);
     expect(state.apply).not.toHaveBeenCalled();
   });
@@ -285,7 +291,7 @@ describe('action groupée : rapport par ligne', () => {
         );
       }
     });
-    const r = await markInformationFausse([UUID_A, UUID_B]);
+    const r = await markInformationFausse([UUID_A, UUID_B], SRC);
     expect(r.ok).toBe(false);
     expect(r.report?.succeeded).toBe(1);
     expect(r.report?.failures).toHaveLength(1);
@@ -295,13 +301,26 @@ describe('action groupée : rapport par ligne', () => {
     const first = state.apply.mock.calls[0][1] as Record<string, unknown>;
     expect(first.decision).toBe('information_fausse');
     expect(first.decidedBy).toBe('admin@exemple.test');
+    expect(first.sourceUrl).toBe(SRC);
+  });
+
+  it('refuse toute la sélection sans lien source, et dit quoi fournir (#513)', async () => {
+    for (const url of ['', '   ', 'ftp://exemple.test/a', 'www.info.gouv.fr']) {
+      const r = await markInformationFausse([UUID_A, UUID_B], url);
+      expect(r.ok).toBe(false);
+      expect(r.message).toMatch(/lien source/);
+    }
+    const none = await markInformationFausse([UUID_A], '');
+    expect(none.message).toContain('liste officielle du Gouvernement');
+    expect(state.apply).not.toHaveBeenCalled();
+    expect(state.dbCalls).toEqual([]);
   });
 
   it('ne fait pas fuir une erreur technique brute vers le client', async () => {
     state.apply.mockImplementation(async () => {
       throw new Error('connect ECONNREFUSED 10.0.0.1:5432 admin@exemple.test');
     });
-    const r = await markInformationFausse([UUID_A]);
+    const r = await markInformationFausse([UUID_A], SRC);
     expect(r.report?.failures[0].message).toContain('Erreur technique');
     expect(JSON.stringify(r)).not.toContain('10.0.0.1');
     expect(JSON.stringify(r)).not.toContain('admin@exemple.test');
@@ -320,10 +339,21 @@ describe('décision unitaire', () => {
     const r = await decideMission({
       mandateId: UUID_A,
       decision: 'information_fausse',
+      sourceUrl: SRC,
     });
     expect(r.ok).toBe(false);
     expect(r.message).toContain('Erreur technique');
     expect(r.message).not.toContain('relation');
+  });
+
+  it('refuse information_fausse sans lien source, avant toute écriture (#513)', async () => {
+    const r = await decideMission({
+      mandateId: UUID_A,
+      decision: 'information_fausse',
+    });
+    expect(r.ok).toBe(false);
+    expect(r.message).toContain('lien source');
+    expect(state.apply).not.toHaveBeenCalled();
   });
 });
 
@@ -345,7 +375,10 @@ describe('« Information fausse » sur un mandat gouvernemental en cours (#514)'
   });
 
   it('refuse un identifiant qui n’est pas un UUID, sans lecture', async () => {
-    const r = await markMandateInformationFausse({ mandateId: 'abc' });
+    const r = await markMandateInformationFausse({
+      mandateId: 'abc',
+      sourceUrl: SRC,
+    });
     expect(r.ok).toBe(false);
     expect(r.message).toContain('identifiant');
     expect(state.dbCalls).toEqual([]);
@@ -355,15 +388,37 @@ describe('« Information fausse » sur un mandat gouvernemental en cours (#514)'
   it('refuse une date de récupération invalide avant toute lecture', async () => {
     const r = await markMandateInformationFausse({
       mandateId: UUID_A,
+      sourceUrl: SRC,
       datasetFetchedAt: '31/12/2026',
     });
     expect(r.ok).toBe(false);
     expect(state.dbCalls).toEqual([]);
   });
 
+  it('refuse sans lien source, avant toute lecture (#513)', async () => {
+    for (const sourceUrl of ['', '   ', 'ftp://exemple.test/a']) {
+      const r = await markMandateInformationFausse({
+        mandateId: UUID_A,
+        sourceUrl,
+      });
+      expect(r.ok).toBe(false);
+      expect(r.message).toMatch(/lien source/);
+    }
+    const none = await markMandateInformationFausse({
+      mandateId: UUID_A,
+      sourceUrl: '',
+    });
+    expect(none.message).toContain('URL http(s) publique');
+    expect(state.dbCalls).toEqual([]);
+    expect(state.apply).not.toHaveBeenCalled();
+  });
+
   it('refuse un mandat introuvable', async () => {
     state.selectResult = [];
-    const r = await markMandateInformationFausse({ mandateId: UUID_A });
+    const r = await markMandateInformationFausse({
+      mandateId: UUID_A,
+      sourceUrl: SRC,
+    });
     expect(r.ok).toBe(false);
     expect(r.message).toContain('introuvable');
     expect(state.apply).not.toHaveBeenCalled();
@@ -377,7 +432,10 @@ describe('« Information fausse » sur un mandat gouvernemental en cours (#514)'
       { erroneous: true },
     ]) {
       state.selectResult = [mandate(over)];
-      const r = await markMandateInformationFausse({ mandateId: UUID_A });
+      const r = await markMandateInformationFausse({
+        mandateId: UUID_A,
+        sourceUrl: SRC,
+      });
       expect(r.ok).toBe(false);
       expect(r.message).toMatch(/mandat/);
       expect(r.message).not.toContain('Erreur technique');
@@ -390,6 +448,7 @@ describe('« Information fausse » sur un mandat gouvernemental en cours (#514)'
     state.selectResult = [mandate()];
     const r = await markMandateInformationFausse({
       mandateId: UUID_A,
+      sourceUrl: `  ${SRC}  `,
       note: '  jamais ministre  ',
     });
     expect(r.ok).toBe(true);
@@ -399,16 +458,19 @@ describe('« Information fausse » sur un mandat gouvernemental en cours (#514)'
       mandateId: UUID_A,
       decision: 'information_fausse',
       note: 'jamais ministre',
+      sourceUrl: SRC,
       decidedBy: 'admin@exemple.test',
     });
-    expect(input.sourceUrl).toBeUndefined();
     expect(state.revalidated).toEqual(['/gouvernement', `/elus/${OFFICIAL}`]);
   });
 
   it('accepte aussi un Premier ministre et un secrétaire d’État, note absente', async () => {
     for (const type of ['premier_ministre', 'secretaire_etat']) {
       state.selectResult = [mandate({ type })];
-      const r = await markMandateInformationFausse({ mandateId: UUID_A });
+      const r = await markMandateInformationFausse({
+        mandateId: UUID_A,
+        sourceUrl: SRC,
+      });
       expect(r.ok).toBe(true);
     }
     const input = state.apply.mock.calls[1][1] as Record<string, unknown>;
@@ -422,7 +484,10 @@ describe('« Information fausse » sur un mandat gouvernemental en cours (#514)'
         'provenance absente : renseigner datasetName et datasetFetchedAt',
       );
     });
-    const r = await markMandateInformationFausse({ mandateId: UUID_A });
+    const r = await markMandateInformationFausse({
+      mandateId: UUID_A,
+      sourceUrl: SRC,
+    });
     expect(r.ok).toBe(false);
     expect(r.needsDataset).toBe(true);
     expect(state.revalidated).toEqual([]);
@@ -432,6 +497,7 @@ describe('« Information fausse » sur un mandat gouvernemental en cours (#514)'
     state.selectResult = [mandate()];
     await markMandateInformationFausse({
       mandateId: UUID_A,
+      sourceUrl: SRC,
       datasetName: ' AMO30 ',
       datasetFetchedAt: '2026-12-14',
     });
@@ -447,7 +513,10 @@ describe('« Information fausse » sur un mandat gouvernemental en cours (#514)'
     state.apply.mockImplementation(async () => {
       throw new Error(`mandat déjà corrigé : ${UUID_A}`);
     });
-    const r = await markMandateInformationFausse({ mandateId: UUID_A });
+    const r = await markMandateInformationFausse({
+      mandateId: UUID_A,
+      sourceUrl: SRC,
+    });
     expect(r.ok).toBe(false);
     expect(r.message).toContain('déjà corrigé');
     expect(r.message).not.toContain(UUID_A);
@@ -455,7 +524,10 @@ describe('« Information fausse » sur un mandat gouvernemental en cours (#514)'
     state.apply.mockImplementation(async () => {
       throw new Error('connect ECONNREFUSED 10.0.0.1:5432');
     });
-    const r2 = await markMandateInformationFausse({ mandateId: UUID_A });
+    const r2 = await markMandateInformationFausse({
+      mandateId: UUID_A,
+      sourceUrl: SRC,
+    });
     expect(r2.message).toContain('Erreur technique');
     expect(r2.message).not.toContain('10.0.0.1');
   });
