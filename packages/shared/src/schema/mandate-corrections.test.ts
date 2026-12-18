@@ -50,6 +50,9 @@ describe('mandate_corrections : source de information_fausse (#513)', () => {
     expect(backfill).toBeGreaterThan(-1);
     expect(constraint).toBeGreaterThan(backfill);
     expect(migration).toContain(`"decision" = 'information_fausse'`);
+    // rejouable : un échec en cours de route ne bloque pas le rejeu
+    expect(migration).toContain('ADD COLUMN IF NOT EXISTS "source_absent"');
+    expect(migration).toContain('DROP CONSTRAINT IF EXISTS');
     expect(migration).toContain('"source_url" IS NULL');
   });
 
