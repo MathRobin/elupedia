@@ -9,6 +9,8 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import {
   buildGovernmentNotes,
+  decisionLabel,
+  type GovernmentCorrectionDetailRow,
   buildOfficialNotes,
   officialNoteText,
   safeHttpUrl,
@@ -200,21 +202,129 @@ describe('buildGovernmentNotes', () => {
     expect(three.sourceUrls).toEqual(['https://a.example/1']);
   });
 
-  it("ne cite aucun nom d'élu : seulement des nombres", () => {
+  it("la phrase du jeu de données ne cite aucun nom d'élu, sans liste fournie", () => {
     for (const note of buildGovernmentNotes(rows)) {
       expect(Object.keys(note).sort()).toEqual([
         'count',
         'datasetFetchedAt',
         'datasetName',
+        'items',
         'key',
         'sourceUrls',
         'text',
       ]);
+      expect(note.items).toEqual([]);
     }
   });
 
   it('aucune décision : aucune note', () => {
     expect(buildGovernmentNotes([])).toEqual([]);
+  });
+});
+
+describe('buildGovernmentNotes : liste des mandats corrigés (#519)', () => {
+  const base = {
+    sourceUrl: null,
+    datasetName: 'AMO30',
+    datasetFetchedAt: '2026-12-14',
+    slug: null,
+    district: null,
+  };
+  const details: GovernmentCorrectionDetailRow[] = [
+    {
+      ...base,
+      decision: 'fin_sourcee',
+      previousType: 'secretaire_etat',
+      officialId: 'id-2',
+      slug: 'zoe-zola',
+      firstName: 'Zoé',
+      lastName: 'Zola',
+      district: 'Santé',
+    },
+    {
+      ...base,
+      decision: 'information_fausse',
+      previousType: 'ministre',
+      officialId: 'id-1',
+      slug: 'anne-albert',
+      firstName: 'Anne',
+      lastName: 'Albert',
+      district: ' Armées ',
+    },
+    {
+      ...base,
+      decision: 'mission_validee',
+      previousType: 'ministre',
+      officialId: 'id-3',
+      slug: '',
+      firstName: 'Léo',
+      lastName: 'Émile',
+    },
+  ];
+  const rows: GovernmentCorrectionRow[] = details.map((d) => ({
+    decision: d.decision,
+    previousType: d.previousType,
+    sourceUrl: d.sourceUrl,
+    datasetName: d.datasetName,
+    datasetFetchedAt: d.datasetFetchedAt,
+  }));
+
+  it('une ligne par mandat, triée par nom puis prénom (ordre français)', () => {
+    const [note] = buildGovernmentNotes(rows, details);
+    expect(note.count).toBe(3);
+    expect(note.items.map((i) => i.fullName)).toEqual([
+      'Anne Albert',
+      'Léo Émile',
+      'Zoé Zola',
+    ]);
+  });
+
+  it('nom avec lien vers la fiche (slug, sinon UUID), mandat publié et correction en toutes lettres', () => {
+    const [note] = buildGovernmentNotes(rows, details);
+    expect(note.items[0]).toMatchObject({
+      href: '/elus/anne-albert',
+      mandate: 'Ministre (Armées)',
+      decisionLabel: 'information fausse',
+    });
+    expect(note.items[1]).toMatchObject({
+      href: '/elus/id-3',
+      mandate: 'Ministre',
+      decisionLabel: 'mission validée',
+    });
+    expect(note.items[2]).toMatchObject({
+      mandate: "Secrétaire d'État (Santé)",
+      decisionLabel: 'fin sourcée',
+    });
+  });
+
+  it('ne mélange pas les jeux de données et dates de récupération', () => {
+    const notes = buildGovernmentNotes(
+      [...rows, { ...rows[0], datasetFetchedAt: '2026-12-01' }],
+      [...details, { ...details[0], datasetFetchedAt: '2026-12-01' }],
+    );
+    expect(notes.map((n) => n.items.length)).toEqual([1, 3]);
+  });
+
+  it('sans liste (lecture en échec), le texte de décompte est inchangé', () => {
+    const [avec] = buildGovernmentNotes(rows, details);
+    const [sans] = buildGovernmentNotes(rows);
+    expect(sans.items).toEqual([]);
+    expect(sans.text).toBe(avec.text);
+    expect(sans.count).toBe(3);
+  });
+
+  it('le texte de la note reste neutre : le jeu de données, jamais la personne', () => {
+    const [note] = buildGovernmentNotes(rows, details);
+    expect(note.text).not.toMatch(/Albert|Zola|Émile/);
+    for (const mot of ['mensonge', 'menti', 'fraude', 'faute', 'usurp']) {
+      expect(JSON.stringify(note).toLowerCase()).not.toContain(mot);
+    }
+  });
+
+  it('decisionLabel : trois décisions en toutes lettres', () => {
+    expect(decisionLabel('information_fausse')).toBe('information fausse');
+    expect(decisionLabel('mission_validee')).toBe('mission validée');
+    expect(decisionLabel('fin_sourcee')).toBe('fin sourcée');
   });
 });
 
@@ -258,7 +368,9 @@ describe('/gouvernement : note corrective (#488)', () => {
     expect(page).toContain(
       'inArray(mandateCorrections.previousType, [...GOVERNMENT_MANDATE_TYPES])',
     );
-    expect(page).toContain('buildGovernmentNotes(corrections)');
+    expect(page).toContain(
+      'buildGovernmentNotes(corrections, correctionDetails)',
+    );
     expect(page).toContain('id="note-corrective"');
     expect(page).toContain('fa-circle-info');
     expect(page).toContain('Note corrective');
@@ -267,6 +379,32 @@ describe('/gouvernement : note corrective (#488)', () => {
   it('une lecture des corrections en échec ne masque pas la liste', () => {
     expect(page).toContain(
       "'[gouvernement] lecture des corrections impossible'",
+    );
+  });
+
+  it('liste les mandats corrigés par une lecture jointe, séparée du décompte (#519)', () => {
+    // Chaîne coupée : le garde-fou de tests/mandates-erroneous-filter.test.ts
+    // repère les lectures de `mandates` par motif et ne doit pas voir ce fichier.
+    expect(page).toContain(
+      '.innerJoin(' +
+        'mandates, eq(mandates.id, mandateCorrections.mandateId))',
+    );
+    expect(page).toContain(
+      '.innerJoin(officials, eq(officials.id, mandates.officialId))',
+    );
+    expect(page).toContain(
+      'buildGovernmentNotes(corrections, correctionDetails)',
+    );
+    expect(page).toContain(
+      "'[gouvernement] lecture de la liste des corrections impossible'",
+    );
+    expect(page).toContain('item.decisionLabel');
+    expect(page).toContain('item.href');
+  });
+
+  it("l'introduction annonce l'ordre : alphabétique, Premier ministre en premier (#519)", () => {
+    expect(page).toContain(
+      'Les ministères sont classés par ordre alphabétique, le Premier ministre faisant exception : il figure en premier.',
     );
   });
 });

@@ -179,6 +179,62 @@ describe('groupGovernmentByPortfolio', () => {
     expect(groups[0].members).toHaveLength(2);
   });
 
+  it('place le groupe du Premier ministre en premier, les autres restent alphabétiques (#519)', () => {
+    const groups = groupGovernmentByPortfolio([
+      row({ type: 'ministre', lastName: 'A', district: 'Armées' }),
+      row({ type: 'ministre', lastName: 'B', district: 'Économie' }),
+      row({
+        type: 'premier_ministre',
+        lastName: 'Martin',
+        district: 'Premier ministre',
+      }),
+      row({ type: 'ministre', lastName: 'C', district: 'Agriculture' }),
+      row({ type: 'ministre', lastName: 'D', district: null }),
+    ]);
+
+    expect(groups.map((g) => g.label)).toEqual([
+      'Premier ministre',
+      'Agriculture',
+      'Armées',
+      'Économie',
+      NO_PORTFOLIO_LABEL,
+    ]);
+  });
+
+  it("sans Premier ministre, l'ordre alphabétique est inchangé (#519)", () => {
+    const groups = groupGovernmentByPortfolio([
+      row({ type: 'ministre', lastName: 'A', district: 'Santé' }),
+      row({ type: 'secretaire_etat', lastName: 'B', district: 'Agriculture' }),
+    ]);
+    expect(groups.map((g) => g.label)).toEqual(['Agriculture', 'Santé']);
+  });
+
+  it('le Premier ministre sans portefeuille garde son groupe en tête, avant les ministères (#519)', () => {
+    const groups = groupGovernmentByPortfolio([
+      row({ type: 'ministre', lastName: 'A', district: 'Armées' }),
+      row({ type: 'premier_ministre', lastName: 'Martin', district: null }),
+    ]);
+    expect(groups.map((g) => g.label)).toEqual([NO_PORTFOLIO_LABEL, 'Armées']);
+    expect(groups[0].members[0].type).toBe('premier_ministre');
+  });
+
+  it('un Premier ministre qui partage un portefeuille avec un ministre place ce groupe en tête (#519)', () => {
+    const groups = groupGovernmentByPortfolio([
+      row({ type: 'ministre', lastName: 'A', district: 'Agriculture' }),
+      row({
+        type: 'premier_ministre',
+        lastName: 'Martin',
+        district: 'Zoologie',
+      }),
+      row({ type: 'ministre', lastName: 'B', district: 'Zoologie' }),
+    ]);
+    expect(groups.map((g) => g.label)).toEqual(['Zoologie', 'Agriculture']);
+    expect(groups[0].members.map((m) => m.type)).toEqual([
+      'premier_ministre',
+      'ministre',
+    ]);
+  });
+
   it('renvoie une liste vide pour une liste vide', () => {
     expect(groupGovernmentByPortfolio([])).toEqual([]);
   });

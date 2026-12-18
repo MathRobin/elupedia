@@ -15,8 +15,15 @@
  * Pièges :
  * - Le texte vise le jeu de données, jamais la personne : « le jeu de données X,
  *   récupéré le JJ mois AAAA, a publié une information erronée ». Aucun
- *   jugement sur l'élu. Sur `/gouvernement`, aucun nom d'élu : seulement un
- *   nombre de mandats.
+ *   jugement sur l'élu. Sur `/gouvernement`, la note donne le nombre de mandats
+ *   puis (#519) la liste nominative des mandats corrigés, une ligne par mandat :
+ *   nom (lien vers la fiche), mandat tel que publié par la source, correction en
+ *   toutes lettres. Cela remplace la règle de #488 (« aucun nom d'élu ») : un
+ *   mandat « information fausse » n'est affiché nulle part ailleurs, cette liste
+ *   est alors sa seule trace publique avec la note de la fiche élu. Le nom n'est
+ *   jamais dans la phrase du jeu de données, seulement dans la liste.
+ * - La liste est lue à part du décompte (`details` de `buildGovernmentNotes`) :
+ *   sans elle, la note garde son texte de décompte et la page s'affiche.
  * - Le lien de la source de la correction est réémis seulement s'il est http(s)
  *   (`safeHttpUrl`), même si la base le garantit déjà par un CHECK : la valeur
  *   finit dans un `href`.
@@ -30,7 +37,11 @@
  *   porte le libellé du mandat dans la note.
  */
 import { MANDATE_TYPE_LABELS } from '@elupedia/shared';
-import { formatIsoDateFr as formatDateFr } from './government.js';
+import {
+  formatIsoDateFr as formatDateFr,
+  officialFullName,
+  officialHref,
+} from './government.js';
 
 /** Date en toutes lettres, avec « 1er » pour le premier du mois. */
 function formatIsoDateFr(isoDate: string): string {
@@ -66,6 +77,28 @@ export interface GovernmentCorrectionRow {
   datasetFetchedAt: string;
 }
 
+/** Une décision lue en base pour la liste nominative de `/gouvernement` (#519). */
+export interface GovernmentCorrectionDetailRow extends GovernmentCorrectionRow {
+  officialId: string;
+  slug: string | null;
+  firstName: string;
+  lastName: string;
+  /** Portefeuille du mandat corrigé (`mandates.district`), ou null. */
+  district: string | null;
+}
+
+/** Une ligne de la liste des mandats corrigés : un mandat, une correction. */
+export interface GovernmentNoteItem {
+  key: string;
+  fullName: string;
+  /** Lien vers la fiche élu (slug, sinon UUID). */
+  href: string;
+  /** Mandat tel que publié par la source : « Ministre (Santé) ». */
+  mandate: string;
+  /** Correction en toutes lettres : « information fausse », « mission validée », « fin sourcée ». */
+  decisionLabel: string;
+}
+
 /** Note d'une fiche élu : un paragraphe et, quand il existe, le lien de la source. */
 export interface OfficialNote {
   /** Clé stable pour le rendu (décision, type et dates). */
@@ -85,6 +118,20 @@ export interface GovernmentNote {
   text: string;
   /** Liens http(s) des sources de correction, sans doublon. */
   sourceUrls: string[];
+  /** Mandats corrigés, par nom puis prénom ; vide si la liste n'a pas pu être lue. */
+  items: GovernmentNoteItem[];
+}
+
+/** Correction en toutes lettres (jamais la couleur seule). */
+const DECISION_LABELS: Readonly<Record<string, string>> = {
+  information_fausse: 'information fausse',
+  mission_validee: 'mission validée',
+  fin_sourcee: 'fin sourcée',
+};
+
+/** Libellé d'une décision ; une décision inconnue est renvoyée telle quelle. */
+export function decisionLabel(decision: string): string {
+  return DECISION_LABELS[decision] ?? decision;
 }
 
 /** Renvoie l'URL si elle est http(s) valide, sinon null. */
@@ -148,13 +195,34 @@ export function buildOfficialNotes(
     }));
 }
 
+/** Ligne de la liste : nom, mandat publié (type et portefeuille), correction. */
+function governmentItem(
+  row: GovernmentCorrectionDetailRow,
+): GovernmentNoteItem {
+  const district = row.district?.trim();
+  return {
+    key: `${row.officialId}:${row.decision}:${row.previousType}:${district ?? ''}`,
+    fullName: officialFullName(row),
+    href: officialHref(row),
+    mandate: district
+      ? `${typeLabel(row.previousType)} (${district})`
+      : typeLabel(row.previousType),
+    decisionLabel: decisionLabel(row.decision),
+  };
+}
+
 /**
  * Notes de `/gouvernement` : les décisions sont regroupées par jeu de données
  * et date de récupération ; chaque groupe donne une phrase avec le nombre de
- * mandats, sans nom d'élu. Tri : date de récupération puis nom du jeu.
+ * mandats, sans nom d'élu, puis la liste des mandats corrigés quand `details`
+ * (lecture jointe à `officials` et `mandates`) est fournie : une ligne par
+ * mandat, par nom (français) puis prénom, portefeuille, type. Le décompte vient
+ * de `rows` seul : sans `details`, la note garde son texte de décompte. Tri des
+ * notes : date de récupération puis nom du jeu.
  */
 export function buildGovernmentNotes(
   rows: readonly GovernmentCorrectionRow[],
+  details: readonly GovernmentCorrectionDetailRow[] = [],
 ): GovernmentNote[] {
   const groups = new Map<
     string,
@@ -195,5 +263,19 @@ export function buildGovernmentNotes(
           : `${g.count} mandats gouvernementaux`
       }. ${g.count === 1 ? 'Il a été corrigé' : 'Ils ont été corrigés'} à la main.`,
       sourceUrls: g.urls,
+      items: details
+        .filter(
+          (d) =>
+            d.datasetFetchedAt === g.datasetFetchedAt &&
+            d.datasetName === g.datasetName,
+        )
+        .sort(
+          (a, b) =>
+            a.lastName.localeCompare(b.lastName, 'fr') ||
+            a.firstName.localeCompare(b.firstName, 'fr') ||
+            (a.district ?? '').localeCompare(b.district ?? '', 'fr') ||
+            a.previousType.localeCompare(b.previousType),
+        )
+        .map(governmentItem),
     }));
 }

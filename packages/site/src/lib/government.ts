@@ -15,6 +15,11 @@
  * - Les portefeuilles sont triés en ordre alphabétique français (localeCompare
  *   « fr ») ; à l'intérieur d'un portefeuille, l'ordre est celui de
  *   `sortGovernmentMandates` (rang, nom, prénom, date de début).
+ * - Exception (#519) : le groupe qui porte un mandat `premier_ministre` passe en
+ *   première position, avant les ministères alphabétiques. Si le Premier ministre
+ *   n'a pas de portefeuille renseigné, c'est le groupe « Portefeuille non
+ *   renseigné » qui passe en tête (aucune déduction d'un portefeuille). Sans
+ *   Premier ministre, l'ordre est inchangé.
  * - Photo : `s3PhotoUrl` d'abord, sinon `photoUrl` (même priorité que
  *   embed.astro). Une chaîne vide compte comme absente, pour ne jamais rendre une
  *   balise img sans source. Sans photo, la page affiche les initiales.
@@ -61,6 +66,9 @@ export const GOVERNMENT_ROLE_ORDER: Readonly<Record<string, number>> = {
   ministre: 1,
   secretaire_etat: 2,
 };
+
+/** Type du mandat de Premier ministre : son groupe est affiché en premier. */
+const PRIME_MINISTER_TYPE = 'premier_ministre';
 
 /** Libellé d'un type de mandat gouvernemental (Premier ministre, Ministre, Secrétaire d'État). */
 export function governmentRoleLabel(type: string): string {
@@ -136,9 +144,11 @@ export function portfolioName(district: string | null): string | null {
 }
 
 /**
- * Regroupe les membres par portefeuille (`district`). Portefeuilles triés en
- * ordre alphabétique français ; le groupe « non renseigné » vient en dernier,
- * et seulement s'il n'est pas vide. Chaque groupe garde l'ordre de
+ * Regroupe les membres par portefeuille (`district`). Le groupe du Premier
+ * ministre (mandat `premier_ministre`) vient en premier ; les autres
+ * portefeuilles sont triés en ordre alphabétique français ; le groupe « non
+ * renseigné » vient en dernier, et seulement s'il n'est pas vide (sauf s'il
+ * porte le Premier ministre : voir l'en-tête). Chaque groupe garde l'ordre de
  * `sortGovernmentMandates`. Renvoie une nouvelle liste.
  */
 export function groupGovernmentByPortfolio<
@@ -160,20 +170,37 @@ export function groupGovernmentByPortfolio<
     else byPortfolio.set(name, [row]);
   }
 
-  const groups: PortfolioGroup<T>[] = [...byPortfolio.keys()]
-    .sort((a, b) => a.localeCompare(b, 'fr'))
-    .map((name) => ({
-      portfolio: name,
-      label: name,
-      members: sortGovernmentMandates(byPortfolio.get(name) ?? []),
-    }));
+  const hasPrimeMinister = (members: readonly T[]) =>
+    members.some((m) => m.type === PRIME_MINISTER_TYPE);
+  const toGroup = (name: string): PortfolioGroup<T> => ({
+    portfolio: name,
+    label: name,
+    members: sortGovernmentMandates(byPortfolio.get(name) ?? []),
+  });
+
+  const names = [...byPortfolio.keys()].sort((a, b) =>
+    a.localeCompare(b, 'fr'),
+  );
+  const primeMinisterNames = names.filter((n) =>
+    hasPrimeMinister(byPortfolio.get(n) ?? []),
+  );
+  const groups: PortfolioGroup<T>[] = [
+    ...primeMinisterNames,
+    ...names.filter((n) => !primeMinisterNames.includes(n)),
+  ].map(toGroup);
 
   if (withoutPortfolio.length > 0) {
-    groups.push({
+    const noPortfolio: PortfolioGroup<T> = {
       portfolio: null,
       label: NO_PORTFOLIO_LABEL,
       members: sortGovernmentMandates(withoutPortfolio),
-    });
+    };
+    // Le Premier ministre sans portefeuille : son groupe reste en tête.
+    if (hasPrimeMinister(withoutPortfolio)) {
+      groups.splice(primeMinisterNames.length, 0, noPortfolio);
+    } else {
+      groups.push(noPortfolio);
+    }
   }
   return groups;
 }
