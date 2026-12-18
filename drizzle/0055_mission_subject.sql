@@ -1,0 +1,2 @@
+ALTER TABLE "mandate_corrections" ADD COLUMN "mission_subject" text;--> statement-breakpoint
+ALTER TABLE "mandate_corrections" ADD CONSTRAINT "mandate_corrections_mission_subject_check" CHECK ("mandate_corrections"."mission_subject" is null or char_length("mandate_corrections"."mission_subject") between 1 and 500);

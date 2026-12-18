@@ -30,6 +30,10 @@
  * `applyMissionValideeDecree` et `restoreMissionValideeDecree`, SQL direct, gardes
  * sur l'état). Jamais supprimée.
  * `decided_by` : identifiant de l'administrateur qui décide.
+ *
+ * `mission_subject` (#546, migration 0055) : objet de la mission (décret JORF),
+ * texte nullable de 1 à 500 caractères (CHECK `mandate_corrections_mission_subject_check`).
+ * Lot 1 : colonne posée, aucun code applicatif ne la lit ni ne l'écrit.
  */
 import {
   pgTable,
@@ -65,6 +69,9 @@ export const mandateCorrections = pgTable(
     endDate: date('end_date'),
     // Lien vers la source de la décision (http ou https).
     sourceUrl: text('source_url'),
+    // Objet de la mission (mission_validee, #546) : saisi depuis le décret
+    // JORF. Nullable ; sans objet connu, rien n'est affiché.
+    missionSubject: text('mission_subject'),
     datasetName: varchar('dataset_name', { length: 255 }).notNull(),
     // Date de récupération du jeu de données lu par la décision.
     datasetFetchedAt: date('dataset_fetched_at').notNull(),
@@ -94,6 +101,10 @@ export const mandateCorrections = pgTable(
     check(
       'mandate_corrections_source_url_check',
       sql`${table.sourceUrl} is null or ${table.sourceUrl} ~* '^https?://'`,
+    ),
+    check(
+      'mandate_corrections_mission_subject_check',
+      sql`${table.missionSubject} is null or char_length(${table.missionSubject}) between 1 and 500`,
     ),
   ],
 );
