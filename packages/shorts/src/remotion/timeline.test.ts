@@ -1,8 +1,10 @@
 import { describe, it, expect } from 'vitest';
+import { senateSeatCoordinates } from '@elupedia/shared/src/senate-layout.js';
 import {
   activeChunk,
   assignSeats,
   assignSeatsByAngle,
+  assignSeatsBySeatNumber,
   assignSeatsByGroup,
   buildTimeline,
   groupBreakdown,
@@ -175,6 +177,54 @@ describe('assignSeatsByAngle', () => {
       seats,
     );
     expect(withGrey).toEqual(['against', 'for', 'absent']);
+  });
+});
+
+describe('assignSeatsBySeatNumber', () => {
+  const numbers = [1, 2, 3, 4, 5];
+
+  it('colore chaque siège selon le vote de son occupant, pas selon le sens du vote', () => {
+    const positions = assignSeatsBySeatNumber(
+      [
+        { seatNumber: 5, position: 'for' },
+        { seatNumber: 1, position: 'against' },
+        { seatNumber: 3, position: 'abstain' },
+      ],
+      numbers,
+    );
+    // Un « contre » au siège 1 reste à gauche, un « pour » au siège 5 à droite.
+    expect(positions).toEqual([
+      'against',
+      'absent',
+      'abstain',
+      'absent',
+      'for',
+    ]);
+  });
+
+  it('laisse en gris les sièges sans vote posé et ignore un siège hors salle', () => {
+    const positions = assignSeatsBySeatNumber(
+      [{ seatNumber: 99, position: 'for' }],
+      numbers,
+    );
+    expect(positions).toEqual([
+      'absent',
+      'absent',
+      'absent',
+      'absent',
+      'absent',
+    ]);
+  });
+
+  it('couvre les 348 sièges du Sénat', () => {
+    const all = [...senateSeatCoordinates().keys()].sort((a, b) => a - b);
+    const positions = assignSeatsBySeatNumber(
+      [{ seatNumber: 348, position: 'for' }],
+      all,
+    );
+    expect(positions).toHaveLength(348);
+    expect(positions.filter((p) => p === 'for')).toHaveLength(1);
+    expect(positions[347]).toBe('for');
   });
 });
 

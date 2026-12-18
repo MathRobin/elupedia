@@ -1,5 +1,9 @@
 import { describe, it, expect } from 'vitest';
-import { buildBallotFacts, spokenGroupName } from './script-facts.js';
+import {
+  buildBallotFacts,
+  buildSenateSeating,
+  spokenGroupName,
+} from './script-facts.js';
 
 const group = (
   groupName: string,
@@ -79,5 +83,87 @@ describe('spokenGroupName', () => {
     expect(spokenGroupName('À Droite ! (AD)')).toBe('À Droite');
     expect(spokenGroupName('Groupe ? (G)')).toBe('Groupe');
     expect(spokenGroupName('Les X — Y (XY)')).toBe('Les X Y');
+  });
+});
+
+describe('buildSenateSeating (#511)', () => {
+  it('pose chaque vote sur la place de son sénateur, triée par numéro', () => {
+    const seating = buildSenateSeating([
+      { seatNumber: 200, position: 'against' },
+      { seatNumber: 3, position: 'for' },
+      { seatNumber: 120, position: 'abstain' },
+    ]);
+    expect(seating).toEqual({
+      seats: [
+        { seatNumber: 3, position: 'for' },
+        { seatNumber: 120, position: 'abstain' },
+        { seatNumber: 200, position: 'against' },
+      ],
+      unplaced: 0,
+    });
+  });
+
+  it('compte à part les votes sans place connue, sans les placer', () => {
+    const seating = buildSenateSeating([
+      { seatNumber: 5, position: 'for' },
+      { seatNumber: null, position: 'for' },
+      { seatNumber: null, position: 'against' },
+      { seatNumber: 5, position: 'against' }, // siège déjà pris
+      { seatNumber: 999, position: 'for' }, // hors salle
+    ]);
+    expect(seating.seats).toEqual([{ seatNumber: 5, position: 'for' }]);
+    expect(seating.unplaced).toBe(4);
+  });
+
+  it('ramène une position inconnue à « absent » (gris)', () => {
+    const seating = buildSenateSeating([
+      { seatNumber: 1, position: 'non_votant' },
+    ]);
+    expect(seating.seats).toEqual([{ seatNumber: 1, position: 'absent' }]);
+  });
+
+  it('table des places vide : aucun vote posé, tous non placés', () => {
+    const seating = buildSenateSeating([
+      { seatNumber: null, position: 'for' },
+      { seatNumber: null, position: 'against' },
+    ]);
+    expect(seating).toEqual({ seats: [], unplaced: 2 });
+  });
+});
+
+describe('senateSeating dans les faits', () => {
+  const senat = {
+    ...base,
+    anId: 'senat-scrutin-2025-12',
+    groups: [],
+    counts: { for: 1, against: 1, abstain: 0, absent: 0 },
+  };
+
+  it('est rempli pour un scrutin du Sénat qui fournit ses votes', () => {
+    const b = buildBallotFacts({
+      ...senat,
+      senateVotes: [
+        { seatNumber: 10, position: 'for' },
+        { seatNumber: null, position: 'against' },
+      ],
+    });
+    expect(b.chamber).toBe('Sénat');
+    expect(b.senateSeating).toEqual({
+      seats: [{ seatNumber: 10, position: 'for' }],
+      unplaced: 1,
+    });
+  });
+
+  it('reste null pour l’Assemblée nationale, même si des votes sont fournis', () => {
+    const b = buildBallotFacts({
+      ...base,
+      groups: [],
+      senateVotes: [{ seatNumber: 10, position: 'for' }],
+    });
+    expect(b.senateSeating).toBeNull();
+  });
+
+  it('reste null pour le Sénat sans votes fournis', () => {
+    expect(buildBallotFacts({ ...senat }).senateSeating).toBeNull();
   });
 });

@@ -32,6 +32,12 @@ export {
 } from './mandate-labels.js';
 export { generateHemicycleSeats } from './hemicycle-layout.js';
 export {
+  SENATE_LAYOUT,
+  SENATE_SEATS_TOTAL,
+  senateSeatCoordinates,
+  placeSenateVotes,
+} from './senate-layout.js';
+export {
   POLITICAL_GROUP_ORDER,
   politicalGroupRank,
 } from './political-group-order.js';

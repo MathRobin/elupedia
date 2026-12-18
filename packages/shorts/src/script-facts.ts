@@ -5,11 +5,13 @@ import {
   votes,
   ballotGroupPositions,
   officials,
+  senateSeats,
   videoShorts,
   videoShortBallots,
 } from '@elupedia/shared';
 import {
   officialBallotSources,
+  placeSenateVotes,
   politicalBloc,
   type BallotSourceLink,
 } from '@elupedia/shared';
@@ -18,6 +20,11 @@ import { CHAMBER_SIZE_FALLBACK, chamberOf } from './select-candidates.js';
 /**
  * Faits d'un scrutin, seule matière autorisée pour le script. Tout ce que le
  * modèle écrit doit pouvoir être retrouvé ici (voir `script-validate.ts`).
+ *
+ * Sénat (#511) : `senateSeating` pose chaque vote sur la place de son sénateur
+ * (`senate_seats`) pour la scène hémicycle ; c'est du visuel, la voix ne dit
+ * jamais une place et la dérive des faits (`facts-drift.ts`) l'ignore. Les
+ * votes sans place connue sont comptés (`unplaced`), jamais placés d'office.
  */
 
 export const SITE_URL = 'https://www.elupedia.fr';
@@ -47,6 +54,70 @@ export interface BlocFacts {
   groups: string[];
   /** Position majoritaire commune à tous ces groupes, null s'ils divergent. */
   unanimousPosition: 'pour' | 'contre' | 'abstention' | null;
+}
+
+/** Position d'un siège de l'hémicycle : un vote, ou « absent » (aucun vote enregistré). */
+export type SeatVotePosition = 'for' | 'against' | 'abstain' | 'absent';
+
+/**
+ * Votes d'un scrutin du Sénat posés sur leur siège (`senate_seats`, #511).
+ * Un vote dont le sénateur n'a pas de place connue n'est pas posé : il est
+ * seulement compté dans `unplaced`, jamais placé d'après le sens du vote.
+ */
+export interface SenateSeating {
+  seats: { seatNumber: number; position: SeatVotePosition }[];
+  unplaced: number;
+}
+
+/** Pose les votes d'un scrutin du Sénat sur leurs sièges ; pur, testable. */
+export function buildSenateSeating(
+  voteRows: { seatNumber: number | null; position: string }[],
+): SenateSeating {
+  const { placed, unplaced } = placeSenateVotes(voteRows);
+  return {
+    seats: [...placed.entries()]
+      .sort(([a], [b]) => a - b)
+      .map(([seatNumber, v]) => ({
+        seatNumber,
+        position: (v.position in POSITION_LABELS
+          ? v.position
+          : 'absent') as SeatVotePosition,
+      })),
+    unplaced: unplaced.length,
+  };
+}
+
+/** Votes d'un scrutin du Sénat avec la place de chaque sénateur (null si inconnue). */
+export async function loadSenateSeating(
+  db: NeonHttpDatabase,
+  ballotId: string,
+): Promise<SenateSeating> {
+  const rows = await db
+    .select({ position: votes.position, seatNumber: senateSeats.seatNumber })
+    .from(votes)
+    .leftJoin(senateSeats, eq(senateSeats.officialId, votes.officialId))
+    .where(eq(votes.ballotId, ballotId));
+  return buildSenateSeating(rows);
+}
+
+/**
+ * Remet à jour la pose des votes du Sénat dans des faits figés avec le
+ * script : les places ne sont jamais énoncées par la voix, elles ne
+ * comptent pas dans la dérive des faits, et un script écrit avant le #511
+ * n'en porte pas. Les autres champs sont laissés tels quels.
+ */
+export async function withSenateSeating(
+  db: NeonHttpDatabase,
+  facts: ShortFacts,
+): Promise<ShortFacts> {
+  const ballots = await Promise.all(
+    facts.ballots.map(async (b) =>
+      b.chamber === 'Sénat'
+        ? { ...b, senateSeating: await loadSenateSeating(db, b.ballotId) }
+        : b,
+    ),
+  );
+  return { ...facts, ballots };
 }
 
 export interface BallotFacts {
@@ -90,6 +161,11 @@ export interface BallotFacts {
   /** Part de l'effectif ayant exprimé un vote, en %. */
   participationPercent: number;
   groups: GroupFacts[];
+  /**
+   * Sénat seulement : chaque vote sur la place de son sénateur. Absent des
+   * faits figés avant le #511 (ils sont complétés au rendu, `withSenateSeating`).
+   */
+  senateSeating?: SenateSeating | null;
   /** « La gauche » / « La droite » : seulement si ≥ 2 groupes de ce côté. */
   blocs: { left: BlocFacts | null; right: BlocFacts | null };
   mostDividedGroup: {
@@ -252,6 +328,8 @@ export function buildBallotFacts(input: {
   requestedBy?: string | null;
   dossierRef?: string | null;
   counts: { for: number; against: number; abstain: number; absent: number };
+  /** Sénat : votes avec la place de leur sénateur (voir `buildSenateSeating`). */
+  senateVotes?: { seatNumber: number | null; position: string }[] | null;
   groups: {
     groupName: string;
     memberCount: number | null;
@@ -341,6 +419,10 @@ export function buildBallotFacts(input: {
     },
     participationPercent: seats > 0 ? Math.round((100 * expressed) / seats) : 0,
     groups,
+    senateSeating:
+      chamber === 'senat' && input.senateVotes
+        ? buildSenateSeating(input.senateVotes)
+        : null,
     blocs: {
       left: buildBlocFacts(groups, 'left'),
       right: buildBlocFacts(groups, 'right'),
@@ -414,6 +496,24 @@ export async function loadShortFacts(
     .from(ballotGroupPositions)
     .where(inArray(ballotGroupPositions.ballotId, ids));
 
+  // Sénat : place de chaque votant (`senate_seats`), pour poser les votes dans
+  // l'hémicycle (#511).
+  const senateIds = rows
+    .filter((r) => chamberOf(r.anId) === 'senat')
+    .map((r) => r.id);
+  const senateVoteRows =
+    senateIds.length === 0
+      ? []
+      : await db
+          .select({
+            ballotId: votes.ballotId,
+            position: votes.position,
+            seatNumber: senateSeats.seatNumber,
+          })
+          .from(votes)
+          .leftJoin(senateSeats, eq(senateSeats.officialId, votes.officialId))
+          .where(inArray(votes.ballotId, senateIds));
+
   const proposerIds = [
     ...new Set(
       rows.flatMap((r) => (r.proposers ?? []).map((p) => p.officialId)),
@@ -450,6 +550,9 @@ export async function loadShortFacts(
         photoUrl: photoById.get(p.officialId) ?? null,
       })),
       counts,
+      senateVotes: senateIds.includes(id)
+        ? senateVoteRows.filter((v) => v.ballotId === id)
+        : null,
       groups: groupRows.filter((g) => g.ballotId === id),
     });
   });
