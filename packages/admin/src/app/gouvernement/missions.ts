@@ -26,6 +26,10 @@
  * - `INFORMATION_FAUSSE_TYPES` duplique `GOVERNMENT_MANDATE_TYPES` de
  *   `@elupedia/shared` (le client ne l'importe pas) : même remarque.
  *
+ * Source d'une « information fausse » (#513) : `INFORMATION_FAUSSE_SOURCE_HELP`
+ * et `checkInformationFausseSource` (lien http(s) obligatoire, sans exception),
+ * partagés par le formulaire, la modale et les actions serveur.
+ *
  * « Information fausse » hors de l'onglet « en mission » (#514) :
  * `isInformationFausseType` (la fiche /elus/[id] n'affiche le bouton que pour
  * ces types) et `checkInformationFausseTarget` (contrôle serveur : mandat
@@ -101,6 +105,28 @@ const GOVERNMENT_QUALITY = /ministre|secr[ée]taire d.[ée]tat|haut-commissaire/
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
 const HTTP_URL = /^https?:\/\/\S+$/i;
 
+/**
+ * Texte montré quand la source d'une « information fausse » manque ou est
+ * invalide (#513) : dit quoi fournir. Sans exception.
+ */
+export const INFORMATION_FAUSSE_SOURCE_HELP =
+  'le lien source est obligatoire pour une information fausse : une URL http(s) publique qui permet de constater l’erreur (par exemple la liste officielle du Gouvernement)';
+
+/**
+ * Contrôle du lien source d'une « information fausse » (#513) : obligatoire,
+ * http(s). Renvoie le message à montrer, ou null si le lien est valable.
+ */
+export function checkInformationFausseSource(
+  sourceUrl: string | null | undefined,
+): string | null {
+  const url = sourceUrl?.trim() ?? '';
+  if (url === '') return INFORMATION_FAUSSE_SOURCE_HELP;
+  if (!HTTP_URL.test(url)) {
+    return 'le lien source doit commencer par http:// ou https://';
+  }
+  return null;
+}
+
 function isRecord(v: unknown): v is Record<string, unknown> {
   return v !== null && typeof v === 'object' && !Array.isArray(v);
 }
@@ -167,6 +193,9 @@ export function validateMissionInput(input: MissionFormInput): string[] {
   const url = input.sourceUrl?.trim() ?? '';
   if (url !== '' && !HTTP_URL.test(url)) {
     errors.push('le lien source doit commencer par http:// ou https://');
+  }
+  if (input.decision === 'information_fausse' && url === '') {
+    errors.push(INFORMATION_FAUSSE_SOURCE_HELP);
   }
   if (input.decision === 'fin_sourcee') {
     if (!input.endDate || !isIsoDate(input.endDate)) {

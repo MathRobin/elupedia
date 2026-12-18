@@ -26,7 +26,7 @@
  * InformationFausseModal.tsx). Elle relit le mandat (type gouvernemental, sans
  * fin, pas déjà erroné), puis passe par `applyMandateCorrection` : même trace
  * (`mandate_corrections`, email de l'admin) que l'action groupée. Note
- * facultative ; pas de source exigée (voir #513). Revalide /gouvernement et la
+ * facultative ; lien source http(s) obligatoire, sans exception (#513). Revalide /gouvernement et la
  * fiche admin de l'élu.
  */
 import { and, asc, eq, inArray, isNull, or, sql } from 'drizzle-orm';
@@ -47,6 +47,7 @@ import {
   DecisionError,
   buildMissionRows,
   checkBatchIds,
+  checkInformationFausseSource,
   checkInformationFausseTarget,
   isIsoDate,
   filterMissionRows,
@@ -428,23 +429,28 @@ export interface BatchResult {
 }
 
 /**
- * « Information fausse » sur une sélection. Chaque ligne passe par
+ * « Information fausse » sur une sélection. Un seul lien source (obligatoire,
+ * #513) vaut pour toute la sélection. Chaque ligne passe par
  * `applyMandateCorrection` ; une erreur n'arrête pas les autres.
  */
 export async function markInformationFausse(
   mandateIds: string[],
+  sourceUrl: string,
   note?: string,
 ): Promise<BatchResult> {
   try {
     const decidedBy = await requireAdmin();
     const idError = checkBatchIds(mandateIds);
     if (idError) return { ok: false, message: idError };
+    const sourceError = checkInformationFausseSource(sourceUrl);
+    if (sourceError) return { ok: false, message: sourceError };
     const report: BatchReport = await runInformationFausseBatch(
       mandateIds,
       async (id) => {
         await applyMandateCorrection(db, {
           mandateId: id,
           decision: 'information_fausse',
+          sourceUrl: sourceUrl.trim(),
           note,
           decidedBy,
         });
@@ -466,6 +472,8 @@ export async function markInformationFausse(
 
 export interface InformationFausseInput {
   mandateId: string;
+  /** Lien http(s) vers la source qui permet de constater l'erreur (obligatoire, #513). */
+  sourceUrl: string;
   note?: string;
   /** Seulement si la fiche AN de l'élu manque (provenance absente). */
   datasetName?: string;
@@ -487,6 +495,8 @@ export async function markMandateInformationFausse(
     if (!isUuid(input.mandateId)) {
       return { ok: false, message: 'identifiant de mandat invalide' };
     }
+    const sourceError = checkInformationFausseSource(input.sourceUrl);
+    if (sourceError) return { ok: false, message: sourceError };
     const fetched = input.datasetFetchedAt?.trim() ?? '';
     if (fetched !== '' && !isIsoDate(fetched)) {
       return {
@@ -511,6 +521,7 @@ export async function markMandateInformationFausse(
     await applyMandateCorrection(db, {
       mandateId: input.mandateId,
       decision: 'information_fausse',
+      sourceUrl: input.sourceUrl.trim(),
       note: input.note?.trim() || undefined,
       datasetName: input.datasetName?.trim() || undefined,
       datasetFetchedAt: fetched || undefined,

@@ -10,7 +10,8 @@
  *   disparaît de la liste après confirmation.
  * - Mandats en mission (`mandate_corrections`, #487) : décisions « Mission
  *   validée », « Fin sourcée », « Information fausse », filtres, pagination,
- *   action groupée « Information fausse ».
+ *   action groupée « Information fausse ». Le lien source http(s) est
+ *   obligatoire pour « Information fausse », partout (#513).
  *
  * Aucun état n'est porté par la couleur seule : chaque état est écrit en
  * clair (libellé de Badge, texte de décision, intitulé du bouton).
@@ -58,6 +59,7 @@ import {
   MISSION_DECISION_LABELS,
   MAX_BATCH_SIZE,
   MISSION_FILTER_LABELS,
+  checkInformationFausseSource,
   validateMissionInput,
   type MissionDecision,
   type MissionFilter,
@@ -482,6 +484,8 @@ function MissionsTab({ onNotice }: { onNotice: (n: Notice) => void }) {
   const [busy, setBusy] = useState(false);
 
   const [batchOpen, setBatchOpen] = useState(false);
+  const [batchSourceUrl, setBatchSourceUrl] = useState('');
+  const [batchError, setBatchError] = useState<string | null>(null);
   const [batchReport, setBatchReport] = useState<BatchResult | null>(null);
 
   useEffect(() => {
@@ -590,15 +594,22 @@ function MissionsTab({ onNotice }: { onNotice: (n: Notice) => void }) {
   }
 
   async function submitBatch() {
+    const sourceError = checkInformationFausseSource(batchSourceUrl);
+    if (sourceError) {
+      setBatchError(sourceError);
+      return;
+    }
+    setBatchError(null);
     setBusy(true);
     try {
-      const result = await markInformationFausse(selected);
+      const result = await markInformationFausse(selected, batchSourceUrl);
       setBatchReport(result);
     } catch (e) {
       setBatchReport({ ok: false, message: errText(e) });
     } finally {
       setBusy(false);
       setBatchOpen(false);
+      setBatchSourceUrl('');
       setSelected([]);
       setReload((n) => n + 1);
     }
@@ -691,7 +702,10 @@ function MissionsTab({ onNotice }: { onNotice: (n: Notice) => void }) {
           color="red"
           variant="light"
           disabled={selected.length === 0 || selected.length > MAX_BATCH_SIZE}
-          onClick={() => setBatchOpen(true)}
+          onClick={() => {
+            setBatchError(null);
+            setBatchOpen(true);
+          }}
         >
           Marquer comme information fausse ({selected.length})
         </Button>
@@ -868,10 +882,23 @@ function MissionsTab({ onNotice }: { onNotice: (n: Notice) => void }) {
               </Text>
             ) : null}
             {action.decision === 'information_fausse' ? (
-              <Alert color="red" title="Confirmer : information fausse">
-                La ligne reste en base, marquée erronée, et sort des affichages
-                publics. Cette page n&apos;offre pas d&apos;annulation.
-              </Alert>
+              <>
+                <Alert color="red" title="Confirmer : information fausse">
+                  La ligne reste en base, marquée erronée, et sort des
+                  affichages publics. Cette page n&apos;offre pas
+                  d&apos;annulation.
+                </Alert>
+                <TextInput
+                  label="Lien vers la source (http ou https)"
+                  description="Obligatoire : une page publique qui permet de constater l'erreur, par exemple la liste officielle du Gouvernement."
+                  required
+                  placeholder="https://"
+                  value={form.sourceUrl}
+                  onChange={(e) =>
+                    setForm({ ...form, sourceUrl: e.currentTarget.value })
+                  }
+                />
+              </>
             ) : null}
             {action.decision === 'fin_sourcee' ? (
               <>
@@ -988,6 +1015,19 @@ function MissionsTab({ onNotice }: { onNotice: (n: Notice) => void }) {
             publics. Cette action n&apos;a pas d&apos;annulation dans cette
             page.
           </Text>
+          <TextInput
+            label="Lien vers la source (http ou https)"
+            description="Obligatoire, un seul lien pour toute la sélection : une page publique qui permet de constater l'erreur, par exemple la liste officielle du Gouvernement."
+            required
+            placeholder="https://"
+            value={batchSourceUrl}
+            onChange={(e) => setBatchSourceUrl(e.currentTarget.value)}
+          />
+          {batchError ? (
+            <Alert color="red" title="Action refusée">
+              {batchError}
+            </Alert>
+          ) : null}
           <Group justify="flex-end">
             <Button variant="default" onClick={() => setBatchOpen(false)}>
               Annuler

@@ -4,6 +4,7 @@ import {
   checkMandateCorrection,
   loadCorrectionGuards,
   correctionSourceKey,
+  INFORMATION_FAUSSE_SOURCE_MESSAGE,
   guardExistingMandates,
   guardSourceMandates,
   type CorrectionGuard,
@@ -97,9 +98,26 @@ describe('checkMandateCorrection', () => {
     expect(errors).toHaveLength(2);
   });
 
-  it('accepte information_fausse sans lien', () => {
+  it('refuse information_fausse sans lien, et dit quoi fournir (#513)', () => {
+    for (const sourceUrl of [undefined, null, '', '   ']) {
+      const errors = checkMandateCorrection(
+        input({ decision: 'information_fausse', sourceUrl }),
+        depute,
+      );
+      expect(errors).toEqual([INFORMATION_FAUSSE_SOURCE_MESSAGE]);
+    }
+    expect(INFORMATION_FAUSSE_SOURCE_MESSAGE).toMatch(/http\(s\) public/);
+  });
+
+  it('accepte information_fausse avec un lien http(s)', () => {
     expect(
-      checkMandateCorrection(input({ decision: 'information_fausse' }), depute),
+      checkMandateCorrection(
+        input({
+          decision: 'information_fausse',
+          sourceUrl: 'https://www.info.gouv.fr/gouvernement',
+        }),
+        depute,
+      ),
     ).toEqual([]);
   });
 });
@@ -214,6 +232,8 @@ function fakeDb(queue: unknown[][]) {
   return { db, batches };
 }
 
+const SOURCE = 'https://www.info.gouv.fr/gouvernement';
+
 const mandateRow = {
   id: 'm1',
   officialId: 'o1',
@@ -299,6 +319,7 @@ describe('applyMandateCorrection', () => {
     await applyMandateCorrection(db as never, {
       mandateId: 'm1',
       decision: 'information_fausse',
+      sourceUrl: SOURCE,
       decidedBy: 'admin@example.org',
     });
     const [ops] = batches as unknown as {
@@ -310,11 +331,43 @@ describe('applyMandateCorrection', () => {
     expect(ops.some((o) => o.op === 'delete')).toBe(false);
   });
 
+  it('refuse information_fausse sans lien : aucune écriture (#513)', async () => {
+    const { db, batches } = fakeDb([[mandateRow], []]);
+    await expect(
+      applyMandateCorrection(db as never, {
+        mandateId: 'm1',
+        decision: 'information_fausse',
+        decidedBy: 'admin@example.org',
+      }),
+    ).rejects.toThrow(/information_fausse exige un lien http\(s\) public/);
+    expect(batches).toHaveLength(0);
+  });
+
+  it('écrit le lien de information_fausse dans la décision', async () => {
+    const { db, batches } = fakeDb([
+      [mandateRow],
+      [],
+      [{ anId: 'PA1' }],
+      [provenanceRow],
+    ]);
+    await applyMandateCorrection(db as never, {
+      mandateId: 'm1',
+      decision: 'information_fausse',
+      sourceUrl: ` ${SOURCE} `,
+      decidedBy: 'admin@example.org',
+    });
+    const [ops] = batches as unknown as {
+      values?: Record<string, unknown>;
+    }[][];
+    expect(ops[0].values).toMatchObject({ sourceUrl: SOURCE });
+  });
+
   it('utilise la saisie quand data_provenance ne contient pas la fiche', async () => {
     const { db, batches } = fakeDb([[mandateRow], [], [{ anId: null }], []]);
     await applyMandateCorrection(db as never, {
       mandateId: 'm1',
       decision: 'information_fausse',
+      sourceUrl: SOURCE,
       decidedBy: 'admin@example.org',
       datasetName: 'Saisie manuelle',
       datasetFetchedAt: '2026-12-10',
@@ -334,6 +387,7 @@ describe('applyMandateCorrection', () => {
       applyMandateCorrection(db as never, {
         mandateId: 'm1',
         decision: 'information_fausse',
+        sourceUrl: SOURCE,
         decidedBy: 'admin@example.org',
       }),
     ).rejects.toThrow(/provenance absente/);
@@ -346,6 +400,7 @@ describe('applyMandateCorrection', () => {
       applyMandateCorrection(db as never, {
         mandateId: 'm1',
         decision: 'information_fausse',
+        sourceUrl: SOURCE,
         decidedBy: 'admin@example.org',
       }),
     ).rejects.toThrow(/déjà corrigé/);
