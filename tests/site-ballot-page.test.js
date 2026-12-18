@@ -126,4 +126,15 @@ describe('Page détail scrutin — neutralité Parlement européen (M24T7)', () 
     expect(content).toContain('voterMandateType');
     expect(content).toContain('eq(mandates.type, voterMandateType)');
   });
+
+  it('places Senate votes from senate_seats only for ballots on or after the renewal date (#511)', () => {
+    const content = readFileSync(pagePath, 'utf-8');
+    expect(content).toContain("ballot.anId?.startsWith('senat-scrutin-')");
+    expect(content).toContain('senateSeatsApply(ballot.date)');
+    expect(content).toContain('senateSeatMap.get(v.officialId)');
+    expect(content).toContain("chamber={isSenate ? 'senat' : 'other'}");
+    expect(content).toContain(
+      "Les places des sénateurs ne sont pas disponibles pour les scrutins d'avant le renouvellement d'octobre 2026",
+    );
+  });
 });

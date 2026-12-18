@@ -54,7 +54,7 @@ Inventaire des sources de données utilisées par Elupedia et de leurs condition
 - **Licence** : Licence Ouverte / Open Licence (Etalab), validée par Mathieu le 2026-12-18. Le jeu data.gouv « Les Sénateurs » (producteur Sénat) porte cette licence ; l'endpoint `senat.fr/api-senat/senateurs.json` ne porte pas de mention lisible (relevé du 2026-12-18, data.senat.fr non joignable à ce moment).
 - **Base légale RGPD** : mission d'intérêt public (art. 6.1.e), place liée au mandat, validée par Mathieu le 2026-12-18. Pas d'avis juridique externe.
 - **Statut** : actif. Étape `ingest-senat` hebdomadaire (mardi, DAG Dagu, commande `ingest:senat:seats`). Limite : `siege` non vérifié contre un plan officiel (voir docs/KNOWN-ISSUES.md).
-- **Disposition des sièges** (`packages/shared/src/senate-layout.ts`) : table reprise de https://github.com/Kurea/visu_senat (licence MIT, `index.html`), non officielle (aucune disposition officielle trouvée). Mention de licence MIT conservée dans l'en-tête du fichier.
+- **Disposition des sièges** (`packages/shared/src/senate-layout.ts`) : table reprise de https://github.com/Kurea/visu_senat (licence MIT, `index.html`), non officielle (aucune disposition officielle trouvée). « Copyright (c) 2025 Kurea » et la référence à la licence MIT figurent dans l'en-tête du fichier.
 
 ### Photos des élus (Assemblée nationale et Sénat)
 
