@@ -20,6 +20,10 @@
  * Les identifiants sont contrôlés (UUID) avant toute requête. Chaque écriture
  * revalide /gouvernement.
  *
+ * `updateMissionValidee` (#546) : modifie l'objet et le lien d'une décision
+ * `mission_validee` existante, sans changer le mandat ni la décision ; la
+ * trace (date, auteur, ancienne et nouvelle valeur) va dans la note.
+ *
  * `markMandateInformationFausse` (#514) : « Information fausse » sur un seul
  * mandat gouvernemental en cours, appelée par l'onglet « Mandats
  * gouvernementaux en cours » et par la fiche /elus/[id] (modale partagée
@@ -39,7 +43,10 @@ import {
   mandates,
   officials,
 } from '@elupedia/shared';
-import { applyMandateCorrection } from '@elupedia/ingest/src/upsert/mandate-corrections.js';
+import {
+  applyMandateCorrection,
+  updateMissionValideeDecision,
+} from '@elupedia/ingest/src/upsert/mandate-corrections.js';
 import { revalidatePath } from 'next/cache';
 import { auth } from '@/lib/auth';
 import { decideMandateProposal, type ProposalDecision } from './proposals';
@@ -313,6 +320,7 @@ async function loadMissionRows(): Promise<MissionRow[]> {
       decision: mandateCorrections.decision,
       endDate: mandateCorrections.endDate,
       sourceUrl: mandateCorrections.sourceUrl,
+      missionSubject: mandateCorrections.missionSubject,
       note: mandateCorrections.note,
       decidedBy: mandateCorrections.decidedBy,
       decidedAt: mandateCorrections.decidedAt,
@@ -341,6 +349,7 @@ async function loadMissionRows(): Promise<MissionRow[]> {
     decision: c.decision as MissionDecision,
     endDate: c.endDate,
     sourceUrl: c.sourceUrl,
+    missionSubject: c.missionSubject,
     note: c.note,
     decidedBy: c.decidedBy,
     decidedAt: c.decidedAt.toISOString(),
@@ -384,6 +393,8 @@ export interface MissionDecisionInput {
   overwriteEndDate?: boolean;
   datasetName?: string;
   datasetFetchedAt?: string;
+  /** Objet de la mission (#546), décision `mission_validee` seulement. */
+  missionSubject?: string;
 }
 
 /** Décision unitaire sur un mandat « en mission » (écrit `mandate_corrections`). */
@@ -408,6 +419,8 @@ export async function decideMission(
       overwriteEndDate: input.overwriteEndDate,
       datasetName: input.datasetName,
       datasetFetchedAt: input.datasetFetchedAt,
+      missionSubject:
+        input.decision === 'mission_validee' ? input.missionSubject : undefined,
       decidedBy,
     });
     revalidatePath(PATH);
@@ -419,6 +432,48 @@ export async function decideMission(
       message,
       needsDataset: message.includes('provenance absente'),
     };
+  }
+}
+
+export interface MissionValideeEditInput {
+  mandateId: string;
+  /** Objet de la mission ; chaîne vide = retirer l'objet. */
+  missionSubject: string;
+  /** Lien http(s) vers le décret ; chaîne vide = retirer le lien. */
+  sourceUrl: string;
+}
+
+/**
+ * Modifie l'objet et le lien d'une décision `mission_validee` existante (#546).
+ * Le mandat et la décision ne changent pas ; l'auteur et la date de la
+ * modification sont tracés dans la note (voir `updateMissionValideeDecision`).
+ */
+export async function updateMissionValidee(
+  input: MissionValideeEditInput,
+): Promise<ActionResult> {
+  try {
+    const decidedBy = await requireAdmin();
+    if (!isUuid(input.mandateId)) {
+      return { ok: false, message: 'identifiant de mandat invalide' };
+    }
+    const errors = validateMissionInput({
+      decision: 'mission_validee',
+      sourceUrl: input.sourceUrl,
+      missionSubject: input.missionSubject,
+    });
+    if (errors.length > 0) {
+      return { ok: false, message: errors.join(' ; ') };
+    }
+    await updateMissionValideeDecision(db, {
+      mandateId: input.mandateId,
+      missionSubject: input.missionSubject.trim() || null,
+      sourceUrl: input.sourceUrl.trim() || null,
+      updatedBy: decidedBy,
+    });
+    revalidatePath(PATH);
+    return { ok: true, message: 'Décision « Mission validée » modifiée.' };
+  } catch (e) {
+    return { ok: false, message: userMessage(e) };
   }
 }
 

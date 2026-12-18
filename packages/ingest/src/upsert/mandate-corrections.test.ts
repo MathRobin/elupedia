@@ -9,7 +9,9 @@ import {
   guardSourceMandates,
   type CorrectionGuard,
   type CorrectionTarget,
+  planMissionValideeEdit,
   type MandateCorrectionInput,
+  type MissionValideeCurrent,
 } from './mandate-corrections.js';
 
 const ministre: CorrectionTarget = {
@@ -468,5 +470,141 @@ describe('fin existante sur fin_sourcee', () => {
     expect(ops[0].values).toMatchObject({
       note: 'Fin précédente : 2026-11-01. Vérifié',
     });
+  });
+});
+
+describe('objet de la mission (#546)', () => {
+  it('accepte un objet sur mission_validee', () => {
+    expect(
+      checkMandateCorrection(
+        input({
+          decision: 'mission_validee',
+          missionSubject: '  la laïcité  ',
+        }),
+        ministre,
+      ),
+    ).toEqual([]);
+  });
+
+  it('refuse un objet sur une autre décision, vide accepté', () => {
+    const errors = checkMandateCorrection(
+      input({
+        decision: 'information_fausse',
+        sourceUrl: 'https://example.org/liste',
+        missionSubject: 'la laïcité',
+      }),
+      ministre,
+    );
+    expect(errors.join(' ')).toMatch(
+      /ne s'applique qu'à une décision mission_validee/,
+    );
+    expect(
+      checkMandateCorrection(
+        input({
+          decision: 'information_fausse',
+          sourceUrl: 'https://example.org/liste',
+          missionSubject: '   ',
+        }),
+        ministre,
+      ),
+    ).toEqual([]);
+  });
+
+  it('refuse un objet de plus de 500 caractères ou contenant des chevrons', () => {
+    expect(
+      checkMandateCorrection(
+        input({ decision: 'mission_validee', missionSubject: 'a'.repeat(501) }),
+        ministre,
+      )[0],
+    ).toMatch(/500 caractères/);
+    expect(
+      checkMandateCorrection(
+        input({ decision: 'mission_validee', missionSubject: '<b>x</b>' }),
+        ministre,
+      )[0],
+    ).toMatch(/chevrons/);
+  });
+});
+
+describe('planMissionValideeEdit (#546)', () => {
+  const current: MissionValideeCurrent = {
+    decision: 'mission_validee',
+    missionSubject: null,
+    sourceUrl: 'https://www.legifrance.gouv.fr/jorf/id/JORFTEXT000001',
+    note: null,
+  };
+  const day = new Date('2026-12-18T10:00:00Z');
+
+  it('ajoute l’objet, garde le lien, trace auteur et date dans la note', () => {
+    const plan = planMissionValideeEdit(current, {
+      mandateId: 'm1',
+      missionSubject: 'la défense de la laïcité',
+      sourceUrl: current.sourceUrl,
+      updatedBy: 'Admin@Example.org',
+      updatedAt: day,
+    });
+    expect(plan.errors).toEqual([]);
+    expect(plan.set?.missionSubject).toBe('la défense de la laïcité');
+    expect(plan.set?.sourceUrl).toBe(current.sourceUrl);
+    expect(plan.set?.note).toBe(
+      'Modifié le 2026-12-18 par Admin@Example.org (objet : vide remplacé par « la défense de la laïcité »).',
+    );
+  });
+
+  it('conserve la note existante et ne réécrit que ce qui change', () => {
+    const plan = planMissionValideeEdit(
+      { ...current, missionSubject: 'ancien', note: 'Contexte.' },
+      {
+        mandateId: 'm1',
+        missionSubject: 'ancien',
+        sourceUrl: 'https://example.org/decret',
+        updatedBy: 'admin@example.org',
+        updatedAt: day,
+      },
+    );
+    expect(plan.set?.missionSubject).toBe('ancien');
+    expect(plan.set?.sourceUrl).toBe('https://example.org/decret');
+    expect(plan.set?.note).toMatch(
+      /^Contexte\. Modifié le 2026-12-18 par admin@example\.org \(lien source : /,
+    );
+    expect(plan.set?.note).not.toMatch(/objet :/);
+  });
+
+  it('ne fait rien quand rien ne change', () => {
+    const plan = planMissionValideeEdit(
+      { ...current, missionSubject: 'la laïcité' },
+      {
+        mandateId: 'm1',
+        missionSubject: 'la laïcité',
+        sourceUrl: current.sourceUrl,
+        updatedBy: 'admin@example.org',
+      },
+    );
+    expect(plan).toEqual({ errors: [], set: null });
+  });
+
+  it('refuse une décision autre que mission_validee', () => {
+    const plan = planMissionValideeEdit(
+      { ...current, decision: 'fin_sourcee' },
+      {
+        mandateId: 'm1',
+        missionSubject: 'x',
+        sourceUrl: null,
+        updatedBy: 'admin@example.org',
+      },
+    );
+    expect(plan.set).toBeNull();
+    expect(plan.errors[0]).toMatch(/mission_validee/);
+  });
+
+  it('refuse un lien non http(s), un objet trop long et un auteur vide', () => {
+    const plan = planMissionValideeEdit(current, {
+      mandateId: 'm1',
+      missionSubject: 'a'.repeat(501),
+      sourceUrl: 'javascript:alert(1)',
+      updatedBy: ' ',
+    });
+    expect(plan.set).toBeNull();
+    expect(plan.errors).toHaveLength(3);
   });
 });

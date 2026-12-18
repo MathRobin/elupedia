@@ -46,7 +46,7 @@ describe('mandate_corrections : source de information_fausse (#513)', () => {
 describe('mandate_corrections : colonne mission_subject (#546, PR 1)', () => {
   const config = getTableConfig(mandateCorrections);
 
-  it('déclare la colonne nullable, sans CHECK dédié au-delà de la longueur', () => {
+  it('déclare la colonne nullable et sa contrainte de longueur', () => {
     const column = config.columns.find((c) => c.name === 'mission_subject');
     expect(column).toBeDefined();
     expect(column?.notNull).toBe(false);

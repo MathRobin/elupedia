@@ -1,7 +1,9 @@
 /**
  * Règles pures de la section « Mandats en mission » de /gouvernement (#484,
- * partie B). Aucun import de base ni de `@elupedia/*` : le fichier sert au
- * serveur (actions.ts) et au client (page.tsx), et se teste sans base.
+ * partie B). Aucun import de base : le fichier sert au serveur (actions.ts) et
+ * au client (page.tsx), et se teste sans base. Seule exception : le contrôle
+ * pur de l'objet de la mission (#546), importé depuis
+ * `@elupedia/shared/src/mission-subject.js` (sans le client DB de shared).
  *
  * Repérage d'un mandat « en mission » (`isMissionMandate`) : la fiche AN de
  * l'élu (`officials.full`, `acteur.mandats.mandat`) contient une entrée
@@ -26,6 +28,10 @@
  * - `INFORMATION_FAUSSE_TYPES` duplique `GOVERNMENT_MANDATE_TYPES` de
  *   `@elupedia/shared` (le client ne l'importe pas) : même remarque.
  *
+ * Objet de la mission (#546) : `validateMissionInput` contrôle `missionSubject`
+ * (même règle que le serveur, module pur `@elupedia/shared/src/mission-subject.js`) :
+ * seulement pour « Mission validée ».
+ *
  * Source d'une « information fausse » (#513) : `INFORMATION_FAUSSE_SOURCE_HELP`
  * et `checkInformationFausseSource` (lien http(s) obligatoire, sans exception),
  * partagés par le formulaire, la modale et les actions serveur.
@@ -35,6 +41,8 @@
  * ces types) et `checkInformationFausseTarget` (contrôle serveur : mandat
  * gouvernemental, en cours, pas déjà erroné).
  */
+
+import { normalizeMissionSubject } from '@elupedia/shared/src/mission-subject.js';
 
 export type MissionDecision =
   'mission_validee' | 'fin_sourcee' | 'information_fausse';
@@ -175,6 +183,8 @@ export interface MissionFormInput {
   sourceUrl?: string;
   datasetName?: string;
   datasetFetchedAt?: string;
+  /** Objet de la mission (#546) : décision `mission_validee` seulement. */
+  missionSubject?: string;
 }
 
 /**
@@ -209,6 +219,11 @@ export function validateMissionInput(input: MissionFormInput): string[] {
   if (fetched !== '' && !isIsoDate(fetched)) {
     errors.push('la date de récupération du jeu de données est invalide');
   }
+  const subject = normalizeMissionSubject(input.missionSubject);
+  if (subject.error) errors.push(subject.error);
+  if (input.decision !== 'mission_validee' && subject.value !== null) {
+    errors.push("l'objet de la mission ne s'applique qu'à « Mission validée »");
+  }
   return errors;
 }
 
@@ -237,6 +252,8 @@ export interface MissionCorrection {
   decision: MissionDecision;
   endDate: string | null;
   sourceUrl: string | null;
+  /** Objet de la mission (#546), décision `mission_validee` seulement. */
+  missionSubject: string | null;
   note: string | null;
   decidedBy: string;
   decidedAt: string;
@@ -258,6 +275,7 @@ export interface MissionRow {
     decision: MissionDecision;
     endDate: string | null;
     sourceUrl: string | null;
+    missionSubject: string | null;
     note: string | null;
     decidedBy: string;
     decidedAt: string;
@@ -313,6 +331,7 @@ export function buildMissionRows(
             decision: correction.decision,
             endDate: correction.endDate,
             sourceUrl: correction.sourceUrl,
+            missionSubject: correction.missionSubject,
             note: correction.note,
             decidedBy: correction.decidedBy,
             decidedAt: correction.decidedAt,
@@ -420,7 +439,7 @@ const GENERIC_MESSAGE =
  * remplacé par un message générique.
  */
 const BUSINESS_MESSAGE =
-  /^(décision refusée|décision inconnue|mandat introuvable|mandat déjà|mandat marqué|un autre mandat|proposition introuvable|proposition déjà décidée|auteur de la décision|la date de fin|le mandat a déjà une fin|provenance absente|accès réservé|type de proposition|aucun mandat)/i;
+  /^(décision refusée|modification refusée|aucune modification|aucune décision pour ce mandat|la décision a changé|décision inconnue|mandat introuvable|mandat déjà|mandat marqué|un autre mandat|proposition introuvable|proposition déjà décidée|auteur de la décision|la date de fin|le mandat a déjà une fin|provenance absente|accès réservé|type de proposition|aucun mandat)/i;
 
 /** Retire les emails et identifiants UUID d'un message métier avant affichage. */
 function sanitize(message: string): string {

@@ -56,6 +56,10 @@ const state = vi.hoisted(() => {
     revalidated: [] as string[],
     dbCalls,
     db,
+    updateEdit: vi.fn(async (_db: unknown, _input: unknown) => {
+      void _db;
+      void _input;
+    }),
     apply: vi.fn(async (_db: unknown, _input: unknown) => {
       void _db;
       void _input;
@@ -77,6 +81,8 @@ vi.mock('next/cache', () => ({
 vi.mock('@elupedia/ingest/src/upsert/mandate-corrections.js', () => ({
   applyMandateCorrection: (db: unknown, input: unknown) =>
     state.apply(db, input),
+  updateMissionValideeDecision: (db: unknown, input: unknown) =>
+    state.updateEdit(db, input),
 }));
 
 vi.mock('@elupedia/shared', () => ({
@@ -93,6 +99,7 @@ vi.mock('@elupedia/shared', () => ({
     decision: 'decision',
     endDate: 'endDate',
     sourceUrl: 'sourceUrl',
+    missionSubject: 'missionSubject',
     note: 'note',
     decidedBy: 'decidedBy',
     decidedAt: 'decidedAt',
@@ -156,6 +163,7 @@ import {
   listPendingProposals,
   markInformationFausse,
   markMandateInformationFausse,
+  updateMissionValidee,
 } from './actions';
 
 const UUID_A = '11111111-2222-4333-8444-555555555555';
@@ -180,6 +188,8 @@ beforeEach(() => {
   state.dbCalls.length = 0;
   state.apply.mockClear();
   state.apply.mockImplementation(async () => undefined);
+  state.updateEdit.mockClear();
+  state.updateEdit.mockImplementation(async () => undefined);
 });
 
 describe('refus d’accès : aucune lecture ni écriture', () => {
@@ -530,5 +540,123 @@ describe('« Information fausse » sur un mandat gouvernemental en cours (#514)'
     });
     expect(r2.message).toContain('Erreur technique');
     expect(r2.message).not.toContain('10.0.0.1');
+  });
+});
+
+describe('objet de la mission à la validation (#546)', () => {
+  beforeEach(() => {
+    state.session = adminSession();
+  });
+
+  it('transmet l’objet recopié pour mission_validee, sans espaces de bord', async () => {
+    const r = await decideMission({
+      mandateId: UUID_A,
+      decision: 'mission_validee',
+      missionSubject: '  la défense de la laïcité ',
+    });
+    expect(r.ok).toBe(true);
+    expect(state.apply).toHaveBeenCalledTimes(1);
+    expect(state.apply.mock.calls[0][1]).toMatchObject({
+      decision: 'mission_validee',
+      missionSubject: '  la défense de la laïcité ',
+    });
+  });
+
+  it('refuse un objet sur une autre décision, avant toute écriture', async () => {
+    const r = await decideMission({
+      mandateId: UUID_A,
+      decision: 'information_fausse',
+      sourceUrl: SRC,
+      missionSubject: 'la laïcité',
+    });
+    expect(r.ok).toBe(false);
+    expect(r.message).toContain('Mission validée');
+    expect(state.apply).not.toHaveBeenCalled();
+  });
+
+  it('refuse un objet de plus de 500 caractères, avant toute écriture', async () => {
+    const r = await decideMission({
+      mandateId: UUID_A,
+      decision: 'mission_validee',
+      missionSubject: 'a'.repeat(501),
+    });
+    expect(r.ok).toBe(false);
+    expect(r.message).toContain('500 caractères');
+    expect(state.apply).not.toHaveBeenCalled();
+  });
+});
+
+describe('modification d’un objet « Mission validée » (#546)', () => {
+  it('refuse sans session admin, sans aucune lecture ni écriture', async () => {
+    state.session = { user: { role: 'moderateur', email: 'm@example.test' } };
+    const r = await updateMissionValidee({
+      mandateId: UUID_A,
+      missionSubject: 'la laïcité',
+      sourceUrl: '',
+    });
+    expect(r.ok).toBe(false);
+    expect(r.message).toContain('accès réservé');
+    expect(state.updateEdit).not.toHaveBeenCalled();
+    expect(state.dbCalls).toEqual([]);
+  });
+
+  it('refuse un identifiant qui n’est pas un UUID', async () => {
+    state.session = adminSession();
+    const r = await updateMissionValidee({
+      mandateId: 'pas-un-uuid',
+      missionSubject: 'x',
+      sourceUrl: '',
+    });
+    expect(r.ok).toBe(false);
+    expect(state.updateEdit).not.toHaveBeenCalled();
+  });
+
+  it('refuse un lien non http(s) et un objet trop long', async () => {
+    state.session = adminSession();
+    const bad = await updateMissionValidee({
+      mandateId: UUID_A,
+      missionSubject: 'x',
+      sourceUrl: 'javascript:alert(1)',
+    });
+    expect(bad.ok).toBe(false);
+    const long = await updateMissionValidee({
+      mandateId: UUID_A,
+      missionSubject: 'a'.repeat(501),
+      sourceUrl: '',
+    });
+    expect(long.ok).toBe(false);
+    expect(state.updateEdit).not.toHaveBeenCalled();
+  });
+
+  it('écrit avec l’email normalisé, valeurs vides converties en null, puis revalide', async () => {
+    state.session = adminSession();
+    const r = await updateMissionValidee({
+      mandateId: UUID_A,
+      missionSubject: '  ',
+      sourceUrl: ' https://www.legifrance.gouv.fr/jorf/id/JORFTEXT000001 ',
+    });
+    expect(r.ok).toBe(true);
+    expect(state.updateEdit.mock.calls[0][1]).toEqual({
+      mandateId: UUID_A,
+      missionSubject: null,
+      sourceUrl: 'https://www.legifrance.gouv.fr/jorf/id/JORFTEXT000001',
+      updatedBy: 'admin@exemple.test',
+    });
+    expect(state.revalidated).toContain('/gouvernement');
+  });
+
+  it('ne fait pas fuir une erreur technique de la base', async () => {
+    state.session = adminSession();
+    state.updateEdit.mockImplementation(async () => {
+      throw new Error('relation "mandate_corrections" does not exist');
+    });
+    const r = await updateMissionValidee({
+      mandateId: UUID_A,
+      missionSubject: 'x',
+      sourceUrl: '',
+    });
+    expect(r.ok).toBe(false);
+    expect(r.message).toContain('Erreur technique');
+    expect(r.message).not.toContain('relation');
   });
 });

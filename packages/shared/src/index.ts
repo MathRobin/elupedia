@@ -15,6 +15,11 @@ export { POLITICAL_GROUP_COLORS } from './political-group-colors.js';
 export { POLITICAL_GROUP_URLS } from './political-group-urls.js';
 export { buildHatvpSlug, buildHatvpUrl } from './hatvp-url.js';
 export { slugifyText } from './slugify.js';
+export {
+  MISSION_SUBJECT_MAX_LENGTH,
+  normalizeMissionSubject,
+  type MissionSubjectCheck,
+} from './mission-subject.js';
 export { envValue, isUnresolvedEnvPlaceholder } from './env-value.js';
 export { normalizePersonName } from './person-name.js';
 export { officialAliasKey } from './official-alias-key.js';

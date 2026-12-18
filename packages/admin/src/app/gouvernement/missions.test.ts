@@ -212,6 +212,7 @@ function correction(
     decision: 'information_fausse',
     endDate: null,
     sourceUrl: null,
+    missionSubject: null,
     note: null,
     decidedBy: 'admin@exemple.test',
     decidedAt: '2026-12-10T10:00:00.000Z',
@@ -324,6 +325,7 @@ describe('filterMissionRows', () => {
       decision: 'fin_sourcee',
       endDate: '2025-01-01',
       sourceUrl: 'https://exemple.test',
+      missionSubject: null,
       note: null,
       decidedBy: 'a@b.test',
       decidedAt: '2026-12-10T10:00:00.000Z',
@@ -332,6 +334,7 @@ describe('filterMissionRows', () => {
       decision: 'information_fausse',
       endDate: null,
       sourceUrl: null,
+      missionSubject: null,
       note: null,
       decidedBy: 'a@b.test',
       decidedAt: '2026-12-10T10:00:00.000Z',
@@ -597,5 +600,63 @@ describe('checkInformationFausseTarget (#514)', () => {
     expect(userMessage(new DecisionError(message))).toContain(
       'Premier ministre',
     );
+  });
+});
+
+describe('objet de la mission (#546)', () => {
+  it('valide l’objet seulement pour « Mission validée », 500 caractères au plus', () => {
+    expect(
+      validateMissionInput({
+        decision: 'mission_validee',
+        missionSubject: 'la défense de la laïcité',
+      }),
+    ).toEqual([]);
+    expect(
+      validateMissionInput({ decision: 'mission_validee', missionSubject: '' }),
+    ).toEqual([]);
+    const tooLong = validateMissionInput({
+      decision: 'mission_validee',
+      missionSubject: 'a'.repeat(501),
+    });
+    expect(tooLong.join(' ')).toMatch(/500 caractères/);
+    const other = validateMissionInput({
+      decision: 'fin_sourcee',
+      endDate: '2026-12-31',
+      sourceUrl: 'https://exemple.test',
+      missionSubject: 'x',
+    });
+    expect(other.join(' ')).toMatch(/Mission validée/);
+  });
+
+  it('refuse les chevrons dans l’objet', () => {
+    expect(
+      validateMissionInput({
+        decision: 'mission_validee',
+        missionSubject: '<script>x</script>',
+      }).join(' '),
+    ).toMatch(/chevrons/);
+  });
+
+  it('transporte l’objet jusqu’à la ligne décidée, null sinon', () => {
+    const candidates = [
+      candidate({ mandateId: '1' }),
+      candidate({ mandateId: '2' }),
+    ];
+    const rows = buildMissionRows(candidates, [
+      correction({
+        mandateId: '1',
+        decision: 'mission_validee',
+        missionSubject: 'la laïcité',
+        sourceUrl: 'https://exemple.test/decret',
+      }),
+      correction({
+        mandateId: '2',
+        decision: 'mission_validee',
+        missionSubject: null,
+      }),
+    ]);
+    const byId = Object.fromEntries(rows.map((r) => [r.mandateId, r.decision]));
+    expect(byId['1']?.missionSubject).toBe('la laïcité');
+    expect(byId['2']?.missionSubject).toBeNull();
   });
 });
