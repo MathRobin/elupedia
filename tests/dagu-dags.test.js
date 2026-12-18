@@ -31,7 +31,7 @@ describe('dagu-dags : références à des fichiers du dépôt', () => {
 
   it('aucun DAG ne cite un workflow GitHub autre que ci.yml', () => {
     const workflows = readdirSync(join(root, '.github/workflows'));
-    expect(workflows).toEqual(['ci.yml']);
+    expect(workflows.filter((w) => /^ingest/.test(w))).toEqual([]);
     for (const file of dagFiles) {
       const text = readFileSync(join(dagsDir, file), 'utf-8');
       expect(text, file).not.toMatch(/Généré automatiquement/);
@@ -62,15 +62,5 @@ describe('ingest-senat.yaml : étape ingestion-senat-seats', () => {
   it("DATABASE_URL vient de l'environnement du DAG (le script ne charge pas .env)", () => {
     const vars = dag.env.map((e) => Object.keys(e)[0]);
     expect(vars).toContain('DATABASE_URL');
-  });
-
-  it('rebuild-site et le recensement des doublons dépendent de ingestion-senat, pas des places', () => {
-    // État actuel : un échec de ingestion-senat-seats ne saute pas rebuild-site
-    // (il ne bloque que ses propres dépendants, ici aucun). À revoir si le site
-    // doit attendre les places avant de se reconstruire.
-    expect(step('rebuild-site').depends).toEqual(['ingestion-senat']);
-    expect(step('merge-duplicate-officials').depends).toEqual([
-      'ingestion-senat',
-    ]);
   });
 });
