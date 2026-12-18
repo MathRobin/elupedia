@@ -183,7 +183,8 @@ Hooks, branche `main`).
 
 ## Mandats « en mission » : repérage et décisions (#484)
 
-- Une décision « Information fausse » (unitaire ou groupée) n'a pas d'annulation dans l'admin : elle se défait en base.
+- Une décision « Information fausse » (unitaire, groupée, ou depuis l'onglet « Mandats gouvernementaux en cours » et la fiche élu, #514) n'a pas d'annulation dans l'admin : elle se défait en base.
+- « Information fausse » depuis `/gouvernement` ou la fiche élu ne demande pas de source (note facultative) : un mandat jamais exercé n'a pas forcément de source à citer. L'exigence de `source_url` (#513) devra traiter cette exception.
 - Une « ouverture » valide une proposition est une réouverture du mandat existant clos (`end_date` remise à vide), pas une création.
 - Acceptation d'une proposition (`decideMandateProposal`) : un batch (une transaction Neon HTTP), proposition d'abord (verrou sur la ligne), mandat ensuite gardé par la proposition acceptée avec le même `decided_at` ; un statut relu après le batch lève « déjà décidée ». Hors batch, les contrôles de lecture (autre mandat du même type déjà en cours pour une réouverture, mandat déjà corrigé, erroné) peuvent être dépassés par une décision concurrente : fenêtre de course mineure, non couverte par un test en base.
 

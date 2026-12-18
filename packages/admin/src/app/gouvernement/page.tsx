@@ -5,7 +5,9 @@
  * action serveur revérifie le rôle). Trois onglets :
  * - Propositions : fermetures et réouvertures en attente (`mandate_proposals`,
  *   #475). Valider ou refuser, avec confirmation.
- * - Mandats gouvernementaux en cours : lecture seule.
+ * - Mandats gouvernementaux en cours : un bouton « Information fausse » par
+ *   ligne (#514, modale partagée InformationFausseModal.tsx) ; le mandat
+ *   disparaît de la liste après confirmation.
  * - Mandats en mission (`mandate_corrections`, #487) : décisions « Mission
  *   validée », « Fin sourcée », « Information fausse », filtres, pagination,
  *   action groupée « Information fausse ».
@@ -35,6 +37,10 @@ import {
   Title,
 } from '@mantine/core';
 import { RequireRole } from '@/components/RequireRole';
+import {
+  InformationFausseModal,
+  type InformationFausseTarget,
+} from './InformationFausseModal';
 import {
   decideMission,
   decideProposal,
@@ -316,9 +322,11 @@ function ProposalsTab({ onNotice }: { onNotice: (n: Notice) => void }) {
 /* Mandats gouvernementaux en cours                                    */
 /* ------------------------------------------------------------------ */
 
-function CurrentMandatesTab() {
+function CurrentMandatesTab({ onNotice }: { onNotice: (n: Notice) => void }) {
   const [rows, setRows] = useState<GovernmentMandateRow[] | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [reload, setReload] = useState(0);
+  const [fausse, setFausse] = useState<InformationFausseTarget | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -334,7 +342,7 @@ function CurrentMandatesTab() {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [reload]);
 
   if (error) return <Alert color="red">{error}</Alert>;
   if (rows === null) return <Text size="sm">Chargement…</Text>;
@@ -342,7 +350,8 @@ function CurrentMandatesTab() {
   return (
     <Stack gap="md">
       <Text size="sm">
-        {rows.length} mandat(s) gouvernemental(aux) en cours, lecture seule.
+        {rows.length} mandat(s) gouvernemental(aux) en cours. « Information
+        fausse » retire un mandat qui n&apos;a jamais existé.
       </Text>
       <Table.ScrollContainer minWidth={700}>
         <Table striped withTableBorder>
@@ -353,6 +362,7 @@ function CurrentMandatesTab() {
               <Table.Th>Portefeuille</Table.Th>
               <Table.Th>Début</Table.Th>
               <Table.Th>Source</Table.Th>
+              <Table.Th>Actions</Table.Th>
             </Table.Tr>
           </Table.Thead>
           <Table.Tbody>
@@ -365,11 +375,43 @@ function CurrentMandatesTab() {
                 <Table.Td>{r.district ?? '—'}</Table.Td>
                 <Table.Td>{dateFr(r.startDate)}</Table.Td>
                 <Table.Td>{r.source ?? '—'}</Table.Td>
+                <Table.Td>
+                  <Button
+                    size="compact-xs"
+                    color="red"
+                    variant="light"
+                    aria-label={`Information fausse : ${r.name}, ${typeLabel(r.type)}`}
+                    onClick={() =>
+                      setFausse({
+                        mandateId: r.mandateId,
+                        name: r.name,
+                        typeLabel: typeLabel(r.type),
+                        portfolio: r.district,
+                        startDate: dateFr(r.startDate),
+                      })
+                    }
+                  >
+                    Information fausse
+                  </Button>
+                </Table.Td>
               </Table.Tr>
             ))}
           </Table.Tbody>
         </Table>
       </Table.ScrollContainer>
+
+      <InformationFausseModal
+        target={fausse}
+        onClose={() => setFausse(null)}
+        onDone={(t, message) => {
+          setFausse(null);
+          onNotice({
+            kind: 'success',
+            text: `${t.name} : Information fausse. ${message}`,
+          });
+          setReload((n) => n + 1);
+        }}
+      />
     </Stack>
   );
 }
@@ -990,7 +1032,7 @@ function GouvernementContent() {
           <ProposalsTab onNotice={setNotice} />
         </Tabs.Panel>
         <Tabs.Panel value="en-cours" pt="md">
-          <CurrentMandatesTab />
+          <CurrentMandatesTab onNotice={setNotice} />
         </Tabs.Panel>
         <Tabs.Panel value="en-mission" pt="md">
           <MissionsTab onNotice={setNotice} />

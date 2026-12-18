@@ -4,7 +4,9 @@
  * Fiches élus dans l'admin : recherche par nom, lecture d'une fiche avec ses
  * mandats, et corrections manuelles limitées à des champs que l'ingestion
  * ne réécrit pas systématiquement (date de naissance, date de décès, photo,
- * fin d'un mandat). Chaque correction est tracée dans `data_provenance`
+ * fin d'un mandat). « Information fausse » sur un mandat gouvernemental en
+ * cours (#514) passe par `markMandateInformationFausse` de ../gouvernement/actions.ts
+ * (trace dans `mandate_corrections`, pas dans `data_provenance`). Chaque correction est tracée dans `data_provenance`
  * (source « Admin Elupedia », valeur avant/après, auteur). Réservé aux admins.
  *
  * Limite connue : l'ingestion reste la source de vérité ; une passe AN/Sénat
@@ -107,6 +109,8 @@ export interface MandateRow {
   politicalGroup: string | null;
   startDate: string;
   endDate: string | null;
+  /** Marqué « information fausse » (#487, #514) : retiré des affichages publics. */
+  erroneous: boolean;
 }
 
 export interface OfficialDetail {
@@ -161,6 +165,7 @@ export async function getOfficial(id: string): Promise<OfficialDetail | null> {
       politicalGroup: mandates.politicalGroup,
       startDate: mandates.startDate,
       endDate: mandates.endDate,
+      erroneous: mandates.erroneous,
     })
     .from(mandates)
     .where(eq(mandates.officialId, id))

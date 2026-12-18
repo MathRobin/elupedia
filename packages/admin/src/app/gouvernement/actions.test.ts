@@ -11,13 +11,17 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const state = vi.hoisted(() => {
   const dbCalls: string[] = [];
   // Double de base : toute lecture ou écriture est comptée.
-  function chain(): unknown {
+  function chain(result?: unknown): unknown {
     return new Proxy(
       {},
       {
         get(_t, prop) {
-          if (prop === 'then') return undefined;
-          return () => chain();
+          if (prop === 'then') {
+            return result === undefined
+              ? undefined
+              : (resolve: (v: unknown) => void) => resolve(result);
+          }
+          return () => chain(result);
         },
       },
     );
@@ -25,7 +29,7 @@ const state = vi.hoisted(() => {
   const db = {
     select: () => {
       dbCalls.push('select');
-      return chain();
+      return chain(state.selectResult);
     },
     update: () => {
       dbCalls.push('update');
@@ -40,8 +44,11 @@ const state = vi.hoisted(() => {
       return Promise.resolve([]);
     },
   };
-  return {
+  const state = {
     session: null as unknown,
+    /** Lignes renvoyées par toute lecture ; undefined : proxy sans résultat. */
+    selectResult: undefined as unknown[] | undefined,
+    revalidated: [] as string[],
     dbCalls,
     db,
     apply: vi.fn(async (_db: unknown, _input: unknown) => {
@@ -49,13 +56,18 @@ const state = vi.hoisted(() => {
       void _input;
     }),
   };
+  return state;
 });
 
 vi.mock('@/lib/auth', () => ({
   auth: async () => state.session,
 }));
 
-vi.mock('next/cache', () => ({ revalidatePath: () => undefined }));
+vi.mock('next/cache', () => ({
+  revalidatePath: (path: string) => {
+    state.revalidated.push(path);
+  },
+}));
 
 vi.mock('@elupedia/ingest/src/upsert/mandate-corrections.js', () => ({
   applyMandateCorrection: (db: unknown, input: unknown) =>
@@ -138,6 +150,7 @@ import {
   listMissionRows,
   listPendingProposals,
   markInformationFausse,
+  markMandateInformationFausse,
 } from './actions';
 
 const UUID_A = '11111111-2222-4333-8444-555555555555';
@@ -156,6 +169,8 @@ function uuidList(n: number): string[] {
 
 beforeEach(() => {
   state.session = null;
+  state.selectResult = undefined;
+  state.revalidated.length = 0;
   state.dbCalls.length = 0;
   state.apply.mockClear();
   state.apply.mockImplementation(async () => undefined);
@@ -200,6 +215,10 @@ describe('refus d’accès : aucune lecture ni écriture', () => {
 
       const batch = await markInformationFausse([UUID_A]);
       expect(batch.ok).toBe(false);
+
+      const single = await markMandateInformationFausse({ mandateId: UUID_A });
+      expect(single.ok).toBe(false);
+      expect(single.message).toContain('accès réservé');
 
       expect(state.apply).not.toHaveBeenCalled();
       expect(state.dbCalls).toEqual([]);
@@ -302,5 +321,137 @@ describe('décision unitaire', () => {
     expect(r.ok).toBe(false);
     expect(r.message).toContain('Erreur technique');
     expect(r.message).not.toContain('relation');
+  });
+});
+
+describe('« Information fausse » sur un mandat gouvernemental en cours (#514)', () => {
+  const OFFICIAL = '99999999-8888-4777-8666-555555555555';
+
+  function mandate(over: Partial<Record<string, unknown>> = {}) {
+    return {
+      officialId: OFFICIAL,
+      type: 'ministre',
+      endDate: null,
+      erroneous: false,
+      ...over,
+    };
+  }
+
+  beforeEach(() => {
+    state.session = adminSession('Admin@Exemple.test');
+  });
+
+  it('refuse un identifiant qui n’est pas un UUID, sans lecture', async () => {
+    const r = await markMandateInformationFausse({ mandateId: 'abc' });
+    expect(r.ok).toBe(false);
+    expect(r.message).toContain('identifiant');
+    expect(state.dbCalls).toEqual([]);
+    expect(state.apply).not.toHaveBeenCalled();
+  });
+
+  it('refuse une date de récupération invalide avant toute lecture', async () => {
+    const r = await markMandateInformationFausse({
+      mandateId: UUID_A,
+      datasetFetchedAt: '31/12/2026',
+    });
+    expect(r.ok).toBe(false);
+    expect(state.dbCalls).toEqual([]);
+  });
+
+  it('refuse un mandat introuvable', async () => {
+    state.selectResult = [];
+    const r = await markMandateInformationFausse({ mandateId: UUID_A });
+    expect(r.ok).toBe(false);
+    expect(r.message).toContain('introuvable');
+    expect(state.apply).not.toHaveBeenCalled();
+  });
+
+  it('refuse un mandat non gouvernemental, clos ou déjà erroné', async () => {
+    for (const over of [
+      { type: 'depute' },
+      { type: 'charge_de_mission' },
+      { endDate: '2024-09-21' },
+      { erroneous: true },
+    ]) {
+      state.selectResult = [mandate(over)];
+      const r = await markMandateInformationFausse({ mandateId: UUID_A });
+      expect(r.ok).toBe(false);
+    }
+    expect(state.apply).not.toHaveBeenCalled();
+    expect(state.revalidated).toEqual([]);
+  });
+
+  it('applique information_fausse avec l’email normalisé et la note, puis revalide', async () => {
+    state.selectResult = [mandate()];
+    const r = await markMandateInformationFausse({
+      mandateId: UUID_A,
+      note: '  jamais ministre  ',
+    });
+    expect(r.ok).toBe(true);
+    expect(state.apply).toHaveBeenCalledTimes(1);
+    const input = state.apply.mock.calls[0][1] as Record<string, unknown>;
+    expect(input).toMatchObject({
+      mandateId: UUID_A,
+      decision: 'information_fausse',
+      note: 'jamais ministre',
+      decidedBy: 'admin@exemple.test',
+    });
+    expect(input.sourceUrl).toBeUndefined();
+    expect(state.revalidated).toEqual(['/gouvernement', `/elus/${OFFICIAL}`]);
+  });
+
+  it('accepte aussi un Premier ministre et un secrétaire d’État, note absente', async () => {
+    for (const type of ['premier_ministre', 'secretaire_etat']) {
+      state.selectResult = [mandate({ type })];
+      const r = await markMandateInformationFausse({ mandateId: UUID_A });
+      expect(r.ok).toBe(true);
+    }
+    const input = state.apply.mock.calls[1][1] as Record<string, unknown>;
+    expect(input.note).toBeUndefined();
+  });
+
+  it('demande le jeu de données quand la provenance manque', async () => {
+    state.selectResult = [mandate()];
+    state.apply.mockImplementation(async () => {
+      throw new Error(
+        'provenance absente : renseigner datasetName et datasetFetchedAt',
+      );
+    });
+    const r = await markMandateInformationFausse({ mandateId: UUID_A });
+    expect(r.ok).toBe(false);
+    expect(r.needsDataset).toBe(true);
+    expect(state.revalidated).toEqual([]);
+  });
+
+  it('transmet le jeu de données saisi', async () => {
+    state.selectResult = [mandate()];
+    await markMandateInformationFausse({
+      mandateId: UUID_A,
+      datasetName: ' AMO30 ',
+      datasetFetchedAt: '2026-12-14',
+    });
+    const input = state.apply.mock.calls[0][1] as Record<string, unknown>;
+    expect(input).toMatchObject({
+      datasetName: 'AMO30',
+      datasetFetchedAt: '2026-12-14',
+    });
+  });
+
+  it('un mandat déjà corrigé ressort en message métier, sans fuite technique', async () => {
+    state.selectResult = [mandate()];
+    state.apply.mockImplementation(async () => {
+      throw new Error(`mandat déjà corrigé : ${UUID_A}`);
+    });
+    const r = await markMandateInformationFausse({ mandateId: UUID_A });
+    expect(r.ok).toBe(false);
+    expect(r.message).toContain('déjà corrigé');
+    expect(r.message).not.toContain(UUID_A);
+
+    state.apply.mockImplementation(async () => {
+      throw new Error('connect ECONNREFUSED 10.0.0.1:5432');
+    });
+    const r2 = await markMandateInformationFausse({ mandateId: UUID_A });
+    expect(r2.message).toContain('Erreur technique');
+    expect(r2.message).not.toContain('10.0.0.1');
   });
 });

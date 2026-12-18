@@ -1,11 +1,18 @@
 'use client';
 
-/** Fiche élu dans l'admin : identité, mandats, corrections manuelles tracées. */
+/**
+ * Fiche élu dans l'admin : identité, mandats, corrections manuelles tracées.
+ * Sur un mandat gouvernemental en cours (premier_ministre, ministre,
+ * secretaire_etat), « Information fausse » (#514) ouvre la modale partagée
+ * avec /gouvernement ; un mandat déjà erroné affiche « Information fausse »
+ * en toutes lettres à la place des actions de clôture.
+ */
 import { useCallback, useEffect, useState } from 'react';
 import { useParams } from 'next/navigation';
 import {
   Alert,
   Anchor,
+  Badge,
   Button,
   Code,
   Group,
@@ -27,6 +34,14 @@ import {
   type OfficialDetail,
 } from '../actions';
 import { formatDate } from '../../videos/status';
+import {
+  InformationFausseModal,
+  type InformationFausseTarget,
+} from '../../gouvernement/InformationFausseModal';
+import {
+  GOVERNMENT_TYPE_LABELS,
+  isInformationFausseType,
+} from '../../gouvernement/missions';
 
 function FieldEditor({
   label,
@@ -84,6 +99,8 @@ export default function OfficialPage() {
     note: '',
   });
   const [aliasError, setAliasError] = useState<string | null>(null);
+  const [fausse, setFausse] = useState<InformationFausseTarget | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
   const reload = useCallback(() => getOfficial(id).then(setO), [id]);
   useEffect(() => {
     reload();
@@ -172,6 +189,11 @@ export default function OfficialPage() {
         <Title order={4} mb="sm">
           Mandats
         </Title>
+        {notice ? (
+          <Alert color="green" title="Enregistré" mb="sm">
+            {notice}
+          </Alert>
+        ) : null}
         <Table>
           <Table.Thead>
             <Table.Tr>
@@ -186,7 +208,14 @@ export default function OfficialPage() {
           <Table.Tbody>
             {o.mandates.map((m) => (
               <Table.Tr key={m.id}>
-                <Table.Td>{m.type}</Table.Td>
+                <Table.Td>
+                  {m.type}
+                  {m.erroneous ? (
+                    <Badge ml="xs" variant="outline" color="gray">
+                      Information fausse
+                    </Badge>
+                  ) : null}
+                </Table.Td>
                 <Table.Td>
                   {[m.district, m.department].filter(Boolean).join(' · ') ||
                     '—'}
@@ -201,7 +230,11 @@ export default function OfficialPage() {
                   )}
                 </Table.Td>
                 <Table.Td>
-                  {m.endDate === null ? (
+                  {m.erroneous ? (
+                    <Text size="xs" c="dimmed">
+                      Retiré des affichages publics
+                    </Text>
+                  ) : m.endDate === null ? (
                     <Group gap="xs" wrap="nowrap">
                       <TextInput
                         size="xs"
@@ -229,6 +262,27 @@ export default function OfficialPage() {
                       >
                         Clore
                       </Button>
+                      {isInformationFausseType(m.type) ? (
+                        <Button
+                          size="xs"
+                          variant="light"
+                          color="red"
+                          aria-label={`Information fausse : mandat ${GOVERNMENT_TYPE_LABELS[m.type] ?? m.type}`}
+                          onClick={() => {
+                            setNotice(null);
+                            setFausse({
+                              mandateId: m.id,
+                              name: `${o.firstName} ${o.lastName}`,
+                              typeLabel:
+                                GOVERNMENT_TYPE_LABELS[m.type] ?? m.type,
+                              portfolio: m.district,
+                              startDate: m.startDate,
+                            });
+                          }}
+                        >
+                          Information fausse
+                        </Button>
+                      ) : null}
                     </Group>
                   ) : (
                     <Button
@@ -248,6 +302,16 @@ export default function OfficialPage() {
           </Table.Tbody>
         </Table>
       </Paper>
+
+      <InformationFausseModal
+        target={fausse}
+        onClose={() => setFausse(null)}
+        onDone={async (_t, message) => {
+          setFausse(null);
+          setNotice(message);
+          await reload();
+        }}
+      />
 
       <Paper withBorder p="md">
         <Title order={4} mb="sm">
