@@ -5,6 +5,14 @@
  * Page statique sans données, prérendue au build. Contenu attendu par le RGAA :
  * état de conformité, contenus non accessibles, voies de recours (Défenseur des
  * droits). Référencée dans sitemap-static.xml.ts et le pied de page.
+ *
+ * Revue 2026-12-18 (#523) : les limites citées viennent du code
+ * (HemicycleChart.tsx, FranceDepartmentMap.tsx, packages/shorts). Pas de taux
+ * de conformité ni de méthode d'audit chiffrés : aucun rapport d'audit dans le
+ * dépôt. À refaire à chaque nouveau composant graphique. Les formes en plus de
+ * la couleur ne rendent pas l'hémicycle accessible au clavier : l'info-bulle
+ * reste à la souris. `tests/site-accessibility-page.test.js` vérifie des
+ * chaînes exactes.
  */
 import BaseLayout from '../layouts/BaseLayout.astro';
 ---
@@ -48,8 +56,31 @@ import BaseLayout from '../layouts/BaseLayout.astro';
         Graphiques SVG (hémicycle, cartes) avec <code>role="img"</code> et
         <code>aria-label</code>
       </li>
+      <li>
+        Hémicycles des scrutins&nbsp;: la position d'un vote se lit à la forme
+        du point (disque plein pour «&nbsp;pour&nbsp;», anneau pour
+        «&nbsp;contre&nbsp;», carré pour «&nbsp;abstention&nbsp;», petit point pour
+        «&nbsp;absent&nbsp;») en plus de la couleur, et une légende l'explique
+      </li>
+      <li>
+        Positions de vote écrites en toutes lettres (pour, contre, abstention,
+        absent) dans la liste des votes et dans le panorama par groupe
+      </li>
+      <li>
+        Recherche de l'accueil en liste de suggestions annoncée aux lecteurs
+        d'écran et utilisable au clavier&nbsp;; fenêtres et tiroirs avec
+        focus conservé, fermeture à la touche Échap et retour du focus
+      </li>
+      <li>
+        Vidéos courtes&nbsp;: sous-titres synchronisés avec la voix et
+        positions de vote codées par la forme et le motif, pas seulement par la
+        couleur
+      </li>
       <li>Icônes décoratives masquées aux lecteurs d'écran (<code>aria-hidden</code>)</li>
-      <li>Contrastes conformes en thème clair comme en thème sombre</li>
+      <li>
+        Couleurs de texte choisies pour un contraste suffisant en thème clair
+        comme en thème sombre, sans mesure systématique à ce jour
+      </li>
       <li>Site responsive et utilisable sur mobile</li>
     </ul>
 
@@ -57,8 +88,24 @@ import BaseLayout from '../layouts/BaseLayout.astro';
 
     <ul>
       <li>
-        Les données des graphiques SVG (hémicycle, cartes départementales) ne
-        sont pas disponibles sous forme de tableau alternatif
+        La carte des départements d'un scrutin indique le vote dominant par la
+        seule couleur, n'a pas de description propre et se manipule à la
+        souris&nbsp;: le détail par département n'est pas accessible au clavier
+        ni aux lecteurs d'écran
+      </li>
+      <li>
+        Dans l'hémicycle, le détail d'un vote n'apparaît qu'au survol de la
+        souris et l'image n'a qu'une description générale&nbsp;; les votes
+        individuels restent listés en texte sous le graphique
+      </li>
+      <li>
+        Sur les scrutins du Sénat, la disposition de la salle est indicative et
+        non officielle&nbsp;; les sièges sans vote sont dessinés en creux
+      </li>
+      <li>
+        Les vidéos courtes publiées sur YouTube n'ont ni transcription séparée
+        ni audiodescription&nbsp;; un résumé factuel du scrutin figure dans leur
+        description
       </li>
       <li>
         Le bandeau de consentement cookies (tarteaucitron) est un composant tiers
@@ -89,7 +136,7 @@ import BaseLayout from '../layouts/BaseLayout.astro';
     </p>
 
     <p class="text-sm text-slate-500 dark:text-slate-400">
-      Dernière mise à jour de cette déclaration : septembre 2026.
+      Dernière mise à jour de cette déclaration : décembre 2026.
     </p>
   </div>
 </BaseLayout>

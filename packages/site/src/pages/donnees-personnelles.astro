@@ -3,8 +3,16 @@
  * Politique de données personnelles (route /donnees-personnelles).
  *
  * Page statique sans données, prérendue au build : base légale (intérêt
- * légitime, art. 6.1.f RGPD), droits des personnes, contact rgpd@elupedia.fr.
+ * légitime, art. 6.1.f RGPD ; mission d'intérêt public, art. 6.1.e, pour la
+ * place des sénateurs, validée par Mathieu le 2026-12-18), droits des
+ * personnes, contact rgpd@elupedia.fr.
  * Le texte est vérifié par tests/site-gdpr-page.test.js (chaînes exactes).
+ *
+ * Revue 2026-12-18 (#523) : ne dit que ce qui est documenté. Volontairement
+ * absents, faute de décision de Mathieu : responsable du traitement, durée de
+ * conservation, base légale des photos (#482) et du RNE, lieu de naissance
+ * (JSON-LD `birthPlace`, #436), consentement à Vercel Analytics, Google Fonts
+ * et cdnjs. Les dates de naissance ne sont ni lues ni affichées (#436).
  */
 import BaseLayout from '../layouts/BaseLayout.astro';
 ---
@@ -17,10 +25,14 @@ import BaseLayout from '../layouts/BaseLayout.astro';
 
     <p>
       Élupedia publie exclusivement des données relatives à l'exercice de
-      mandats publics et de fonctions électives. Ces données sont issues exclusivement de
-      sources officielles ouvertes (Assemblée nationale, Sénat, Haute Autorité
-      pour la transparence de la vie publique, etc.) et sont rendues publiques
-      par obligation légale de transparence démocratique.
+      mandats publics et de fonctions électives. Ces données sont issues pour
+      l'essentiel de sources officielles ouvertes (Assemblée nationale, Sénat,
+      Parlement européen, Haute Autorité pour la transparence de la vie
+      publique, Répertoire national des élus, etc.) et sont rendues publiques
+      par obligation légale de transparence démocratique. Quelques sections
+      reposent sur des sources non institutionnelles (presse, vérification des
+      faits, demandes MaDaDa, liens extérieurs), signalées comme telles sur la
+      page <a href="/a-propos">À propos</a>.
     </p>
 
     <p>Les catégories de données concernées sont&nbsp;:</p>
@@ -32,8 +44,26 @@ import BaseLayout from '../layouts/BaseLayout.astro';
       <li>Activité parlementaire (votes, questions, amendements)&nbsp;;</li>
       <li>Déclarations d'intérêts publiées par la HATVP&nbsp;;</li>
       <li>Collaborateurs parlementaires (noms et périodes d'emploi)&nbsp;;</li>
-      <li>Coordonnées professionnelles publiques.</li>
+      <li>Coordonnées professionnelles publiques&nbsp;;</li>
+      <li>Résultats électoraux, comptes de campagne, parrainages de candidats à
+      l'élection présidentielle publiés par le Conseil constitutionnel et
+      décorations officielles&nbsp;;</li>
+      <li>Place du sénateur dans l'hémicycle, d'après le relevé publié par le
+      Sénat&nbsp;;</li>
+      <li>Mentions dans la presse, vérifications de faits et demandes d'accès aux
+      documents administratifs adressées à sa commune (titre, éditeur, lien vers
+      la source)&nbsp;;</li>
+      <li>Liens publics vers leurs sites et comptes sur les réseaux sociaux&nbsp;;</li>
+      <li>Les mêmes données dans les vidéos courtes publiées sur YouTube (nom,
+      groupe politique et, pour l'auteur d'un texte, sa photo).</li>
     </ul>
+
+    <p>
+      Les dates de naissance ne sont pas publiées sur le site&nbsp;: elles ne
+      sont affichées ni sur les fiches, ni dans leurs données structurées, ni
+      dans la chronologie. Elles peuvent figurer dans la base de données
+      d'Élupedia sans être publiées.
+    </p>
 
     <h2>Base légale du traitement</h2>
 
@@ -44,13 +74,20 @@ import BaseLayout from '../layouts/BaseLayout.astro';
       démocratique.
     </p>
 
+    <p>
+      La place d'un sénateur dans l'hémicycle, liée à l'exercice de son mandat,
+      est traitée dans le cadre d'une mission d'intérêt public (article 6.1.e
+      du RGPD).
+    </p>
+
     <h2>Personnes concernées</h2>
 
     <p>
       Les personnes dont les données sont publiées sur Élupedia sont
-      principalement des élus en exercice ou ayant exercé un mandat public,
-      ainsi que des collaborateurs parlementaires dont les noms sont publiés par
-      les institutions.
+      principalement des élus en exercice ou ayant exercé un mandat public
+      (élus nationaux, européens et locaux, membres du Gouvernement), des
+      candidats à des élections, ainsi que des collaborateurs parlementaires
+      dont les noms sont publiés par les institutions.
     </p>
 
     <h2>Vos droits</h2>
@@ -68,8 +105,10 @@ import BaseLayout from '../layouts/BaseLayout.astro';
       <li>
         <strong>Droit de rectification</strong>&nbsp;: demander la correction de
         données inexactes. Élupedia reflétant les sources officielles, la
-        rectification sera effectuée dès que la source d'origine sera mise à
-        jour.
+        rectification est en principe effectuée dès que la source d'origine
+        est mise à jour. Quand la source publie une information manifestement
+        fausse sur un mandat, Élupedia peut la corriger à la main et le
+        signale par une note corrective publique.
       </li>
       <li>
         <strong>Droit d'opposition</strong>&nbsp;: vous opposer au traitement de
@@ -118,6 +157,15 @@ import BaseLayout from '../layouts/BaseLayout.astro';
              >
         www.cnil.fr
       </a>.
+    </p>
+
+    <h2>Visiteurs du site</h2>
+
+    <p>
+      Le site est hébergé par Vercel Inc. (États-Unis) et utilise Vercel
+      Analytics pour mesurer son audience. Les polices (Google Fonts) et les
+      icônes (Font Awesome, servies par cdnjs) sont chargées depuis des serveurs
+      tiers, qui reçoivent à cette occasion l'adresse IP du visiteur.
     </p>
 
     <h2>Cookies et traceurs</h2>

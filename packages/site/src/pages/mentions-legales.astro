@@ -3,8 +3,15 @@
  * Mentions légales (route /mentions-legales).
  *
  * Page statique sans données, prérendue au build : éditeur, hébergeur (Vercel),
- * licences du code (AGPL-3.0) et des données (Licence Ouverte 2.0).
+ * licences du code (AGPL-3.0) et des données (tableau par source, d'après
+ * docs/DATA-LICENSES.md : toutes les sources ne sont pas en Licence Ouverte).
  * Le texte est vérifié par tests/site-legal-page.test.js (chaînes exactes).
+ *
+ * Revue 2026-12-18 (#523). À trancher par Mathieu : identité de l'éditeur et
+ * du directeur de publication (absente, LCEN art. 6) ; RNE et photos AN/Sénat
+ * listés « En cours de vérification » faute de licence documentée (#479, #480,
+ * #482) ; législatives lues sur le miroir S3 OVH, licence du miroir non
+ * documentée (non citée ici).
  */
 import BaseLayout from '../layouts/BaseLayout.astro';
 ---
@@ -35,19 +42,21 @@ import BaseLayout from '../layouts/BaseLayout.astro';
     <h2>Sources de données</h2>
 
     <p>
-      Élupedia utilise exclusivement des données publiques issues de portails
-      open data institutionnels. Toutes les sources sont publiées sous
-      <strong>Licence Ouverte 2.0 (Etalab)</strong>, qui autorise la
-      réutilisation libre, y compris commerciale, sous réserve de mention de la
-      source.
+      Élupedia utilise des données publiques issues de portails open data
+      institutionnels, et de quelques sources tierces signalées comme telles sur
+      la page <a href="/a-propos">À propos</a>. La plupart des jeux
+      institutionnels sont publiés sous <strong>Licence Ouverte 2.0
+      (Etalab)</strong>, qui autorise la réutilisation libre, y compris
+      commerciale, sous réserve de mention de la source. Les autres sources ont
+      leurs propres conditions, indiquées dans le tableau ci-dessous.
     </p>
 
     <h3>Assemblée nationale</h3>
 
     <ul>
-      <li>Identité et mandats des députés (AMO30)</li>
+      <li>Identité et mandats des députés (AMO30), dont les mandats de membres du Gouvernement</li>
       <li>Adresses et contacts des députés actifs (AMO10)</li>
-      <li>Questions écrites et questions au gouvernement</li>
+      <li>Scrutins, questions écrites et questions au gouvernement</li>
       <li>Collaborateurs parlementaires</li>
     </ul>
     <p>
@@ -57,7 +66,17 @@ import BaseLayout from '../layouts/BaseLayout.astro';
       — Licence Ouverte 2.0
     </p>
 
-    <h3>HATVP (prévue)</h3>
+    <h3>Sénat</h3>
+
+    <p>
+      Sénateurs, scrutins, groupes, collaborateurs, adresses et résultats
+      électoraux. Source :
+      <a href="https://data.senat.fr" target="_blank" rel="noopener noreferrer">
+        data.senat.fr</a>
+      — Licence Ouverte 2.0
+    </p>
+
+    <h3>HATVP</h3>
 
     <p>
       Déclarations d'intérêts des élus. Source :
@@ -66,13 +85,14 @@ import BaseLayout from '../layouts/BaseLayout.astro';
       — Licence Ouverte 2.0
     </p>
 
-    <h3>data.gouv.fr (prévue)</h3>
+    <h3>data.gouv.fr</h3>
 
     <p>
-      Résultats électoraux. Source :
+      Résultats des municipales et des sénatoriales (ministère de l'Intérieur), comptes de campagne
+      (CNCCFP) et parrainages présidentiels (Conseil constitutionnel). Source :
       <a href="https://www.data.gouv.fr" target="_blank" rel="noopener noreferrer">
         data.gouv.fr</a>
-      — Licence Ouverte 2.0
+      — Licence Ouverte 2.0 (Domaine public pour les parrainages)
     </p>
 
     <h2>Licence des données réutilisées</h2>
@@ -82,27 +102,110 @@ import BaseLayout from '../layouts/BaseLayout.astro';
         <tr>
           <th>Source</th>
           <th>Licence</th>
-          <th>Statut</th>
+          <th>Utilisation</th>
         </tr>
       </thead>
       <tbody>
         <tr>
           <td>Assemblée nationale</td>
           <td>Licence Ouverte 2.0</td>
-          <td>Active</td>
+          <td>Mandats, votes, questions, collaborateurs</td>
+        </tr>
+        <tr>
+          <td>Sénat</td>
+          <td>Licence Ouverte 2.0</td>
+          <td>Mandats, votes, questions, collaborateurs</td>
+        </tr>
+        <tr>
+          <td>Sénat (place des sénateurs, senat.fr)</td>
+          <td>Licence Ouverte (Etalab)</td>
+          <td>Place dans l'hémicycle</td>
         </tr>
         <tr>
           <td>HATVP</td>
           <td>Licence Ouverte 2.0</td>
-          <td>Prévue</td>
+          <td>Déclarations d'intérêts</td>
         </tr>
         <tr>
-          <td>data.gouv.fr</td>
+          <td>Parlement européen</td>
+          <td>CC BY 4.0</td>
+          <td>Eurodéputés français, votes, questions</td>
+        </tr>
+        <tr>
+          <td>data.gouv.fr (ministère de l'Intérieur)</td>
           <td>Licence Ouverte 2.0</td>
-          <td>Prévue</td>
+          <td>Résultats des municipales et des sénatoriales</td>
+        </tr>
+        <tr>
+          <td>CNCCFP</td>
+          <td>Licence Ouverte 2.0</td>
+          <td>Comptes de campagne</td>
+        </tr>
+        <tr>
+          <td>Conseil constitutionnel</td>
+          <td>Domaine public</td>
+          <td>Parrainages présidentiels</td>
+        </tr>
+        <tr>
+          <td>INSEE, API Adresse (Etalab)</td>
+          <td>Licence Ouverte 2.0</td>
+          <td>Populations communales, géocodage</td>
+        </tr>
+        <tr>
+          <td>Répertoire national des élus (data.gouv.fr)</td>
+          <td>En cours de vérification</td>
+          <td>Maires et conseillers locaux</td>
+        </tr>
+        <tr>
+          <td>Photos des élus (Assemblée nationale, Sénat)</td>
+          <td>En cours de vérification</td>
+          <td>Photos des fiches</td>
+        </tr>
+        <tr>
+          <td>Wikidata</td>
+          <td>CC0 (images de Wikimedia Commons&nbsp;: licence propre à chaque fichier)</td>
+          <td>Photos de maires, liens Wikipédia</td>
+        </tr>
+        <tr>
+          <td>OpenStreetMap</td>
+          <td>ODbL (données), CC BY-SA 2.0 (tuiles)</td>
+          <td>Cartes des adresses</td>
+        </tr>
+        <tr>
+          <td>Grande Chancellerie de la Légion d'honneur</td>
+          <td>Données publiques, sans licence ouverte formelle</td>
+          <td>Décorations</td>
+        </tr>
+        <tr>
+          <td>MaDada.fr, Google Fact Check Tools, Google Actualités</td>
+          <td>Sources tierces, conditions propres ; seuls les titres, métadonnées et liens sont repris</td>
+          <td>Demandes CADA, vérifications de faits, presse</td>
+        </tr>
+        <tr>
+          <td>Pages publiques des groupes parlementaires</td>
+          <td>Aucune licence ouverte affichée ; seuls les liens publics et le nom sont repris</td>
+          <td>Liens vers les réseaux sociaux</td>
+        </tr>
+        <tr>
+          <td>Bursae</td>
+          <td>Intégration oEmbed, aucune donnée stockée</td>
+          <td>Fiche budgétaire des communes</td>
+        </tr>
+        <tr>
+          <td>Font Awesome Free 6.7.2 (Fonticons, Inc.)</td>
+          <td>CC BY 4.0 (icônes)</td>
+          <td>Icônes du site</td>
         </tr>
       </tbody>
     </table>
+
+    <p>
+      Le détail par source (jeux de données, obligations d'attribution) est
+      tenu dans le fichier
+      <a href="https://github.com/MathRobin/elupedia/blob/main/docs/DATA-LICENSES.md" target="_blank" rel="noopener noreferrer">
+        docs/DATA-LICENSES.md</a>
+      du dépôt.
+    </p>
 
     <h2>Licence du code source</h2>
 

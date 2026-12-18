@@ -9,6 +9,10 @@
  * donc choisi dans la base au moment du rendu : le premier député en exercice
  * par ordre alphabétique qui a un slug et une photo. Résultat mémorisé pour la
  * durée de vie de l'instance serveur.
+ *
+ * `mandateLine` est le libellé de mandat construit comme `api/oembed.ts`
+ * (« Député », puis circonscription et département quand ils existent) : les
+ * pages de doc ne doivent citer aucun nom d'élu en dur (#523).
  */
 import { officials, mandates } from '@elupedia/shared';
 import { eq, and, isNull, isNotNull } from 'drizzle-orm';
@@ -17,12 +21,15 @@ import { getDb } from './db.js';
 export interface DocExample {
   slug: string;
   fullName: string;
+  /** « Député — 4e circonscription — Département » : mandat, circonscription, département. */
+  mandateLine: string;
 }
 
 /** Utilisé si la base est injoignable ou vide : la doc reste lisible, l'exemple est juste fictif. */
 const FALLBACK: DocExample = {
   slug: 'exemple',
   fullName: 'Nom de l’élu',
+  mandateLine: 'Député',
 };
 
 let cached: DocExample | null = null;
@@ -37,6 +44,8 @@ export async function getDocExample(): Promise<DocExample> {
         slug: officials.slug,
         firstName: officials.firstName,
         lastName: officials.lastName,
+        district: mandates.district,
+        department: mandates.department,
       })
       .from(officials)
       .innerJoin(mandates, eq(mandates.officialId, officials.id))
@@ -56,9 +65,11 @@ export async function getDocExample(): Promise<DocExample> {
 
     if (!row?.slug) return FALLBACK;
 
+    const location = [row.district, row.department].filter(Boolean).join(' — ');
     cached = {
       slug: row.slug,
       fullName: `${row.firstName} ${row.lastName}`,
+      mandateLine: location ? `Député — ${location}` : 'Député',
     };
     return cached;
   } catch {

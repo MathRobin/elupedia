@@ -4,8 +4,15 @@
  *
  * Page statique prérendue au build. Les entrées sont déclarées en dur dans ce
  * fichier (pas de base de données) : ajouter une entrée = ajouter un objet au
- * tableau `changelog`. Chaque entrée porte un tag qui pilote la couleur du
- * badge via `tagConfig`.
+ * tableau `changelog`. Chaque entrée porte un tag qui pilote le libellé et la
+ * couleur du badge via `tagConfig` (le libellé porte l'information, la couleur
+ * est décorative).
+ *
+ * Règle de rédaction : une entrée publique par évolution visible, en langage
+ * clair, sans jugement sur un élu et sans annoncer ce qui n'est pas en ligne.
+ * Dernière mise à jour : 2026-12-18 (#523). Non annoncé volontairement :
+ * propositions et votes par thème de la présidentielle (revue M23T7 non close),
+ * votes historiques AN 14-16 et PE 8-9 (exécution en production non confirmée).
  */
 import BaseLayout from '../layouts/BaseLayout.astro';
 
@@ -22,6 +29,186 @@ interface ChangelogEntry {
 // Journal maintenu à la main, dans l'ordre d'écriture : le regroupement par
 // date et le tri anti-chronologique sont recalculés plus bas.
 const changelog: ChangelogEntry[] = [
+  {
+    date: '2026-12-18',
+    title: 'Hémicycle du Sénat, place par place',
+    description: "Sur les scrutins du Sénat, chaque vote est dessiné sur la place du sénateur, dans une salle de 348 sièges. La disposition est indicative : elle n'est pas officielle, et la place de chaque sénateur vient du relevé publié par le Sénat, sans vérification contre un plan officiel. Un vote dont la place est inconnue est compté à part, et les sièges sans vote sont dessinés en creux.",
+    tag: 'feature',
+  },
+  {
+    date: '2026-12-18',
+    title: 'Gouvernement : Premier ministre en tête, mandats corrigés listés',
+    description: "La page Gouvernement place le Premier ministre en premier, puis les autres portefeuilles par ordre alphabétique. La note de bas de page liste les mandats corrigés à la main : nom de l'élu, mandat tel que publié par la source et correction.",
+    tag: 'feature',
+  },
+  {
+    date: '2026-12-16',
+    title: 'Annuaire : une carte par élu',
+    description: "La liste des élus affiche une carte par personne, même quand un élu cumule plusieurs mandats.",
+    tag: 'feature',
+  },
+  {
+    date: '2026-12-16',
+    title: 'Notes correctives sur les données corrigées à la main',
+    description: "Quand une source officielle publie une information fausse ou incomplète sur un mandat, la correction est décidée à la main. Une note corrective l'indique sur la fiche de l'élu et sur la page Gouvernement, avec le jeu de données concerné et sa date de récupération. Un mandat reconnu faux n'est plus affiché sur le site ni dans les API.",
+    tag: 'data',
+  },
+  {
+    date: '2026-12-16',
+    title: 'Glossaire des statuts de financement de campagne',
+    description: "Une fiche du glossaire donne la signification de chaque code de décision de la CNCCFP sur un compte de campagne : approbation, réformation, rejet, dépôt hors délai, absence de dépôt, modulation ou réduction du remboursement.",
+    tag: 'feature',
+  },
+  {
+    date: '2026-12-16',
+    title: 'Vidéos : revue automatique et publication toutes les 4 heures',
+    description: "Les brouillons de vidéos courtes passent des contrôles automatiques (faits, chiffres, vocabulaire, fichiers) avant approbation. Les vidéos approuvées sont publiées sur la chaîne YouTube d'Élupedia toutes les 4 heures, et un lien vers la chaîne figure dans le pied de page.",
+    tag: 'infra',
+  },
+  {
+    date: '2026-12-16',
+    title: 'Liens TikTok, YouTube et Instagram en cartes',
+    description: "Sur la fiche d'un élu, les liens vers TikTok, YouTube et Instagram s'affichent en cartes, comme les autres liens extérieurs.",
+    tag: 'feature',
+  },
+  {
+    date: '2026-12-15',
+    title: 'Page Gouvernement',
+    description: "Nouvelle page listant les membres du Gouvernement dont le mandat est en cours, regroupés par portefeuille, avec leur photo et un lien vers leur fiche. Les mandats gouvernementaux viennent de l'open data de l'Assemblée nationale.",
+    tag: 'feature',
+  },
+  {
+    date: '2026-12-15',
+    title: 'Glossaire des organes parlementaires',
+    description: "Des fiches du glossaire définissent les commissions permanentes, spéciales et d'enquête, les missions d'information, les groupes d'études et d'amitié et les délégations.",
+    tag: 'feature',
+  },
+  {
+    date: '2026-12-09',
+    title: 'Dates de naissance masquées',
+    description: "Les dates de naissance ne sont plus affichées sur les fiches d'élus, ni dans leurs données structurées, ni dans la chronologie.",
+    tag: 'feature',
+  },
+  {
+    date: '2026-12-08',
+    title: 'Présidentielle 2027 : photos des candidats',
+    description: "La page Présidentielle 2027 affiche la photo de la fiche Élupedia des candidats qui en ont une, et un emplacement neutre pour les autres.",
+    tag: 'feature',
+  },
+  {
+    date: '2026-12-06',
+    title: 'Liens Wikipédia et LinkedIn en cartes',
+    description: "Le lien vers la fiche Wikipédia d'un élu s'affiche en carte avec le logo de Wikipédia, comme le lien LinkedIn depuis le 4 décembre.",
+    tag: 'feature',
+  },
+  {
+    date: '2026-12-03',
+    title: 'Européennes 2024 : résultats rattachés aux têtes de liste',
+    description: "Les résultats des élections européennes de 2024 sont rattachés aux fiches des têtes de liste.",
+    tag: 'data',
+  },
+  {
+    date: '2026-11-29',
+    title: 'Missions d’information et commissions d’enquête',
+    description: "Les missions d'information et les commissions d'enquête de l'Assemblée nationale et du Sénat ont désormais leur propre type, et la fiche d'un élu indique son rôle au sein de chaque organe, tel que publié par la source.",
+    tag: 'feature',
+  },
+  {
+    date: '2026-11-10',
+    title: 'Vidéos : déclaration de contenu synthétique',
+    description: "Les vidéos courtes sont publiées sur YouTube avec la mention de leur fabrication (script écrit avec l'intelligence artificielle, voix de synthèse ou enregistrée) dans la description et dans la déclaration de contenu synthétique de la plateforme.",
+    tag: 'feature',
+  },
+  {
+    date: '2026-10-15',
+    title: 'Conseillers communautaires',
+    description: "Ajout des conseillers communautaires (EPCI) depuis le Répertoire national des élus.",
+    tag: 'data',
+  },
+  {
+    date: '2026-10-14',
+    title: 'Présidentielle 2027 sur la page d’accueil',
+    description: "L'encart de la page d'accueil renvoie vers la page Présidentielle 2027 : calendrier, règles des 500 parrainages et candidatures déclarées. Les candidatures déclarées ne sont pas des données officielles.",
+    tag: 'feature',
+  },
+  {
+    date: '2026-10-12',
+    title: 'Vidéos courtes sur les scrutins',
+    description: "Élupedia publie sur YouTube de courtes vidéos verticales présentant un scrutin récent de l'Assemblée nationale ou du Sénat : résultat, position de chaque groupe, hémicycle. Le script est rédigé avec l'API Claude et contrôlé mécaniquement (chiffres, vocabulaire), la voix est synthétique ou enregistrée.",
+    tag: 'feature',
+  },
+  {
+    date: '2026-09-29',
+    title: 'Questions des eurodéputés et résultats des sénatoriales 2026',
+    description: "Ajout des questions parlementaires européennes des eurodéputés français sur leurs fiches. Après le scrutin, les résultats des sénatoriales 2026 sont ajoutés avec les nouvelles fiches et mandats.",
+    tag: 'data',
+  },
+  {
+    date: '2026-09-26',
+    title: 'Conseillers départementaux, régionaux et d’arrondissement',
+    description: "Ajout des conseillers départementaux, régionaux et d'arrondissement (Paris, Lyon, Marseille) et des membres des assemblées à statut particulier, depuis le Répertoire national des élus.",
+    tag: 'data',
+  },
+  {
+    date: '2026-09-23',
+    title: 'Section Élections : sénatoriales 2026',
+    description: "Nouvelle section Élections avec le panorama des candidats d'une élection, dont les sénatoriales 2026, et une barre latérale de filtres.",
+    tag: 'feature',
+  },
+  {
+    date: '2026-09-21',
+    title: 'Date de dernière actualisation',
+    description: "Les sections presse et vérification des faits indiquent la date et l'heure de leur dernière actualisation.",
+    tag: 'feature',
+  },
+  {
+    date: '2026-09-19',
+    title: 'Glossaire électoral',
+    description: "Un glossaire avec index recherchable explique des mécanismes électoraux peu connus : panachage, prime majoritaire, triangulaires, communes nouvelles, secteurs de Paris, Lyon et Marseille.",
+    tag: 'feature',
+  },
+  {
+    date: '2026-09-19',
+    title: 'Eurodéputés',
+    description: "Ajout des eurodéputés français : fiche, mandat, photo officielle, lien vers la fiche du Parlement européen, votes en plénière et filtre dans l'annuaire. Les scrutins européens n'ont que la délégation française : l'affichage le précise.",
+    tag: 'data',
+  },
+  {
+    date: '2026-09-15',
+    title: 'Déclaration d’accessibilité',
+    description: "Publication de la déclaration d'accessibilité, liée depuis le pied de page.",
+    tag: 'feature',
+  },
+  {
+    date: '2026-09-15',
+    title: 'Fiche budgétaire des communes',
+    description: "La fiche d'un maire affiche la fiche budgétaire de sa commune, fournie par Bursae. Elle est servie par Bursae, qui en reste l'éditeur.",
+    tag: 'feature',
+  },
+  {
+    date: '2026-09-14',
+    title: 'Pages des commissions',
+    description: "Chaque commission, délégation, groupe d'études ou groupe d'amitié a sa page, avec ses membres et un lien vers sa fiche à l'Assemblée nationale.",
+    tag: 'feature',
+  },
+  {
+    date: '2026-09-11',
+    title: 'Intégrer Élupedia : oEmbed, images Open Graph et API Commune',
+    description: "Un lien Élupedia collé dans un CMS devient une carte riche (oEmbed), les fiches et scrutins ont une image de partage, et l'API Commune renvoie les élus d'une commune à partir de son code INSEE. Le guide est sur la page Intégrer et la documentation.",
+    tag: 'feature',
+  },
+  {
+    date: '2026-09-10',
+    title: 'Lien Wikipédia et filtre des éditeurs de presse',
+    description: "Les fiches affichent un lien vers la page Wikipédia de l'élu quand elle existe. La section presse se filtre par éditeur et des infobulles expliquent les sections de la fiche.",
+    tag: 'feature',
+  },
+  {
+    date: '2026-09-08',
+    title: 'Détail des demandes MaDaDa',
+    description: "Un tiroir sur la fiche d'un maire détaille chaque demande CADA envoyée à sa commune. Les sources MaDaDa et Google Fact Check sont décrites sur la page À propos.",
+    tag: 'feature',
+  },
   {
     date: '2026-09-07',
     title: 'Transparence communale (MaDada.fr)',
