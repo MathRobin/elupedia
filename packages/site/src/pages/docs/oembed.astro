@@ -3,8 +3,9 @@
  * `/docs/oembed` : documentation de `GET /api/oembed` (`pages/api/oembed.ts`).
  * L'URL d'exemple pointe vers un élu réel choisi en base (`getDocExample`)
  * pour que la commande curl affichée fonctionne ; le corps de réponse
- * d'exemple reste en partie figé (titre, nom) et peut ne pas correspondre à
- * cet élu.
+ * d'exemple en reprend le nom, le mandat et le slug (plus aucun nom d'élu en
+ * dur, #523). Les valeurs de `width`, `height` et des vignettes suivent
+ * `api/oembed.ts`.
  */
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import { getDocExample } from '../../lib/doc-examples.js';
@@ -73,17 +74,23 @@ const encodedExample = encodeURIComponent(
     <pre><code>{`{
   "type": "rich",
   "version": "1.0",
-  "title": "Manuel Bompard — Député — 4e circ. Bouches-du-Rhône",
-  "author_name": "Manuel Bompard",
+  "title": "${example.fullName} — ${example.mandateLine}",
+  "author_name": "${example.fullName}",
   "provider_name": "Elupedia",
   "provider_url": "https://www.elupedia.fr",
-  "thumbnail_url": "https://www.elupedia.fr/api/og/official/{example.slug}.png",
+  "thumbnail_url": "https://www.elupedia.fr/api/og/official/${example.slug}.png",
   "thumbnail_width": 1200,
   "thumbnail_height": 630,
-  "html": "<iframe src=\\"https://www.elupedia.fr/elus/{example.slug}/embed\\" width=\\"500\\" height=\\"140\\" frameborder=\\"0\\" style=\\"border:0;border-radius:12px;overflow:hidden\\" scrolling=\\"no\\"></iframe>",
+  "html": "<iframe src=\\"https://www.elupedia.fr/elus/${example.slug}/embed\\" width=\\"500\\" height=\\"140\\" frameborder=\\"0\\" style=\\"border:0;border-radius:12px;overflow:hidden\\" scrolling=\\"no\\"></iframe>",
   "width": 500,
   "height": 140
 }`}</code></pre>
+
+    <h3>Anciens permaliens</h3>
+
+    <p>
+      Une fiche dont le slug a changé reste interrogeable avec son ancien slug&nbsp;: l'endpoint répond directement avec la fiche courante (200, sans redirection), et les URL produites (<code>thumbnail_url</code>, <code>html</code>) portent le slug actuel.
+    </p>
 
     <h2>Découverte automatique</h2>
 
@@ -127,7 +134,7 @@ const encodedExample = encodeURIComponent(
         </tr>
         <tr>
           <td><code>404</code></td>
-          <td>URL non supportée ou ressource introuvable</td>
+          <td>URL non supportée, ressource introuvable, identifiant de scrutin invalide, ou fiche d'élu dont tous les mandats sont reconnus faux ; le corps est du texte brut</td>
         </tr>
         <tr>
           <td><code>501</code></td>

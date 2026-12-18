@@ -5,7 +5,11 @@
  * Page prérendue au build. Documente les trois mécanismes d'intégration d'une
  * fiche d'élu : iframe /elus/[slug]/embed, oEmbed (/api/oembed) et balises
  * Open Graph / Twitter Card. Les exemples sont construits autour d'un élu réel
- * choisi en base par getDocExample() au moment du build.
+ * choisi en base par getDocExample() au moment du build : aucun nom d'élu n'est
+ * écrit en dur (nom, mandat, circonscription viennent de `example`).
+ *
+ * Revue 2026-12-18 (#523) : l'exemple nominatif écrit en dur est retiré ;
+ * la licence des données n'est plus dite uniforme (voir /mentions-legales).
  */
 import BaseLayout from '../layouts/BaseLayout.astro';
 import { getDocExample } from '../lib/doc-examples.js';
@@ -58,7 +62,7 @@ const oembedEndpoint = `https://www.elupedia.fr/api/oembed?url=${encodedUrl}&for
           height="140"
           style="border:0;border-radius:12px;overflow:hidden;max-width:100%"
           loading="lazy"
-          title="Carte riche oEmbed — Manuel Bompard"
+          title={`Carte riche oEmbed — ${example.fullName}`}
         ></iframe>
       </div>
     </div>
@@ -75,14 +79,14 @@ const oembedEndpoint = `https://www.elupedia.fr/api/oembed?url=${encodedUrl}&for
         <div class="rounded-lg border border-slate-200 bg-white overflow-hidden max-w-sm dark:border-slate-600 dark:bg-slate-900">
           <img
             src={`/api/og/official/${example.slug}.png`}
-            alt="Aperçu Open Graph pour Manuel Bompard"
+            alt={`Aperçu Open Graph pour ${example.fullName}`}
             class="w-full"
             loading="lazy"
           />
           <div class="px-3 py-2">
             <p class="text-xs text-slate-400 dark:text-slate-500">elupedia.fr</p>
-            <p class="text-sm font-semibold text-slate-900 dark:text-white">Manuel Bompard — Elupedia</p>
-            <p class="text-xs text-slate-500 dark:text-slate-400 line-clamp-2">Député — 4e circ. Bouches-du-Rhône</p>
+            <p class="text-sm font-semibold text-slate-900 dark:text-white">{example.fullName} — Elupedia</p>
+            <p class="text-xs text-slate-500 dark:text-slate-400 line-clamp-2">{example.mandateLine}</p>
           </div>
         </div>
       </div>
@@ -104,7 +108,7 @@ const oembedEndpoint = `https://www.elupedia.fr/api/oembed?url=${encodedUrl}&for
 ></iframe>`}</code></pre>
 
     <p>
-      Remplacez <code>{'{slug}'}</code> par le slug de l'élu souhaité, tel qu'il apparaît dans l'URL de sa fiche.
+      Remplacez <code>{'{slug}'}</code> par le slug de l'élu souhaité, tel qu'il apparaît dans l'URL de sa fiche. Un ancien slug est redirigé (301) vers l'adresse courante&nbsp;: préférez le slug actuel.
     </p>
 
     <h2>4. Appel direct à l'API oEmbed</h2>
@@ -122,7 +126,7 @@ const oembedEndpoint = `https://www.elupedia.fr/api/oembed?url=${encodedUrl}&for
     <h2>Licence & attribution</h2>
 
     <p>
-      Les données d'Élupedia sont issues de sources ouvertes (Assemblée nationale, Sénat, HATVP, data.gouv.fr) et publiées sous <strong>Licence Ouverte 2.0</strong>. Le code source est sous licence AGPL-3.0.
+      Les données d'Élupedia sont issues de sources ouvertes (Assemblée nationale, Sénat, HATVP, Parlement européen, data.gouv.fr…), chacune avec sa licence&nbsp;: la plupart sont sous <strong>Licence Ouverte 2.0</strong>, pas toutes. Le détail par source est sur la page <a href="/mentions-legales">Mentions légales</a>. Le code source est sous licence AGPL-3.0.
     </p>
 
     <p>
