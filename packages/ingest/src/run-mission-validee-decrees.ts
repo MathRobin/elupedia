@@ -5,12 +5,15 @@
  * Modes (`DecreeRunOptions.mode`, choisi par `parseDecreeMode`) :
  * - `dry-run` (défaut) : lit l'état, classe chaque entrée, n'écrit rien ;
  * - `apply` : refuse si une entrée est `unexpected` (rien n'est écrit, pas de
- *   sauvegarde), sinon sauvegarde l'état des entrées `pending` dans un JSON
- *   (avant la première écriture), puis écrit chacune via
- *   `applyMissionValideeDecree`. Un échec arrête le run : les entrées déjà
- *   écrites sont `done` au run suivant ;
+ *   sauvegarde), sinon écrit la sauvegarde des pré-états des entrées `pending`
+ *   (`writeBackupNew` : refuse d'écraser un fichier existant), puis écrit chacune
+ *   via `applyMissionValideeDecree`. Un échec arrête le run : la sauvegarde
+ *   reste, les entrées déjà écrites sont `done` au run suivant ;
  * - `restore` : rétablit l'état d'une sauvegarde. Refusé si une entrée de la
  *   sauvegarde n'est pas `done` (rien n'est écrit).
+ *
+ * Après chaque mode, le compte des lignes `information_fausse` sans `source_url`
+ * sur toute la table est lu et journalisé (attendu : 0 après apply).
  *
  * Idempotence : un second `apply` sur 10 entrées `done` ne fait rien et sort en
  * succès. Un état mixte (ni `pending` ni `done`) bloque l'écriture.
@@ -20,8 +23,14 @@
  * instruction SQL par entrée. `mandates.start_date` n'est jamais écrite.
  *
  * Appelé par main-mission-validee-decrees.ts. La base est passée en paramètre ;
- * la lecture d'état, les écritures et la sauvegarde sont injectables (`deps`)
- * pour les tests.
+ * la lecture d'état, les écritures, la sauvegarde et le contrôle sont
+ * injectables (`deps`) pour les tests.
+ *
+ * Pièges :
+ * - Ne jamais écraser une sauvegarde : une reprise le même jour, avec le
+ *   fichier par défaut, doit passer `--backup <autre fichier>`.
+ * - Les sauvegardes contiennent des ids de mandats et d'élus : elles sont
+ *   gitignorées (`mission-validee-decrees-backup*.json`).
  */
 import { readFile, writeFile } from 'node:fs/promises';
 import type { NeonHttpDatabase } from 'drizzle-orm/neon-http';
@@ -30,6 +39,7 @@ import { logger } from './logger.js';
 import {
   applyMissionValideeDecree,
   classifyDecree,
+  countUnsourcedInformationFausse,
   loadDecreeStates,
   MISSION_VALIDEE_DECREES,
   restoreMissionValideeDecree,
@@ -42,7 +52,7 @@ export type DecreeRunMode = 'dry-run' | 'apply' | 'restore';
 
 export interface DecreeRunOptions {
   mode: DecreeRunMode;
-  /** Fichier de sauvegarde écrit avant `apply`. */
+  /** Fichier de sauvegarde écrit avant `apply`. Ne doit pas exister. */
   backupPath?: string;
   /** Fichier de sauvegarde lu avec `restore`. */
   restorePath?: string;
@@ -58,6 +68,8 @@ export interface DecreeRunReport {
   plan: DecreePlanLine[];
   applied: number;
   restored: number;
+  /** Lignes `information_fausse` sans source_url sur toute la table, après le run. */
+  unsourcedInformationFausse?: number;
 }
 
 /** Points d'entrée remplaçables (tests). Par défaut : base et fichiers réels. */
@@ -75,6 +87,7 @@ export interface DecreeRunDeps {
   ) => Promise<void>;
   writeBackup?: (path: string, states: DecreeState[]) => Promise<void>;
   readBackup?: (path: string) => Promise<DecreeState[]>;
+  countUnsourced?: () => Promise<number>;
 }
 
 /** Indicateurs CLI bruts, tels que lus par `parseArgs`. */
@@ -111,8 +124,31 @@ export function parseDecreeMode(flags: DecreeFlags): DecreeRunMode {
   return 'dry-run';
 }
 
-const defaultWriteBackup = (path: string, states: DecreeState[]) =>
-  writeFile(path, JSON.stringify(states, null, 2), 'utf-8');
+/**
+ * Écrit la sauvegarde des pré-états sans jamais écraser un fichier existant
+ * (flag `wx`). Une reprise qui réutilise le même chemin échoue avant toute
+ * écriture : la sauvegarde du premier run, qui contient les pré-états de toutes
+ * les entrées, reste intacte.
+ */
+export async function writeBackupNew(
+  path: string,
+  states: DecreeState[],
+): Promise<void> {
+  try {
+    await writeFile(path, JSON.stringify(states, null, 2), {
+      encoding: 'utf-8',
+      flag: 'wx',
+    });
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'EEXIST') {
+      throw new Error(
+        `sauvegarde déjà présente : ${path}. Elle n'est pas écrasée (elle contient les pré-états d'un run précédent). Relancer avec --backup <autre fichier>, ou restaurer d'abord avec --restore.`,
+        { cause: error },
+      );
+    }
+    throw error;
+  }
+}
 
 const defaultReadBackup = async (path: string): Promise<DecreeState[]> =>
   JSON.parse(await readFile(path, 'utf-8')) as DecreeState[];
@@ -153,17 +189,34 @@ function logPlan(plan: DecreePlanLine[], apply: boolean): void {
 }
 
 /**
- * Exécute le mode demandé. Lève une erreur (rien d'écrit) si une entrée est
- * dans un état inattendu, si la sauvegarde ne peut pas être écrite, ou si un
- * `restore` vise une entrée qui n'est pas requalifiée.
+ * Exécute le mode demandé, puis lit le contrôle global
+ * (`information_fausse` sans `source_url`). Lève une erreur si une entrée est
+ * dans un état inattendu, si la sauvegarde existe déjà ou ne peut pas être
+ * écrite, si un `restore` vise une entrée non requalifiée, ou si une écriture
+ * échoue (la sauvegarde reste en place).
  */
 export async function runMissionValideeDecrees(
   db: NeonHttpDatabase | null,
   options: DecreeRunOptions,
   deps: DecreeRunDeps = {},
 ): Promise<DecreeRunReport> {
+  const report = await executeMode(db, options, deps);
+  const unsourced = deps.countUnsourced
+    ? await deps.countUnsourced()
+    : await countUnsourcedInformationFausse(db!);
+  logger.info(
+    `Contrôle : ${unsourced} ligne(s) information_fausse sans source_url sur la table (attendu : 0 après apply)`,
+  );
+  return { ...report, unsourcedInformationFausse: unsourced };
+}
+
+async function executeMode(
+  db: NeonHttpDatabase | null,
+  options: DecreeRunOptions,
+  deps: DecreeRunDeps,
+): Promise<DecreeRunReport> {
   const now = options.now ?? new Date();
-  const writeBackup = deps.writeBackup ?? defaultWriteBackup;
+  const writeBackup = deps.writeBackup ?? writeBackupNew;
   const readBackup = deps.readBackup ?? defaultReadBackup;
   const applyDecree =
     deps.applyDecree ??
@@ -241,7 +294,7 @@ export async function runMissionValideeDecrees(
 
   if (!options.backupPath)
     throw new Error('--apply exige un fichier de sauvegarde');
-  // Sauvegarde écrite avant la première modification.
+  // Sauvegarde écrite avant la première modification. Échoue si le fichier existe.
   await writeBackup(
     options.backupPath,
     pending.map((p) => states.get(p.entry.correctionId)!),

@@ -29,3 +29,6 @@ docs/livre-guide/build/out/
 # Généré par Next.js à chaque dev/build, contenu différent selon la commande (même choix que create-next-app)
 packages/admin/next-env.d.ts
 packages/ingest/.mission-requalification-journal*.json
+# Sauvegardes #535 : ids de mandats et d'élus, ne jamais committer
+packages/ingest/mission-validee-decrees-backup*.json
+mission-validee-decrees-backup*.json

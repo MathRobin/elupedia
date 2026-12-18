@@ -1,6 +1,12 @@
+/**
+ * Tests unitaires de `upsert/mission-validee-decrees.ts` (#535) : table des 10
+ * décrets, URL, classification (pending, done, unexpected, collision), builders
+ * de SET, message d'erreur de la garde SQL. Aucune base.
+ */
 import { describe, it, expect } from 'vitest';
 import {
   buildMissionValideeUpdate,
+  explainPairedUpdateError,
   buildRestoreUpdate,
   classifyDecree,
   decreeUrl,
@@ -207,6 +213,38 @@ describe('traceNote', () => {
   });
 });
 
+describe('explainPairedUpdateError', () => {
+  const cid = 'c-1';
+  const mid = 'm-1';
+
+  it('traduit la division par zéro de la garde (cause incluse) en message clair', () => {
+    const cause = new Error('division by zero');
+    const wrapped = Object.assign(new Error('Failed query: update ...'), {
+      cause,
+    });
+    const err = explainPairedUpdateError(wrapped, cid, mid);
+    expect(err.message).toMatch(/ne correspond plus à l'état attendu/);
+    expect(err.message).toContain(cid);
+    expect(err.message).toMatch(/rien n'est écrit/);
+  });
+
+  it('traduit une violation de la clé unique en collision', () => {
+    const err = explainPairedUpdateError(
+      new Error(
+        'duplicate key value violates unique constraint "mandates_official_type_start_idx"',
+      ),
+      cid,
+      mid,
+    );
+    expect(err.message).toMatch(/^collision/);
+  });
+
+  it('renvoie les autres erreurs telles quelles', () => {
+    const original = new Error('connexion perdue');
+    expect(explainPairedUpdateError(original, cid, mid)).toBe(original);
+  });
+});
+
 describe('builders', () => {
   const now = new Date('2026-12-18T10:00:00.000Z');
 
@@ -220,9 +258,17 @@ describe('builders', () => {
       erroneous: false,
       updatedAt: now,
     });
-    expect(u).not.toHaveProperty('correction.previousType');
-    expect(u).not.toHaveProperty('correction.decidedBy');
-    expect(u).not.toHaveProperty('mandate.startDate');
+    // SET exact : ni previous_type, ni decided_by, ni start_date ne sont écrits.
+    expect(u.correction).toEqual({
+      decision: 'mission_validee',
+      sourceUrl: decreeUrl(entry.jorfId),
+      note: expect.stringContaining('Note initiale.'),
+    });
+    expect(u.mandate).toEqual({
+      type: 'charge_de_mission',
+      erroneous: false,
+      updatedAt: now,
+    });
   });
 
   it('buildRestoreUpdate rétablit exactement l’état sauvegardé', () => {

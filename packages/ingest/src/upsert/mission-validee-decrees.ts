@@ -43,7 +43,7 @@
  * - Les 10 contrôles d'identité (an_id, début) échouent avant toute écriture si la
  *   base de la cible ne correspond pas à la table (autre base, autre date).
  */
-import { eq, inArray, sql } from 'drizzle-orm';
+import { and, eq, inArray, isNull, sql } from 'drizzle-orm';
 import type { NeonHttpDatabase } from 'drizzle-orm/neon-http';
 import { mandateCorrections, mandates, officials } from '@elupedia/shared';
 
@@ -363,26 +363,93 @@ async function runPairedUpdate(
     now: Date;
   },
 ): Promise<void> {
-  await db.execute(sql`
-    with c as (
-      update mandate_corrections
-      set decision = ${args.correctionSet.decision},
-          source_url = ${args.correctionSet.sourceUrl},
-          note = ${args.correctionSet.note}
-      where id = ${args.correctionId} and ${args.correctionGuard}
-      returning mandate_id
-    ), m as (
-      update mandates
-      set type = ${args.mandateSet.type},
-          erroneous = ${args.mandateSet.erroneous},
-          updated_at = ${args.mandateSet.updatedAt.toISOString()}
-      where id = ${args.mandateId}
-        and id in (select mandate_id from c)
-        and ${args.mandateGuard}
-      returning id
-    )
-    select 1 / (case when (select count(*) from c) = 1 and (select count(*) from m) = 1 then 1 else 0 end) as ok
-  `);
+  try {
+    await db.execute(sql`
+      with c as (
+        update mandate_corrections
+        set decision = ${args.correctionSet.decision},
+            source_url = ${args.correctionSet.sourceUrl},
+            note = ${args.correctionSet.note}
+        where id = ${args.correctionId} and ${args.correctionGuard}
+        returning mandate_id
+      ), m as (
+        update mandates
+        set type = ${args.mandateSet.type},
+            erroneous = ${args.mandateSet.erroneous},
+            updated_at = ${args.mandateSet.updatedAt.toISOString()}
+        where id = ${args.mandateId}
+          and id in (select mandate_id from c)
+          and ${args.mandateGuard}
+        returning id
+      )
+      select 1 / (case when (select count(*) from c) = 1 and (select count(*) from m) = 1 then 1 else 0 end) as ok
+    `);
+  } catch (error) {
+    throw explainPairedUpdateError(error, args.correctionId, args.mandateId);
+  }
+}
+
+/** Texte d'une erreur, causes incluses (drizzle enveloppe l'erreur Postgres). */
+function errorText(error: unknown): string {
+  const parts: string[] = [];
+  let current: unknown = error;
+  for (let depth = 0; depth < 5 && current; depth++) {
+    if (current instanceof Error) {
+      parts.push(current.message);
+      current = (current as { cause?: unknown }).cause;
+    } else {
+      parts.push(String(current));
+      break;
+    }
+  }
+  return parts.join(' | ');
+}
+
+/**
+ * Traduit l'erreur d'une écriture de requalification en message clair. La
+ * division par zéro vient de la garde de `runPairedUpdate` (ligne absente ou
+ * changée depuis la lecture) ; la clé unique vient d'une collision de mandat.
+ * Toute autre erreur est renvoyée telle quelle. L'instruction est annulée dans
+ * tous les cas.
+ */
+export function explainPairedUpdateError(
+  error: unknown,
+  correctionId: string,
+  mandateId: string,
+): Error {
+  const text = errorText(error);
+  if (/division by zero/i.test(text)) {
+    return new Error(
+      `garde : la correction ${correctionId} ou le mandat ${mandateId} ne correspond plus à l'état attendu (ligne absente, modifiée depuis la lecture, ou plusieurs lignes). Instruction annulée, rien n'est écrit pour cette entrée.`,
+    );
+  }
+  if (/mandates_official_type_start_idx|duplicate key/i.test(text)) {
+    return new Error(
+      `collision : un mandat ${CHARGE_DE_MISSION} existe déjà pour cet élu à la même date (mandat ${mandateId}). Instruction annulée, rien n'est écrit pour cette entrée.`,
+    );
+  }
+  return error instanceof Error ? error : new Error(String(error));
+}
+
+/**
+ * Contrôle global : nombre de lignes `information_fausse` sans `source_url` sur
+ * toute la table (pas seulement les 10 de #535). Attendu : 0 après `apply`.
+ * Équivalent SQL : select count(*) from mandate_corrections where decision =
+ * 'information_fausse' and source_url is null;
+ */
+export async function countUnsourcedInformationFausse(
+  db: NeonHttpDatabase,
+): Promise<number> {
+  const rows = await db
+    .select({ n: sql<number>`count(*)::int` })
+    .from(mandateCorrections)
+    .where(
+      and(
+        eq(mandateCorrections.decision, 'information_fausse'),
+        isNull(mandateCorrections.sourceUrl),
+      ),
+    );
+  return rows[0]?.n ?? 0;
 }
 
 /**

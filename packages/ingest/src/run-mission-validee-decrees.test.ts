@@ -1,7 +1,18 @@
+/**
+ * Tests de l'orchestration de la requalification #535 (`run-mission-validee-decrees.ts`).
+ *
+ * Aucune base : la lecture d'état, les écritures, la sauvegarde et le contrôle
+ * global sont injectés (`deps`). Les tests de sauvegarde utilisent le vrai
+ * `writeBackupNew` sur un répertoire temporaire.
+ */
 import { describe, it, expect } from 'vitest';
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import {
   parseDecreeMode,
   runMissionValideeDecrees,
+  writeBackupNew,
   type DecreeRunDeps,
 } from './run-mission-validee-decrees.js';
 import {
@@ -58,6 +69,7 @@ function fakeDeps(states: DecreeState[]) {
       calls.push(`restore:${e.anId}`);
     },
     readBackup: async () => states,
+    countUnsourced: async () => 0,
   };
   return { deps, calls, written };
 }
@@ -103,6 +115,14 @@ describe('runMissionValideeDecrees, dry-run', () => {
       report.plan.filter((p) => p.classification.verdict === 'pending'),
     ).toHaveLength(10);
     expect(report.applied).toBe(0);
+  });
+
+  it('cible absente : une correction introuvable fait refuser le run', async () => {
+    const { deps, calls } = fakeDeps(ALL.slice(1).map(pendingState));
+    await expect(
+      runMissionValideeDecrees(null, { mode: 'dry-run', now }, deps),
+    ).rejects.toThrow(/introuvable/);
+    expect(calls).toEqual([]);
   });
 });
 
@@ -151,6 +171,7 @@ describe('runMissionValideeDecrees, apply', () => {
       true,
     );
     expect(report.applied).toBe(10);
+    expect(report.unsourcedInformationFausse).toBe(0);
   });
 
   it('ne lance aucune écriture si la sauvegarde échoue', async () => {
@@ -205,6 +226,90 @@ describe('runMissionValideeDecrees, apply', () => {
     expect(written[0]).toHaveLength(6);
     expect(calls.filter((c) => c.startsWith('apply:'))).toHaveLength(6);
     expect(report.applied).toBe(6);
+  });
+
+  it('échec au 5e élément : le run s’arrête, la sauvegarde reste, les 4 premières sont écrites', async () => {
+    const { deps, calls, written } = fakeDeps(ALL.map(pendingState));
+    let count = 0;
+    deps.applyDecree = async (e) => {
+      count++;
+      if (count === 5) throw new Error('verrou Neon expiré');
+      calls.push(`apply:${e.anId}`);
+    };
+    await expect(
+      runMissionValideeDecrees(
+        null,
+        { mode: 'apply', backupPath: 'b.json', now },
+        deps,
+      ),
+    ).rejects.toThrow(/verrou Neon expiré/);
+    expect(written).toHaveLength(1);
+    expect(written[0]).toHaveLength(10);
+    expect(calls.filter((c) => c.startsWith('apply:'))).toHaveLength(4);
+    expect(count).toBe(5);
+  });
+});
+
+describe('sauvegarde réelle (writeBackupNew) et reprise', () => {
+  it('scénario de reprise : le second run ne peut pas écraser la sauvegarde du premier', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'mission-validee-'));
+    try {
+      const path = join(dir, 'backup.json');
+
+      // Run 1 : 10 pré-états écrits, puis échec au 7e élément.
+      const run1 = fakeDeps(ALL.map(pendingState));
+      run1.deps.writeBackup = writeBackupNew;
+      let n = 0;
+      run1.deps.applyDecree = async () => {
+        n++;
+        if (n === 7) throw new Error('coupure réseau');
+      };
+      await expect(
+        runMissionValideeDecrees(
+          null,
+          { mode: 'apply', backupPath: path, now },
+          run1.deps,
+        ),
+      ).rejects.toThrow(/coupure réseau/);
+
+      // Run 2 le même jour, même chemin, 6 entrées déjà faites : refus avant écriture.
+      const states2 = ALL.map((e, i) =>
+        i < 6 ? doneState(e) : pendingState(e),
+      );
+      const run2 = fakeDeps(states2);
+      run2.deps.writeBackup = writeBackupNew;
+      await expect(
+        runMissionValideeDecrees(
+          null,
+          { mode: 'apply', backupPath: path, now },
+          run2.deps,
+        ),
+      ).rejects.toThrow(/sauvegarde déjà présente/);
+      expect(run2.calls).toEqual([]);
+
+      // Le fichier contient toujours les 10 pré-états du run 1.
+      const saved = JSON.parse(await readFile(path, 'utf-8')) as DecreeState[];
+      expect(saved).toHaveLength(10);
+      expect(saved.every((s) => s.decision === 'information_fausse')).toBe(
+        true,
+      );
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('writeBackupNew refuse un fichier existant sans le modifier', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'mission-validee-'));
+    try {
+      const path = join(dir, 'backup.json');
+      await writeFile(path, '[]', 'utf-8');
+      await expect(
+        writeBackupNew(path, [pendingState(ALL[0]!)]),
+      ).rejects.toThrow(/n'est pas écrasée/);
+      expect(await readFile(path, 'utf-8')).toBe('[]');
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
   });
 });
 

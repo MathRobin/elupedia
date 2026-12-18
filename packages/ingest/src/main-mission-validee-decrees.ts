@@ -5,21 +5,24 @@
  * Commandes :
  * - `yarn --cwd packages/ingest ingest:missions:valider-decrets` (ou `--dry-run`) :
  *   classe les 10 entrées et liste le plan, n'écrit rien ;
- * - `yarn --cwd packages/ingest ingest:missions:valider-decrets --apply [--backup <fichier>]` :
- *   sauvegarde l'état des entrées à écrire, puis les requalifie (idempotent) ;
+ * - `yarn --cwd packages/ingest ingest:missions:valider-decrets --apply --backup <fichier>` :
+ *   sauvegarde les pré-états des entrées à écrire, puis les requalifie (idempotent) ;
  * - `yarn --cwd packages/ingest ingest:missions:valider-decrets --restore <fichier>` :
  *   rétablit l'état d'une sauvegarde pour les entrées requalifiées.
  *
- * Options : `--backup <fichier>` (défaut `mission-validee-decrees-backup-<date>.json`,
- * écrit avec `--apply` seulement) ; `--restore <fichier>` (incompatible avec
- * `--apply` et avec `--dry-run`, qui serait trompeur : la restauration écrit).
+ * Options : `--backup <fichier>` (défaut `mission-validee-decrees-backup-<date>.json`
+ * dans le répertoire courant, écrit avec `--apply` seulement ; ne doit pas exister,
+ * sinon refus) ; `--restore <fichier>` (incompatible avec `--apply` et `--dry-run`,
+ * la restauration écrit).
  *
  * Codes de sortie : 0 (dry-run, apply, restore réussis, ou rien à faire),
- * 1 (argument invalide, entrée inattendue, erreur de lecture ou d'écriture).
+ * 1 (argument invalide, entrée inattendue, sauvegarde existante, erreur de
+ * lecture ou d'écriture).
  *
  * DATABASE_URL doit être passée explicitement dans l'environnement de la commande.
  * Ce script ne charge PAS le `.env` racine (il pointe vers la prod). L'hôte visé
- * est affiché avant toute écriture.
+ * est affiché avant toute écriture. Les sauvegardes contiennent des ids de
+ * mandats et d'élus : elles sont gitignorées, ne pas les committer.
  */
 import { parseArgs } from 'node:util';
 import { createDb } from '@elupedia/shared';
@@ -27,45 +30,54 @@ import { logger } from './logger.js';
 import {
   parseDecreeMode,
   runMissionValideeDecrees,
+  type DecreeRunMode,
 } from './run-mission-validee-decrees.js';
 
-const { values } = parseArgs({
-  options: {
-    apply: { type: 'boolean', default: false },
-    'dry-run': { type: 'boolean', default: false },
-    backup: { type: 'string' },
-    restore: { type: 'string' },
-  },
-});
-
-let mode: ReturnType<typeof parseDecreeMode>;
-try {
-  mode = parseDecreeMode(values);
-} catch (error) {
-  logger.error(error instanceof Error ? error.message : String(error));
+function fail(message: string): never {
+  logger.error(message);
   process.exit(1);
 }
+
+let values: {
+  apply?: boolean;
+  'dry-run'?: boolean;
+  backup?: string;
+  restore?: string;
+};
+let mode: DecreeRunMode;
+try {
+  ({ values } = parseArgs({
+    options: {
+      apply: { type: 'boolean', default: false },
+      'dry-run': { type: 'boolean', default: false },
+      backup: { type: 'string' },
+      restore: { type: 'string' },
+    },
+  }));
+  mode = parseDecreeMode(values);
+} catch (error) {
+  fail(
+    `Arguments invalides : ${error instanceof Error ? error.message : String(error)}`,
+  );
+}
+
 const backupPath =
   values.backup ??
   `mission-validee-decrees-backup-${new Date().toISOString().slice(0, 10)}.json`;
 
 const databaseUrl = process.env.DATABASE_URL;
 if (!databaseUrl) {
-  logger.error(
-    'DATABASE_URL non définie (passer la base visée explicitement).',
-  );
-  process.exit(1);
+  fail('DATABASE_URL non définie (passer la base visée explicitement).');
 }
 let host: string;
 try {
-  host = new URL(databaseUrl).hostname;
+  host = new URL(databaseUrl!).hostname;
 } catch {
-  logger.error('DATABASE_URL invalide.');
-  process.exit(1);
+  fail('DATABASE_URL invalide.');
 }
 logger.info(`Cible : ${host} (mode ${mode})`);
 
-runMissionValideeDecrees(createDb(databaseUrl), {
+runMissionValideeDecrees(createDb(databaseUrl!), {
   mode,
   backupPath: mode === 'apply' ? backupPath : undefined,
   restorePath: values.restore,
