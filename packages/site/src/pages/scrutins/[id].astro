@@ -28,6 +28,7 @@ import { ballots, votes, officials, mandates, ballotGroupPositions, officialBall
 import { eq, isNull, and, or, inArray, lte, gte } from 'drizzle-orm';
 import { DEPARTMENT_CODES } from '../../lib/department-codes.js';
 import DepartmentMapWrapper from '../../components/DepartmentMapWrapper';
+import PortraitSilhouette from '../../components/PortraitSilhouette.tsx';
 import HemicycleChart from '../../components/HemicycleChart';
 
 export const prerender = false;
@@ -440,8 +441,8 @@ const sourceUrl = isEuroparl
                     loading="lazy"
                   />
                 ) : (
-                  <span class="flex h-10 w-10 items-center justify-center rounded-full bg-slate-100 text-sm font-semibold text-slate-500 ring-2 ring-white dark:bg-slate-700 dark:text-slate-400 dark:ring-slate-600">
-                    {v.firstName[0]}{v.lastName[0]}
+                  <span class="flex h-10 w-10 items-center justify-center rounded-full bg-slate-200 text-slate-600 ring-2 ring-white dark:bg-slate-700 dark:text-slate-300 dark:ring-slate-600">
+                    <PortraitSilhouette className="h-7 w-7" />
                   </span>
                 )}
                 <div class="min-w-0 flex-1">

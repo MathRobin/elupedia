@@ -2,6 +2,9 @@
 /**
  * Fiche d'un élu (route /elus/[slug]), la page la plus lourde du site.
  *
+ * Photo : `s3_photo_url` puis `photo_url` ; sans photo (ou photo cassée), une
+ * silhouette neutre décorative `PortraitSilhouette` (#542, tous les élus).
+ *
  * Rendu à la demande (SSR, `prerender = false`, cache CDN 1 h). Le paramètre
  * est le slug de l'élu ou, à défaut, son UUID. Le frontmatter charge en une
  * vingtaine de requêtes tout ce qui concerne l'élu (mandats, votes,
@@ -1261,9 +1264,8 @@ for (const sp of deputySponsorships) {
 
     <div class="mt-6 grid grid-cols-1 md:grid-cols-[auto_1fr_auto] gap-6 items-center rounded-2xl bg-white p-6 shadow-sm ring-1 ring-slate-900/5 dark:bg-slate-800 dark:ring-slate-700">
       {/* Si la photo ne charge pas (404 côté source), l'image est masquée et
-          le repli prend sa place : silhouette neutre pour un membre du
-          Gouvernement (#542), initiales sinon. Sans photo, seul le repli est
-          rendu. */}
+          la silhouette neutre prend sa place (#542). Sans photo, seule la
+          silhouette est rendue. Décorative : le nom est dans le titre. */}
       {photo && (
         <img
           src={photo}
@@ -1276,12 +1278,8 @@ for (const sp of deputySponsorships) {
           onerror="this.classList.add('hidden');this.nextElementSibling.classList.replace('hidden','flex')"
         />
       )}
-      <div class={`h-28 w-28 shrink-0 items-center justify-center rounded-2xl ${isGovernment ? 'bg-slate-200 text-slate-600 ring-slate-400 dark:bg-slate-700 dark:text-slate-300' : 'bg-indigo-50 text-3xl font-semibold text-indigo-600 ring-indigo-400 dark:bg-indigo-900/30 dark:text-indigo-400'} ring-2 ring-offset-2 shadow-lg dark:ring-offset-slate-800 ${photo ? 'hidden' : 'flex'}`}>
-        {isGovernment ? (
-          <PortraitSilhouette className="h-16 w-16" />
-        ) : (
-          <>{deputy.firstName[0]}{deputy.lastName[0]}</>
-        )}
+      <div class={`h-28 w-28 shrink-0 items-center justify-center rounded-2xl bg-slate-200 text-slate-600 ring-2 ring-offset-2 ring-slate-400 shadow-lg dark:bg-slate-700 dark:text-slate-300 dark:ring-offset-slate-800 ${photo ? 'hidden' : 'flex'}`}>
+        <PortraitSilhouette className="h-16 w-16" />
       </div>
 
       <div>

@@ -13,6 +13,7 @@
  * affiché en texte simple.
  */
 import BaseLayout from '../../layouts/BaseLayout.astro';
+import PortraitSilhouette from '../../components/PortraitSilhouette.tsx';
 import { getDb } from '../../lib/db.js';
 import { committees, officials, slugifyText } from '@elupedia/shared';
 import { desc, inArray } from 'drizzle-orm';
@@ -202,8 +203,8 @@ Astro.response.headers.set('Cache-Control', 'public, s-maxage=3600, stale-while-
               {m.photo ? (
                 <img src={m.photo} alt={`${m.firstName} ${m.lastName}`} class="h-12 w-12 shrink-0 rounded-full object-cover ring-1 ring-slate-200 dark:ring-slate-600" loading="lazy" width="48" height="48" />
               ) : (
-                <div class="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-indigo-50 text-sm font-semibold text-indigo-600 ring-1 ring-slate-200 dark:bg-indigo-900/30 dark:text-indigo-400 dark:ring-slate-600">
-                  {m.firstName[0]}{m.lastName[0]}
+                <div class="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-slate-200 text-slate-600 ring-1 ring-slate-200 dark:bg-slate-700 dark:text-slate-300 dark:ring-slate-600">
+                  <PortraitSilhouette className="h-8 w-8" />
                 </div>
               )}
               <div class="min-w-0">
@@ -229,8 +230,8 @@ Astro.response.headers.set('Cache-Control', 'public, s-maxage=3600, stale-while-
               {m.photo ? (
                 <img src={m.photo} alt={`${m.firstName} ${m.lastName}`} class="h-12 w-12 shrink-0 rounded-full object-cover ring-1 ring-slate-200 dark:ring-slate-600 opacity-70" loading="lazy" width="48" height="48" />
               ) : (
-                <div class="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-slate-100 text-sm font-semibold text-slate-500 ring-1 ring-slate-200 dark:bg-slate-700 dark:text-slate-400 dark:ring-slate-600">
-                  {m.firstName[0]}{m.lastName[0]}
+                <div class="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-slate-200 text-slate-600 ring-1 ring-slate-200 dark:bg-slate-700 dark:text-slate-300 dark:ring-slate-600 opacity-70">
+                  <PortraitSilhouette className="h-8 w-8" />
                 </div>
               )}
               <div class="min-w-0">

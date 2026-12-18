@@ -1,6 +1,6 @@
 /**
  * Logique pure de la page /gouvernement : ordre d'affichage des membres du
- * Gouvernement, regroupement par portefeuille, photo ou initiales, libellés de
+ * Gouvernement, regroupement par portefeuille, photo ou silhouette, libellés de
  * dates et date de dernière mise à jour.
  *
  * Aucune lecture de base ici : la page `pages/gouvernement.astro` lit
@@ -23,7 +23,7 @@
  * - Photo : `s3PhotoUrl` d'abord, sinon `photoUrl` (même priorité que
  *   embed.astro). Une chaîne vide compte comme absente, pour ne jamais rendre une
  *   balise img sans source. Sans photo, la page affiche une silhouette neutre
- *   (#542, `PortraitSilhouette`) ; `officialInitials` reste disponible.
+ *   (#542, `PortraitSilhouette`), comme partout sur le site.
  * - `startDate` est une colonne `date` : Drizzle la renvoie en chaîne
  *   « AAAA-MM-JJ ». `formatIsoDateFr` la formate en UTC pour éviter le décalage
  *   d'un jour selon le fuseau du serveur.
@@ -98,19 +98,6 @@ export function officialPhotoUrl(
   row: Pick<GovernmentMandateRow, 'photoUrl' | 's3PhotoUrl'>,
 ): string | null {
   return row.s3PhotoUrl || row.photoUrl || null;
-}
-
-/**
- * Initiales affichées à la place de la photo : première lettre du prénom et du
- * nom, en majuscules. « ? » si les deux sont vides.
- */
-export function officialInitials(
-  row: Pick<GovernmentMandateRow, 'firstName' | 'lastName'>,
-): string {
-  const first = Array.from(row.firstName.trim())[0] ?? '';
-  const last = Array.from(row.lastName.trim())[0] ?? '';
-  const initials = `${first}${last}`.toLocaleUpperCase('fr-FR');
-  return initials || '?';
 }
 
 /**

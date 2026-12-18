@@ -4,8 +4,7 @@
  *
  * Appelants : `pages/elus/index.astro` (build : `groupMandatesByOfficial`,
  * une entrée par `officials.id`) et `components/OfficialsList.tsx` (libellés,
- * couleurs de badge, silhouette des membres du gouvernement sans photo via
- * `isGovernmentOfficial`, #542).
+ * couleurs de badge ; silhouette `PortraitSilhouette` sans photo, #542).
  *
  * Règle de déduplication (#501) : une carte par élu. Pour chaque type de
  * mandat, tous les mandats en cours sont gardés (un par territoire), à défaut
@@ -20,11 +19,7 @@
  * conseillers communautaires et les membres du gouvernement). Le libellé est
  * toujours du texte : la couleur du badge n'est qu'un renfort.
  */
-import {
-  GOVERNMENT_MANDATE_TYPES,
-  MANDATE_TYPE_PRIORITY,
-  mandateTypeLabel,
-} from '@elupedia/shared';
+import { MANDATE_TYPE_PRIORITY, mandateTypeLabel } from '@elupedia/shared';
 
 /** Un mandat tel que l'annuaire l'affiche sur la carte d'un élu. */
 export type DirectoryMandate = {
@@ -185,17 +180,6 @@ const GENDERED_LABELS: Record<string, [string, string]> = {
   ],
   premier_ministre: ['Premier ministre', 'Première ministre'],
 };
-
-/**
- * Vrai si l'élu a (ou a eu) un mandat gouvernemental (premier ministre,
- * ministre, secrétaire d'État). Sert à choisir la silhouette plutôt que les
- * initiales quand l'élu n'a pas de photo (#542). Lit les types seulement.
- */
-export function isGovernmentOfficial(
-  mandates: ReadonlyArray<{ mandateType: string }>,
-): boolean {
-  return mandates.some((m) => GOVERNMENT_MANDATE_TYPES.has(m.mandateType));
-}
 
 /** Libellé texte du badge d'un mandat (jamais le seul porteur de l'info : la couleur ne fait que renforcer). */
 export function mandateBadgeLabel(type: string, isFemale: boolean): string {

@@ -20,8 +20,8 @@
  * rendu ignore l'URL (identique au SSR) et les filtres de l'URL ne sont
  * appliqués qu'après montage.
  *
- * Sans photo : initiales, ou silhouette neutre (`PortraitSilhouette`) pour un
- * membre du gouvernement (#542, `isGovernmentOfficial`).
+ * Sans photo : silhouette neutre décorative (`PortraitSilhouette`, #542, tous
+ * les élus ; plus d'initiales).
  *
  * `readFiltersFromUrl` est exporté pour `OfficialsList.test.ts`.
  * `tests/site-index.test.js` (racine) vérifie des chaînes exactes de ce
@@ -32,7 +32,6 @@ import { useState, useEffect, useMemo, useRef } from 'react';
 import { DEPARTMENT_CODES } from '../lib/department-codes.js';
 import { useFocusTrap } from '../lib/use-focus-trap.js';
 import {
-  isGovernmentOfficial,
   mandateBadgeClass,
   mandateBadgeLabel,
   type DirectoryOfficial,
@@ -981,14 +980,9 @@ export default function OfficialsList({ officials }: Props) {
                         className="h-14 w-14 rounded-full object-cover ring-2 ring-slate-100 dark:ring-slate-700"
                         loading="lazy"
                       />
-                    ) : isGovernmentOfficial(d.mandates) ? (
+                    ) : (
                       <div className="flex h-14 w-14 items-center justify-center rounded-full bg-slate-200 text-slate-600 dark:bg-slate-700 dark:text-slate-300">
                         <PortraitSilhouette className="h-9 w-9" />
-                      </div>
-                    ) : (
-                      <div className="flex h-14 w-14 items-center justify-center rounded-full bg-indigo-50 text-lg font-semibold text-indigo-600 dark:bg-indigo-900/30 dark:text-indigo-400">
-                        {d.firstName[0]}
-                        {d.lastName[0]}
                       </div>
                     )}
                   </div>
