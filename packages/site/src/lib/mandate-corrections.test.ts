@@ -176,20 +176,21 @@ describe('buildGovernmentNotes', () => {
     expect(notes).toHaveLength(2);
     expect(notes[0].datasetFetchedAt).toBe('2026-12-01');
     expect(notes[0].count).toBe(1);
-    expect(notes[1].count).toBe(3);
+    // fin_sourcee + information_fausse : la mission_validee n'est pas comptée (#527).
+    expect(notes[1].count).toBe(2);
   });
 
   it('nomme le jeu et la date, au singulier comme au pluriel', () => {
-    const [one, three] = buildGovernmentNotes(rows);
+    const [one, two] = buildGovernmentNotes(rows);
     expect(one.text).toContain('« AMO30 », récupéré le 1er décembre 2026,');
     expect(one.text).toContain('un mandat gouvernemental');
     expect(one.text).toContain('Il a été corrigé à la main');
-    expect(three.text).toContain('3 mandats gouvernementaux');
-    expect(three.text).toContain('Ils ont été corrigés à la main');
+    expect(two.text).toContain('2 mandats gouvernementaux');
+    expect(two.text).toContain('Ils ont été corrigés à la main');
   });
 
   it('dédoublonne les liens et ne garde que http(s)', () => {
-    const [, three] = buildGovernmentNotes([
+    const [, two] = buildGovernmentNotes([
       ...rows,
       {
         decision: 'fin_sourcee',
@@ -199,7 +200,7 @@ describe('buildGovernmentNotes', () => {
         datasetFetchedAt: '2026-12-14',
       },
     ]);
-    expect(three.sourceUrls).toEqual(['https://a.example/1']);
+    expect(two.sourceUrls).toEqual(['https://a.example/1']);
   });
 
   it("la phrase du jeu de données ne cite aucun nom d'élu, sans liste fournie", () => {
@@ -219,6 +220,23 @@ describe('buildGovernmentNotes', () => {
 
   it('aucune décision : aucune note', () => {
     expect(buildGovernmentNotes([])).toEqual([]);
+  });
+
+  it('missions validées seules : aucune note (#527)', () => {
+    const missions = rows
+      .filter((r) => r.decision === 'mission_validee')
+      .concat({ ...rows[1], datasetFetchedAt: '2026-12-01' });
+    expect(missions).toHaveLength(2);
+    expect(buildGovernmentNotes(missions)).toEqual([]);
+  });
+
+  it('mélange : la note ne compte que les autres décisions, ni lien ni liste de la mission (#527)', () => {
+    const [avec] = buildGovernmentNotes([
+      rows[0],
+      { ...rows[1], sourceUrl: 'https://mission.example/x' },
+    ]);
+    expect(avec.count).toBe(1);
+    expect(avec.sourceUrls).toEqual([]);
   });
 });
 
@@ -269,18 +287,20 @@ describe('buildGovernmentNotes : liste des mandats corrigés (#519)', () => {
     datasetFetchedAt: d.datasetFetchedAt,
   }));
 
-  it('une ligne par mandat, triée par nom puis prénom (ordre français)', () => {
+  it('une ligne par mandat, triée par nom puis prénom (ordre français), sans les missions validées (#527)', () => {
     const [note] = buildGovernmentNotes(rows, details);
-    expect(note.count).toBe(3);
+    expect(note.count).toBe(2);
     expect(note.items.map((i) => i.fullName)).toEqual([
       'Anne Albert',
-      'Léo Émile',
       'Zoé Zola',
     ]);
   });
 
   it('nom avec lien vers la fiche (slug, sinon UUID), mandat publié et correction en toutes lettres', () => {
-    const [note] = buildGovernmentNotes(rows, details);
+    const [note] = buildGovernmentNotes(rows, [
+      ...details,
+      { ...details[2], decision: 'fin_sourcee', slug: '' },
+    ]);
     expect(note.items[0]).toMatchObject({
       href: '/elus/anne-albert',
       mandate: 'Ministre (Armées)',
@@ -289,7 +309,7 @@ describe('buildGovernmentNotes : liste des mandats corrigés (#519)', () => {
     expect(note.items[1]).toMatchObject({
       href: '/elus/id-3',
       mandate: 'Ministre',
-      decisionLabel: 'mission validée',
+      decisionLabel: 'fin sourcée',
     });
     expect(note.items[2]).toMatchObject({
       mandate: "Secrétaire d'État (Santé)",
@@ -302,7 +322,15 @@ describe('buildGovernmentNotes : liste des mandats corrigés (#519)', () => {
       [...rows, { ...rows[0], datasetFetchedAt: '2026-12-01' }],
       [...details, { ...details[0], datasetFetchedAt: '2026-12-01' }],
     );
-    expect(notes.map((n) => n.items.length)).toEqual([1, 3]);
+    expect(notes.map((n) => n.items.length)).toEqual([1, 2]);
+  });
+
+  it('missions validées seules, comptées et listées : aucune note ; en mélange, ni décompte ni nom (#527)', () => {
+    const mission = details[2];
+    const missionRow = rows[2];
+    expect(buildGovernmentNotes([missionRow], [mission])).toEqual([]);
+    const [note] = buildGovernmentNotes(rows, details);
+    expect(JSON.stringify(note)).not.toMatch(/Émile|mission validée/);
   });
 
   it('sans liste (lecture en échec), le texte de décompte est inchangé', () => {
@@ -310,7 +338,7 @@ describe('buildGovernmentNotes : liste des mandats corrigés (#519)', () => {
     const [sans] = buildGovernmentNotes(rows);
     expect(sans.items).toEqual([]);
     expect(sans.text).toBe(avec.text);
-    expect(sans.count).toBe(3);
+    expect(sans.count).toBe(2);
   });
 
   it('le texte de la note reste neutre : le jeu de données, jamais la personne', () => {
@@ -321,7 +349,7 @@ describe('buildGovernmentNotes : liste des mandats corrigés (#519)', () => {
     }
   });
 
-  it('decisionLabel : trois décisions en toutes lettres', () => {
+  it("decisionLabel : trois décisions en toutes lettres (la fiche élu et l'admin l'utilisent aussi)", () => {
     expect(decisionLabel('information_fausse')).toBe('information fausse');
     expect(decisionLabel('mission_validee')).toBe('mission validée');
     expect(decisionLabel('fin_sourcee')).toBe('fin sourcée');
@@ -374,6 +402,15 @@ describe('/gouvernement : note corrective (#488)', () => {
     expect(page).toContain('id="note-corrective"');
     expect(page).toContain('fa-circle-info');
     expect(page).toContain('Note corrective');
+  });
+
+  it('exclut mission_validee des deux lectures : information_fausse et fin_sourcee seules (#527)', () => {
+    const occurrences =
+      page.split(
+        'inArray(mandateCorrections.decision, [...GOVERNMENT_NOTE_DECISIONS])',
+      ).length - 1;
+    expect(occurrences).toBe(2);
+    expect(page).not.toContain("'mission_validee'");
   });
 
   it('une lecture des corrections en échec ne masque pas la liste', () => {
