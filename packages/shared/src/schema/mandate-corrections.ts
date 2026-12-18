@@ -12,6 +12,15 @@
  *   existé. La ligne `mandates` n'est pas supprimée : elle est marquée
  *   `erroneous` et exclue des affichages publics.
  *
+ * Source de `information_fausse` (#513) : la décision retire un mandat de
+ * l'affichage, la note publique est sa seule trace ; le lecteur doit pouvoir la
+ * vérifier. `source_url` est donc obligatoire. Seule exception, explicite et
+ * tracée : `source_absent` vrai (« aucune source publique »), réservé à
+ * `information_fausse` sans `source_url`, avec une note non vide qui dit
+ * pourquoi (par exemple un mandat jamais exercé, dont aucune source positive
+ * n'existe). Les lignes antérieures à la contrainte sans source ont reçu
+ * `source_absent` et une note de reprise par la migration 0054.
+ *
  * `previous_type` : type du mandat au moment de la décision (snapshot). Sert à
  * l'ingestion, qui reconnaît la ligne source corrigée (type publié + date de
  * début) même après un changement de type.
@@ -29,6 +38,7 @@ import {
   varchar,
   date,
   text,
+  boolean,
   timestamp,
   uniqueIndex,
   check,
@@ -57,6 +67,9 @@ export const mandateCorrections = pgTable(
     endDate: date('end_date'),
     // Lien vers la source de la décision (http ou https).
     sourceUrl: text('source_url'),
+    // Exception à l'obligation de source de `information_fausse` (#513) : aucune
+    // source publique n'existe ; la note en donne la raison.
+    sourceAbsent: boolean('source_absent').notNull().default(false),
     datasetName: varchar('dataset_name', { length: 255 }).notNull(),
     // Date de récupération du jeu de données lu par la décision.
     datasetFetchedAt: date('dataset_fetched_at').notNull(),
@@ -78,6 +91,14 @@ export const mandateCorrections = pgTable(
     check(
       'mandate_corrections_fin_sourcee_check',
       sql`${table.decision} <> 'fin_sourcee' or (${table.endDate} is not null and ${table.sourceUrl} is not null)`,
+    ),
+    check(
+      'mandate_corrections_information_fausse_source_check',
+      sql`${table.decision} <> 'information_fausse' or ${table.sourceUrl} is not null or (${table.sourceAbsent} and ${table.note} is not null and btrim(${table.note}) <> '')`,
+    ),
+    check(
+      'mandate_corrections_source_absent_check',
+      sql`not ${table.sourceAbsent} or (${table.decision} = 'information_fausse' and ${table.sourceUrl} is null)`,
     ),
     check(
       'mandate_corrections_source_url_check',
