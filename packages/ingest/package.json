@@ -56,12 +56,12 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "@aws-sdk/client-s3": "^3.1187.0",
+    "@aws-sdk/client-s3": "^3.1191.0",
     "@elupedia/shared": "*",
     "@neondatabase/serverless": "^1.2.2",
     "cheerio": "^1.2.0",
     "drizzle-orm": "^0.45.4",
-    "sax": "^1.6.1",
+    "sax": "^1.8.0",
     "staticmaps": "^1.13.1",
     "unzipper": "^0.12.5",
     "winston": "^3.19.0",
@@ -74,7 +74,7 @@
     "@types/staticmaps": "^1.12.5",
     "@types/unzipper": "^0",
     "adm-zip": "^0.6.1",
-    "tsx": "^4.23.15",
+    "tsx": "^4.23.16",
     "vitest": "^5.1.2"
   }
 }

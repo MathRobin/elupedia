@@ -10,24 +10,24 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "@astrojs/react": "^7.1.9",
-    "@astrojs/sitemap": "^3.7.7",
-    "@astrojs/vercel": "^12.0.0",
+    "@astrojs/react": "^7.1.10",
+    "@astrojs/sitemap": "^3.7.8",
+    "@astrojs/vercel": "^12.0.2",
     "@elupedia/shared": "*",
     "@resvg/resvg-js": "^2.6.2",
     "@tailwindcss/typography": "^0.5.20",
     "@vercel/analytics": "^2.0.1",
-    "astro": "^7.4.14",
+    "astro": "^7.5.2",
     "date-fns": "^4.4.0",
     "qrcode-generator": "^2.0.4",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
-    "satori": "^0.64.3",
+    "satori": "^0.66.1",
     "tarteaucitronjs": "^1.39.0"
   },
   "devDependencies": {
     "@tailwindcss/vite": "^4.3.5",
-    "@types/react": "^19.3.3",
+    "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
     "tailwindcss": "^4.3.5",
     "vitest": "^5.1.2"
