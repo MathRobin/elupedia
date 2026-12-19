@@ -16,6 +16,9 @@ test.describe('Objet de la mission : détail sans « — » orphelin (#546)', ()
     expect(texte).not.toMatch(/—\s*$/m);
   });
 
+  // Ne vaut que tant que `mission_subject` est NULL (état actuel : lot 2 non
+  // livré). Dès qu'un objet est saisi pour un élu sans mission sourcée, ce test
+  // reste vrai ; si un élu de cette fiche reçoit un objet, revoir ce test.
   test('une fiche sans mission validée n’affiche aucun « Objet : »', async ({
     page,
   }) => {
@@ -25,6 +28,8 @@ test.describe('Objet de la mission : détail sans « — » orphelin (#546)', ()
 });
 
 test.describe('Objet de la mission : affichage (#546)', () => {
+  // À retirer au lot 2 de #546 (alimentation des décrets) : ce fixme doit
+  // disparaître quand l'objet de Jérôme Guedj est en base.
   test('objet sous le type « Chargé de mission » : Jérôme Guedj', async ({
     page,
   }) => {
