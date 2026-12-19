@@ -40,6 +40,12 @@
  *   dépendre de la requête.
  * - `previous_type` est le type publié par la source avant la décision ; il
  *   porte le libellé du mandat dans la note.
+ * - Objet de la mission (#546, lot 3) : `mandate_corrections.mission_subject`
+ *   d'une `mission_validee` s'affiche sous le type du mandat `charge_de_mission`,
+ *   sur la fiche (« Tous les mandats » et carte du mandat en cours). Règle
+ *   unique : `missionSubjectText` (texte tel quel, rien d'inventé, null si vide
+ *   ou absent). Affiché en texte, jamais en HTML. Aucune note, aucun libellé de
+ *   décision ne dépend de ce champ.
  * - Lien « Décret de mission » (#536) : `mission_validee` ne produit aucune
  *   note (#488, inchangé). Sur la fiche, seul le mandat `charge_de_mission`
  *   porteur d'un `source_url` http(s) reçoit un lien (`missionDecreeUrl`,
@@ -99,12 +105,14 @@ export interface OfficialCorrectionRow {
   datasetFetchedAt: string;
 }
 
-/** Une décision lue en base pour le lien « Décret de mission » (#536). */
+/** Une décision lue en base pour le lien « Décret de mission » (#536) et l'objet (#546). */
 export interface MissionDecreeRow {
   /** Mandat corrigé (`mandates.id`). */
   mandateId: string;
   decision: string;
   sourceUrl: string | null;
+  /** Objet de la mission (décret JORF), saisi dans l'admin (#546), ou null. */
+  missionSubject: string | null;
 }
 
 /** Une décision lue en base pour `/gouvernement`. */
@@ -241,6 +249,36 @@ export function buildMissionDecreeLinks(
     if (url) links.set(row.mandateId, url);
   }
   return links;
+}
+
+/**
+ * Objet de la mission affiché sur la fiche (#546, lot 3) : le `mission_subject`
+ * d'une `mission_validee`, sans espaces en bord. Null si la décision n'est pas
+ * une mission validée, ou si l'objet est vide ou absent (rien n'est inventé).
+ * Le texte est renvoyé tel quel : l'affichage l'échappe (jamais de HTML brut).
+ */
+export function missionSubjectText(row: {
+  decision: string;
+  missionSubject: string | null | undefined;
+}): string | null {
+  if (row.decision !== 'mission_validee') return null;
+  const subject = row.missionSubject?.trim();
+  return subject ? subject : null;
+}
+
+/**
+ * Objets de mission par id de mandat. Un mandat sans objet connu n'a pas
+ * d'entrée. Le type `charge_de_mission` est vérifié par la page.
+ */
+export function buildMissionSubjects(
+  rows: readonly MissionDecreeRow[],
+): Map<string, string> {
+  const subjects = new Map<string, string>();
+  for (const row of rows) {
+    const subject = missionSubjectText(row);
+    if (subject) subjects.set(row.mandateId, subject);
+  }
+  return subjects;
 }
 
 /**
