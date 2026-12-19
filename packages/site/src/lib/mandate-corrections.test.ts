@@ -3,6 +3,8 @@
  * de source sur les pages qui les affichent (fiche élu, /gouvernement). La base
  * n'est pas disponible : les requêtes réelles ne sont vérifiées que par lecture
  * du source.
+ * Couvre aussi le lien « Décret de mission » (#536) et l'objet de la mission
+ * (#546, lot 3).
  */
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
@@ -10,6 +12,8 @@ import { join } from 'node:path';
 import {
   buildGovernmentNotes,
   buildMissionDecreeLinks,
+  buildMissionSubjects,
+  missionSubjectText,
   decisionLabel,
   missionDecreeUrl,
   OFFICIAL_QUERY_DECISIONS,
@@ -373,6 +377,7 @@ describe('décret de mission (#536)', () => {
     mandateId: 'm1',
     decision: 'mission_validee',
     sourceUrl,
+    missionSubject: null,
   });
 
   it('missionDecreeUrl : le source_url d une mission_validee, seulement http(s)', () => {
@@ -387,11 +392,17 @@ describe('décret de mission (#536)', () => {
   it('buildMissionDecreeLinks : un lien par mandat, sans entrée pour les mandats sans source', () => {
     const links = buildMissionDecreeLinks([
       mission(fin.sourceUrl),
-      { mandateId: 'm2', decision: 'mission_validee', sourceUrl: null },
+      {
+        mandateId: 'm2',
+        decision: 'mission_validee',
+        sourceUrl: null,
+        missionSubject: null,
+      },
       {
         mandateId: 'm3',
         decision: 'information_fausse',
         sourceUrl: fin.sourceUrl,
+        missionSubject: null,
       },
     ]);
     expect([...links.keys()]).toEqual(['m1']);
@@ -512,5 +523,53 @@ describe('/gouvernement : note corrective (#488)', () => {
     expect(page).toContain(
       'Les ministères sont classés par ordre alphabétique, le Premier ministre faisant exception : il figure en premier.',
     );
+  });
+});
+
+describe('objet de la mission (#546, lot 3)', () => {
+  const mission = (
+    missionSubject: string | null,
+    mandateId = 'm1',
+  ): MissionDecreeRow => ({
+    mandateId,
+    decision: 'mission_validee',
+    sourceUrl: null,
+    missionSubject,
+  });
+
+  it('missionSubjectText : l objet d une mission validée, sans espaces en bord', () => {
+    expect(missionSubjectText(mission("  l'application de la laïcité  "))).toBe(
+      "l'application de la laïcité",
+    );
+  });
+
+  it('missionSubjectText : null sans objet, objet vide ou blanc (rien d inventé)', () => {
+    expect(missionSubjectText(mission(null))).toBeNull();
+    expect(missionSubjectText(mission(''))).toBeNull();
+    expect(missionSubjectText(mission('   '))).toBeNull();
+  });
+
+  it('missionSubjectText : null pour une autre décision, même avec un objet', () => {
+    expect(
+      missionSubjectText({
+        decision: 'fin_sourcee',
+        missionSubject: 'un objet',
+      }),
+    ).toBeNull();
+  });
+
+  it('missionSubjectText : caractères HTML renvoyés tels quels (l affichage les échappe)', () => {
+    expect(missionSubjectText(mission('<b>Mission</b> & "suite"'))).toBe(
+      '<b>Mission</b> & "suite"',
+    );
+  });
+
+  it('buildMissionSubjects : un objet par mandat, sans entrée pour les mandats sans objet', () => {
+    const subjects = buildMissionSubjects([
+      mission('Objet A', 'm1'),
+      mission(null, 'm2'),
+      { ...mission('Objet C', 'm3'), decision: 'information_fausse' },
+    ]);
+    expect([...subjects.entries()]).toEqual([['m1', 'Objet A']]);
   });
 });

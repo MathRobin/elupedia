@@ -89,6 +89,12 @@
  * mission » (lib/mandate-corrections.ts, `buildMissionDecreeLinks`). Aucune note
  * pour `mission_validee` (#488). Même requête que la note corrective, avec
  * `mandates.id` en plus dans `deputyMandates` pour relier le lien à sa ligne.
+ *
+ * Objet de la mission (#546, lot 3) : sous le type d'un mandat `charge_de_mission`
+ * dont la correction `mission_validee` porte un `mission_subject`, dans « Tous les
+ * mandats » et dans la carte du mandat en cours (`buildMissionSubjects`, même
+ * requête que le lien). Sans objet : rien d'ajouté. La ligne « lieu · groupe »
+ * passe par `mandateDetailText` : plus de « — » orphelin.
  */
 import BaseLayout from '../../../layouts/BaseLayout.astro';
 import { getDb } from '../../../lib/db.js';
@@ -109,9 +115,11 @@ import { isHttpUrl, shortUrl, sortByLabel } from '../../../lib/link-cards.js';
 import CampaignAccountCard from '../../../components/CampaignAccountCard.astro';
 import {
   buildMissionDecreeLinks,
+  buildMissionSubjects,
   buildOfficialNotes,
   OFFICIAL_QUERY_DECISIONS,
 } from '../../../lib/mandate-corrections.js';
+import { mandateDetailText } from '../../../lib/mandate-display.js';
 
 export const prerender = false;
 
@@ -167,6 +175,7 @@ const mandateRows = await db
     politicalGroup: mandates.politicalGroup,
     mandateType: mandates.type,
     communeCode: mandates.communeCode,
+    mandateId: mandates.id,
   })
   .from(officials)
   .innerJoin(mandates, eq(mandates.officialId, officials.id))
@@ -226,6 +235,7 @@ const primaryMandateRow: (typeof mandateRows)[number] | null =
         politicalGroup: null,
         mandateType: '',
         communeCode: null,
+        mandateId: '',
       }
     : null);
 
@@ -265,6 +275,7 @@ const correctionRows = await db
     mandateStartDate: mandates.startDate,
     endDate: mandateCorrections.endDate,
     sourceUrl: mandateCorrections.sourceUrl,
+    missionSubject: mandateCorrections.missionSubject,
     datasetName: mandateCorrections.datasetName,
     datasetFetchedAt: mandateCorrections.datasetFetchedAt,
   })
@@ -279,6 +290,8 @@ const correctionRows = await db
   .orderBy(mandates.startDate);
 const correctionNotes = buildOfficialNotes(correctionRows);
 const missionDecreeLinks = buildMissionDecreeLinks(correctionRows);
+// Objet de la mission (#546, lot 3) : même lecture, champ `mission_subject`.
+const missionSubjects = buildMissionSubjects(correctionRows);
 
 // Votes : seuls les plus récents sont affichés. Tri et limite faits en SQL
 // (index votes_official_id_idx) : avec les législatures AN 14 à 16, un député
@@ -878,6 +891,10 @@ let mandateLabel = mandateTypeLabels[deputy.mandateType] ?? deputy.mandateType;
 // (« Ministre des Armées »), plus parlant que le type seul.
 const isGovernment = GOVERNMENT_MANDATE_TYPES.has(deputy.mandateType);
 if (isGovernment && deputy.district) mandateLabel = deputy.district;
+// Objet de la mission (#546) : seulement pour un chargé de mission, même règle que « Tous les mandats ».
+const missionSubject = deputy.mandateType === 'charge_de_mission'
+  ? missionSubjects.get(deputy.mandateId) ?? null
+  : null;
 
 const sameAs = deputyLinks
   .map((l) => l.url)
@@ -1483,6 +1500,9 @@ for (const sp of deputySponsorships) {
           <div>
             <dt class="text-sm text-slate-500 dark:text-slate-400">Type</dt>
             <dd class="font-medium dark:text-white" title={MANDATE_TYPE_DESCRIPTIONS[deputy.mandateType]}>{mandateLabel}</dd>
+            {missionSubject && (
+              <dd class="mt-1 text-sm font-normal text-slate-700 dark:text-slate-300">Objet : {missionSubject}</dd>
+            )}
           </div>
           {deputy.district && !isGovernment && (
             <div>
@@ -1570,10 +1590,16 @@ for (const sp of deputySponsorships) {
                     <span class="rounded-full bg-green-50 px-2 py-0.5 text-[10px] font-semibold text-green-700 dark:bg-green-900/20 dark:text-green-400">En cours</span>
                   )}
                 </div>
-                <p class="mt-0.5 text-sm text-slate-600 dark:text-slate-400">
-                  {m.district && `${m.district} — `}{m.department ?? ''}
-                  {m.politicalGroup && ` · ${m.politicalGroup}`}
-                </p>
+                {m.type === 'charge_de_mission' && missionSubjects.get(m.id) && (
+                  <p class="mt-0.5 text-sm text-slate-700 dark:text-slate-300">
+                    Objet : {missionSubjects.get(m.id)}
+                  </p>
+                )}
+                {mandateDetailText(m) && (
+                  <p class="mt-0.5 text-sm text-slate-600 dark:text-slate-400">
+                    {mandateDetailText(m)}
+                  </p>
+                )}
                 <p class="mt-0.5 text-xs text-slate-400 dark:text-slate-500">
                   {new Date(m.startDate).toLocaleDateString('fr-FR')}
                   {' → '}
