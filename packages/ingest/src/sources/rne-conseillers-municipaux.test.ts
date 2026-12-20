@@ -7,6 +7,8 @@ import {
   parseCsvDetailed,
   parseCsvRowDetailed,
   fetchRneConseillersMunicipaux,
+  parseAdjointRank,
+  ADJOINT_RANK_UNKNOWN,
 } from './rne-conseillers-municipaux.js';
 
 vi.mock('../logger.js', () => ({
@@ -178,6 +180,60 @@ describe('fetchRneConseillersMunicipaux', () => {
 
     await expect(fetchRneConseillersMunicipaux(mockFetch)).rejects.toThrow(
       'RNE conseillers municipaux error',
+    );
+  });
+});
+
+describe('parseAdjointRank', () => {
+  it('reads the rank of every ordinal variant present in the RNE file', () => {
+    expect(parseAdjointRank('1er adjoint au Maire')).toBe(1);
+    expect(parseAdjointRank('2ème adjoint au Maire')).toBe(2);
+    expect(parseAdjointRank('3ème adjoint au Maire')).toBe(3);
+    expect(parseAdjointRank('10ème adjoint au Maire')).toBe(10);
+    expect(parseAdjointRank('16ème adjoint au Maire')).toBe(16);
+    expect(parseAdjointRank('36ème adjoint au Maire')).toBe(36);
+  });
+
+  it('reads every rank 1 to 36 written as in the RNE file', () => {
+    for (let n = 1; n <= 36; n++) {
+      const ordinal = n === 1 ? '1er' : `${n}ème`;
+      expect(parseAdjointRank(`${ordinal} adjoint au Maire`)).toBe(n);
+    }
+  });
+
+  it('ignores case, accents, extra spaces and the feminine form', () => {
+    expect(parseAdjointRank('1ER ADJOINT AU MAIRE')).toBe(1);
+    expect(parseAdjointRank('  2eme   adjoint au maire ')).toBe(2);
+    expect(parseAdjointRank('2e adjoint au Maire')).toBe(2);
+    expect(parseAdjointRank('2ème adjointe au Maire')).toBe(2);
+    expect(parseAdjointRank('1ère adjointe au maire')).toBe(1);
+    expect(parseAdjointRank('Première adjointe')).toBe(1);
+    expect(parseAdjointRank('Deuxième adjoint')).toBe(2);
+  });
+
+  it('returns null for labels that are not an adjoint', () => {
+    expect(parseAdjointRank('')).toBeNull();
+    expect(parseAdjointRank(undefined)).toBeNull();
+    expect(parseAdjointRank('   ')).toBeNull();
+    expect(parseAdjointRank('Maire')).toBeNull();
+    expect(parseAdjointRank('Maire délégué')).toBeNull();
+    expect(parseAdjointRank('Conseiller délégué')).toBeNull();
+  });
+
+  it('returns ADJOINT_RANK_UNKNOWN for an adjoint without a readable rank', () => {
+    expect(parseAdjointRank('Adjoint au Maire')).toBe(ADJOINT_RANK_UNKNOWN);
+    expect(parseAdjointRank('Maire adjoint')).toBe(ADJOINT_RANK_UNKNOWN);
+    expect(parseAdjointRank('0ème adjoint au Maire')).toBe(
+      ADJOINT_RANK_UNKNOWN,
+    );
+    expect(parseAdjointRank('Quinzième adjoint')).toBe(ADJOINT_RANK_UNKNOWN);
+  });
+
+  it('never throws on odd input', () => {
+    expect(() => parseAdjointRank('\u0000adjoint\n\t')).not.toThrow();
+    expect(parseAdjointRank('999 adjoint au Maire')).toBe(999);
+    expect(parseAdjointRank('99999999999999999999 adjoint')).toBe(
+      ADJOINT_RANK_UNKNOWN,
     );
   });
 });

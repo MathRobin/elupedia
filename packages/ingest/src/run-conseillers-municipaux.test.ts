@@ -104,6 +104,47 @@ describe('computeStats', () => {
     expect(stats.persons).toBe(1);
   });
 
+  it('counts adjoints by rank, unknown ranks and their examples', async () => {
+    const { computeStats } = await import('./run-conseillers-municipaux.js');
+    const base = rows[0];
+    const adjoint = (lastName: string, functionLabel: string) => ({
+      ...base,
+      lastName,
+      functionLabel,
+    });
+    const stats = computeStats([
+      adjoint('A', '1er adjoint au Maire'),
+      adjoint('B', '2ème adjoint au Maire'),
+      adjoint('C', '2eme adjointe au maire'),
+      adjoint('D', 'Adjoint au Maire'),
+      adjoint('E', 'Adjoint au Maire'),
+      adjoint('F', 'Maire délégué'),
+      adjoint('G', 'Maire'),
+      adjoint('H', ''),
+    ]);
+    expect(stats.adjoints).toEqual({
+      total: 5,
+      byRank: { 1: 1, 2: 2 },
+      unknownRank: 2,
+      unknownLabelExamples: ['Adjoint au Maire'],
+    });
+  });
+
+  it('caps the unknown-rank examples at ten distinct labels', async () => {
+    const { computeStats } = await import('./run-conseillers-municipaux.js');
+    const base = rows[0];
+    const stats = computeStats(
+      Array.from({ length: 12 }, (_, i) => ({
+        ...base,
+        lastName: 'N' + i,
+        functionLabel: 'Adjoint ' + i + ' bis',
+      })),
+    );
+    expect(stats.adjoints.unknownRank).toBe(12);
+    expect(stats.adjoints.unknownLabelExamples).toHaveLength(10);
+    expect(stats.adjoints.unknownLabelExamples[0]).toBe('Adjoint 0 bis');
+  });
+
   it('reports the number of rejected lines', async () => {
     const { computeStats } = await import('./run-conseillers-municipaux.js');
     const rejected = [
