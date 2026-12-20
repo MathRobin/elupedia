@@ -1,16 +1,29 @@
 import { describe, it, expect, vi } from 'vitest';
+import { pagedChain } from '../utils/paged-chain-fake.js';
 import type { RneMembreAfe } from '../sources/rne-membres-afe.js';
 
 vi.mock('../logger.js', () => ({
   logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() },
 }));
 
+// Lecture paginée (#575) : curseur honoré par la chaîne factice, pages de 2
+// lignes pour que les fixtures traversent plusieurs pages.
+vi.mock('drizzle-orm', async (importOriginal) => ({
+  ...(await importOriginal<Record<string, unknown>>()),
+  gt: (_column: unknown, cursor: unknown) => ({ cursor }),
+}));
+vi.mock('../utils/paged-select.js', async (importOriginal) => {
+  const mod = await importOriginal<typeof import('../utils/paged-select.js')>();
+  return {
+    ...mod,
+    selectAllById: <T extends { id: string }>(
+      fetchPage: (afterId: string | null, limit: number) => Promise<T[]>,
+    ) => mod.selectAllById(fetchPage, 2),
+  };
+});
+
 function chain(rows: unknown[]) {
-  const promise = Promise.resolve(rows);
-  return Object.assign(promise, {
-    where: () => chain(rows),
-    limit: (n: number) => Promise.resolve(rows.slice(0, n)),
-  });
+  return pagedChain(rows);
 }
 
 function createMockDb(selectQueue: unknown[][]) {
@@ -159,5 +172,16 @@ describe('upsertMembresAfe — historisation des remplacements', () => {
     expect(summary.mandates).toBe(0);
     expect(store.mandates).toHaveLength(0);
     expect(updates).toHaveLength(0);
+  });
+});
+
+describe('upsertMembresAfe — clés de fiche en double (#575)', () => {
+  it('la fiche d’id le plus petit gagne quand deux fiches ont la même clé', async () => {
+    const twin = { ...existingOfficial, id: 'official-9', slug: 'autre-slug' };
+    const { db, store } = createMockDb([[twin, existingOfficial], [], []]);
+    const { upsertMembresAfe } = await import('./membres-afe.js');
+    await upsertMembresAfe(db as never, [membre]);
+    expect(store.mandates).toHaveLength(1);
+    expect(store.mandates[0]).toMatchObject({ officialId: 'official-1' });
   });
 });

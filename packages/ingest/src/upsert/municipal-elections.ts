@@ -18,11 +18,9 @@
  */
 import { type NeonHttpDatabase } from 'drizzle-orm/neon-http';
 import { sql } from 'drizzle-orm';
-import {
-  officials,
-  municipalElections,
-  municipalCandidates,
-} from '@elupedia/shared';
+import { readOfficialsForNameMatch } from '../official-reads.js';
+import { putIfAbsent } from '../utils/paged-select.js';
+import { municipalElections, municipalCandidates } from '@elupedia/shared';
 import type { MunicipalGeneralResult } from '../sources/municipal-elections.js';
 import { logger } from '../logger.js';
 
@@ -64,18 +62,15 @@ export async function upsertMunicipalElections(
 ) {
   const summary = { elections: 0, candidates: 0, matched: 0 };
 
-  const allOfficials = await db
-    .select({
-      id: officials.id,
-      firstName: officials.firstName,
-      lastName: officials.lastName,
-    })
-    .from(officials);
+  // Lecture paginée (#575) : ~528 000 fiches dépassent la limite Neon HTTP
+  // en une requête (mesure dev : 48,5 Mio de JSON, marge 24 %). Clé en double
+  // (homonymes) : la fiche d'id le plus petit gagne, règle commune.
+  const allOfficials = await readOfficialsForNameMatch(db);
 
   const officialByName = new Map<string, string>();
   for (const official of allOfficials) {
     const key = `${normalize(official.lastName)}|${normalize(official.firstName)}`;
-    officialByName.set(key, official.id);
+    putIfAbsent(officialByName, key, official.id);
   }
 
   logger.info(`  ${officialByName.size} officials loaded for matching`);

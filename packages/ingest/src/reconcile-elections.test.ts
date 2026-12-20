@@ -6,22 +6,69 @@
  */
 import { describe, it, expect, vi } from 'vitest';
 import { PgDialect } from 'drizzle-orm/pg-core';
+import { pagedChain } from './utils/paged-chain-fake.js';
 
 vi.mock('./logger.js', () => ({
   logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() },
 }));
 
+// Lectures paginées (#575) : curseur honoré par pagedChain, pages de 2 lignes
+// pour que officials (4 fiches) et mandates (3 lignes) traversent plusieurs pages.
+vi.mock('drizzle-orm', async (importOriginal) => ({
+  ...(await importOriginal<Record<string, unknown>>()),
+  gt: (_column: unknown, cursor: unknown) => ({ cursor }),
+}));
+vi.mock('./utils/paged-select.js', async (importOriginal) => {
+  const mod = await importOriginal<typeof import('./utils/paged-select.js')>();
+  return {
+    ...mod,
+    selectAllById: <T extends { id: string }>(
+      fetchPage: (afterId: string | null, limit: number) => Promise<T[]>,
+    ) => mod.selectAllById(fetchPage, 2),
+  };
+});
+
 describe('reconcileTable (via reconcileElections) — pagination par curseur', () => {
   it('parcourt plusieurs pages jusqu’à une page vide et cumule updated/total', async () => {
     const { reconcileElections } = await import('./reconcile-elections.js');
-    const { municipalCandidates, legislativeCandidates, senatorialCandidates } =
-      await import('@elupedia/shared');
+    const {
+      municipalCandidates,
+      legislativeCandidates,
+      senatorialCandidates,
+      officials,
+      mandates,
+    } = await import('@elupedia/shared');
 
     // officials : une seule fiche, "Jean Dupont", pour matcher un candidat
     // réparti sur deux pages de municipales — les autres tables ne renvoient
     // qu'une page vide (aucun candidat).
+    // Quatre fiches (deux pages de 2) : seule « Jean Dupont » a un candidat.
     const officialsRows = [
+      { id: 'official-3', firstName: 'Zoé', lastName: 'Lefèvre' },
       { id: 'official-1', firstName: 'Jean', lastName: 'Dupont' },
+      { id: 'official-4', firstName: 'Hugo', lastName: 'Roux' },
+      { id: 'official-2', firstName: 'Inès', lastName: 'Bernard' },
+    ];
+    // Trois mandats (deux pages) : territoires, sans effet sur le verdict.
+    const mandateRows = [
+      {
+        id: 'mandate-1',
+        officialId: 'official-1',
+        department: '75',
+        district: null,
+      },
+      {
+        id: 'mandate-2',
+        officialId: 'official-2',
+        department: '13',
+        district: null,
+      },
+      {
+        id: 'mandate-3',
+        officialId: 'official-3',
+        department: null,
+        district: 'Lyon',
+      },
     ];
     const municipalPage1 = [
       { id: 'cand-1', nom: 'Dupont', prenom: 'Jean' },
@@ -41,13 +88,12 @@ describe('reconcileTable (via reconcileElections) — pagination par curseur', (
     const db = {
       select: () => ({
         from: (table: unknown) => {
+          // officials et mandates sont lus par pages (#575) : par table.
+          if (table === officials) return pagedChain(officialsRows);
+          if (table === mandates) return pagedChain(mandateRows);
           selectCallCount++;
           if (selectCallCount === 1) {
-            // Premier select de reconcileElections : la liste des officials.
-            return Promise.resolve(officialsRows);
-          }
-          if (selectCallCount === 2 || selectCallCount === 3) {
-            // Départements des mandats, puis scrutins sénatoriaux : vides.
+            // Scrutins sénatoriaux : vides.
             return Object.assign(Promise.resolve([]), {
               where: () => Promise.resolve([]),
             });
@@ -138,6 +184,8 @@ describe('reconcileSponsorships — verdicts', () => {
       legislativeCandidates,
       senatorialCandidates,
       sponsorships,
+      officials,
+      mandates,
     } = await import('@elupedia/shared');
 
     // Aucune fiche en base : le parrainage tombe en `no_match`, donc le run
@@ -168,9 +216,11 @@ describe('reconcileSponsorships — verdicts', () => {
     const db = {
       select: () => ({
         from: (table: unknown) => {
+          if (table === officials || table === mandates) {
+            return pagedChain([]);
+          }
           selectCallCount++;
-          if (selectCallCount === 1) return Promise.resolve([]);
-          if (selectCallCount === 2 || selectCallCount === 3) {
+          if (selectCallCount === 1) {
             return Object.assign(Promise.resolve([]), {
               where: () => Promise.resolve([]),
             });

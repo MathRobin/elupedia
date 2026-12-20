@@ -25,9 +25,15 @@
  *   main/run du package)
  *
  * Par défaut le script tourne en dry-run. Passer --apply pour écrire en base.
+ *
+ * Lecture de `officials` (ou `mandates`) paginée par `official-reads.ts` (`selectAllById`, #575) :
+ * une requête sans limite dépasse la limite Neon HTTP à ~500 000 lignes.
+ * Voir docs/INGEST.md, « Lectures en une requête ».
  */
 import { createDb, officials, mandates } from '@elupedia/shared';
 import { logger } from './logger.js';
+import { putIfAbsent } from './utils/paged-select.js';
+import { readOfficialsForMayorHistory } from './official-reads.js';
 
 const RNE_RESOURCE_URL =
   'https://www.data.gouv.fr/api/1/datasets/r/2876a346-d50c-4911-934e-19ee07b0e503';
@@ -300,20 +306,13 @@ async function run() {
   }
 
   const db = createDb();
-  const allOfficials = await db
-    .select({
-      id: officials.id,
-      firstName: officials.firstName,
-      lastName: officials.lastName,
-      birthDate: officials.birthDate,
-      slug: officials.slug,
-    })
-    .from(officials);
+  const allOfficials = await readOfficialsForMayorHistory(db);
 
   // Même clé que maireKey(), côté base.
   const officialByKey = new Map<string, string>();
   for (const official of allOfficials) {
-    officialByKey.set(
+    putIfAbsent(
+      officialByKey,
       `${official.firstName.toLowerCase()}|${official.lastName.toLowerCase()}|${official.birthDate ?? ''}`,
       official.id,
     );

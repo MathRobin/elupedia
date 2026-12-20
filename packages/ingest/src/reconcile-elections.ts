@@ -33,6 +33,10 @@
  * résolveur (`[district 103, department_alias 46, …]`) : de quoi juger l'effet
  * d'un changement de règle avant de l'appliquer à la base partagée. Le défaut
  * reste l'écriture — le DAG appelle la commande sans option.
+ *
+ * Lecture de `officials` (ou `mandates`) paginée par `selectAllById` (#575) :
+ * une requête sans limite dépasse la limite Neon HTTP à ~500 000 lignes.
+ * Voir docs/INGEST.md, « Lectures en une requête ».
  */
 import { type NeonHttpDatabase } from 'drizzle-orm/neon-http';
 import { type PgColumn } from 'drizzle-orm/pg-core';
@@ -49,6 +53,7 @@ import {
   type ReconciliationResolution,
 } from '@elupedia/shared';
 import { logger } from './logger.js';
+import { selectAllById } from './utils/paged-select.js';
 import {
   buildOfficialIndex,
   isMatch,
@@ -361,26 +366,39 @@ export async function reconcileElections(
   }
   logger.info('');
 
-  const allOfficials = await db
-    .select({
-      id: officials.id,
-      firstName: officials.firstName,
-      lastName: officials.lastName,
-    })
-    .from(officials);
+  const allOfficials = await selectAllById((afterId, limit) =>
+    db
+      .select({
+        id: officials.id,
+        firstName: officials.firstName,
+        lastName: officials.lastName,
+      })
+      .from(officials)
+      .where(afterId === null ? undefined : gt(officials.id, afterId))
+      .orderBy(officials.id)
+      .limit(limit),
+  );
 
   // Territoires des mandats, pour départager les homonymes : le département,
   // et la circonscription (commune, région, poste consulaire) qui tranche là
   // où le département ne suffit pas. Pas de filtre SQL sur la nullité —
   // buildOfficialIndex écarte lui-même les valeurs vides, et un mandat peut
   // n'avoir que l'une des deux.
-  const mandateTerritories = await db
-    .select({
-      officialId: mandates.officialId,
-      department: mandates.department,
-      district: mandates.district,
-    })
-    .from(mandates);
+  // Lecture paginée : `mandates` (~661 000 lignes après #566) dépasse la
+  // limite de réponse Neon HTTP (64 MiB) en une seule requête (#575).
+  const mandateTerritories = await selectAllById((afterId, limit) =>
+    db
+      .select({
+        id: mandates.id,
+        officialId: mandates.officialId,
+        department: mandates.department,
+        district: mandates.district,
+      })
+      .from(mandates)
+      .where(afterId === null ? undefined : gt(mandates.id, afterId))
+      .orderBy(mandates.id)
+      .limit(limit),
+  );
 
   const index = buildOfficialIndex(allOfficials, mandateTerritories);
   logger.info(`${allOfficials.length} officials loaded for matching\n`);

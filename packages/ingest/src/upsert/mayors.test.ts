@@ -4,11 +4,28 @@
  * checkpoint fichier est neutralisé par mock.
  */
 import { describe, it, expect, vi } from 'vitest';
+import { pagedChain } from '../utils/paged-chain-fake.js';
 import type { RneMaire } from '../sources/rne-maires.js';
 
 vi.mock('../logger.js', () => ({
   logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() },
 }));
+
+// Lecture paginée (#575) : curseur honoré par la chaîne factice, pages de 2
+// lignes pour que les fixtures traversent plusieurs pages.
+vi.mock('drizzle-orm', async (importOriginal) => ({
+  ...(await importOriginal<Record<string, unknown>>()),
+  gt: (_column: unknown, cursor: unknown) => ({ cursor }),
+}));
+vi.mock('../utils/paged-select.js', async (importOriginal) => {
+  const mod = await importOriginal<typeof import('../utils/paged-select.js')>();
+  return {
+    ...mod,
+    selectAllById: <T extends { id: string }>(
+      fetchPage: (afterId: string | null, limit: number) => Promise<T[]>,
+    ) => mod.selectAllById(fetchPage, 2),
+  };
+});
 
 vi.mock('../utils/checkpoint.js', () => ({
   loadCheckpoint: () => null,
@@ -16,14 +33,8 @@ vi.mock('../utils/checkpoint.js', () => ({
   clearCheckpoint: () => {},
 }));
 
-// Thenable imitant un query builder Drizzle : `await`, `.where()` et
-// `.limit()` renvoient tous les mêmes lignes.
 function chain(rows: unknown[]) {
-  const promise = Promise.resolve(rows);
-  return Object.assign(promise, {
-    where: () => chain(rows),
-    limit: (n: number) => Promise.resolve(rows.slice(0, n)),
-  });
+  return pagedChain(rows);
 }
 
 /**
@@ -212,5 +223,28 @@ describe('upsertMayors — historisation des réélections', () => {
       type: 'maire',
       startDate: '2026-03-15',
     });
+  });
+});
+
+describe('upsertMayors — clés de fiche en double (#575)', () => {
+  it('la fiche d’id le plus petit gagne quand deux fiches ont la même clé', async () => {
+    // Deux fiches homonymes à l'identique (nom, prénom, naissance) : la
+    // lecture paginée arrive en ordre d'id, donc le premier gagne. La fiche
+    // d'id « official-1 » doit recevoir le mandat, quel que soit l'ordre de la
+    // table physique.
+    const { db, store } = createMockDb([
+      [
+        { ...existingOfficial, id: 'official-9', slug: 'jean-dupont-2' },
+        existingOfficial,
+      ],
+      [],
+      [],
+    ]);
+    const { upsertMayors } = await import('./mayors.js');
+
+    await upsertMayors(db as never, [maire]);
+
+    expect(store.mandates).toHaveLength(1);
+    expect(store.mandates[0]).toMatchObject({ officialId: 'official-1' });
   });
 });

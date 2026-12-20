@@ -5,10 +5,12 @@
  * large »). Une requête sans limite, à 500 000 lignes, casse ; une page de
  * `DEFAULT_PAGE_SIZE` lignes reste loin de la limite.
  *
- * Appelants : upsert/conseillers-municipaux.ts (fiches et mandats du type).
- * Les autres upserts RNE lisent encore la table `officials` en une requête :
- * même risque dès ~500 000 fiches (voir docs/INGEST.md, « Lectures en une
- * requête »).
+ * Appelants : upsert/conseillers-municipaux.ts (fiches et mandats du type),
+ * reconcile-elections.ts, les upserts RNE maires, conseillers (dép., rég.,
+ * arr., EPCI, fde), membres-assemblee, membres-afe, et les scripts
+ * main-decorations, main-reconcile-decorations, run-official-slug-repair,
+ * backfill-mayor-history (#575). Les lectures restantes sont listées dans
+ * docs/KNOWN-ISSUES.md (voir docs/INGEST.md, « Lectures en une requête »).
  *
  * Pièges :
  * - La fonction `fetchPage` reçoit l'id après lequel reprendre (`null` pour la
@@ -67,4 +69,16 @@ export async function selectAllById<T extends { id: string }>(
     afterId = page[page.length - 1]!.id;
   }
   return all;
+}
+
+/**
+ * Index clé → fiche pour les lectures paginées de `officials` (#575). Règle
+ * unique : en cas de clé en double (même nom, prénom, naissance), c'est la
+ * fiche dont l'id est le plus petit qui gagne. Les lectures arrivent en ordre
+ * d'id croissant, donc le premier écrit gagne ; sans ce garde-fou, le dernier
+ * écrit gagnait, et l'ordre physique de la table décidait. Règle documentée
+ * dans docs/INGEST.md, « Lectures en une requête ».
+ */
+export function putIfAbsent<K, V>(map: Map<K, V>, key: K, value: V): void {
+  if (!map.has(key)) map.set(key, value);
 }

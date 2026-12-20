@@ -138,7 +138,22 @@ Hooks, branche `main`).
 
 ## Lectures non paginées de `officials` et `mandates` dans les upserts RNE
 
-Constat (commentaire de revue du 20/12/2026 sur #566) : la limite de réponse Neon HTTP est de 64 MiB. Les upserts RNE lisent `officials` (toutes les fiches) en une seule requête. Les upserts maires, conseillers départementaux, régionaux, arrondissement et EPCI le font, comme `upsert/conseillers-municipaux.ts` avant #566. Au-delà de ~500 000 fiches, la lecture échoue (erreur 507). Le run des conseillers municipaux a franchi ce seuil : ces upserts, qui tournent dans `run.ts` (donc dans le DAG prod), sont à corriger avant un run complet. Correctif de référence : `utils/paged-select.ts` (voir `docs/INGEST.md`, « Lectures en une requête »), appliqué aux conseillers municipaux. Ticket de correction : #575. Retirer cette entrée quand ces upserts sont paginés.
+Constat (commentaire de revue du 20/12/2026 sur #566) : la limite de réponse Neon HTTP est de 64 MiB. Au-delà de ~500 000 fiches `officials` (et ~500 000 mandats d'un type), une lecture en une requête échoue (erreur 507). Correctif : `utils/paged-select.ts` (voir `docs/INGEST.md`, « Lectures en une requête »). Ticket : #575.
+
+Corrigé (lectures paginées, comportement identique, tests de pages) :
+
+- Priorité 1 : `reconcile-elections.ts` (`officials` et tous les `mandates`). Run de réconciliation à blanc sur dev : 527 876 fiches lues, aucune erreur 507, 1 min 48.
+- Priorité 2 et ajouts de revue : `upsert/committees.ts` (id + anId), `main-decorations.ts`, `main-reconcile-decorations.ts` (mandats actifs), `run-official-slug-repair.ts`, `backfill-mayor-history.ts`, `upsert/mayors.ts`, `upsert/conseillers-arr.ts`, `conseillers-dep.ts`, `conseillers-epci.ts`, `conseillers-reg.ts`, `conseillers-fde.ts`, `upsert/membres-assemblee.ts`, `upsert/membres-afe.ts` (fiches). Dry-run sur dev : `ingest:official-slugs --dry-run` (16 s), `reconcile:decorations` (12 s), sans erreur. `backfill-mayor-history` abandonne avant la lecture des fiches (pas de version historique exploitable) : lecture non exercée sur dev.
+- Ce qui n'a pas de run à blanc : `ingest:maires`, `ingest:conseillers-*`, `ingest:membres-*`, `ingest:decorations` n'ont pas de `--dry-run`. Leur lecture est paginée, mais leur exécution complète sur dev n'a pas été lancée (elle écrit).
+
+Lectures signalées par la revue (dont une migrée, une restante) :
+
+- `upsert/municipal-elections.ts` (DAG ingest-maires, cron `0 22 */5 * *`) : migré (#575). Mesure sur dev, lecture seule, le 2026-12-20 : 527 876 fiches, colonnes id, prénom, nom, JSON de la lecture : 48,51 Mio sur la limite de 64 Mio, marge 24 %, sous le seuil de 30 % : migration. La correspondance reste par nom seul (sans naissance) : contraire à la règle nom + naissance, ticket séparé. Effet de la règle de clé en double : pour des homonymes, la fiche d'id le plus petit reçoit le rattachement.
+- `run-an-full-restore.ts:42` (ligne complète avec `jsonb` de provenance, jointure `data_provenance`) : limité aux fiches AN et Sénat (`anId` et `senatId` renseignés). Pas de taille mesurée ; sous la limite tant que ce sous-ensemble reste petit. À mesurer avant tout élargissement.
+
+Restant, non migré (priorité 3, sous la limite, ~30 à 40 Mo estimés à 527 000 fiches) : les autres lectures `from(officials)` sans filtre de l'audit #566 (par exemple `run-press.ts`, `run-press-maires.ts`, `run-social-links.ts`, `run-wikipedia.ts`, `run-factchecks.ts`, `upsert/senators.ts`, `upsert/senat-*.ts`, `upsert/meps.ts`, `upsert/an-votes.ts`, `upsert/europe-*.ts`, `upsert/officials.ts`, `upsert/sponsorships.ts`, `upsert/social-links.ts`, `upsert/upload-photos.ts`, `upsert/interests.ts`, `upsert/ballot-proposers.ts`, `upsert/campaign-accounts.ts`, `upsert/parliamentary-activity.ts`, `upsert/electoral-results.ts`, `upsert/legislative-elections.ts`, `upsert/senatorial-elections.ts`). Les lectures `mandates` sans filtre de type (`run-mission-requalification.ts`, `main-madada.ts`, `upsert/mayor-addresses.ts`, `upsert/meps.ts`) restent aussi à vérifier. Reproduire la liste : `grep -rln "from(officials)\|from(mandates)" packages/ingest/src` puis exclure les fichiers déjà paginés (`selectAllById`). À migrer dès que la table dépasse ~500 000 fiches sur un DAG qui les lit ; l'ajout de `where` ou de `limit` suffit quand le filtre ramène peu de lignes.
+
+Retirer cette entrée quand la liste restante est vide ou explicitement acceptée.
 
 ## Garde temporaire des conseillers municipaux (#573)
 
