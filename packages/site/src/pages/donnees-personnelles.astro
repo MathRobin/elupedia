@@ -11,8 +11,9 @@
  * Revue 2026-12-18 (#523) : ne dit que ce qui est documenté. Volontairement
  * absents, faute de décision de Mathieu : responsable du traitement, durée de
  * conservation, base légale des photos (#482) et du RNE, consentement à Vercel Analytics, Google Fonts
- * et cdnjs. Les dates de naissance ne sont ni lues ni affichées (#436) ; le
- * lieu de naissance n'est plus émis dans le JSON-LD des fiches (#523).
+ * et cdnjs. Seule l'année de naissance est lue et affichée sur les fiches
+ * (#563, « Né en 1968 ») ; la date complète n'est ni lue ni affichée (#436) ;
+ * le lieu de naissance n'est plus émis dans le JSON-LD des fiches (#523).
  * Hébergement des données : Neon, LLC (filiale de Databricks, Inc.) ; région
  * non documentée dans le dépôt, donc non affichée.
  */
@@ -61,10 +62,12 @@ import BaseLayout from '../layouts/BaseLayout.astro';
     </ul>
 
     <p>
-      Les dates de naissance ne sont pas publiées sur le site&nbsp;: elles ne
-      sont affichées ni sur les fiches, ni dans leurs données structurées, ni
-      dans la chronologie. Elles peuvent figurer dans la base de données
-      d'Élupedia sans être publiées.
+      Seule l'année de naissance est publiée&nbsp;: la fiche d'un élu indique
+      «&nbsp;Né en 1968&nbsp;» (ou «&nbsp;Née en&nbsp;»). La date complète de
+      naissance n'est affichée nulle part, ni sur les fiches, ni dans leurs
+      données structurées, ni dans la chronologie. Elle peut figurer dans la
+      base de données d'Élupedia, où elle sert à rapprocher les sources, sans
+      être publiée.
     </p>
 
     <h2>Base légale du traitement</h2>

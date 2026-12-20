@@ -25,9 +25,10 @@ describe('Fiche élu (#53)', () => {
     expect(content).toContain('mandates');
   });
 
-  it('never reads nor displays the birth date on the public page', () => {
+  it('reads the birth date only as a year (#563), never in full', () => {
     const content = readFileSync(pagePath, 'utf-8');
-    expect(content).not.toContain('birthDate');
+    const withoutYearOnly = content.replace(/extract\(year from \$\{officials\.birthDate\}\)/g, '');
+    expect(withoutYearOnly).not.toContain('birthDate');
     expect(content).not.toMatch(/Né(e)? le/);
   });
 
