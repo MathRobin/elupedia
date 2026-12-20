@@ -73,3 +73,23 @@ export async function readActiveMandateOfficialIds(
   );
   return new Set(rows.map((r) => r.officialId));
 }
+
+/**
+ * Fiches pour le rapprochement des candidats municipaux par nom et prénom :
+ * id, prénom, nom (pas de naissance dans la source). Appelant :
+ * upsert/municipal-elections.ts.
+ */
+export function readOfficialsForNameMatch(db: NeonHttpDatabase) {
+  return selectAllById((afterId, limit) =>
+    db
+      .select({
+        id: officials.id,
+        firstName: officials.firstName,
+        lastName: officials.lastName,
+      })
+      .from(officials)
+      .where(afterId === null ? undefined : gt(officials.id, afterId))
+      .orderBy(officials.id)
+      .limit(limit),
+  );
+}

@@ -30,6 +30,7 @@ const {
   readOfficialsForLookup,
   readOfficialsForMayorHistory,
   readActiveMandateOfficialIds,
+  readOfficialsForNameMatch,
 } = await import('./official-reads.js');
 
 type Row = Record<string, unknown> & { id: string };
@@ -139,5 +140,25 @@ describe('official-reads — lectures paginées (#575)', () => {
     expect([...ids].sort()).toEqual(['o-01', 'o-02', 'o-03', 'o-05']);
     // Quatre mandats actifs, pages de 2 : la deuxième page passe par and().
     expect(calls.length).toBeGreaterThanOrEqual(3);
+  });
+});
+
+describe('readOfficialsForNameMatch — lecture paginée (#575)', () => {
+  it('lit toutes les fiches (id, prénom, nom) sur plusieurs pages, dans l’ordre d’id', async () => {
+    const { db, calls } = fakeDb();
+    const rows = await readOfficialsForNameMatch(db as never);
+    expect(rows.map((r) => r.id)).toEqual([
+      'o-01',
+      'o-02',
+      'o-03',
+      'o-04',
+      'o-05',
+    ]);
+    expect(rows[0]).toMatchObject({
+      id: 'o-01',
+      firstName: 'Jean',
+      lastName: 'B',
+    });
+    expect(calls.length).toBe(3);
   });
 });
