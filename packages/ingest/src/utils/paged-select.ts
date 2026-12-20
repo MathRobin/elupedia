@@ -13,7 +13,9 @@
  * Pièges :
  * - La fonction `fetchPage` reçoit l'id après lequel reprendre (`null` pour la
  *   première page) et la taille de page. Elle DOIT trier par `id` croissant
- *   et filtrer `id > afterId`, sinon la pagination boucle ou saute des lignes.
+ *   et filtrer `id > afterId`. Chaque page est contrôlée (ids strictement
+ *   croissants, première ligne après le curseur) : un oubli fait échouer le run
+ *   au lieu de sauter ou de dupliquer des lignes en silence.
  * - La boucle s'arrête sur une page plus courte que `pageSize` : une table
  *   dont le nombre de lignes est un multiple exact de `pageSize` fait un appel
  *   de plus, qui renvoie une page vide.
@@ -23,6 +25,30 @@
 
 /** Lignes par page : ~20 000 fiches ou mandats font quelques Mo, très en dessous de 64 MiB. */
 export const DEFAULT_PAGE_SIZE = 20000;
+
+/**
+ * Vérifie qu'une page est triée par id strictement croissant et qu'elle
+ * commence après le curseur. Un ORDER BY oublié ou un filtre `id > afterId`
+ * absent fait échouer le run tout de suite, au lieu de sauter ou dupliquer des
+ * lignes en silence.
+ */
+function assertOrderedPage<T extends { id: string }>(
+  page: T[],
+  afterId: string | null,
+): void {
+  let previous = afterId;
+  for (const row of page) {
+    if (typeof row.id !== 'string' || row.id === '') {
+      throw new Error('selectAllById : ligne sans id, pagination impossible');
+    }
+    if (previous !== null && row.id <= previous) {
+      throw new Error(
+        'selectAllById : ordre des ids non strictement croissant, pagination interrompue',
+      );
+    }
+    previous = row.id;
+  }
+}
 
 export async function selectAllById<T extends { id: string }>(
   fetchPage: (afterId: string | null, limit: number) => Promise<T[]>,
@@ -35,18 +61,10 @@ export async function selectAllById<T extends { id: string }>(
   let afterId: string | null = null;
   for (;;) {
     const page: T[] = await fetchPage(afterId, pageSize);
+    assertOrderedPage(page, afterId);
     all.push(...page);
     if (page.length < pageSize) break;
-    const last: T | undefined = page[page.length - 1];
-    if (!last || typeof last.id !== 'string' || last.id === '') {
-      throw new Error('selectAllById : ligne sans id, pagination impossible');
-    }
-    if (afterId !== null && last.id <= afterId) {
-      throw new Error(
-        'selectAllById : curseur non croissant, pagination interrompue',
-      );
-    }
-    afterId = last.id;
+    afterId = page[page.length - 1]!.id;
   }
   return all;
 }

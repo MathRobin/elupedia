@@ -67,11 +67,21 @@ describe('selectAllById', () => {
     expect(calls).toHaveLength(26);
   });
 
-  it('refuses a cursor that does not move forward', async () => {
-    const stuck = async () => [{ id: 'a' }, { id: 'a' }];
-    await expect(selectAllById(stuck, 2)).rejects.toThrow(
-      'curseur non croissant',
-    );
+  it('refuses a page whose ids are not strictly increasing (ORDER BY missing)', async () => {
+    const unsorted = async () => [{ id: 'b' }, { id: 'a' }];
+    await expect(selectAllById(unsorted, 2)).rejects.toThrow('ordre des ids');
+  });
+
+  it('refuses a duplicated id inside a page', async () => {
+    const dup = async () => [{ id: 'a' }, { id: 'a' }];
+    await expect(selectAllById(dup, 2)).rejects.toThrow('ordre des ids');
+  });
+
+  it('refuses a page that restarts before the cursor (filter id > afterId missing)', async () => {
+    const rows = table(12);
+    const noFilter = async (_after: string | null, limit: number) =>
+      rows.slice(0, limit);
+    await expect(selectAllById(noFilter, 10)).rejects.toThrow('ordre des ids');
   });
 
   it('refuses a row without id', async () => {

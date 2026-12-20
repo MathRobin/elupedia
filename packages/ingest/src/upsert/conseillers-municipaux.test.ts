@@ -22,6 +22,26 @@ vi.mock('../logger.js', () => ({
   logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() },
 }));
 
+// eq / gt / and renvoient des objets inspectables : le faux SELECT du test de
+// pagination applique lui-même `id > curseur` et la clause `type = ...`.
+vi.mock('drizzle-orm', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('drizzle-orm')>();
+  return {
+    ...actual,
+    eq: (column: { name: string }, value: unknown) => ({
+      op: 'eq',
+      col: column.name,
+      value,
+    }),
+    gt: (column: { name: string }, value: unknown) => ({
+      op: 'gt',
+      col: column.name,
+      value,
+    }),
+    and: (...conds: unknown[]) => ({ op: 'and', conds }),
+  };
+});
+
 // utils/checkpoint.ts fige son dossier à l'import (homedir()) : HOME doit être
 // posé avant le premier import dynamique de l'upsert.
 const fakeHome = mkdtempSync(join(tmpdir(), 'elupedia-cp-'));
@@ -53,10 +73,15 @@ function createMockDb(
   const db = {
     select: () => ({
       from: (table: unknown) => {
+        // Lignes servies dans l'ordre SQL (ORDER BY id), comme la vraie base.
         const rows =
           tableName(table) === 'official_aliases'
             ? (options.aliases ?? [])
-            : (selectQueue[selectIndex++] ?? []);
+            : [...(selectQueue[selectIndex++] ?? [])].sort((a, b) => {
+                const ia = String((a as { id: unknown }).id);
+                const ib = String((b as { id: unknown }).id);
+                return ia < ib ? -1 : ia > ib ? 1 : 0;
+              });
         // Chaîne drizzle minimale : where / orderBy / limit renvoient la même
         // requête, awaitable (lecture paginée ou non).
         const query: Record<string, unknown> = {
@@ -784,9 +809,10 @@ describe('reappearing mandate after closure', () => {
     };
 
     // Run 1 : Jean n'est plus listé qu'en 01002 -> son mandat 01001 est clos.
+    // Mandats dans l'ordre SQL (ORDER BY id) : 'm-jean' précède 'mandate-1'.
     const run1 = createMockDb([
       [existingOfficial, jean],
-      [activeMandate, jeanMandate],
+      [jeanMandate, activeMandate],
     ]);
     const first = await upsertConseillersMunicipaux(run1.db as never, [
       row(),
@@ -863,5 +889,282 @@ describe('selectMandatesToClose: department guard', () => {
       fileCountByDepartment: new Map([['Ain', 4]]),
     });
     expect(covered.ids).toEqual(['m2', 'm3', 'm4']);
+  });
+});
+
+/**
+ * Faux SELECT paginé : honore `where` (gt / eq / and), `orderBy id`, `limit`.
+ * `ignoreCursor` simule un `where id > curseur` oublié : chaque page repart du
+ * début, ce qui doit faire échouer la pagination (garde-fou de selectAllById).
+ */
+function createPagedMockDb(
+  tables: {
+    officials: Array<Record<string, unknown>>;
+    mandates: Array<Record<string, unknown>>;
+  },
+  options: { ignoreCursor?: boolean } = {},
+) {
+  const store: Record<string, Array<Record<string, unknown>>> = {
+    officials: [],
+    mandates: [],
+  };
+  const matches = (
+    r: Record<string, unknown>,
+    cond:
+      | { op: string; col?: string; value?: unknown; conds?: unknown[] }
+      | undefined,
+  ): boolean => {
+    if (!cond) return true;
+    if (cond.op === 'and') {
+      return (cond.conds as Array<typeof cond>).every((c) => matches(r, c));
+    }
+    if (cond.op === 'gt') {
+      if (options.ignoreCursor) return true;
+      return String(r[cond.col!]) > String(cond.value);
+    }
+    if (cond.op === 'eq') return r[cond.col!] === cond.value;
+    return true;
+  };
+
+  const db = {
+    select: () => ({
+      from: (table: unknown) => {
+        const name = tableName(table);
+        const state: { cond?: never; limit?: number } = {};
+        const query = {
+          where: (cond: never) => {
+            state.cond = cond;
+            return query;
+          },
+          orderBy: () => query,
+          limit: (n: number) => {
+            state.limit = n;
+            return query;
+          },
+          then: (
+            resolve: (v: unknown) => unknown,
+            reject: (e: unknown) => unknown,
+          ) => {
+            const data =
+              name === 'official_aliases'
+                ? []
+                : (tables[name as 'officials' | 'mandates'] ?? []);
+            const sorted = [...data].sort((a, b) =>
+              String(a.id) < String(b.id)
+                ? -1
+                : String(a.id) > String(b.id)
+                  ? 1
+                  : 0,
+            );
+            const filtered = sorted.filter((r) => matches(r, state.cond));
+            const page = state.limit
+              ? filtered.slice(0, state.limit)
+              : filtered;
+            return Promise.resolve(page).then(resolve, reject);
+          },
+        };
+        return query;
+      },
+    }),
+    insert: (table: unknown) => {
+      const name = tableName(table);
+      const commit = (list: Array<Record<string, unknown>>) =>
+        list.map((r) => {
+          const stored = { id: crypto.randomUUID(), ...r };
+          store[name]?.push(stored);
+          return stored;
+        });
+      return {
+        values: (
+          values: Record<string, unknown> | Record<string, unknown>[],
+        ) => {
+          const list = Array.isArray(values) ? values : [values];
+          return {
+            returning: () => Promise.resolve(commit(list)),
+            onConflictDoNothing: () => ({
+              returning: () => Promise.resolve(commit(list)),
+            }),
+          };
+        },
+      };
+    },
+    update: () => ({
+      set: () => ({ where: () => Promise.resolve() }),
+    }),
+    batch: (queries: unknown[]) => Promise.all(queries),
+  };
+  return { db, store };
+}
+
+function pagedFixtures(count: number, newCount = 0) {
+  const pad = (i: number) => String(i).padStart(3, '0');
+  const officials: Array<Record<string, unknown>> = [];
+  const mandates: Array<Record<string, unknown>> = [];
+  const file: RneConseillerMunicipal[] = [];
+  for (let i = 0; i < count; i++) {
+    const lastName = `NOM${pad(i)}`;
+    const birthDate = `1950-01-${String((i % 28) + 1).padStart(2, '0')}`;
+    const rne = row({
+      lastName,
+      firstName: 'Prenom',
+      birthDate: `${birthDate.slice(0, 4)}-${String(1 + (i % 12)).padStart(2, '0')}-${String((i % 28) + 1).padStart(2, '0')}`,
+      communeName: 'Ville',
+      communeCode: '01001',
+      departmentName: 'Ain',
+      mandateStartDate: '2026-03-15',
+    });
+    file.push(rne);
+    if (i >= newCount) {
+      officials.push({
+        id: `o-${pad(i)}`,
+        firstName: 'Prenom',
+        lastName,
+        birthDate: rne.birthDate,
+        slug: `prenom-${pad(i)}`,
+      });
+      mandates.push({
+        id: `m-${pad(i)}`,
+        officialId: `o-${pad(i)}`,
+        communeCode: '01001',
+        startDate: '2026-03-15',
+        endDate: null,
+        district: 'Ville',
+        department: 'Ain',
+        type: 'conseiller_municipal',
+      });
+    }
+  }
+  return { file, officials, mandates };
+}
+
+describe('upsertConseillersMunicipaux: lectures paginées', () => {
+  it('reads every official and mandate across pages: nothing is created or skipped', async () => {
+    const { clearCheckpoint } = await import('../utils/checkpoint.js');
+    const { CHECKPOINT_NAME, upsertConseillersMunicipaux } =
+      await import('./conseillers-municipaux.js');
+    clearCheckpoint(CHECKPOINT_NAME);
+    const { file, officials, mandates } = pagedFixtures(25);
+    const { db, store } = createPagedMockDb({ officials, mandates });
+
+    const summary = await upsertConseillersMunicipaux(db as never, file, {
+      pageSize: 10,
+    });
+
+    expect(summary.officials).toBe(0);
+    expect(summary.mandates).toBe(0);
+    expect(summary.unchanged).toBe(25);
+    expect(store.officials).toHaveLength(0);
+    expect(store.mandates).toHaveLength(0);
+  });
+
+  it('creates only the officials missing from the paged read', async () => {
+    const { clearCheckpoint } = await import('../utils/checkpoint.js');
+    const { CHECKPOINT_NAME, upsertConseillersMunicipaux } =
+      await import('./conseillers-municipaux.js');
+    clearCheckpoint(CHECKPOINT_NAME);
+    const { file, officials, mandates } = pagedFixtures(25, 5);
+    const { db, store } = createPagedMockDb({ officials, mandates });
+
+    const summary = await upsertConseillersMunicipaux(db as never, file, {
+      pageSize: 10,
+    });
+
+    expect(summary.officials).toBe(5);
+    expect(summary.mandates).toBe(5);
+    expect(summary.unchanged).toBe(20);
+    expect(store.officials).toHaveLength(5);
+  });
+
+  it('refuses to run when the cursor is ignored (a page would restart from the top)', async () => {
+    const { clearCheckpoint } = await import('../utils/checkpoint.js');
+    const { CHECKPOINT_NAME, upsertConseillersMunicipaux } =
+      await import('./conseillers-municipaux.js');
+    clearCheckpoint(CHECKPOINT_NAME);
+    const { file, officials, mandates } = pagedFixtures(25);
+    const { db } = createPagedMockDb(
+      { officials, mandates },
+      { ignoreCursor: true },
+    );
+
+    await expect(
+      upsertConseillersMunicipaux(db as never, file, { pageSize: 10 }),
+    ).rejects.toThrow('ordre des ids');
+  });
+});
+
+describe('upsertConseillersMunicipaux: base cible du checkpoint', () => {
+  it('ignores a checkpoint written for another target, warns, and starts over', async () => {
+    const { logger } = await import('../logger.js');
+    const {
+      sortKey,
+      CHECKPOINT_NAME,
+      upsertConseillersMunicipaux,
+      dedupeConseillers,
+      fingerprintRows,
+    } = await import('./conseillers-municipaux.js');
+    const { saveCheckpoint, clearCheckpoint } =
+      await import('../utils/checkpoint.js');
+    const martin = row({ lastName: 'MARTIN', firstName: 'ZOE' });
+    const zed = row({
+      lastName: 'ZED',
+      firstName: 'ANNE',
+      birthDate: '1960-02-02',
+    });
+    const sorted = dedupeConseillers([martin, zed]);
+    clearCheckpoint(CHECKPOINT_NAME);
+    vi.mocked(logger.warn).mockClear();
+
+    saveCheckpoint(
+      CHECKPOINT_NAME,
+      sortKey(zed),
+      `${fingerprintRows(sorted)}@autre-cible`,
+    );
+    const { db, store } = createMockDb([[], []]);
+    await upsertConseillersMunicipaux(db as never, [martin, zed], {
+      targetId: 'cible-a',
+    });
+
+    expect(store.officials).toHaveLength(2);
+    expect(logger.warn).toHaveBeenCalledWith(
+      expect.stringContaining('Checkpoint existant ignoré'),
+    );
+  });
+
+  it('resumes from the checkpoint when the file and the target are the same', async () => {
+    const { logger } = await import('../logger.js');
+    const {
+      sortKey,
+      CHECKPOINT_NAME,
+      upsertConseillersMunicipaux,
+      dedupeConseillers,
+      fingerprintRows,
+    } = await import('./conseillers-municipaux.js');
+    const { saveCheckpoint, clearCheckpoint } =
+      await import('../utils/checkpoint.js');
+    const martin = row({ lastName: 'MARTIN', firstName: 'ZOE' });
+    const zed = row({
+      lastName: 'ZED',
+      firstName: 'ANNE',
+      birthDate: '1960-02-02',
+    });
+    const sorted = dedupeConseillers([martin, zed]);
+    clearCheckpoint(CHECKPOINT_NAME);
+    vi.mocked(logger.warn).mockClear();
+
+    saveCheckpoint(
+      CHECKPOINT_NAME,
+      sortKey(zed),
+      `${fingerprintRows(sorted)}@cible-a`,
+    );
+    const { db, store } = createMockDb([[], []]);
+    await upsertConseillersMunicipaux(db as never, [martin, zed], {
+      targetId: 'cible-a',
+    });
+
+    expect(store.officials).toHaveLength(0);
+    expect(logger.warn).not.toHaveBeenCalledWith(
+      expect.stringContaining('Checkpoint existant ignoré'),
+    );
+    clearCheckpoint(CHECKPOINT_NAME);
   });
 });

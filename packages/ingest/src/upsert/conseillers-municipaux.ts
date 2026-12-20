@@ -279,7 +279,11 @@ export function selectMandatesToClose(params: {
 export async function upsertConseillersMunicipaux(
   db: NeonHttpDatabase,
   conseillers: RneConseillerMunicipal[],
-  options: { rejected?: RejectedRow[]; targetId?: string } = {},
+  options: {
+    rejected?: RejectedRow[];
+    targetId?: string;
+    pageSize?: number;
+  } = {},
 ) {
   const summary = {
     officials: 0,
@@ -318,19 +322,21 @@ export async function upsertConseillersMunicipaux(
 
   // Lecture paginée : une requête unique sur ~530 000 fiches dépasse la limite
   // de réponse Neon HTTP (64 MiB, erreur 507).
-  const allOfficials = await selectAllById((afterId, limit) =>
-    db
-      .select({
-        id: officials.id,
-        firstName: officials.firstName,
-        lastName: officials.lastName,
-        birthDate: officials.birthDate,
-        slug: officials.slug,
-      })
-      .from(officials)
-      .where(afterId === null ? undefined : gt(officials.id, afterId))
-      .orderBy(officials.id)
-      .limit(limit),
+  const allOfficials = await selectAllById(
+    (afterId, limit) =>
+      db
+        .select({
+          id: officials.id,
+          firstName: officials.firstName,
+          lastName: officials.lastName,
+          birthDate: officials.birthDate,
+          slug: officials.slug,
+        })
+        .from(officials)
+        .where(afterId === null ? undefined : gt(officials.id, afterId))
+        .orderBy(officials.id)
+        .limit(limit),
+    options.pageSize,
   );
 
   const officialByKey = new Map<string, { id: string; slug: string | null }>();
@@ -358,25 +364,27 @@ export async function upsertConseillersMunicipaux(
   // indexés par (fiche, commune, début) pour rouvrir un mandat qui réapparaît.
   // Lecture paginée : ~509 000 mandats du type dépassent la limite de réponse
   // Neon HTTP (64 MiB) en une seule requête.
-  const mandateRows = await selectAllById((afterId, limit) =>
-    db
-      .select({
-        id: mandates.id,
-        officialId: mandates.officialId,
-        communeCode: mandates.communeCode,
-        startDate: mandates.startDate,
-        endDate: mandates.endDate,
-        district: mandates.district,
-        department: mandates.department,
-      })
-      .from(mandates)
-      .where(
-        afterId === null
-          ? eq(mandates.type, MANDATE_TYPE)
-          : and(eq(mandates.type, MANDATE_TYPE), gt(mandates.id, afterId)),
-      )
-      .orderBy(mandates.id)
-      .limit(limit),
+  const mandateRows = await selectAllById(
+    (afterId, limit) =>
+      db
+        .select({
+          id: mandates.id,
+          officialId: mandates.officialId,
+          communeCode: mandates.communeCode,
+          startDate: mandates.startDate,
+          endDate: mandates.endDate,
+          district: mandates.district,
+          department: mandates.department,
+        })
+        .from(mandates)
+        .where(
+          afterId === null
+            ? eq(mandates.type, MANDATE_TYPE)
+            : and(eq(mandates.type, MANDATE_TYPE), gt(mandates.id, afterId)),
+        )
+        .orderBy(mandates.id)
+        .limit(limit),
+    options.pageSize,
   );
   const activeRows = mandateRows.filter((m) => m.endDate == null);
 
@@ -615,20 +623,21 @@ export async function upsertConseillersMunicipaux(
       ) {
         // Date antérieure (correction du RNE) ou libellé modifié : mise à
         // jour en place, sans historisation.
+        // Journal : ids de la fiche et du mandat, ancienne → nouvelle valeur de
+        // chaque champ modifié. Ni date de naissance ni nom complet.
+        const changes = [
+          row.mandateStartDate !== active.startDate
+            ? `début de mandat : ${active.startDate} → ${row.mandateStartDate}`
+            : '',
+          row.communeName !== active.district
+            ? `libellé de commune : ${JSON.stringify(active.district)} → ${JSON.stringify(row.communeName)}`
+            : '',
+          row.departmentName !== active.department
+            ? `libellé de département : ${JSON.stringify(active.department)} → ${JSON.stringify(row.departmentName)}`
+            : '',
+        ].filter(Boolean);
         logger.info(
-          `  Mise à jour en place de ${label} : ${[
-            row.mandateStartDate !== active.startDate
-              ? `début ${active.startDate} → ${row.mandateStartDate}`
-              : '',
-            row.communeName !== active.district
-              ? `commune ${JSON.stringify(active.district)} → ${JSON.stringify(row.communeName)}`
-              : '',
-            row.departmentName !== active.department
-              ? `département ${JSON.stringify(active.department)} → ${JSON.stringify(row.departmentName)}`
-              : '',
-          ]
-            .filter(Boolean)
-            .join(', ')}`,
+          `  Mise à jour en place (fiche ${official.id}, mandat ${active.id}) : ${changes.join(' ; ')}`,
         );
         try {
           await db

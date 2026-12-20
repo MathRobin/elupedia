@@ -18,6 +18,11 @@
  *
  * Stockage dans le HOME de l'utilisateur (pas dans le dépôt) : survit à un
  * `git clean`, mais pas à un changement de machine.
+ *
+ * Base cible : `targetFingerprint` (ci-dessous) hache hôte et nom de base de
+ * DATABASE_URL, sans identifiants. Les appelants qui écrivent en base (dont
+ * upsert/conseillers-municipaux.ts) l'ajoutent à la `source` : un checkpoint
+ * posé sur une autre base est ignoré, et le run repart de zéro.
  */
 import { readFileSync, writeFileSync, mkdirSync, unlinkSync } from 'node:fs';
 import { createHash } from 'node:crypto';
