@@ -3,11 +3,14 @@
  * fiches sans slug, accessibles par UUID, ne sont pas référencées). Lit la
  * table `officials` en entier à chaque génération ; cache CDN 24 h.
  * Référencé par `sitemap-index.xml.ts`.
+ *
+ * Garde #573 (temporaire) : les élus dont tous les mandats sont masqués
+ * (conseiller municipal) ne sont pas listés (`publicOfficialCondition`).
  */
 import type { APIRoute } from 'astro';
 import { getDb } from '../lib/db.js';
-import { officials } from '@elupedia/shared';
-import { isNotNull } from 'drizzle-orm';
+import { officials, publicOfficialCondition } from '@elupedia/shared';
+import { and, isNotNull } from 'drizzle-orm';
 
 const SITE = 'https://www.elupedia.fr';
 
@@ -19,7 +22,7 @@ export const GET: APIRoute = async () => {
   const rows = await db
     .select({ slug: officials.slug })
     .from(officials)
-    .where(isNotNull(officials.slug));
+    .where(and(isNotNull(officials.slug), publicOfficialCondition()));
 
   const urls = rows
     .map(

@@ -14,6 +14,9 @@
  * Limites affichées sur la page : un vote seul ne dit pas l'intention ; le
  * classement thématique est automatique (mots-clés sur l'intitulé). La
  * provenance détaillée (drawer M11) n'est pas encore branchée ici.
+ *
+ * Garde #573 (temporaire) : les élus dont tous les mandats sont masqués
+ * (conseiller municipal) ne sont pas affichés ici (`publicOfficialCondition`).
  */
 export const prerender = false;
 
@@ -28,6 +31,7 @@ import {
   votes,
   ballots,
   ballotThemes,
+  publicOfficialCondition,
 } from '@elupedia/shared';
 import { and, eq } from 'drizzle-orm';
 import { buildThemeColumns } from '../../../lib/m23-programmes.js';
@@ -49,7 +53,7 @@ const [candidate] = await db
   })
   .from(candidates)
   .innerJoin(elections, eq(candidates.electionId, elections.id))
-  .leftJoin(officials, eq(candidates.officialId, officials.id))
+  .leftJoin(officials, and(eq(candidates.officialId, officials.id), publicOfficialCondition()))
   .where(
     and(
       eq(elections.type, 'presidentielle'),

@@ -17,6 +17,10 @@
  * redirige vers la doc en 302. Pas d'en-tête CORS.
  *
  * Mandats (#487) : les mandats `erroneous` (information fausse) sont exclus.
+ *
+ * Garde #573 (temporaire) : les mandats de type masqué (conseiller municipal)
+ * ne sont ni listés ni utilisés pour dédoublonner ; un élu n'apparaît que
+ * par ses autres mandats visibles.
  */
 import type { APIRoute } from 'astro';
 import { getDb } from '../../../lib/db.js';
@@ -25,6 +29,7 @@ import {
   mandates,
   legislativeElections,
   legislativeCandidates,
+  publicMandateCondition,
 } from '@elupedia/shared';
 import { eq, or, and, isNull, isNotNull, desc, inArray } from 'drizzle-orm';
 
@@ -61,6 +66,7 @@ export const GET: APIRoute = async ({ params }) => {
         ),
         isNull(mandates.endDate),
         eq(mandates.erroneous, false),
+        publicMandateCondition(),
       ),
     );
 
@@ -108,6 +114,7 @@ export const GET: APIRoute = async ({ params }) => {
             eq(mandates.type, 'depute'),
             isNull(mandates.endDate),
             eq(mandates.erroneous, false),
+            publicMandateCondition(),
           ),
         );
     }
