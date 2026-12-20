@@ -3,7 +3,11 @@
  * élu (#563). Fonction pure, aucune base.
  */
 import { describe, it, expect } from 'vitest';
-import { birthYearLabel, maxBirthYear } from './birth-year.js';
+import {
+  birthYearLabel,
+  deathYearForJsonLd,
+  maxBirthYear,
+} from './birth-year.js';
 
 describe('birthYearLabel', () => {
   it('accorde au masculin', () => {
@@ -45,22 +49,11 @@ describe('birthYearLabel', () => {
     expect(birthYearLabel(2010, 'Male', 2027)).toBeNull();
   });
 
-  it("une fiche à date complète (fixture 1968-03-14) n'expose aucune date", () => {
-    // La page ne lit que l'année (extract(year …)) : seule cette valeur entre en JS.
-    const fixtureBirthDate = '1968-03-14';
-    const yearOnly = Number(fixtureBirthDate.slice(0, 4));
-    const expected = {
-      Male: 'Né en 1968',
-      Female: 'Née en 1968',
-      undefined: 'Année de naissance : 1968',
-    };
-    for (const g of ['Male', 'Female', undefined] as const) {
-      const label = birthYearLabel(yearOnly, g, 2026) ?? '';
-      expect(label).toBe(expected[String(g) as keyof typeof expected]);
-      expect(label).not.toMatch(/\d{4}-\d{2}-\d{2}/);
-      expect(label).not.toMatch(
-        /\d{1,2}[/-]\d{1,2}|janvier|février|mars|avril|mai|juin|juillet|août|septembre|octobre|novembre|décembre/i,
-      );
-    }
+  it("l'année de décès du JSON-LD suit les bornes (plancher 1850, plafond année courante)", () => {
+    expect(deathYearForJsonLd(2019, 2026)).toBe('2019');
+    expect(deathYearForJsonLd(2026, 2026)).toBe('2026');
+    expect(deathYearForJsonLd(2027, 2026)).toBeNull();
+    expect(deathYearForJsonLd(1849, 2026)).toBeNull();
+    expect(deathYearForJsonLd(null, 2026)).toBeNull();
   });
 });

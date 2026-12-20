@@ -126,7 +126,7 @@ import {
   OFFICIAL_QUERY_DECISIONS,
 } from '../../../lib/mandate-corrections.js';
 import { mandateDetailText } from '../../../lib/mandate-display.js';
-import { birthYearLabel } from '../../../lib/birth-year.js';
+import { birthYearLabel, deathYearForJsonLd } from '../../../lib/birth-year.js';
 
 export const prerender = false;
 
@@ -166,8 +166,9 @@ const mandateRows = await db
     slug: officials.slug,
     firstName: officials.firstName,
     lastName: officials.lastName,
-    deathDate: officials.deathDate,
-    // Année seule (#563) : la date complète de naissance n'est jamais lue.
+    // Année seule de décès (#563) : la date complète n'est jamais lue.
+    deathYear: sql<number | null>`extract(year from ${officials.deathDate})::int`,
+    // Année seule (#563) (#563) : la date complète de naissance n'est jamais lue.
     birthYear: sql<number | null>`extract(year from ${officials.birthDate})::int`,
     photoUrl: officials.photoUrl,
     s3PhotoUrl: officials.s3PhotoUrl,
@@ -210,7 +211,8 @@ const erroneousOnlyOfficial = publicPrimaryMandateRow
           slug: officials.slug,
           firstName: officials.firstName,
           lastName: officials.lastName,
-          deathDate: officials.deathDate,
+          // Année seule de décès (#563) : la date complète n'est jamais lue.
+          deathYear: sql<number | null>`extract(year from ${officials.deathDate})::int`,
           // Année seule (#563) : la date complète de naissance n'est jamais lue.
           birthYear: sql<number | null>`extract(year from ${officials.birthDate})::int`,
           photoUrl: officials.photoUrl,
@@ -1019,6 +1021,7 @@ const affiliationEntries: Record<string, unknown>[] = affiliationNames
 
 // Pas de date de naissance (#563) : la date complète est interdite, l'année
 // seule n'est pas émise (format schema.org « Date » non vérifié pour une année).
+const deathYearJsonLd = deathYearForJsonLd(deputy.deathYear);
 const personJsonLd: Record<string, unknown> = {
   '@context': 'https://schema.org',
   '@type': 'Person',
@@ -1035,7 +1038,8 @@ const personJsonLd: Record<string, unknown> = {
   nationality: { '@type': 'Country', name: 'France' },
   knowsLanguage: 'fr',
   ...(photo && { image: { '@type': 'ImageObject', url: photo, contentUrl: photo } }),
-  ...(deputy.deathDate && { deathDate: deputy.deathDate }),
+  // Année de décès seule (#563, décision du 20/12/2026).
+  ...(deathYearJsonLd && { deathDate: deathYearJsonLd }),
   ...(sameAs.length > 0 && { sameAs }),
   ...(worksForName && {
     worksFor: {

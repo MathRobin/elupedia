@@ -41,3 +41,18 @@ export function birthYearLabel(
   if (gender === 'Male') return `Né en ${year}`;
   return `Année de naissance : ${year}`;
 }
+
+/**
+ * Année de décès émise dans le JSON-LD de la fiche (#563, décision de Mathieu
+ * du 20/12/2026 : année seule, jamais la date complète). Plancher
+ * MIN_BIRTH_YEAR ; plafond l'année courante, un décès n'est pas soumis à la
+ * règle des 18 ans. Hors bornes : null, rien n'est émis.
+ */
+export function deathYearForJsonLd(
+  year: number | null | undefined,
+  currentYear: number = new Date().getFullYear(),
+): string | null {
+  if (year == null || !Number.isInteger(year)) return null;
+  if (year < MIN_BIRTH_YEAR || year > currentYear) return null;
+  return String(year);
+}
