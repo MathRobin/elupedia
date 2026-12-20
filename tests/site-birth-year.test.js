@@ -58,11 +58,14 @@ describe('année de naissance seule sur le site (#563, #436)', () => {
       resolve(siteSrc, 'pages/elus/[slug]/index.astro'),
       'utf-8',
     );
-    const jsonLd = page.slice(
-      page.indexOf('const personJsonLd'),
-      page.indexOf('const personJsonLd') + 2000,
-    );
-    expect(jsonLd).not.toMatch(/birthDate/);
+    // Bloc complet : de la déclaration jusqu'à la fermeture de l'objet.
+    const start = page.indexOf('const personJsonLd');
+    expect(start).toBeGreaterThan(-1);
+    const end = page.indexOf('\n};', start);
+    expect(end).toBeGreaterThan(start);
+    const block = page.slice(start, end);
+    expect(block).not.toMatch(/birthDate/);
+    expect(block).not.toMatch(/\d{4}-\d{2}-\d{2}/);
   });
 
   it("les points d'entrée publics ne lisent aucune date de naissance", () => {

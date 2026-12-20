@@ -90,7 +90,7 @@ describe('Données personnelles (#523)', () => {
     expect(content).toContain('sources non institutionnelles');
   });
 
-  it('dit que seule l\'année de naissance est publiée (#563)', () => {
+  it("dit que seule l'année de naissance est publiée (#563)", () => {
     expect(content).toContain("Seule l'année de naissance est publiée");
     expect(content).toContain('La date complète de');
   });

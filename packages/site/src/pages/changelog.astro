@@ -31,6 +31,12 @@ interface ChangelogEntry {
 // date et le tri anti-chronologique sont recalculés plus bas.
 const changelog: ChangelogEntry[] = [
   {
+    date: '2026-12-20',
+    title: "Année de naissance affichée",
+    description: "La fiche d'un élu indique l'année de naissance (« Né en 1968 », « Née en 1968 »), jamais la date complète. L'année n'est affichée que si elle est plausible, et rien n'est affiché si elle est inconnue.",
+    tag: 'feature',
+  },
+  {
     date: '2026-12-18',
     title: 'Lieu de naissance retiré des données structurées',
     description: "Le lieu de naissance n'est plus émis dans les données structurées (JSON-LD) des fiches d'élus. Il n'était déjà pas affiché sur la page.",

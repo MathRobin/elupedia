@@ -27,7 +27,10 @@ describe('Fiche élu (#53)', () => {
 
   it('reads the birth date only as a year (#563), never in full', () => {
     const content = readFileSync(pagePath, 'utf-8');
-    const withoutYearOnly = content.replace(/extract\(year from \$\{officials\.birthDate\}\)/g, '');
+    const withoutYearOnly = content.replace(
+      /extract\(year from \$\{officials\.birthDate\}\)/g,
+      '',
+    );
     expect(withoutYearOnly).not.toContain('birthDate');
     expect(content).not.toMatch(/Né(e)? le/);
   });
