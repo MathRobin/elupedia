@@ -61,9 +61,18 @@ test.describe('Garde conseillers municipaux (#573)', () => {
       !slug,
       'Définir E2E_CONSEILLER_SLUG (élu dont le seul mandat est conseiller municipal)',
     );
-    const part = await request.get('/sitemap-elus-1.xml');
-    expect(part.status()).toBe(200);
-    expect(await part.text()).not.toContain(`/elus/${slug}</loc>`);
+    const index = await (await request.get('/sitemap-index.xml')).text();
+    const partLocs = [
+      ...index.matchAll(/<loc>([^<]*sitemap-elus-\d+\.xml)<\/loc>/g),
+    ].map((m) => m[1]!);
+    expect(partLocs.length).toBeGreaterThan(0);
+    for (const loc of partLocs) {
+      const part = await request.get(new URL(loc).pathname);
+      expect(part.status(), loc).toBe(200);
+      const body = await part.text();
+      expect(body, loc).not.toContain(`/elus/${slug}</loc>`);
+      expect(body, loc).toContain('<urlset');
+    }
   });
 
   test('la fiche d un conseiller municipal seul répond 404', async ({

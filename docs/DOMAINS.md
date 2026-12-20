@@ -127,6 +127,9 @@ Cartographie des domaines couverts par Elupedia, avec les tables DB et sources a
   - Sans garde, une partie de 50 000 lignes se lit en 40 ms : le coût vient de la garde (sous-requêtes corrélées sur `mandates`, évaluées pour chaque fiche de la table).
   - Pas de temps de génération de bout en bout mesuré : aucune URL dev n'était disponible dans l'agent.
 - **Stabilité** : ordre déterministe ; un changement de l'ensemble public entre deux générations (cache CDN 24 h) peut décaler quelques URLs d'une partie à l'autre.
+- **Limites assumées** :
+  - Fenêtre de cache des bornes de 5 min : si la table change entre le calcul des bornes et la lecture d'une partie, cette partie peut dépasser 50 000 URLs ; elle répond alors 500 (non cachée par le CDN) jusqu'au prochain recalcul.
+  - Coût à froid : environ 6,4 s pour les bornes (garde, mesure dev). Après une purge du CDN, plusieurs requêtes simultanées se partagent une seule requête de bornes par instance, mais chaque instance froide paie ce coût. À mesurer sur le déploiement de preview avant la publication des conseillers (#562).
 - **Garde** : ce ticket ne retire pas la garde ; le retrait reste conditionné à #562, #571 et #572 (section ci-dessus).
 
 ## Activité parlementaire

@@ -250,6 +250,23 @@ describe('cache des bornes', () => {
     expect(source.calls).toBe(2);
   });
 
+  it('appels simultanés à froid : une seule requête de bornes', async () => {
+    let calls = 0;
+    const source: ElusSitemapSource = {
+      boundaries: async () => {
+        calls += 1;
+        await new Promise((resolve) => setTimeout(resolve, 10));
+        return { total: 1, ids: [] };
+      },
+      page: async () => [],
+    };
+    const results = await Promise.all(
+      Array.from({ length: 5 }, () => elusBoundaries(source, 0)),
+    );
+    expect(calls).toBe(1);
+    expect(results.every((r) => r.total === 1)).toBe(true);
+  });
+
   it('une erreur n’est pas gardée en cache', async () => {
     const fail = vi.fn(async () => {
       throw new Error('réseau');
