@@ -57,8 +57,18 @@ function createMockDb(
           tableName(table) === 'official_aliases'
             ? (options.aliases ?? [])
             : (selectQueue[selectIndex++] ?? []);
-        const promise = Promise.resolve(rows);
-        return Object.assign(promise, { where: () => Promise.resolve(rows) });
+        // Chaîne drizzle minimale : where / orderBy / limit renvoient la même
+        // requête, awaitable (lecture paginée ou non).
+        const query: Record<string, unknown> = {
+          where: () => query,
+          orderBy: () => query,
+          limit: () => query,
+          then: (
+            resolve: (v: unknown) => unknown,
+            reject: (e: unknown) => unknown,
+          ) => Promise.resolve(rows).then(resolve, reject),
+        };
+        return query;
       },
     }),
     insert: (table: unknown) => {

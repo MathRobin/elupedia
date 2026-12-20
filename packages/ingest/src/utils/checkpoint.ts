@@ -20,8 +20,24 @@
  * `git clean`, mais pas à un changement de machine.
  */
 import { readFileSync, writeFileSync, mkdirSync, unlinkSync } from 'node:fs';
+import { createHash } from 'node:crypto';
 import { join } from 'node:path';
 import { homedir } from 'node:os';
+
+/**
+ * Empreinte de la base cible d'une URL Postgres : hôte et nom de base, sans
+ * utilisateur, mot de passe ni paramètres, puis hachée (16 hex). Un checkpoint
+ * posé sur la branche dev ne doit jamais être repris sur la prod : l'appelant
+ * l'ajoute à la `source` du checkpoint. L'empreinte ne contient ni l'hôte ni
+ * un secret en clair.
+ */
+export function targetFingerprint(databaseUrl: string): string {
+  const url = new URL(databaseUrl);
+  return createHash('sha256')
+    .update(`${url.hostname}${url.pathname}`)
+    .digest('hex')
+    .slice(0, 16);
+}
 
 const CHECKPOINT_DIR = join(homedir(), '.elupedia', 'checkpoints');
 
