@@ -4,6 +4,8 @@ import {
   pickPrimaryMandate,
   mandateTypeLabel,
   MANDATE_TYPE_PRIORITY,
+  MANDATE_TYPE_DESCRIPTIONS,
+  GOVERNMENT_MANDATE_TYPES,
 } from './mandate-labels.js';
 
 describe('conseiller_municipal', () => {
@@ -22,6 +24,27 @@ describe('conseiller_municipal', () => {
         startDate: '2026-03-15',
         endDate: null,
       },
+      { mandateType: 'maire', startDate: '2020-05-18', endDate: null },
+    ];
+    expect(pickPrimaryMandate(rows)?.mandateType).toBe('maire');
+  });
+});
+
+describe('adjoint_maire', () => {
+  it('has a label and a description', () => {
+    expect(mandateTypeLabel('adjoint_maire')).toBe('Adjoint au maire');
+    expect(MANDATE_TYPE_DESCRIPTIONS.adjoint_maire).toBeTruthy();
+  });
+  it('ranks right after maire', () => {
+    const index = MANDATE_TYPE_PRIORITY.indexOf('adjoint_maire');
+    expect(index).toBe(MANDATE_TYPE_PRIORITY.indexOf('maire') + 1);
+  });
+  it('is not a government type', () => {
+    expect(GOVERNMENT_MANDATE_TYPES.has('adjoint_maire')).toBe(false);
+  });
+  it('does not hide a maire mandate', () => {
+    const rows = [
+      { mandateType: 'adjoint_maire', startDate: '2026-03-20', endDate: null },
       { mandateType: 'maire', startDate: '2020-05-18', endDate: null },
     ];
     expect(pickPrimaryMandate(rows)?.mandateType).toBe('maire');

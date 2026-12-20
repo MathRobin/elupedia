@@ -1,0 +1,2 @@
+ALTER TABLE "mandates" ADD COLUMN "rank" smallint;--> statement-breakpoint
+ALTER TABLE "mandates" ADD CONSTRAINT "mandates_rank_check" CHECK ("mandates"."rank" is null or "mandates"."rank" between 1 and 99);
