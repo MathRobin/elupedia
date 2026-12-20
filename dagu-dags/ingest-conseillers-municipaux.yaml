@@ -6,11 +6,16 @@
 name: ingest-conseillers-municipaux
 description: Ingest — Conseillers municipaux (RNE, ~510 000 lignes)
 schedule: '0 12 15 1,4,7,10 *'
-# Arrêt forcé au bout de 30 min (run prod du 20/12/2026 : 5 min 24 s).
+# Arrêt forcé au bout de 30 min (run prod du 20/12/2026 : 5 min 24 s). Clé
+# DAG-level de Dagu 2.18.1 (présente dans le binaire `dagu`) ; seul DAG du dépôt
+# à la définir pour l'instant.
 timeoutSec: 1800
 env:
   - DATABASE_URL: ${DATABASE_URL}
-  - VERCEL_DEPLOY_HOOK_URL: ${VERCEL_DEPLOY_HOOK_URL}
+# Pas d'étape rebuild-site : les mandats conseiller_municipal sont masqués du
+# public par la garde #573 (HIDDEN_PUBLIC_MANDATE_TYPES), un déploiement déclenché
+# par ces créations serait inutile. À remettre quand la garde est retirée
+# (docs/KNOWN-ISSUES.md, « Garde temporaire des conseillers municipaux »).
 steps:
   - name: git-pull
     command: bash scripts/dagu-git-pull.sh
@@ -27,9 +32,3 @@ steps:
     command: yarn --cwd packages/ingest ingest:conseillers-municipaux
     depends:
       - install-dependencies
-  # Rebuild Vercel des pages statiques si l'ingestion a changé quelque chose
-  # (utils/deploy-hook.ts : hook VERCEL_DEPLOY_HOOK_URL, 20 min minimum entre deux).
-  - name: rebuild-site
-    command: yarn --cwd packages/ingest rebuild:site --report ingest-report-conseillers-municipaux.json
-    depends:
-      - ingestion-conseillers-municipaux

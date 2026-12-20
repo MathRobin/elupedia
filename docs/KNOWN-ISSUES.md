@@ -157,7 +157,7 @@ Retirer cette entrée quand la liste restante est vide ou explicitement accepté
 
 ## Garde temporaire des conseillers municipaux (#573)
 
-- Les mandats `conseiller_municipal` sont exclus de toutes les surfaces publiques par `HIDDEN_PUBLIC_MANDATE_TYPES` (`packages/shared/src/public-visibility.ts`). Condition de retrait : fin de #570, #571 et #572. Retrait : vider la constante, retirer cette entrée et `tests/public-visibility-guard.test.ts`. Détail dans `docs/DOMAINS.md` (« Garde d'exposition des conseillers municipaux »).
+- Les mandats `conseiller_municipal` sont exclus de toutes les surfaces publiques par `HIDDEN_PUBLIC_MANDATE_TYPES` (`packages/shared/src/public-visibility.ts`). Condition de retrait : fin de #570, #571 et #572. Retrait : vider la constante, retirer cette entrée et `tests/public-visibility-guard.test.ts`. Au même retrait : remettre l'étape rebuild-site dans `dagu-dags/ingest-conseillers-municipaux.yaml` (retirée tant que la garde masque les mandats : un déploiement déclenché par ces créations serait inutile ; le test `tests/dagu-dags.test.js` l'attend absente). Détail dans `docs/DOMAINS.md` (« Garde d'exposition des conseillers municipaux »).
 
 ## Conseillers municipaux : 11 mandats ignorés au run prod du 20/12/2026 (#566)
 

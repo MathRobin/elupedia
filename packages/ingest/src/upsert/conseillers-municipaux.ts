@@ -25,6 +25,10 @@
  * ~1,5 million d'allers-retours Neon HTTP. Les index (fiches par clé, mandats
  * actifs par (official, commune)) sont chargés en mémoire une seule fois.
  *
+ * Journal : les lignes détaillées (réouverture, mise à jour en place, conflit
+ * d'index) sont plafonnées par catégorie (`detail-log.ts`) ; les écritures
+ * ne changent pas.
+ *
  * Idempotent : mandat inchangé -> aucune écriture ; district/département ou
  * date antérieure -> mise à jour en place ; date de début plus récente
  * (réélection) -> clôture + nouveau mandat dans un batch Neon, ligne à ligne ;
@@ -67,6 +71,7 @@ import type {
   RneConseillerMunicipal,
 } from '../sources/rne-conseillers-municipaux.js';
 import { logger } from '../logger.js';
+import { DetailLog } from './detail-log.js';
 import {
   applyOfficialAliases,
   loadOfficialAliases,
@@ -481,6 +486,9 @@ export async function upsertConseillersMunicipaux(
   }
 
   const totalBatches = Math.ceil((sorted.length - startIndex) / BATCH_SIZE);
+  // Journal détaillé plafonné par catégorie (detail-log.ts) : les écritures
+  // ne changent pas, seules les lignes par fiche/mandat sont limitées.
+  const detailLog = new DetailLog();
 
   for (let start = startIndex; start < sorted.length; start += BATCH_SIZE) {
     const batch = sorted.slice(start, start + BATCH_SIZE);
@@ -572,7 +580,11 @@ export async function upsertConseillersMunicipaux(
           });
           summary.reopened++;
           summary.mandates++;
-          logger.info(`  Reopened closed mandate for ${label}`);
+          detailLog.add(
+            'réouverture de mandat',
+            'info',
+            `  Reopened closed mandate for ${label}`,
+          );
           continue;
         }
         toInsert.push(mandateValues);
@@ -609,7 +621,11 @@ export async function upsertConseillersMunicipaux(
           });
         } catch (error) {
           if (isUniqueViolation(error)) {
-            logger.warn(`  Skipping mandate for ${label}: unique violation`);
+            detailLog.add(
+              'réélection ignorée (contrainte unique)',
+              'warn',
+              `  Skipping mandate for ${label}: unique violation`,
+            );
             summary.skipped++;
           } else {
             throw error;
@@ -636,7 +652,9 @@ export async function upsertConseillersMunicipaux(
             ? `libellé de département : ${JSON.stringify(active.department)} → ${JSON.stringify(row.departmentName)}`
             : '',
         ].filter(Boolean);
-        logger.info(
+        detailLog.add(
+          'mise à jour en place',
+          'info',
           `  Mise à jour en place (fiche ${official.id}, mandat ${active.id}) : ${changes.join(' ; ')}`,
         );
         try {
@@ -653,7 +671,9 @@ export async function upsertConseillersMunicipaux(
           summary.mandates++;
         } catch (error) {
           if (isUniqueViolation(error)) {
-            logger.warn(
+            detailLog.add(
+              'mise à jour ignorée (contrainte unique)',
+              'warn',
               `  Skipping mandate update for ${label}: unique violation`,
             );
             summary.skipped++;
@@ -686,6 +706,7 @@ export async function upsertConseillersMunicipaux(
     await new Promise((resolve) => setTimeout(resolve, BATCH_PAUSE_MS));
   }
 
+  detailLog.flush();
   clearCheckpoint(CHECKPOINT_NAME);
 
   logger.info(
