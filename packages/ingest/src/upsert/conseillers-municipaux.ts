@@ -50,13 +50,18 @@
  * dernière clé de tri traitée ; un run interrompu reprend après elle (les
  * lignes sont triées en code-unit par commune/nom, avec le même comparateur
  * pour le tri et la reprise). Le checkpoint est lié à une empreinte du fichier
- * (`fingerprintRows` : effectif + contenu trié) : un fichier différent
- * repart de zéro.
+ * (`fingerprintRows` : effectif + contenu trié) et à la base cible
+ * (`options.targetId`, empreinte de DATABASE_URL) : un fichier ou une base
+ * différente repart de zéro.
+ *
+ * Lectures : fiches et mandats du type lus par pages keyset
+ * (`utils/paged-select.ts`), une requête unique dépassant la limite Neon HTTP
+ * de 64 MiB au-delà de ~500 000 lignes.
  */
 import { createHash } from 'node:crypto';
 import { type NeonHttpDatabase } from 'drizzle-orm/neon-http';
 import { officials, mandates, normalizePersonName } from '@elupedia/shared';
-import { eq, inArray } from 'drizzle-orm';
+import { and, eq, gt, inArray } from 'drizzle-orm';
 import type {
   RejectedRow,
   RneConseillerMunicipal,
@@ -71,6 +76,7 @@ import {
   saveCheckpoint,
   clearCheckpoint,
 } from '../utils/checkpoint.js';
+import { selectAllById } from '../utils/paged-select.js';
 
 const MANDATE_TYPE = 'conseiller_municipal' as const;
 // Lignes par lot : 1000 x 7 colonnes reste très en dessous des 65 535
@@ -273,7 +279,11 @@ export function selectMandatesToClose(params: {
 export async function upsertConseillersMunicipaux(
   db: NeonHttpDatabase,
   conseillers: RneConseillerMunicipal[],
-  options: { rejected?: RejectedRow[] } = {},
+  options: {
+    rejected?: RejectedRow[];
+    targetId?: string;
+    pageSize?: number;
+  } = {},
 ) {
   const summary = {
     officials: 0,
@@ -287,8 +297,18 @@ export async function upsertConseillersMunicipaux(
 
   const sorted = dedupeConseillers(conseillers);
 
-  const source = fingerprintRows(sorted);
+  // Checkpoint lié au fichier ET à la base cible (`targetId`, voir
+  // utils/checkpoint.ts) : un point de reprise posé sur dev n'est jamais repris
+  // sur la prod, ni l'inverse.
+  const source = options.targetId
+    ? `${fingerprintRows(sorted)}@${options.targetId}`
+    : fingerprintRows(sorted);
   const checkpoint = loadCheckpoint(CHECKPOINT_NAME, source);
+  if (!checkpoint && loadCheckpoint(CHECKPOINT_NAME) !== null) {
+    logger.warn(
+      '  Checkpoint existant ignoré : posé pour un autre fichier ou une autre base cible, le run repart de zéro',
+    );
+  }
   let startIndex = 0;
   if (checkpoint) {
     startIndex = sorted.findIndex(
@@ -300,15 +320,24 @@ export async function upsertConseillersMunicipaux(
     );
   }
 
-  const allOfficials = await db
-    .select({
-      id: officials.id,
-      firstName: officials.firstName,
-      lastName: officials.lastName,
-      birthDate: officials.birthDate,
-      slug: officials.slug,
-    })
-    .from(officials);
+  // Lecture paginée : une requête unique sur ~530 000 fiches dépasse la limite
+  // de réponse Neon HTTP (64 MiB, erreur 507).
+  const allOfficials = await selectAllById(
+    (afterId, limit) =>
+      db
+        .select({
+          id: officials.id,
+          firstName: officials.firstName,
+          lastName: officials.lastName,
+          birthDate: officials.birthDate,
+          slug: officials.slug,
+        })
+        .from(officials)
+        .where(afterId === null ? undefined : gt(officials.id, afterId))
+        .orderBy(officials.id)
+        .limit(limit),
+    options.pageSize,
+  );
 
   const officialByKey = new Map<string, { id: string; slug: string | null }>();
   for (const official of allOfficials) {
@@ -333,18 +362,30 @@ export async function upsertConseillersMunicipaux(
 
   // Mandats du type déjà en base : actifs indexés par (fiche, commune), clos
   // indexés par (fiche, commune, début) pour rouvrir un mandat qui réapparaît.
-  const mandateRows = await db
-    .select({
-      id: mandates.id,
-      officialId: mandates.officialId,
-      communeCode: mandates.communeCode,
-      startDate: mandates.startDate,
-      endDate: mandates.endDate,
-      district: mandates.district,
-      department: mandates.department,
-    })
-    .from(mandates)
-    .where(eq(mandates.type, MANDATE_TYPE));
+  // Lecture paginée : ~509 000 mandats du type dépassent la limite de réponse
+  // Neon HTTP (64 MiB) en une seule requête.
+  const mandateRows = await selectAllById(
+    (afterId, limit) =>
+      db
+        .select({
+          id: mandates.id,
+          officialId: mandates.officialId,
+          communeCode: mandates.communeCode,
+          startDate: mandates.startDate,
+          endDate: mandates.endDate,
+          district: mandates.district,
+          department: mandates.department,
+        })
+        .from(mandates)
+        .where(
+          afterId === null
+            ? eq(mandates.type, MANDATE_TYPE)
+            : and(eq(mandates.type, MANDATE_TYPE), gt(mandates.id, afterId)),
+        )
+        .orderBy(mandates.id)
+        .limit(limit),
+    options.pageSize,
+  );
   const activeRows = mandateRows.filter((m) => m.endDate == null);
 
   const activeByPair = new Map<
@@ -582,6 +623,22 @@ export async function upsertConseillersMunicipaux(
       ) {
         // Date antérieure (correction du RNE) ou libellé modifié : mise à
         // jour en place, sans historisation.
+        // Journal : ids de la fiche et du mandat, ancienne → nouvelle valeur de
+        // chaque champ modifié. Ni date de naissance ni nom complet.
+        const changes = [
+          row.mandateStartDate !== active.startDate
+            ? `début de mandat : ${active.startDate} → ${row.mandateStartDate}`
+            : '',
+          row.communeName !== active.district
+            ? `libellé de commune : ${JSON.stringify(active.district)} → ${JSON.stringify(row.communeName)}`
+            : '',
+          row.departmentName !== active.department
+            ? `libellé de département : ${JSON.stringify(active.department)} → ${JSON.stringify(row.departmentName)}`
+            : '',
+        ].filter(Boolean);
+        logger.info(
+          `  Mise à jour en place (fiche ${official.id}, mandat ${active.id}) : ${changes.join(' ; ')}`,
+        );
         try {
           await db
             .update(mandates)

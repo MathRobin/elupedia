@@ -33,6 +33,7 @@ import {
   officialKey,
   upsertConseillersMunicipaux,
 } from './upsert/conseillers-municipaux.js';
+import { targetFingerprint } from './utils/checkpoint.js';
 
 export interface ConseillersMunicipauxStats {
   /** Lignes valides du fichier, avant dédoublonnage. */
@@ -176,9 +177,16 @@ export async function runConseillersMunicipaux(
           };
         }
 
-        const db = createDb();
+        const databaseUrl = process.env.DATABASE_URL;
+        if (!databaseUrl) {
+          throw new Error('DATABASE_URL is not set');
+        }
+        const db = createDb(databaseUrl);
+        // Empreinte de la base cible (hôte + nom, sans identifiants) : le
+        // checkpoint ne se reprend que sur la même base.
         const upsert = await upsertConseillersMunicipaux(db, conseillers, {
           rejected,
+          targetId: targetFingerprint(databaseUrl),
         });
         // created = fiches officials créées, updated = mandats touchés.
         return {
