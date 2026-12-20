@@ -168,7 +168,7 @@ Retirer cette entrée quand la liste restante est vide ou explicitement accepté
 
 ## Site : listes d'élus embarquées
 
-- Mesure sur la branche dev, 2026-12-20, après le run des conseillers municipaux (#566) : l'accueil (`HeroSearch`) passait à 149,7 Mo, que la garde #576 ramène à 25,3 Mo sur dev. Le sitemap `sitemap-elus.xml` lit 527 876 fiches en une réponse (environ 75 Mo) et `/elus` (statique au build) charge toutes les lignes officiel × mandat : à vérifier après la garde, avant tout run prod (tickets M28T8/T9/T10).
+- Mesure sur la branche dev, 2026-12-20, après le run des conseillers municipaux (#566) : l'accueil (`HeroSearch`) passait à 149,7 Mo, que la garde #576 ramène à 25,3 Mo sur dev. Le sitemap des élus est découpé en parties de 50 000 URLs (#570) ; `/elus` (statique au build) charge encore `/elus` (statique au build) charge toutes les lignes officiel × mandat : à vérifier après la garde, avant tout run prod (tickets M28T8/T9/T10).
 - L'accueil (`HeroSearch`) et `/elus` embarquent la liste complète des élus : une ligne par mandat actif (accueil) ou une carte par élu avec un mandat par type (annuaire, #501 : un maire et conseiller communautaire n'y apparaît plus qu'une fois). Poids de la page à surveiller avec les ~62 000 lignes de conseillers communautaires. L'accueil (`HeroSearch`) garde une ligne par mandat : mêmes doublons de recherche à arbitrer (ticket à ouvrir si besoin). `OfficialsList` a une case « Conseillers communautaires ».
 
 ## Compteurs et retours trompeurs
@@ -305,7 +305,6 @@ Relevé lors de la vérification des chiffres du guide (`docs/livre-guide/02-chi
 
 - `api/commune/[code].ts` : aucun en-tête `Access-Control-*` n'est posé (la doc le dit depuis #523, un CORS ouvert reste à décider) ; `selectDistinctOn([officials.id])` sans `orderBy`, le mandat renvoyé pour un cumulant est non déterministe.
 - `api/og/scrutin/[id].png.ts` et `components/BallotsList.tsx` : « Adopté » = `pour > contre` sur les votes stockés, pas un résultat officiel ; une égalité est « Rejeté ».
-- `pages/sitemap-elus.xml.ts` : pas de découpage, limite du protocole 50 000 URLs.
 - `pages/elus/[slug]/index.astro` : requête `communeElectionRows` redondante ; type `Interest` référencé sans import (invisible pour tsc) ; `sectionDates.votes` calculé après `slice(0, 20)` ; alt/crédit de l'icône GPS incohérents.
 - `upsert/votes.ts` : législature « 17 » en dur dans l'URL AN (fonction sans appelant hors tests). La page `scrutins/[id]` la lit désormais dans l'uid du scrutin.
 - `pages/elections/[type]/[id].astro` : pour les sénatoriales, candidats filtrés par année seule (`2026-2` = `2026-1`).

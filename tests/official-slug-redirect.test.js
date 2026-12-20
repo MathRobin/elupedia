@@ -38,8 +38,8 @@ describe('repli 301 des anciens permaliens élus', () => {
   });
 
   it('le sitemap des élus lit officials.slug, donc les slugs corrigés y figurent sans alias', () => {
-    const src = read('packages/site/src/pages/sitemap-elus.xml.ts');
+    const src = read('packages/site/src/lib/sitemap-elus.ts');
     expect(src).toMatch(/slug: officials\.slug/);
-    expect(src).toMatch(/\/elus\/\$\{official\.slug\}/);
+    expect(src).toMatch(/\/elus\/\$\{slug\}/);
   });
 });

@@ -1,22 +1,29 @@
 /**
- * `GET /sitemap-index.xml` : index Sitemaps pointant vers les trois sitemaps
- * du site (pages statiques, fiches élus, scrutins). C'est l'URL déclarée dans
- * `public/robots.txt`. Rendu à la demande (pas prérendu) pour partager la
- * politique de cache des autres sitemaps : CDN 24 h.
+ * `GET /sitemap-index.xml` : index Sitemaps principal (#570). Liste les pages
+ * statiques, chaque partie du sitemap des élus (`sitemap-elus-N.xml`, 50 000
+ * URLs au plus) et les scrutins. C'est l'URL déclarée dans `public/robots.txt`.
+ * Le nombre de parties vient d'un comptage des fiches publiques (garde
+ * `publicOfficialCondition`). Cache CDN 24 h.
  */
 import type { APIRoute } from 'astro';
-
-const SITE = 'https://www.elupedia.fr';
+import { getDb } from '../lib/db.js';
+import {
+  createDrizzleElusSource,
+  elusPartLocs,
+  SITE,
+  sitemapIndexXml,
+} from '../lib/sitemap-elus.js';
 
 export const prerender = false;
 
 export const GET: APIRoute = async () => {
-  const body = `<?xml version="1.0" encoding="UTF-8"?>
-<sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
-  <sitemap><loc>${SITE}/sitemap-static.xml</loc></sitemap>
-  <sitemap><loc>${SITE}/sitemap-elus.xml</loc></sitemap>
-  <sitemap><loc>${SITE}/sitemap-scrutins.xml</loc></sitemap>
-</sitemapindex>`;
+  const total = await createDrizzleElusSource(getDb()).count();
+  const locs = [
+    `${SITE}/sitemap-static.xml`,
+    ...elusPartLocs(total),
+    `${SITE}/sitemap-scrutins.xml`,
+  ];
+  const body = sitemapIndexXml(locs);
 
   return new Response(body, {
     headers: {

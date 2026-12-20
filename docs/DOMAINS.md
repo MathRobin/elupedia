@@ -116,6 +116,15 @@ Cartographie des domaines couverts par Elupedia, avec les tables DB et sources a
 - **Retrait** : vider `HIDDEN_PUBLIC_MANDATE_TYPES` (une ligne) quand #562 (affichage des adjoints), #570 (sitemap), #571 (recherche accueil) et #572 (annuaire à l'échelle) sont livrés. Retirer aussi l'entrée de `docs/KNOWN-ISSUES.md` et le test `tests/public-visibility-guard.test.ts` si la garde n'a plus lieu d'être.
 - **Tests e2e** (`packages/e2e/tests/garde-conseillers-municipaux.spec.ts`) : `E2E_CONSEILLER_SLUG` (fiche 404 d'un conseiller seul) ; `E2E_MAIRE_ADJOINT_SLUG` et `E2E_MAIRE_ADJOINT_COMMUNE` (fiche d'un maire adjoint : aucun mandat d'adjoint sur la fiche, l'embed, l'image OG ou l'API commune). Lancement : `yarn test:e2e`, site en dev sur :4321.
 
+## Sitemap des élus (#570)
+
+- **Adresses** : `/sitemap-index.xml` (index principal, référencé par `robots.txt`) liste `sitemap-static.xml`, les parties `sitemap-elus-N.xml` (N à partir de 1) et `sitemap-scrutins.xml`. `/sitemap-elus.xml` (ancienne adresse) répond par un index des seules parties.
+- **Découpage** : 50 000 URLs au plus par partie, ordre croissant de `officials.id`. Partie p : ids aux positions p×50 000 − 1 (exclue) à (p+1)×50 000 − 1 (incluse), lues par pages keyset de 5 000 lignes. Le nombre de parties vient d'un comptage des fiches publiques.
+- **Contenu** : une URL par fiche publique avec slug, filtrée par la garde `publicOfficialCondition` (un conseiller municipal ou adjoint seul n'y figure pas).
+- **Mesure (dev, 2026-12-20)** : 90 344 fiches publiques, 2 parties (50 000 URLs, environ 7,1 Mo ; 40 344 URLs, environ 5,7 Mo). Une requête de borne (offset 49 999) prend environ 1 s sur la branche dev : une partie coûte deux bornes plus ses pages, à surveiller.
+- **Stabilité** : ordre déterministe ; un changement de l'ensemble public entre deux générations (cache CDN 24 h) peut décaler quelques URLs d'une partie à l'autre.
+- **Garde** : ce ticket ne retire pas la garde ; le retrait reste conditionné à #562, #571 et #572 (section ci-dessus).
+
 ## Activité parlementaire
 
 - **Tables** : `parliamentary_activity`

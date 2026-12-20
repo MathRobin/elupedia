@@ -172,7 +172,7 @@ describe("garde d'exposition des conseillers municipaux (#573)", () => {
       'pages/elus/index.astro',
       'pages/elus/[slug]/index.astro',
       'pages/elus/[slug]/embed.astro',
-      'pages/sitemap-elus.xml.ts',
+      'lib/sitemap-elus.ts',
       'pages/api/oembed.ts',
       'pages/api/og/official/[slug].png.ts',
       'pages/api/commune/[code].ts',
