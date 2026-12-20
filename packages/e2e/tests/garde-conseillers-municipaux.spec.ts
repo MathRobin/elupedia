@@ -54,3 +54,47 @@ test.describe('Garde conseillers municipaux (#573)', () => {
     expect(response.status()).toBe(404);
   });
 });
+
+test.describe('Garde adjoints au maire sur une fiche maire (#561)', () => {
+  // Fiche d'un élu qui est maire ET adjoint (même commune) : le mandat de maire
+  // reste visible, le mandat d'adjoint ne doit apparaître sur aucune surface.
+  // Lancement : E2E_MAIRE_ADJOINT_SLUG=<slug> yarn test:e2e (site en dev sur :4321).
+  const slug = process.env.E2E_MAIRE_ADJOINT_SLUG;
+  const communeCode = process.env.E2E_MAIRE_ADJOINT_COMMUNE;
+
+  test("la fiche affiche le mandat de maire et pas le mandat d'adjoint", async ({
+    request,
+  }) => {
+    test.skip(!slug, 'Définir E2E_MAIRE_ADJOINT_SLUG (élu maire et adjoint)');
+    const response = await request.get(`/elus/${slug}`);
+    expect(response.status()).toBe(200);
+    const html = await response.text();
+    expect(html).toContain('Maire');
+    expect(html).not.toContain('Adjoint au maire');
+    expect(html).not.toContain('adjoint_maire');
+  });
+
+  test("JSON-LD, embed et image OG ne citent pas le mandat d'adjoint", async ({
+    request,
+  }) => {
+    test.skip(!slug, 'Définir E2E_MAIRE_ADJOINT_SLUG (élu maire et adjoint)');
+    const embed = await request.get(`/elus/${slug}/embed`);
+    expect(embed.status()).toBe(200);
+    const embedHtml = await embed.text();
+    expect(embedHtml).not.toContain('Adjoint au maire');
+    expect(embedHtml).not.toContain('adjoint_maire');
+
+    const og = await request.get(`/api/og/official/${slug}.png`);
+    expect(og.status()).toBe(200);
+    expect(og.headers()['content-type']).toContain('image/png');
+  });
+
+  test("l'API commune ne renvoie pas le type adjoint_maire", async ({
+    request,
+  }) => {
+    test.skip(!communeCode, 'Définir E2E_MAIRE_ADJOINT_COMMUNE (code INSEE)');
+    const response = await request.get(`/api/commune/${communeCode}`);
+    expect(response.status()).toBe(200);
+    expect(await response.text()).not.toContain('adjoint_maire');
+  });
+});

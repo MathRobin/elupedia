@@ -222,7 +222,7 @@ export interface AdjointFunction {
  * `unknown` : libellé d'adjoint dont le rang est illisible ou hors 1–99 ; ces
  * couples ne sont ni écrits ni clôturés. Une clé qui a un rang lisible sur une
  * ligne n'est jamais dans `unknown`. Si plusieurs lignes donnent un rang pour
- * la même clé, la fonction la plus ancienne l'emporte (puis le plus petit rang).
+ * la même clé, la fonction la plus récente l'emporte (puis le plus petit rang). Au relevé du 20/12/2026, 14 couples ont deux lignes : la plus récente est la fonction en cours.
  * La date de début est `functionStartDate` si elle est une date ISO valide, à
  * défaut `mandateStartDate`.
  */
@@ -246,7 +246,7 @@ export function collectAdjoints(rows: RneConseillerMunicipal[]): {
     const existing = known.get(key);
     if (
       !existing ||
-      startDate < existing.startDate ||
+      startDate > existing.startDate ||
       (startDate === existing.startDate && rank < existing.rank)
     ) {
       known.set(key, { rank, startDate });
@@ -647,12 +647,31 @@ export async function upsertConseillersMunicipaux(
   // Le couple (fiche, commune) est « tenu » s'il porte une fonction d'adjoint
   // dans le fichier ou un rang illisible ; tout autre mandat actif d'adjoint
   // dont la fiche et la commune figurent dans le fichier est clos.
+  // Garde propre aux adjoints : on compte les lignes d'adjoint du fichier (rang
+  // reconnu), pas les lignes de conseillers. Sinon un libellé de fonction qui
+  // changerait de format ferait clore des milliers de fonctions sans garde.
+  // Même seuil global et départemental que les conseillers (50 %).
+  const fileAdjointCountByDepartment = new Map<string, number>();
+  const countedAdjointKeys = new Set<string>();
+  for (const row of conseillers) {
+    const key = rowKey(row);
+    if (!adjoints.known.has(key) || countedAdjointKeys.has(key)) continue;
+    countedAdjointKeys.add(key);
+    fileAdjointCountByDepartment.set(
+      row.departmentName,
+      (fileAdjointCountByDepartment.get(row.departmentName) ?? 0) + 1,
+    );
+  }
+  const fileAdjointCount = adjoints.known.size;
   if (
     activeAdjoints.length > 0 &&
-    sorted.length < activeAdjoints.length * MIN_COVERAGE_FOR_CLOSURE
+    (fileAdjointCount === 0 ||
+      fileAdjointCount < activeAdjoints.length * MIN_COVERAGE_FOR_CLOSURE)
   ) {
     logger.warn(
-      `  RNE file looks truncated for adjoints (${sorted.length} rows for ${activeAdjoints.length} active adjoint mandates): no adjoint closed`,
+      fileAdjointCount === 0
+        ? `  RNE file has no readable adjoint line (0 for ${activeAdjoints.length} active adjoint mandates): no adjoint closed`
+        : `  RNE file looks truncated for adjoints (${fileAdjointCount} adjoint lines for ${activeAdjoints.length} active adjoint mandates): no adjoint closed`,
     );
   } else {
     const { ids, keptByDepartment, keptByRejection } = selectMandatesToClose({
@@ -660,7 +679,7 @@ export async function upsertConseillersMunicipaux(
       filePairs: new Set([...adjointPairIds, ...protectedAdjointPairIds]),
       filePersons,
       fileCommunes,
-      fileCountByDepartment,
+      fileCountByDepartment: fileAdjointCountByDepartment,
       nameOf,
       rejected,
     });
