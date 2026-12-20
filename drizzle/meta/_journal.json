@@ -393,6 +393,13 @@
       "when": 1797628064725,
       "tag": "0055_mission_subject",
       "breakpoints": true
+    },
+    {
+      "idx": 56,
+      "version": "7",
+      "when": 1797786523904,
+      "tag": "0056_adjoint_maire_rank",
+      "breakpoints": true
     }
   ]
 }

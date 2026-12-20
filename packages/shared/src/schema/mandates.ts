@@ -16,6 +16,9 @@
  *
  * `erroneous` (#487) : vrai pour un mandat jugé erroné par `mandate_corrections`
  * (information_fausse) ; il est exclu de tous les affichages publics (pages et API du site).
+ *
+ * `rank` (#559, M28) : rang d'un adjoint au maire (type `adjoint_maire`), NULL
+ * pour tous les autres types. CHECK : NULL ou entre 1 et 99.
  */
 import {
   pgTable,
@@ -23,10 +26,13 @@ import {
   varchar,
   date,
   integer,
+  smallint,
   boolean,
   timestamp,
   uniqueIndex,
+  check,
 } from 'drizzle-orm/pg-core';
+import { sql } from 'drizzle-orm';
 import { officials } from './officials.js';
 
 export const mandates = pgTable(
@@ -63,6 +69,10 @@ export const mandates = pgTable(
     // Mandat jugé erroné par une décision `information_fausse` de
     // `mandate_corrections` (#487) : conservé, exclu des affichages publics.
     erroneous: boolean('erroneous').notNull().default(false),
+    // Rang d'un adjoint au maire (1, 2, 3…), type `adjoint_maire` (#559). NULL
+    // pour tous les autres types. Colonne seule : rien ne l'écrit ni ne la lit
+    // avant la PR qui l'alimente (M28).
+    rank: smallint('rank'),
     updatedAt: timestamp('updated_at', { withTimezone: true })
       .defaultNow()
       .notNull(),
@@ -74,6 +84,10 @@ export const mandates = pgTable(
       table.officialId,
       table.type,
       table.startDate,
+    ),
+    check(
+      'mandates_rank_check',
+      sql`${table.rank} is null or ${table.rank} between 1 and 99`,
     ),
   ],
 );

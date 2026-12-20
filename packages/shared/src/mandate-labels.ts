@@ -22,6 +22,7 @@ export const MANDATE_TYPE_LABELS: Record<string, string> = {
   depute: 'Député',
   senateur: 'Sénateur',
   maire: 'Maire',
+  adjoint_maire: 'Adjoint au maire',
   eurodepute: 'Député·e européen·ne',
   conseiller_departemental: 'Conseiller départemental',
   conseiller_communautaire: 'Conseiller communautaire',
@@ -55,6 +56,8 @@ export const MANDATE_TYPE_DESCRIPTIONS: Record<string, string> = {
     "Membre du Gouvernement placé auprès d'un ministre ; l'intitulé est celui publié par l'Assemblée nationale.",
   charge_de_mission:
     "Mission confiée par le Premier ministre à une personne non membre du Gouvernement (qualité « en mission » de l'open data AN). Validée à la main (#487) ; hors de la liste du Gouvernement.",
+  adjoint_maire:
+    "Membre du conseil municipal à qui le maire confie une partie de ses fonctions ; le rang d'adjoint et la date de début viennent du fichier RNE des conseillers municipaux.",
   conseiller_communautaire:
     "Élu siégeant au conseil de l'intercommunalité (métropole, communauté urbaine, d'agglomération ou de communes) dont dépend sa commune ; désigné lors des élections municipales.",
   conseiller_arrondissement:
@@ -98,6 +101,7 @@ export const MANDATE_TYPE_PRIORITY: readonly string[] = [
   'secretaire_etat',
   'president',
   'maire',
+  'adjoint_maire',
   'conseiller_regional',
   'conseiller_departemental',
   'membre_assemblee_statut_particulier',
