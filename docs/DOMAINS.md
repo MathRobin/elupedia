@@ -114,6 +114,7 @@ Cartographie des domaines couverts par Elupedia, avec les tables DB et sources a
   - Un ancien slug d'une fiche entièrement masquée donne une 404 sur la fiche (pas de redirection vers une 404).
 - **Effets** : accueil (recherche et compteurs), annuaire `/elus`, sitemap des élus, fiche `/elus/[slug]` et embed (404 pour une fiche entièrement masquée), oEmbed, image OG, API commune (les conseillers municipaux de la commune ne sont plus listés), commissions, pages présidentielle 2027 et élections (pas de lien vers une fiche masquée), scrutins, gouvernement.
 - **Retrait** : vider `HIDDEN_PUBLIC_MANDATE_TYPES` (une ligne) quand #562 (affichage des adjoints), #570 (sitemap), #571 (recherche accueil) et #572 (annuaire à l'échelle) sont livrés. Retirer aussi l'entrée de `docs/KNOWN-ISSUES.md` et le test `tests/public-visibility-guard.test.ts` si la garde n'a plus lieu d'être.
+- **Tests e2e** (`packages/e2e/tests/garde-conseillers-municipaux.spec.ts`) : `E2E_CONSEILLER_SLUG` (fiche 404 d'un conseiller seul) ; `E2E_MAIRE_ADJOINT_SLUG` et `E2E_MAIRE_ADJOINT_COMMUNE` (fiche d'un maire adjoint : aucun mandat d'adjoint sur la fiche, l'embed, l'image OG ou l'API commune). Lancement : `yarn test:e2e`, site en dev sur :4321.
 
 ## Activité parlementaire
 

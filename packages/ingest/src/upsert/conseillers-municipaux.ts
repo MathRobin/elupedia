@@ -35,7 +35,12 @@
  * place. Fonction perdue (fiche et commune présentes, pas d'adjoint sur le
  * couple) : mandat clos à la date du run, avec les mêmes garde-fous que les
  * conseillers (couverture globale et par département, lignes rejetées). Les
- * fonctions sont lues sur les lignes brutes, avant dédoublonnage. Rang illisible
+ * fonctions sont lues sur les lignes brutes, avant dédoublonnage. Doublon de
+ * couple (fiche, commune) : la fonction la plus récente l'emporte, puis le plus
+ * petit rang (ordre total, indépendant de l'ordre des lignes). Retrait de la
+ * fonction la plus récente du fichier : le mandat en base, plus récent, est
+ * réécrit en place sur l'ancienne fonction (correction, pas de nouveau mandat).
+ * Rang illisible
  * ou hors 1–99 : ni écrit ni clôturé, compté (`adjointUnknownRank`).
  *
  * Journal : les lignes détaillées (réouverture, mise à jour en place, conflit

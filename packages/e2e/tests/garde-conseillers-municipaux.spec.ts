@@ -8,6 +8,11 @@
  * seul mandat est un conseiller municipal (slug à relever sur la
  * branche de dev). Sans cette variable, le test est sauté.
  *
+ * Fiche maire + adjoint (#561) : `E2E_MAIRE_ADJOINT_SLUG` (slug d'un élu maire
+ * ET adjoint sur la branche de dev) et `E2E_MAIRE_ADJOINT_COMMUNE` (son code
+ * INSEE). La fiche, l'embed, l'image OG et l'API commune ne citent ni le mandat
+ * d'adjoint ni la valeur `adjoint_maire`.
+ *
  * Lancement : `yarn test:e2e` (site en dev sur :4321).
  */
 import { test, expect } from '@playwright/test';

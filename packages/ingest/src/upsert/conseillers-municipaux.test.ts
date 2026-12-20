@@ -1980,3 +1980,23 @@ describe('upsertConseillersMunicipaux: adjoints, lectures paginées (#561)', () 
     ).rejects.toThrow(/ordre des ids/);
   });
 });
+
+describe('collectAdjoints: doublon à date égale (#561)', () => {
+  it('retient le plus petit rang à date égale, quel que soit l ordre des lignes', async () => {
+    const { collectAdjoints, officialKey } =
+      await import('./conseillers-municipaux.js');
+    const key = `${officialKey('Chantal', 'ARMANDO', '1972-06-02')}|01001`;
+    const rank3 = adjRow({
+      functionLabel: '3e adjoint au Maire',
+      functionStartDate: '2026-04-15',
+    });
+    const rank2 = adjRow({
+      functionLabel: '2e adjoint au Maire',
+      functionStartDate: '2026-04-15',
+    });
+    const forward = collectAdjoints([rank3, rank2]).known.get(key);
+    const backward = collectAdjoints([rank2, rank3]).known.get(key);
+    expect(forward).toEqual({ rank: 2, startDate: '2026-04-15' });
+    expect(backward).toEqual(forward);
+  });
+});
