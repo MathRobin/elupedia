@@ -90,8 +90,9 @@ describe('Données personnelles (#523)', () => {
     expect(content).toContain('sources non institutionnelles');
   });
 
-  it('dit que les dates de naissance ne sont pas publiées', () => {
-    expect(content).toContain('Les dates de naissance ne sont pas publiées');
+  it("dit que seule l'année de naissance est publiée (#563)", () => {
+    expect(content).toContain("Seule l'année de naissance est publiée");
+    expect(content).toContain('La date complète de');
   });
 
   it('ne liste plus le lieu de naissance parmi les données émises', () => {
