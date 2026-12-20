@@ -20,9 +20,10 @@ test.describe('Garde conseillers municipaux (#573)', () => {
     const html = await page.content();
     expect(html).not.toContain(LABEL);
     expect(html).not.toContain('conseiller_municipal');
+    expect(html).not.toContain('adjoint_maire');
   });
 
-  test("l'annuaire /elus n'affiche aucun conseiller municipal", async ({
+  test("l'annuaire /elus n'affiche aucun conseiller municipal ni adjoint (#561)", async ({
     page,
   }) => {
     await page.goto('/elus');
@@ -32,6 +33,7 @@ test.describe('Garde conseillers municipaux (#573)', () => {
     const html = await page.content();
     expect(html).not.toContain(LABEL);
     expect(html).not.toContain('conseiller_municipal');
+    expect(html).not.toContain('adjoint_maire');
   });
 
   test('le sitemap des élus répond avec des URLs', async ({ request }) => {

@@ -131,6 +131,10 @@ describe("garde d'exposition des conseillers municipaux (#573)", () => {
     expect(HIDDEN_PUBLIC_MANDATE_TYPES).toContain('conseiller_municipal');
   });
 
+  it("la garde masque les fonctions d'adjoint (#561) tant que #562 n'est pas livré", () => {
+    expect(HIDDEN_PUBLIC_MANDATE_TYPES).toContain('adjoint_maire');
+  });
+
   it('chaque lecture de officials ou mandates a son appel de garde ou une raison listée', () => {
     const mismatches = readers
       .filter(({ file, reads, guards }) => {
