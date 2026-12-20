@@ -11,8 +11,9 @@
  *   d'arrondissement) · 5 Libellé de la commune · 6 Nom · 7 Prénom · 8 Code
  *   sexe (M/F) · 9 Date de naissance (AAAA-MM-JJ) · 10 Code CSP · 11 Libellé CSP
  *   · 12 Date de début du mandat de conseiller · 13 Libellé de la fonction
- *   (vide, « adjoint au Maire », « Maire », « Maire délégué ») · 14 Date de
- *   début de la fonction · 15 Code nationalité (ignoré).
+ *   (vide, « 1er adjoint au Maire », « 2ème adjoint au Maire », « Maire »,
+ *   « Maire délégué » ; rang lu par `parseAdjointRank`) · 14 Date de début de
+ *   la fonction · 15 Code nationalité (ignoré).
  *
  * Pièges : le fichier contient aussi les maires (déjà couverts par le type
  * `maire`) et liste deux fois un maire de commune nouvelle (« Maire » puis
@@ -145,6 +146,74 @@ export function parseCsvDetailed(text: string): ParsedRneFile {
 /** Lignes valides seules (voir parseCsvDetailed pour les rejets). */
 export function parseCsv(text: string): RneConseillerMunicipal[] {
   return parseCsvDetailed(text).rows;
+}
+
+/**
+ * Résultat de `parseAdjointRank` pour un libellé qui désigne un adjoint dont
+ * le rang n'a pas pu être lu (ex. « Adjoint au Maire » sans ordinal).
+ */
+export const ADJOINT_RANK_UNKNOWN = 'adjoint_rang_inconnu' as const;
+
+/**
+ * Rang d'adjoint lu dans « Libellé de la fonction » : entier (1 pour « 1er
+ * adjoint au Maire »), `ADJOINT_RANK_UNKNOWN` si le libellé désigne un adjoint
+ * sans rang lisible, `null` si ce n'est pas un adjoint (vide, « Maire »,
+ * « Maire délégué », etc.).
+ */
+export type AdjointRank = number | typeof ADJOINT_RANK_UNKNOWN | null;
+
+/** Rangs écrits en toutes lettres, sans accent (après normalisation). */
+const RANK_WORDS: Record<string, number> = {
+  premier: 1,
+  premiere: 1,
+  second: 2,
+  seconde: 2,
+  deuxieme: 2,
+  troisieme: 3,
+  quatrieme: 4,
+  cinquieme: 5,
+  sixieme: 6,
+  septieme: 7,
+  huitieme: 8,
+  neuvieme: 9,
+  dixieme: 10,
+};
+
+/** Casse, accents, espaces multiples : forme comparable du libellé. */
+function normalizeFunctionLabel(label: string): string {
+  return label
+    .normalize('NFD')
+    .replace(/\p{M}+/gu, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .toLowerCase();
+}
+
+/**
+ * Lit le rang d'un adjoint dans le libellé de fonction du RNE. Accepte « 1er »,
+ * « 2ème » (ou « 2eme », « 2e »), « Premier » / « Première », variantes de
+ * casse, d'accents et d'espaces, et le féminin « adjointe ». Pure, ne lève
+ * jamais : un libellé d'adjoint sans rang lisible donne `ADJOINT_RANK_UNKNOWN`,
+ * à compter et journaliser par l'appelant.
+ */
+export function parseAdjointRank(
+  label: string | null | undefined,
+): AdjointRank {
+  if (!label) return null;
+  const normalized = normalizeFunctionLabel(label);
+  if (!/\badjoint/.test(normalized)) return null;
+
+  const digits = /^(\d{1,3})(?:er|ere|re|eme|ieme|e)?\s+adjoint/.exec(
+    normalized,
+  );
+  if (digits) {
+    const rank = Number(digits[1]);
+    return rank >= 1 ? rank : ADJOINT_RANK_UNKNOWN;
+  }
+
+  const words = /^([a-z]+)\s+adjoint/.exec(normalized);
+  const wordRank = words ? RANK_WORDS[words[1]] : undefined;
+  return wordRank ?? ADJOINT_RANK_UNKNOWN;
 }
 
 /**

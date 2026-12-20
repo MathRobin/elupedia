@@ -10,8 +10,9 @@
  * relève de son propre calendrier, comme les conseillers communautaires.
  *
  * Mode `dryRun` : télécharge, parse et dédoublonne, journalise les volumes
- * (lignes, lignes rejetées, personnes, communes, fonctions) sans ouvrir de connexion DB ni
- * rien écrire. Sinon ouvre sa propre connexion via createDb() ; l'étape passe
+ * (lignes, lignes rejetées, personnes, communes, fonctions, adjoints par rang
+ * et libellés d'adjoint non reconnus) sans ouvrir de connexion DB ni rien
+ * écrire. Sinon ouvre sa propre connexion via createDb() ; l'étape passe
  * par runStep() (fetch + upsert rejoués en cas d'échec, erreur consignée
  * dans le StepResult).
  */
@@ -21,7 +22,9 @@ import { logger } from './logger.js';
 import { withRetry } from './utils/retry.js';
 import { type StepResult, runStep, printSummary } from './run-helpers.js';
 import {
+  ADJOINT_RANK_UNKNOWN,
   fetchRneConseillersMunicipaux,
+  parseAdjointRank,
   type RejectedRow,
   type RneConseillerMunicipal,
 } from './sources/rne-conseillers-municipaux.js';
@@ -43,7 +46,23 @@ export interface ConseillersMunicipauxStats {
   communes: number;
   /** Répartition par fonction (« adjoint au Maire » regroupe tous les rangs). */
   functions: Record<string, number>;
+  /** Adjoints lus dans les lignes valides du fichier (avant dédoublonnage). */
+  adjoints: AdjointStats;
 }
+
+export interface AdjointStats {
+  /** Lignes dont le libellé désigne un adjoint, rang lisible ou non. */
+  total: number;
+  /** Nombre d'adjoints par rang (1er, 2e, …), rangs présents seulement. */
+  byRank: Record<number, number>;
+  /** Lignes d'adjoint dont le rang n'a pas été lu (comptées, pas écrites en rang). */
+  unknownRank: number;
+  /** Premiers libellés distincts non reconnus (10 au plus). */
+  unknownLabelExamples: string[];
+}
+
+/** Nombre maximal d'exemples de libellés d'adjoint non reconnus journalisés. */
+const UNKNOWN_ADJOINT_EXAMPLES = 10;
 
 /** Volumes d'un fichier parsé, sans écriture (utilisé par --dry-run). */
 export function computeStats(
@@ -61,6 +80,33 @@ export function computeStats(
       row.functionLabel.replace(/^\d+\s*(er|ère|ème|e)\s+/i, '') || '(aucune)';
     functions[label] = (functions[label] ?? 0) + 1;
   }
+
+  const adjoints: AdjointStats = {
+    total: 0,
+    byRank: {},
+    unknownRank: 0,
+    unknownLabelExamples: [],
+  };
+  const unknownLabels = new Set<string>();
+  for (const row of rows) {
+    const rank = parseAdjointRank(row.functionLabel);
+    if (rank === null) continue;
+    adjoints.total++;
+    if (rank === ADJOINT_RANK_UNKNOWN) {
+      adjoints.unknownRank++;
+      const label = row.functionLabel.trim();
+      if (
+        unknownLabels.size < UNKNOWN_ADJOINT_EXAMPLES &&
+        !unknownLabels.has(label)
+      ) {
+        unknownLabels.add(label);
+      }
+    } else {
+      adjoints.byRank[rank] = (adjoints.byRank[rank] ?? 0) + 1;
+    }
+  }
+  adjoints.unknownLabelExamples = [...unknownLabels];
+
   return {
     rows: rows.length,
     mandates: unique.length,
@@ -68,7 +114,31 @@ export function computeStats(
     rejected: rejected.length,
     communes: communes.size,
     functions,
+    adjoints,
   };
+}
+
+/**
+ * Journalise les adjoints du dry-run : total, répartition par rang, et les
+ * libellés d'adjoint non reconnus (comptés, jamais bloquants).
+ */
+export function logDryRunAdjoints(adjoints: AdjointStats): void {
+  const byRank = Object.keys(adjoints.byRank)
+    .map(Number)
+    .sort((a, b) => a - b)
+    .map((rank) => `${rank}e:${adjoints.byRank[rank]}`)
+    .join(' ');
+  logger.info(
+    `  Adjoints : ${adjoints.total} lignes (répartition par rang : ${byRank || 'aucune'})`,
+  );
+  logger.info(
+    `  Adjoints au rang non reconnu : ${adjoints.unknownRank} lignes`,
+  );
+  if (adjoints.unknownRank > 0) {
+    logger.warn(
+      `  Libellés d'adjoint non reconnus (${adjoints.unknownLabelExamples.length} premiers distincts) : ${JSON.stringify(adjoints.unknownLabelExamples)}`,
+    );
+  }
 }
 
 export async function runConseillersMunicipaux(
@@ -97,6 +167,7 @@ export async function runConseillersMunicipaux(
             `  Dry-run : ${stats.rows} lignes, ${stats.mandates} mandats après dédoublonnage, ${stats.persons} personnes, ${stats.communes} communes, ${stats.rejected} lignes rejetées`,
           );
           logger.info(`  Fonctions : ${JSON.stringify(stats.functions)}`);
+          logDryRunAdjoints(stats.adjoints);
           return {
             source: 'conseillers-municipaux',
             created: 0,
