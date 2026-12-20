@@ -4,11 +4,28 @@
  * checkpoint fichier est neutralisé par mock.
  */
 import { describe, it, expect, vi } from 'vitest';
+import { pagedChain } from '../utils/paged-chain-fake.js';
 import type { RneMaire } from '../sources/rne-maires.js';
 
 vi.mock('../logger.js', () => ({
   logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() },
 }));
+
+// Lecture paginée (#575) : curseur honoré par la chaîne factice, pages de 2
+// lignes pour que les fixtures traversent plusieurs pages.
+vi.mock('drizzle-orm', async (importOriginal) => ({
+  ...(await importOriginal<Record<string, unknown>>()),
+  gt: (_column: unknown, cursor: unknown) => ({ cursor }),
+}));
+vi.mock('../utils/paged-select.js', async (importOriginal) => {
+  const mod = await importOriginal<typeof import('../utils/paged-select.js')>();
+  return {
+    ...mod,
+    selectAllById: <T extends { id: string }>(
+      fetchPage: (afterId: string | null, limit: number) => Promise<T[]>,
+    ) => mod.selectAllById(fetchPage, 2),
+  };
+});
 
 vi.mock('../utils/checkpoint.js', () => ({
   loadCheckpoint: () => null,
@@ -16,14 +33,8 @@ vi.mock('../utils/checkpoint.js', () => ({
   clearCheckpoint: () => {},
 }));
 
-// Thenable imitant un query builder Drizzle : `await`, `.where()` et
-// `.limit()` renvoient tous les mêmes lignes.
 function chain(rows: unknown[]) {
-  const promise = Promise.resolve(rows);
-  return Object.assign(promise, {
-    where: () => chain(rows),
-    limit: (n: number) => Promise.resolve(rows.slice(0, n)),
-  });
+  return pagedChain(rows);
 }
 
 /**

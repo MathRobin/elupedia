@@ -14,16 +14,21 @@
  * Idempotent. Les mandats actifs absents du fichier sont clos à la date du
  * jour ; une prise de fonction plus récente est historisée (clôture + nouvelle
  * ligne). Les fiches `officials` existantes ne sont jamais modifiées.
+ *
+ * Lecture de `officials` (ou `mandates`) paginée par `selectAllById` (#575) :
+ * une requête sans limite dépasse la limite Neon HTTP à ~500 000 lignes.
+ * Voir docs/INGEST.md, « Lectures en une requête ».
  */
 import { type NeonHttpDatabase } from 'drizzle-orm/neon-http';
 import { officials, mandates, normalizePersonName } from '@elupedia/shared';
-import { eq, and, isNull } from 'drizzle-orm';
+import { eq, and, isNull, gt } from 'drizzle-orm';
 import type { RneMembreAssemblee } from '../sources/rne-membres-assemblee.js';
 import { logger } from '../logger.js';
 import {
   applyOfficialAliases,
   loadOfficialAliases,
 } from './official-aliases.js';
+import { selectAllById } from '../utils/paged-select.js';
 
 const MANDATE_TYPE = 'membre_assemblee_statut_particulier' as const;
 
@@ -105,15 +110,20 @@ async function resolveOfficials(
   resolved: Array<{ row: RneMembreAssemblee; officialId: string }>;
   created: number;
 }> {
-  const allOfficials = await db
-    .select({
-      id: officials.id,
-      firstName: officials.firstName,
-      lastName: officials.lastName,
-      birthDate: officials.birthDate,
-      slug: officials.slug,
-    })
-    .from(officials);
+  const allOfficials = await selectAllById((afterId, limit) =>
+    db
+      .select({
+        id: officials.id,
+        firstName: officials.firstName,
+        lastName: officials.lastName,
+        birthDate: officials.birthDate,
+        slug: officials.slug,
+      })
+      .from(officials)
+      .where(afterId === null ? undefined : gt(officials.id, afterId))
+      .orderBy(officials.id)
+      .limit(limit),
+  );
 
   const officialByKey = new Map<string, { id: string; slug: string | null }>();
   for (const official of allOfficials) {

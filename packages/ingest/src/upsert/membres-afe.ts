@@ -16,16 +16,21 @@
  * dont la date de début avance est historisé (clôture + nouvelle ligne) plutôt
  * qu'écrasé. Les fiches `officials` existantes ne sont jamais modifiées : le RNE
  * n'apporte rien de plus fiable que les sources parlementaires.
+ *
+ * Lecture de `officials` (ou `mandates`) paginée par `selectAllById` (#575) :
+ * une requête sans limite dépasse la limite Neon HTTP à ~500 000 lignes.
+ * Voir docs/INGEST.md, « Lectures en une requête ».
  */
 import { type NeonHttpDatabase } from 'drizzle-orm/neon-http';
 import { officials, mandates, normalizePersonName } from '@elupedia/shared';
-import { eq, and, isNull } from 'drizzle-orm';
+import { eq, and, isNull, gt } from 'drizzle-orm';
 import type { RneMembreAfe } from '../sources/rne-membres-afe.js';
 import { logger } from '../logger.js';
 import {
   applyOfficialAliases,
   loadOfficialAliases,
 } from './official-aliases.js';
+import { selectAllById } from '../utils/paged-select.js';
 
 // Pas de département français pour ces élus : même constante que pour les
 // conseillers des Français de l'étranger (conseillers-fde) et les
@@ -87,15 +92,20 @@ async function resolveOfficials(
   resolved: Array<{ row: RneMembreAfe; officialId: string }>;
   created: number;
 }> {
-  const allOfficials = await db
-    .select({
-      id: officials.id,
-      firstName: officials.firstName,
-      lastName: officials.lastName,
-      birthDate: officials.birthDate,
-      slug: officials.slug,
-    })
-    .from(officials);
+  const allOfficials = await selectAllById((afterId, limit) =>
+    db
+      .select({
+        id: officials.id,
+        firstName: officials.firstName,
+        lastName: officials.lastName,
+        birthDate: officials.birthDate,
+        slug: officials.slug,
+      })
+      .from(officials)
+      .where(afterId === null ? undefined : gt(officials.id, afterId))
+      .orderBy(officials.id)
+      .limit(limit),
+  );
 
   const officialByKey = new Map<string, { id: string; slug: string | null }>();
   for (const official of allOfficials) {

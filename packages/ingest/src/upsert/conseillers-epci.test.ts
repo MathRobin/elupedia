@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { pagedChain } from '../utils/paged-chain-fake.js';
 import type { RneConseillerEpci } from '../sources/rne-conseillers-epci.js';
 import { upsertConseillersEpci, officialKey } from './conseillers-epci.js';
 import { loadCheckpoint, saveCheckpoint } from '../utils/checkpoint.js';
@@ -6,6 +7,22 @@ import { loadCheckpoint, saveCheckpoint } from '../utils/checkpoint.js';
 vi.mock('../logger.js', () => ({
   logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() },
 }));
+
+// Lecture paginée (#575) : curseur honoré par la chaîne factice, pages de 2
+// lignes pour que les fixtures traversent plusieurs pages.
+vi.mock('drizzle-orm', async (importOriginal) => ({
+  ...(await importOriginal<Record<string, unknown>>()),
+  gt: (_column: unknown, cursor: unknown) => ({ cursor }),
+}));
+vi.mock('../utils/paged-select.js', async (importOriginal) => {
+  const mod = await importOriginal<typeof import('../utils/paged-select.js')>();
+  return {
+    ...mod,
+    selectAllById: <T extends { id: string }>(
+      fetchPage: (afterId: string | null, limit: number) => Promise<T[]>,
+    ) => mod.selectAllById(fetchPage, 2),
+  };
+});
 vi.mock('../utils/checkpoint.js', () => ({
   loadCheckpoint: vi.fn(() => null),
   saveCheckpoint: vi.fn(),
@@ -73,9 +90,7 @@ function createDb(
       from: (t: unknown) => {
         const name = tableName(t);
         const rows = store[name] ?? [];
-        return Object.assign(Promise.resolve(rows), {
-          where: () => Promise.resolve(rows),
-        });
+        return pagedChain(rows);
       },
     }),
     insert: (t: unknown) => ({

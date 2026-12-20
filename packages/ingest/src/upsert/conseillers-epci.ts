@@ -33,10 +33,14 @@
  * groupées (un INSERT multi-lignes pour les officials, un pour les mandats)
  * et point de reprise après chaque lot (utils/checkpoint.ts), comme
  * upsert/mayors.ts.
+ *
+ * Lecture de `officials` (ou `mandates`) paginée par `selectAllById` (#575) :
+ * une requête sans limite dépasse la limite Neon HTTP à ~500 000 lignes.
+ * Voir docs/INGEST.md, « Lectures en une requête ».
  */
 import { type NeonHttpDatabase } from 'drizzle-orm/neon-http';
 import { officials, mandates, normalizePersonName } from '@elupedia/shared';
-import { eq, and, isNull } from 'drizzle-orm';
+import { eq, and, isNull, gt } from 'drizzle-orm';
 import type { RneConseillerEpci } from '../sources/rne-conseillers-epci.js';
 import { logger } from '../logger.js';
 import {
@@ -48,6 +52,7 @@ import {
   saveCheckpoint,
   clearCheckpoint,
 } from '../utils/checkpoint.js';
+import { selectAllById } from '../utils/paged-select.js';
 
 export const MANDATE_TYPE = 'conseiller_communautaire' as const;
 export const BATCH_SIZE = 500;
@@ -136,15 +141,20 @@ export async function upsertConseillersEpci(
     );
   }
 
-  const allOfficials = await db
-    .select({
-      id: officials.id,
-      firstName: officials.firstName,
-      lastName: officials.lastName,
-      birthDate: officials.birthDate,
-      slug: officials.slug,
-    })
-    .from(officials);
+  const allOfficials = await selectAllById((afterId, limit) =>
+    db
+      .select({
+        id: officials.id,
+        firstName: officials.firstName,
+        lastName: officials.lastName,
+        birthDate: officials.birthDate,
+        slug: officials.slug,
+      })
+      .from(officials)
+      .where(afterId === null ? undefined : gt(officials.id, afterId))
+      .orderBy(officials.id)
+      .limit(limit),
+  );
 
   const officialByKey = new Map<string, string>();
   for (const o of allOfficials) {

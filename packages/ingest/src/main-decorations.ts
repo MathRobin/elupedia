@@ -21,9 +21,14 @@
  * au lieu de dérouler la liste : voir SourceAccessDeniedError dans
  * sources/legion-honneur.ts. Les noms déjà cherchés sont mémorisés par
  * utils/decorations-progress.ts, pour reprendre sans tout refaire.
+ *
+ * Lecture de `officials` (ou `mandates`) paginée par `selectAllById` (#575) :
+ * une requête sans limite dépasse la limite Neon HTTP à ~500 000 lignes.
+ * Voir docs/INGEST.md, « Lectures en une requête ».
  */
 import { createDb } from '@elupedia/shared';
 import { officials } from '@elupedia/shared';
+import { gt } from 'drizzle-orm';
 import { logger } from './logger.js';
 import {
   reportFromCounts,
@@ -45,6 +50,7 @@ import {
   upsertDecorations,
   type OfficialCandidate,
 } from './upsert/decorations.js';
+import { selectAllById } from './utils/paged-select.js';
 
 // Pause entre deux recherches Léonore, pour ne pas saturer le service. Un
 // run complet dure donc plusieurs heures : c'est le prix d'une source
@@ -77,14 +83,19 @@ function normalize(s: string): string {
 async function main() {
   const db = createDb();
 
-  const allOfficials = await db
-    .select({
-      id: officials.id,
-      firstName: officials.firstName,
-      lastName: officials.lastName,
-      birthDate: officials.birthDate,
-    })
-    .from(officials);
+  const allOfficials = await selectAllById((afterId, limit) =>
+    db
+      .select({
+        id: officials.id,
+        firstName: officials.firstName,
+        lastName: officials.lastName,
+        birthDate: officials.birthDate,
+      })
+      .from(officials)
+      .where(afterId === null ? undefined : gt(officials.id, afterId))
+      .orderBy(officials.id)
+      .limit(limit),
+  );
 
   logger.info(`${allOfficials.length} officials to look up`);
 

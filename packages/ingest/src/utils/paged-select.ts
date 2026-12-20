@@ -5,10 +5,12 @@
  * large »). Une requête sans limite, à 500 000 lignes, casse ; une page de
  * `DEFAULT_PAGE_SIZE` lignes reste loin de la limite.
  *
- * Appelants : upsert/conseillers-municipaux.ts (fiches et mandats du type).
- * Les autres upserts RNE lisent encore la table `officials` en une requête :
- * même risque dès ~500 000 fiches (voir docs/INGEST.md, « Lectures en une
- * requête »).
+ * Appelants : upsert/conseillers-municipaux.ts (fiches et mandats du type),
+ * reconcile-elections.ts, les upserts RNE maires, conseillers (dép., rég.,
+ * arr., EPCI, fde), membres-assemblee, membres-afe, et les scripts
+ * main-decorations, main-reconcile-decorations, run-official-slug-repair,
+ * backfill-mayor-history (#575). Les lectures restantes sont listées dans
+ * docs/KNOWN-ISSUES.md (voir docs/INGEST.md, « Lectures en une requête »).
  *
  * Pièges :
  * - La fonction `fetchPage` reçoit l'id après lequel reprendre (`null` pour la

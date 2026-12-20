@@ -6,6 +6,7 @@
  */
 import { describe, it, expect, vi } from 'vitest';
 import { PgDialect } from 'drizzle-orm/pg-core';
+import { pagedChain } from './utils/paged-chain-fake.js';
 
 vi.mock('./logger.js', () => ({
   logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() },
@@ -14,8 +15,13 @@ vi.mock('./logger.js', () => ({
 describe('reconcileTable (via reconcileElections) — pagination par curseur', () => {
   it('parcourt plusieurs pages jusqu’à une page vide et cumule updated/total', async () => {
     const { reconcileElections } = await import('./reconcile-elections.js');
-    const { municipalCandidates, legislativeCandidates, senatorialCandidates } =
-      await import('@elupedia/shared');
+    const {
+      municipalCandidates,
+      legislativeCandidates,
+      senatorialCandidates,
+      officials,
+      mandates,
+    } = await import('@elupedia/shared');
 
     // officials : une seule fiche, "Jean Dupont", pour matcher un candidat
     // réparti sur deux pages de municipales — les autres tables ne renvoient
@@ -41,13 +47,12 @@ describe('reconcileTable (via reconcileElections) — pagination par curseur', (
     const db = {
       select: () => ({
         from: (table: unknown) => {
+          // officials et mandates sont lus par pages (#575) : par table.
+          if (table === officials) return pagedChain(officialsRows);
+          if (table === mandates) return pagedChain([]);
           selectCallCount++;
           if (selectCallCount === 1) {
-            // Premier select de reconcileElections : la liste des officials.
-            return Promise.resolve(officialsRows);
-          }
-          if (selectCallCount === 2 || selectCallCount === 3) {
-            // Départements des mandats, puis scrutins sénatoriaux : vides.
+            // Scrutins sénatoriaux : vides.
             return Object.assign(Promise.resolve([]), {
               where: () => Promise.resolve([]),
             });
@@ -138,6 +143,8 @@ describe('reconcileSponsorships — verdicts', () => {
       legislativeCandidates,
       senatorialCandidates,
       sponsorships,
+      officials,
+      mandates,
     } = await import('@elupedia/shared');
 
     // Aucune fiche en base : le parrainage tombe en `no_match`, donc le run
@@ -168,9 +175,11 @@ describe('reconcileSponsorships — verdicts', () => {
     const db = {
       select: () => ({
         from: (table: unknown) => {
+          if (table === officials || table === mandates) {
+            return pagedChain([]);
+          }
           selectCallCount++;
-          if (selectCallCount === 1) return Promise.resolve([]);
-          if (selectCallCount === 2 || selectCallCount === 3) {
+          if (selectCallCount === 1) {
             return Object.assign(Promise.resolve([]), {
               where: () => Promise.resolve([]),
             });

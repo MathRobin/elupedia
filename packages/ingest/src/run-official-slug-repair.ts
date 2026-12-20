@@ -5,14 +5,20 @@
  * injecté pour rester testable.
  *
  * Appelants : main-official-slug-repair.ts.
+ *
+ * Lecture de `officials` (ou `mandates`) paginée par `selectAllById` (#575) :
+ * une requête sans limite dépasse la limite Neon HTTP à ~500 000 lignes.
+ * Voir docs/INGEST.md, « Lectures en une requête ».
  */
 import { officials } from '@elupedia/shared';
+import { gt } from 'drizzle-orm';
 import type { NeonHttpDatabase } from 'drizzle-orm/neon-http';
 import {
   applySlugFix,
   planSlugRepairs,
   type SlugRepairPlan,
 } from './official-slug-repair.js';
+import { selectAllById } from './utils/paged-select.js';
 
 export interface SlugRepairResult extends SlugRepairPlan {
   applied: number;
@@ -22,14 +28,19 @@ export async function runOfficialSlugRepair(
   db: NeonHttpDatabase,
   options: { apply: boolean; onFix?: (fixId: string) => void },
 ): Promise<SlugRepairResult> {
-  const rows = await db
-    .select({
-      id: officials.id,
-      firstName: officials.firstName,
-      lastName: officials.lastName,
-      slug: officials.slug,
-    })
-    .from(officials);
+  const rows = await selectAllById((afterId, limit) =>
+    db
+      .select({
+        id: officials.id,
+        firstName: officials.firstName,
+        lastName: officials.lastName,
+        slug: officials.slug,
+      })
+      .from(officials)
+      .where(afterId === null ? undefined : gt(officials.id, afterId))
+      .orderBy(officials.id)
+      .limit(limit),
+  );
 
   const plan = planSlugRepairs(rows);
   let applied = 0;

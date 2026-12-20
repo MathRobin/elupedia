@@ -16,10 +16,14 @@
  * Écriture : `decorations.official_id` seulement, par paquets de 500 id.
  * Piège : la sauvegarde est écrite avant la première modification ; un
  * rattachement rétabli par `--restore` n'est pas revérifié.
+ *
+ * Lecture de `officials` (ou `mandates`) paginée par `selectAllById` (#575) :
+ * une requête sans limite dépasse la limite Neon HTTP à ~500 000 lignes.
+ * Voir docs/INGEST.md, « Lectures en une requête ».
  */
 import { readFileSync, writeFileSync } from 'node:fs';
 import { parseArgs } from 'node:util';
-import { and, eq, inArray, isNull } from 'drizzle-orm';
+import { and, eq, gt, inArray, isNull } from 'drizzle-orm';
 import { createDb, decorations, mandates, officials } from '@elupedia/shared';
 import {
   POLITICAL_QUALITY,
@@ -27,6 +31,7 @@ import {
   type DecorationMatch,
 } from './decoration-match.js';
 import { logger } from './logger.js';
+import { selectAllById } from './utils/paged-select.js';
 
 const CHUNK = 500;
 
@@ -59,13 +64,22 @@ async function main() {
     return;
   }
 
+  // Lecture paginée : les mandats actifs dépassent la limite Neon HTTP (#575).
   const activeIds = new Set(
     (
-      await db
-        .select({ id: mandates.officialId })
-        .from(mandates)
-        .where(isNull(mandates.endDate))
-    ).map((r) => r.id),
+      await selectAllById((afterId, limit) =>
+        db
+          .select({ id: mandates.id, officialId: mandates.officialId })
+          .from(mandates)
+          .where(
+            afterId === null
+              ? isNull(mandates.endDate)
+              : and(isNull(mandates.endDate), gt(mandates.id, afterId)),
+          )
+          .orderBy(mandates.id)
+          .limit(limit),
+      )
+    ).map((r) => r.officialId),
   );
 
   const rows = await db
