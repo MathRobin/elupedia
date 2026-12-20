@@ -16,11 +16,18 @@
  * une fiche existante n'est jamais redirigée (`slugExistsNow`). Un slug présent
  * dans `officials` l'emporte donc sur un alias ancien qui pointerait ailleurs.
  *
+ * Garde #573 (temporaire) : la cible doit être publique (`publicOfficialCondition`) ;
+ * un ancien permalien vers un élu masqué ne redirige pas (404 de la page cible).
+ *
  * Appelants : pages/elus/[slug]/index.astro, pages/elus/[slug]/embed.astro,
  * pages/api/og/official/[slug].png.ts, pages/api/oembed.ts.
  */
-import { officials, officialSlugRedirects } from '@elupedia/shared';
-import { eq } from 'drizzle-orm';
+import {
+  officials,
+  officialSlugRedirects,
+  publicOfficialCondition,
+} from '@elupedia/shared';
+import { and, eq } from 'drizzle-orm';
 import type { getDb } from './db.js';
 
 type SiteDb = ReturnType<typeof getDb>;
@@ -62,7 +69,7 @@ export async function resolveRenamedOfficialSlug(
   const [current] = await db
     .select({ slug: officials.slug })
     .from(officials)
-    .where(eq(officials.id, alias.officialId))
+    .where(and(eq(officials.id, alias.officialId), publicOfficialCondition()))
     .limit(1);
 
   return pickRenamedSlug({

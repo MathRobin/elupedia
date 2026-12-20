@@ -14,6 +14,11 @@
  * MaDada, budget Bursae, élections municipales), puis construit les libellés,
  * le JSON-LD Person et la chronologie.
  *
+ * Garde #573 (temporaire) : les mandats de type masqué (conseiller municipal)
+ * sont exclus de la fiche ; un élu dont tous les mandats sont masqués donne
+ * une 404 (son slug existe, mais la fiche n'est pas publique). Les candidats
+ * municipaux sans fiche publique ne reçoivent pas de lien.
+ *
  * Pièges :
  * - La date de naissance n'est jamais lue en entier : seule son année est
  *   lue (`extract(year from …)`, colonne `birthYear`) et affichée sous le
@@ -108,7 +113,7 @@
 import BaseLayout from '../../../layouts/BaseLayout.astro';
 import { getDb } from '../../../lib/db.js';
 import { resolveRenamedOfficialSlug } from '../../../lib/official-slug-redirect.js';
-import { officials, mandates, votes, ballots, affiliations, staffers, interests, pressMentions, addresses, externalLinks, parliamentaryActivity, committees, electoralResults, declarationSnapshots, mandateCorrections, campaignAccounts, sponsorships, municipalElections, municipalCandidates, decorations, factChecks, communeTransparency, madadaRequests, europarlAttendance, DEPARTMENT_CODES, POLITICAL_GROUP_COLORS, POLITICAL_GROUP_URLS, buildHatvpUrl, slugifyText, MANDATE_TYPE_LABELS, MANDATE_TYPE_DESCRIPTIONS, GOVERNMENT_MANDATE_TYPES, pickPrimaryMandate, computeMepGap, isMandateCoveredByAttendance, MIN_ROLLCALL_DAYS } from '@elupedia/shared';
+import { officials, mandates, votes, ballots, affiliations, staffers, interests, pressMentions, addresses, externalLinks, parliamentaryActivity, committees, electoralResults, declarationSnapshots, mandateCorrections, campaignAccounts, sponsorships, municipalElections, municipalCandidates, decorations, factChecks, communeTransparency, madadaRequests, europarlAttendance, DEPARTMENT_CODES, POLITICAL_GROUP_COLORS, POLITICAL_GROUP_URLS, buildHatvpUrl, slugifyText, MANDATE_TYPE_LABELS, MANDATE_TYPE_DESCRIPTIONS, GOVERNMENT_MANDATE_TYPES, pickPrimaryMandate, computeMepGap, isMandateCoveredByAttendance, MIN_ROLLCALL_DAYS, publicMandateCondition, publicOfficialCondition, hiddenOfficialCondition } from '@elupedia/shared';
 import { eq, isNull, desc, and, isNotNull, or, inArray, gte, lte, sql, count } from 'drizzle-orm';
 import { createHash } from 'node:crypto';
 import PortraitSilhouette from '../../../components/PortraitSilhouette.tsx';
@@ -192,7 +197,7 @@ const mandateRows = await db
   })
   .from(officials)
   .innerJoin(mandates, eq(mandates.officialId, officials.id))
-  .where(and(slugFilter, eq(mandates.erroneous, false)))
+  .where(and(slugFilter, eq(mandates.erroneous, false), publicMandateCondition()))
   .orderBy(mandates.endDate, desc(mandates.startDate));
 
 // Élu + mandat principal : parmi les mandats en cours, le plus prioritaire
@@ -232,6 +237,7 @@ const erroneousOnlyOfficial = publicPrimaryMandateRow
         .where(
           and(
             slugFilter,
+            publicOfficialCondition(),
             sql`exists (select 1 from ${mandates} where ${mandates.officialId} = ${officials.id} and ${mandates.erroneous} = true)`,
           ),
         )
@@ -255,7 +261,17 @@ const primaryMandateRow: (typeof mandateRows)[number] | null =
       }
     : null);
 
-if (!primaryMandateRow) return Astro.redirect('/elus');
+// Garde #573 (choix noté au journal) : fiche dont tous les mandats sont masqués
+// (conseiller municipal) = 404 explicite, pas de redirection vers l'annuaire.
+if (!primaryMandateRow) {
+  const [hiddenOfficial] = await db
+    .select({ id: officials.id })
+    .from(officials)
+    .where(and(slugFilter, hiddenOfficialCondition()))
+    .limit(1);
+  if (hiddenOfficial) return new Response(null, { status: 404 });
+  return Astro.redirect('/elus');
+}
 
 const officialId = primaryMandateRow.id;
 const isMaire = primaryMandateRow.mandateType === 'maire';
@@ -275,7 +291,7 @@ const deputyMandates = await db
     updatedAt: mandates.updatedAt,
   })
   .from(mandates)
-  .where(and(eq(mandates.officialId, officialId), eq(mandates.erroneous, false)))
+  .where(and(eq(mandates.officialId, officialId), eq(mandates.erroneous, false), publicMandateCondition()))
   .orderBy(desc(mandates.startDate));
 
 // Notes correctives (#488) : décisions `information_fausse` et `fin_sourcee` sur
@@ -300,6 +316,7 @@ const correctionRows = await db
   .where(
     and(
       eq(mandates.officialId, officialId),
+      publicMandateCondition(),
       inArray(mandateCorrections.decision, [...OFFICIAL_QUERY_DECISIONS]),
     ),
   )
@@ -666,7 +683,7 @@ const candidateOfficials = candidateOfficialIds.length > 0
   ? await db
       .select({ id: officials.id, slug: officials.slug })
       .from(officials)
-      .where(inArray(officials.id, candidateOfficialIds))
+      .where(and(inArray(officials.id, candidateOfficialIds), publicOfficialCondition()))
   : [];
 const candidateSlugMap = new Map(candidateOfficials.map((o) => [o.id, o.slug]));
 

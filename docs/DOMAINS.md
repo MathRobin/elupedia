@@ -101,6 +101,14 @@ Cartographie des domaines couverts par Elupedia, avec les tables DB et sources a
   - Champs utiles : `adresse` (JSON : numéro_voie, code_postal, nom_commune, longitude, latitude), `telephone`, `adresse_courriel`, `site_internet`, `code_insee_commune`
 - **Pages** : page d'accueil (grille des élus actifs avec badge de mandat genré, filtre département et type de mandat), fiche élu (identité, mandat, historique des mandats)
 
+## Garde d'exposition des conseillers municipaux (#573, temporaire)
+
+- **Quoi** : les mandats `conseiller_municipal` (RNE, #566 : ~509 000 mandats, ~437 000 fiches) ne sont publiés nulle part sur le site. Décision de Mathieu : tous publiés à terme ; en attendant, garde retirable.
+- **Où** : `HIDDEN_PUBLIC_MANDATE_TYPES` dans `packages/shared/src/public-visibility.ts`, helpers `publicMandateCondition()` (mandat), `publicOfficialCondition()` et `hiddenOfficialCondition()` (fiche). Toute requête publique de `packages/site` qui lit `mandates` ou `officials` les utilise ; `tests/public-visibility-guard.test.ts` le vérifie par fichier.
+- **Règle** : un mandat masqué n'est pas public. Une fiche est masquée si elle n'a que des mandats masqués. Un élu qui est aussi maire, parlementaire, etc. reste visible, sans son mandat de conseiller municipal. Un élu sans aucun mandat reste visible (comportement inchangé).
+- **Effets** : accueil (recherche et compteurs), annuaire `/elus`, sitemap des élus, fiche `/elus/[slug]` et embed (404 pour une fiche entièrement masquée), oEmbed, image OG, API commune (les conseillers municipaux de la commune ne sont plus listés), commissions, pages présidentielle 2027 et élections (pas de lien vers une fiche masquée), scrutins, gouvernement.
+- **Retrait** : vider `HIDDEN_PUBLIC_MANDATE_TYPES` (une ligne) quand #570 (sitemap), #571 (recherche accueil) et #572 (annuaire à l'échelle) sont livrés. Retirer aussi l'entrée de `docs/KNOWN-ISSUES.md` et le test `tests/public-visibility-guard.test.ts` si la garde n'a plus lieu d'être.
+
 ## Activité parlementaire
 
 - **Tables** : `parliamentary_activity`

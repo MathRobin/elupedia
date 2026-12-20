@@ -35,6 +35,13 @@ export {
   mandateTypeLabel,
   pickPrimaryMandate,
 } from './mandate-labels.js';
+export {
+  HIDDEN_PUBLIC_MANDATE_TYPES,
+  isPublicMandateType,
+  publicMandateCondition,
+  publicOfficialCondition,
+  hiddenOfficialCondition,
+} from './public-visibility.js';
 export { generateHemicycleSeats } from './hemicycle-layout.js';
 export {
   SENATE_LAYOUT,
