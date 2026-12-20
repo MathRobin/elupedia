@@ -159,6 +159,12 @@ Retirer cette entrée quand la liste restante est vide ou explicitement accepté
 
 - Les mandats `conseiller_municipal` sont exclus de toutes les surfaces publiques par `HIDDEN_PUBLIC_MANDATE_TYPES` (`packages/shared/src/public-visibility.ts`). Condition de retrait : fin de #570, #571 et #572. Retrait : vider la constante, retirer cette entrée et `tests/public-visibility-guard.test.ts`. Détail dans `docs/DOMAINS.md` (« Garde d'exposition des conseillers municipaux »).
 
+## Conseillers municipaux : 11 mandats ignorés au run prod du 20/12/2026 (#566)
+
+- Le run a ignoré 11 lignes du fichier RNE : la contrainte unique `(official, type, start_date)` était déjà prise. Le run les a signalées comme homonymes ou données source à vérifier. Aucun rejet, aucune erreur.
+- À trancher : retrouver ces 11 lignes dans le journal du run (commentaire du ticket #566), puis décider au cas par cas (fusion de fiches, correction de la donnée source). Pas traité par le ticket #566.
+- Chaque run trimestriel rejouera ces lignes ignorées : elles resteront sans mandat tant que la donnée n'est pas corrigée.
+
 ## Site : listes d'élus embarquées
 
 - Mesure sur la branche dev, 2026-12-20, après le run des conseillers municipaux (#566) : l'accueil (`HeroSearch`) passait à 149,7 Mo, que la garde #576 ramène à 25,3 Mo sur dev. Le sitemap `sitemap-elus.xml` lit 527 876 fiches en une réponse (environ 75 Mo) et `/elus` (statique au build) charge toutes les lignes officiel × mandat : à vérifier après la garde, avant tout run prod (tickets M28T8/T9/T10).

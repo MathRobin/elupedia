@@ -158,6 +158,21 @@ Convention des fichiers : `name` est le slug du fichier (Dagu 2 n'accepte que
   entre chaque lot).
 - Cron `30 7 12 * *`.
 
+## Créneau trimestriel — 15 janvier, avril, juillet, octobre, 12:00 UTC
+
+- `ingest:conseillers-municipaux` (DAG `dagu-dags/ingest-conseillers-municipaux.yaml`) — RNE
+  conseillers municipaux, ~510 000 lignes, mis à jour trimestriellement comme la source.
+  Durée attendue 6 à 10 min (run prod du 20/12/2026 : 5 min 24 s). `timeoutSec: 1800`,
+  aucune reprise automatique : en cas d'échec, relance manuelle (le point de reprise
+  local `~/.elupedia/checkpoints` permet de reprendre là où le run s'est arrêté).
+- Créneau libre : aucun autre DAG n'occupe 12:00 UTC. `press:maires` de 10:00 finit
+  au plus tard vers 11:15 et le suivant part à 15:00. Le 15 évite le 1er (`maps` 06:30,
+  `group-directories` 03:00) et le 12 (`conseillers-epci` 07:30). Un rythme plus rapide
+  n'apporterait rien : le fichier RNE ne change pas d'un mois sur l'autre.
+- Cron `0 12 15 1,4,7,10 *`.
+- Chaîne : `git-pull`, `install-dependencies`, `ingestion-conseillers-municipaux`, puis
+  `rebuild-site` avec `ingest-report-conseillers-municipaux.json` (écrit par le run hors `--dry-run`).
+
 ## Créneau principal — un job lourd par jour, 01:30 UTC
 
 Choisi à 1h30 après le tick `press:maires` de 00:00 (qui peut tourner jusqu'à ~75 min)

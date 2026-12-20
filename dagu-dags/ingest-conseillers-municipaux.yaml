@@ -1,0 +1,35 @@
+# Cron documenté dans docs/INGESTION-SCHEDULE.md (créneau trimestriel dédié :
+# le 15 de janvier, avril, juillet et octobre à 12:00 UTC, hors de tous les
+# autres créneaux). Pas de reprise automatique : en cas d'échec, relance
+# manuelle ; le point de reprise local (~/.elupedia/checkpoints) permet de
+# reprendre là où le run s'est arrêté.
+name: ingest-conseillers-municipaux
+description: Ingest — Conseillers municipaux (RNE, ~510 000 lignes)
+schedule: '0 12 15 1,4,7,10 *'
+# Arrêt forcé au bout de 30 min (run prod du 20/12/2026 : 5 min 24 s).
+timeoutSec: 1800
+env:
+  - DATABASE_URL: ${DATABASE_URL}
+  - VERCEL_DEPLOY_HOOK_URL: ${VERCEL_DEPLOY_HOOK_URL}
+steps:
+  - name: git-pull
+    command: bash scripts/dagu-git-pull.sh
+  - name: enable-corepack
+    command: corepack enable
+    depends:
+      - git-pull
+  - name: install-dependencies
+    command: yarn install --immutable
+    depends:
+      - enable-corepack
+  # Écrit ingest-report-conseillers-municipaux.json dans packages/ingest (sauf --dry-run).
+  - name: ingestion-conseillers-municipaux
+    command: yarn --cwd packages/ingest ingest:conseillers-municipaux
+    depends:
+      - install-dependencies
+  # Rebuild Vercel des pages statiques si l'ingestion a changé quelque chose
+  # (utils/deploy-hook.ts : hook VERCEL_DEPLOY_HOOK_URL, 20 min minimum entre deux).
+  - name: rebuild-site
+    command: yarn --cwd packages/ingest rebuild:site --report ingest-report-conseillers-municipaux.json
+    depends:
+      - ingestion-conseillers-municipaux

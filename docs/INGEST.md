@@ -237,10 +237,12 @@ Une étape chacun : lecture du Répertoire national des élus (data.gouv.fr) et 
 
 ```bash
 yarn --cwd packages/ingest ingest:conseillers-municipaux --dry-run   # télécharge et parse (~65 Mo), affiche les volumes et les adjoints par rang, aucune connexion DB ni écriture
-yarn --cwd packages/ingest ingest:conseillers-municipaux             # écrit (branche Neon de dev uniquement tant que non validé)
+yarn --cwd packages/ingest ingest:conseillers-municipaux             # écrit (prod : exécuté le 20/12/2026, planifié trimestriellement, voir ci-dessous)
 ```
 
 Une étape (`conseillers-municipaux`) : ~510 000 lignes, ~509 500 mandats `conseiller_municipal` après dédoublonnage (maire + maire délégué d'une commune nouvelle). Tous les conseillers sont ingérés, sans filtre de cumul ; les maires reçoivent un mandat de plus sur leur fiche. Écriture par lots de 1 000 lignes avec point de reprise (`~/.elupedia/checkpoints/upsert-conseillers-municipaux.json`) : un run interrompu se relance tel quel tant que le fichier source est inchangé (checkpoint lié à une empreinte du fichier ; un fichier différent repart du début).
+
+**Exécution prod et planification.** Premier run en prod le 20/12/2026 (go de Mathieu, ce run seulement), après une branche de sauvegarde `prod-pre-cm-566` : 527 876 fiches (437 532 créées), 509 472 mandats `conseiller_municipal`, 5 min 24 s, code 0, 0 rejet. 11 mandats ignorés par la contrainte unique `(official, type, start_date)` (homonymes ou donnée source à vérifier), journalisés par le run ; voir `docs/KNOWN-ISSUES.md`. Planifié trimestriellement par `dagu-dags/ingest-conseillers-municipaux.yaml` (15 janvier, avril, juillet, octobre, 12:00 UTC, voir `docs/INGESTION-SCHEDULE.md`). Chaque run relit le fichier entier : les mandats d'une personne ou d'une commune présentes dans le fichier, mais dont le couple n'y figure plus, sont clôturés (règles dans `docs/DOMAINS.md`).
 
 **Cible de la base et checkpoint.** Le checkpoint est aussi lié à la base cible : son `source` porte une empreinte de l'hôte et du nom de base de `DATABASE_URL` (`targetFingerprint`, `utils/checkpoint.ts` : hachée, sans identifiants ni hôte en clair). Un checkpoint posé sur la branche dev est donc ignoré par un run sur la prod (et réciproquement) : le run repart de zéro, avec un avertissement journalisé. Le fichier checkpoint reste local (HOME de la machine), il n'est pas une donnée de base : ne pas le considérer comme une protection contre une mauvaise cible. **Toujours passer `DATABASE_URL` explicitement** dans la commande : le `.env` racine pointe vers la prod et est chargé par défaut.
 

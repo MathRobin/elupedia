@@ -40,6 +40,48 @@ describe('dagu-dags : références à des fichiers du dépôt', () => {
   });
 });
 
+describe('ingest-conseillers-municipaux.yaml (#566)', () => {
+  const dag = load(
+    readFileSync(join(dagsDir, 'ingest-conseillers-municipaux.yaml'), 'utf-8'),
+  );
+  const step = (name) => dag.steps.find((s) => s.name === name);
+
+  it('cron trimestriel 12:00 UTC, documenté dans INGESTION-SCHEDULE.md', () => {
+    expect(dag.schedule).toBe('0 12 15 1,4,7,10 *');
+    const doc = readFileSync(join(root, 'docs/INGESTION-SCHEDULE.md'), 'utf-8');
+    expect(doc).toContain('dagu-dags/ingest-conseillers-municipaux.yaml');
+    expect(doc).toContain('0 12 15 1,4,7,10 *');
+  });
+
+  it('délai maximal de 30 min et aucune reprise automatique', () => {
+    expect(dag.timeoutSec).toBe(1800);
+    expect(dag.retryPolicy).toBeUndefined();
+    for (const s of dag.steps) expect(s.retryPolicy, s.name).toBeUndefined();
+  });
+
+  it('ingestion puis rebuild avec le rapport écrit par le run', () => {
+    expect(step('ingestion-conseillers-municipaux').command).toBe(
+      'yarn --cwd packages/ingest ingest:conseillers-municipaux',
+    );
+    expect(step('rebuild-site').command).toBe(
+      'yarn --cwd packages/ingest rebuild:site --report ingest-report-conseillers-municipaux.json',
+    );
+    expect(step('rebuild-site').depends).toEqual([
+      'ingestion-conseillers-municipaux',
+    ]);
+    const main = readFileSync(
+      join(root, 'packages/ingest/src/main-conseillers-municipaux.ts'),
+      'utf-8',
+    );
+    expect(main).toContain("'ingest-report-conseillers-municipaux.json'");
+  });
+
+  it("DATABASE_URL vient de l'environnement du DAG", () => {
+    const vars = dag.env.map((e) => Object.keys(e)[0]);
+    expect(vars).toContain('DATABASE_URL');
+  });
+});
+
 describe('ingest-senat.yaml : étape ingestion-senat-seats', () => {
   const dag = load(readFileSync(join(dagsDir, 'ingest-senat.yaml'), 'utf-8'));
   const step = (name) => dag.steps.find((s) => s.name === name);
