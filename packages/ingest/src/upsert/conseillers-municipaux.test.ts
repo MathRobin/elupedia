@@ -15,7 +15,7 @@
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { describe, it, expect, vi, afterAll } from 'vitest';
+import { describe, it, expect, vi, afterAll, beforeEach } from 'vitest';
 import type { RneConseillerMunicipal } from '../sources/rne-conseillers-municipaux.js';
 
 vi.mock('../logger.js', () => ({
@@ -1166,5 +1166,837 @@ describe('upsertConseillersMunicipaux: base cible du checkpoint', () => {
       expect.stringContaining('Checkpoint existant ignoré'),
     );
     clearCheckpoint(CHECKPOINT_NAME);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Adjoints au maire (#561) : mandats `adjoint_maire` dans la passe des
+// conseillers. Fixtures : le mandat de conseiller débute le 2020-03-15, la
+// fonction d'adjoint le 2020-07-03 (sauf indication contraire).
+// ---------------------------------------------------------------------------
+
+const adjRow = (overrides: Partial<RneConseillerMunicipal> = {}) =>
+  row({
+    mandateStartDate: '2020-03-15',
+    functionLabel: '1er adjoint au Maire',
+    functionStartDate: '2020-07-03',
+    ...overrides,
+  });
+
+// Ligne d'adjoint d'une personne nouvelle (absente de la base) : elle rend la
+// garde de clôture « lignes d'adjoint du fichier » non nulle sans toucher aux
+// fixtures des personnes existantes.
+const newcomerAdjoint = adjRow({
+  firstName: 'Jean',
+  lastName: 'NOUVEAU',
+  birthDate: '1960-01-01',
+  communeCode: '01003',
+  communeName: 'Troisième',
+  departmentName: 'Ain',
+});
+const emptyFunction = { functionLabel: '', functionStartDate: '' };
+
+const conseillerMandate = { ...activeMandate, startDate: '2020-03-15' };
+const adjointMandate = {
+  id: 'adjoint-1',
+  type: 'adjoint_maire',
+  officialId: 'official-1',
+  communeCode: '01001',
+  startDate: '2020-07-03',
+  endDate: null,
+  district: "L'Abergement-Clémenciat",
+  department: 'Ain',
+  rank: 1,
+};
+const todayIso = () => new Date().toISOString().split('T')[0];
+
+// Personne de Jura, présente dans le fichier (conseiller seul) et en base avec
+// un adjoint actif : sert à tester la garde départementale.
+const parti = {
+  id: 'official-2',
+  firstName: 'Jean',
+  lastName: 'PARTI',
+  birthDate: '1950-01-01',
+  slug: 'jean-parti',
+};
+const partiRow = (overrides: Partial<RneConseillerMunicipal> = {}) =>
+  row({
+    firstName: 'Jean',
+    lastName: 'PARTI',
+    birthDate: '1950-01-01',
+    communeCode: '01002',
+    communeName: 'Autre',
+    departmentName: 'Jura',
+    mandateStartDate: '2020-03-15',
+    functionLabel: '',
+    ...overrides,
+  });
+const partiConseiller = {
+  id: 'mandate-2',
+  type: 'conseiller_municipal',
+  officialId: 'official-2',
+  communeCode: '01002',
+  startDate: '2020-03-15',
+  endDate: null,
+  district: 'Autre',
+  department: 'Jura',
+};
+const adjointJura = {
+  id: 'adjoint-2',
+  type: 'adjoint_maire',
+  officialId: 'official-2',
+  communeCode: '01002',
+  startDate: '2020-07-03',
+  endDate: null,
+  district: 'Autre',
+  department: 'Jura',
+  rank: 1,
+};
+
+describe('collectAdjoints (#561)', () => {
+  it('reads the rank and the start date of the function', async () => {
+    const { collectAdjoints, officialKey } =
+      await import('./conseillers-municipaux.js');
+    const { known, unknown } = collectAdjoints([adjRow()]);
+    const key = `${officialKey('Chantal', 'ARMANDO', '1972-06-02')}|01001`;
+    expect(known.get(key)).toEqual({ rank: 1, startDate: '2020-07-03' });
+    expect(unknown.size).toBe(0);
+  });
+
+  it('falls back to the start of the councillor mandate without a function date', async () => {
+    const { collectAdjoints, officialKey } =
+      await import('./conseillers-municipaux.js');
+    const { known } = collectAdjoints([adjRow({ functionStartDate: '' })]);
+    const key = `${officialKey('Chantal', 'ARMANDO', '1972-06-02')}|01001`;
+    expect(known.get(key)).toEqual({ rank: 1, startDate: '2020-03-15' });
+  });
+
+  it('counts an unreadable or out-of-range rank apart, never as a rank', async () => {
+    const { collectAdjoints, officialKey } =
+      await import('./conseillers-municipaux.js');
+    const key = `${officialKey('Chantal', 'ARMANDO', '1972-06-02')}|01001`;
+    const bare = collectAdjoints([
+      adjRow({ functionLabel: 'Adjoint au maire' }),
+    ]);
+    expect(bare.known.size).toBe(0);
+    expect(bare.unknown.has(key)).toBe(true);
+    const huge = collectAdjoints([
+      adjRow({ functionLabel: '150e adjoint au maire' }),
+    ]);
+    expect(huge.unknown.has(key)).toBe(true);
+  });
+
+  it('a readable rank on one line wins over an unreadable label of the same person', async () => {
+    const { collectAdjoints, officialKey } =
+      await import('./conseillers-municipaux.js');
+    const key = `${officialKey('Chantal', 'ARMANDO', '1972-06-02')}|01001`;
+    const { known, unknown } = collectAdjoints([
+      adjRow({ functionLabel: 'Adjoint au maire' }),
+      adjRow({ functionLabel: '2e adjoint au Maire' }),
+    ]);
+    expect(known.get(key)?.rank).toBe(2);
+    expect(unknown.has(key)).toBe(false);
+  });
+
+  it('keeps the most recent function when a person has two lines in the commune', async () => {
+    const { collectAdjoints, officialKey } =
+      await import('./conseillers-municipaux.js');
+    const key = `${officialKey('Chantal', 'ARMANDO', '1972-06-02')}|01001`;
+    const { known } = collectAdjoints([
+      adjRow({
+        functionLabel: '1er adjoint au Maire',
+        functionStartDate: '2021-01-01',
+      }),
+      adjRow({
+        functionLabel: '2e adjoint au Maire',
+        functionStartDate: '2020-07-03',
+      }),
+    ]);
+    expect(known.get(key)).toEqual({ rank: 1, startDate: '2021-01-01' });
+  });
+});
+
+describe('upsertConseillersMunicipaux: adjoints (#561)', () => {
+  beforeEach(async () => {
+    const { CHECKPOINT_NAME } = await import('./conseillers-municipaux.js');
+    const { clearCheckpoint } = await import('../utils/checkpoint.js');
+    clearCheckpoint(CHECKPOINT_NAME);
+  });
+
+  const adjointsOf = (store: Record<string, Record<string, unknown>[]>) =>
+    store.mandates.filter((m) => m.type === 'adjoint_maire');
+
+  it('creates the adjoint mandate next to the councillor mandate, with rank and function date', async () => {
+    const { db, store, insertCalls } = createMockDb([[], [], []]);
+    const { upsertConseillersMunicipaux } =
+      await import('./conseillers-municipaux.js');
+
+    const summary = await upsertConseillersMunicipaux(db as never, [adjRow()]);
+
+    expect(summary).toMatchObject({
+      officials: 1,
+      mandates: 1,
+      adjointCreated: 1,
+    });
+    expect(insertCalls).toEqual([
+      { table: 'officials', size: 1 },
+      { table: 'mandates', size: 1 },
+      { table: 'mandates', size: 1 },
+    ]);
+    const [adjoint] = adjointsOf(store);
+    expect(adjoint).toMatchObject({
+      type: 'adjoint_maire',
+      rank: 1,
+      startDate: '2020-07-03',
+      communeCode: '01001',
+      district: "L'Abergement-Clémenciat",
+      department: 'Ain',
+      officialId: store.officials[0].id,
+    });
+    expect(
+      store.mandates.find((m) => m.type === 'conseiller_municipal'),
+    ).toMatchObject({
+      startDate: '2020-03-15',
+    });
+  });
+
+  it('uses the councillor start date when the function has none', async () => {
+    const { db, store } = createMockDb([[], [], []]);
+    const { upsertConseillersMunicipaux } =
+      await import('./conseillers-municipaux.js');
+
+    await upsertConseillersMunicipaux(db as never, [
+      adjRow({ functionStartDate: '' }),
+    ]);
+
+    expect(adjointsOf(store)[0]).toMatchObject({ startDate: '2020-03-15' });
+  });
+
+  it('is idempotent: an unchanged adjoint triggers no write', async () => {
+    const { db, updates, insertCalls } = createMockDb([
+      [existingOfficial],
+      [conseillerMandate],
+      [adjointMandate],
+    ]);
+    const { upsertConseillersMunicipaux } =
+      await import('./conseillers-municipaux.js');
+
+    const summary = await upsertConseillersMunicipaux(db as never, [adjRow()]);
+
+    expect(summary).toMatchObject({
+      adjointUnchanged: 1,
+      adjointCreated: 0,
+      adjointUpdated: 0,
+    });
+    expect(insertCalls).toHaveLength(0);
+    expect(updates).toHaveLength(0);
+  });
+
+  it('a second run on the same file writes nothing', async () => {
+    const { db, store } = createMockDb([[], [], []]);
+    const { upsertConseillersMunicipaux } =
+      await import('./conseillers-municipaux.js');
+    const file = [
+      adjRow(),
+      row({
+        lastName: 'BEAUDET',
+        firstName: 'Sylvie',
+        birthDate: '1967-03-25',
+        functionLabel: 'Maire',
+      }),
+    ];
+    await upsertConseillersMunicipaux(db as never, file);
+    expect(adjointsOf(store)).toHaveLength(1);
+
+    // Deuxième run : la base contient ce que le premier a écrit.
+    const {
+      db: db2,
+      insertCalls,
+      updates,
+    } = createMockDb([
+      store.officials as Record<string, unknown>[],
+      store.mandates.filter((m) => m.type === 'conseiller_municipal'),
+      adjointsOf(store),
+    ]);
+    const second = await upsertConseillersMunicipaux(db2 as never, file);
+
+    expect(second).toMatchObject({
+      officials: 0,
+      mandates: 0,
+      adjointCreated: 0,
+      adjointHistorized: 0,
+      adjointReopened: 0,
+      adjointUpdated: 0,
+      adjointEnded: 0,
+      adjointUnchanged: 1,
+    });
+    expect(insertCalls).toHaveLength(0);
+    expect(updates).toHaveLength(0);
+  });
+
+  it('historizes a rank change at a later function date: closes the old adjoint, opens the new rank', async () => {
+    const { db, store, updates } = createMockDb([
+      [existingOfficial],
+      [conseillerMandate],
+      [adjointMandate],
+    ]);
+    const { upsertConseillersMunicipaux } =
+      await import('./conseillers-municipaux.js');
+
+    const summary = await upsertConseillersMunicipaux(db as never, [
+      adjRow({
+        functionLabel: '2e adjoint au Maire',
+        functionStartDate: '2026-06-01',
+      }),
+    ]);
+
+    expect(summary).toMatchObject({ adjointHistorized: 1, adjointCreated: 0 });
+    expect(updates).toHaveLength(1);
+    expect(updates[0].set).toMatchObject({ endDate: '2026-06-01' });
+    expect(adjointsOf(store)).toEqual([
+      expect.objectContaining({
+        rank: 2,
+        startDate: '2026-06-01',
+        officialId: 'official-1',
+      }),
+    ]);
+  });
+
+  it('corrects a rank at the same function date in place, without a new row', async () => {
+    const { db, store, updates, insertCalls } = createMockDb([
+      [existingOfficial],
+      [conseillerMandate],
+      [adjointMandate],
+    ]);
+    const { upsertConseillersMunicipaux } =
+      await import('./conseillers-municipaux.js');
+
+    const summary = await upsertConseillersMunicipaux(db as never, [
+      adjRow({ functionLabel: '2e adjoint au Maire' }),
+    ]);
+
+    expect(summary).toMatchObject({ adjointUpdated: 1, adjointHistorized: 0 });
+    expect(updates).toHaveLength(1);
+    expect(updates[0].set).toMatchObject({ rank: 2, startDate: '2020-07-03' });
+    expect(insertCalls).toHaveLength(0);
+    expect(store.mandates).toHaveLength(0);
+  });
+
+  it('a rank change with an earlier function date is corrected in place too', async () => {
+    const { db, store, updates, insertCalls } = createMockDb([
+      [existingOfficial],
+      [conseillerMandate],
+      [adjointMandate],
+    ]);
+    const { upsertConseillersMunicipaux } =
+      await import('./conseillers-municipaux.js');
+
+    const summary = await upsertConseillersMunicipaux(db as never, [
+      adjRow({
+        functionLabel: '2e adjoint au Maire',
+        functionStartDate: '2019-01-01',
+      }),
+    ]);
+
+    expect(summary).toMatchObject({ adjointUpdated: 1, adjointHistorized: 0 });
+    expect(updates).toHaveLength(1);
+    expect(updates[0].set).toMatchObject({ rank: 2, startDate: '2019-01-01' });
+    expect(insertCalls).toHaveLength(0);
+    expect(store.mandates).toHaveLength(0);
+  });
+
+  it('reopens a closed adjoint that reappears with the same function date', async () => {
+    const { db, updates, insertCalls } = createMockDb([
+      [existingOfficial],
+      [conseillerMandate],
+      [{ ...adjointMandate, endDate: '2025-01-01' }],
+    ]);
+    const { upsertConseillersMunicipaux } =
+      await import('./conseillers-municipaux.js');
+
+    const summary = await upsertConseillersMunicipaux(db as never, [adjRow()]);
+
+    expect(summary).toMatchObject({ adjointReopened: 1, adjointCreated: 0 });
+    expect(updates[0].set).toMatchObject({ rank: 1, endDate: null });
+    expect(insertCalls).toHaveLength(0);
+  });
+
+  it('closes the adjoint when the function is lost (person and commune still in the file)', async () => {
+    const { db, updates, store } = createMockDb([
+      [existingOfficial],
+      [conseillerMandate],
+      [adjointMandate],
+    ]);
+    const { upsertConseillersMunicipaux } =
+      await import('./conseillers-municipaux.js');
+
+    const summary = await upsertConseillersMunicipaux(db as never, [
+      adjRow(emptyFunction),
+      newcomerAdjoint,
+    ]);
+
+    expect(summary).toMatchObject({ adjointEnded: 1, ended: 0 });
+    expect(updates).toHaveLength(1);
+    expect(updates[0].set).toMatchObject({ endDate: todayIso() });
+    expect(adjointsOf(store).some((m) => m.officialId === 'official-1')).toBe(
+      false,
+    );
+  });
+
+  it('a removed adjoint line closes the adjoint, and its return reopens it without flapping', async () => {
+    // Run A : la ligne d'adjoint disparaît du fichier, le conseiller reste.
+    const first = createMockDb([
+      [existingOfficial],
+      [conseillerMandate],
+      [adjointMandate],
+    ]);
+    const { upsertConseillersMunicipaux } =
+      await import('./conseillers-municipaux.js');
+    await upsertConseillersMunicipaux(first.db as never, [
+      adjRow(emptyFunction),
+      newcomerAdjoint,
+    ]);
+    expect(first.updates[0].set).toMatchObject({ endDate: todayIso() });
+
+    // Run B : la ligne revient. Le mandat clos (même début) est rouvert :
+    // aucun nouveau mandat, pas de doublon avec l'index unique.
+    const second = createMockDb([
+      [existingOfficial],
+      [conseillerMandate],
+      [{ ...adjointMandate, endDate: todayIso() }],
+    ]);
+    const summary = await upsertConseillersMunicipaux(second.db as never, [
+      adjRow(),
+      newcomerAdjoint,
+    ]);
+    expect(summary).toMatchObject({ adjointReopened: 1, adjointEnded: 0 });
+    expect(second.updates[0].set).toMatchObject({ rank: 1, endDate: null });
+    expect(
+      second.store.mandates.some((m) => m.officialId === 'official-1'),
+    ).toBe(false);
+  });
+
+  it('never closes adjoints when the file has no readable adjoint line at all', async () => {
+    const { logger } = await import('../logger.js');
+    vi.mocked(logger.warn).mockClear();
+    const { db, updates } = createMockDb([
+      [existingOfficial],
+      [conseillerMandate],
+      [adjointMandate],
+    ]);
+    const { upsertConseillersMunicipaux } =
+      await import('./conseillers-municipaux.js');
+
+    const summary = await upsertConseillersMunicipaux(db as never, [
+      adjRow(emptyFunction),
+    ]);
+
+    expect(summary.adjointEnded).toBe(0);
+    expect(updates).toHaveLength(0);
+    expect(logger.warn).toHaveBeenCalledWith(
+      expect.stringContaining('has no readable adjoint line'),
+    );
+  });
+
+  it('closes no adjoint when the file is long but holds few adjoint lines', async () => {
+    const { logger } = await import('../logger.js');
+    vi.mocked(logger.warn).mockClear();
+    const others = ['official-8', 'official-9', 'official-10'].map(
+      (officialId, i) => ({
+        ...adjointMandate,
+        id: `adjoint-${i + 2}`,
+        officialId,
+      }),
+    );
+    // Cinq lignes de conseillers (la garde des conseillers, elle, passerait),
+    // une seule ligne d'adjoint pour quatre adjoints actifs.
+    const longFile = [
+      adjRow(emptyFunction),
+      newcomerAdjoint,
+      row({
+        firstName: 'Ana',
+        lastName: 'LONGUE',
+        birthDate: '1970-01-01',
+        communeCode: '01004',
+        communeName: 'Quatrième',
+        functionLabel: '',
+      }),
+      row({
+        firstName: 'Ben',
+        lastName: 'LONGUE',
+        birthDate: '1971-01-01',
+        communeCode: '01004',
+        communeName: 'Quatrième',
+        functionLabel: '',
+      }),
+      row({
+        firstName: 'Cam',
+        lastName: 'LONGUE',
+        birthDate: '1972-01-01',
+        communeCode: '01004',
+        communeName: 'Quatrième',
+        functionLabel: '',
+      }),
+    ];
+    const { db, updates } = createMockDb([
+      [existingOfficial],
+      [conseillerMandate],
+      [adjointMandate, ...others],
+    ]);
+    const { upsertConseillersMunicipaux } =
+      await import('./conseillers-municipaux.js');
+
+    const summary = await upsertConseillersMunicipaux(db as never, longFile);
+
+    expect(summary.adjointEnded).toBe(0);
+    expect(updates).toHaveLength(0);
+    expect(logger.warn).toHaveBeenCalledWith(
+      expect.stringContaining('looks truncated for adjoints'),
+    );
+  });
+
+  it('keeps the adjoint of a department the file covers under 50% for adjoints', async () => {
+    const { db, updates } = createMockDb([
+      [existingOfficial, parti],
+      [conseillerMandate, partiConseiller],
+      [adjointMandate, adjointJura],
+    ]);
+    const { upsertConseillersMunicipaux } =
+      await import('./conseillers-municipaux.js');
+
+    // Ain : une ligne d'adjoint dans le fichier, la fonction de ARMANDO est
+    // perdue -> close. Jura : aucune ligne d'adjoint dans le fichier, bien que
+    // la personne et la commune y figurent -> tenu par la garde départementale.
+    const summary = await upsertConseillersMunicipaux(db as never, [
+      adjRow(emptyFunction),
+      partiRow(),
+      newcomerAdjoint,
+    ]);
+
+    expect(summary.adjointEnded).toBe(1);
+    expect(updates).toHaveLength(1);
+    expect(updates[0].set).toMatchObject({ endDate: todayIso() });
+  });
+
+  it('never closes an adjoint whose rank is unreadable in the file', async () => {
+    const { db, updates } = createMockDb([
+      [existingOfficial],
+      [conseillerMandate],
+      [adjointMandate],
+    ]);
+    const { upsertConseillersMunicipaux } =
+      await import('./conseillers-municipaux.js');
+
+    const summary = await upsertConseillersMunicipaux(db as never, [
+      adjRow({ functionLabel: 'Adjoint au maire' }),
+      newcomerAdjoint,
+    ]);
+
+    expect(summary).toMatchObject({ adjointEnded: 0, adjointUnknownRank: 1 });
+    expect(updates).toHaveLength(0);
+  });
+
+  it('does not close the adjoint of a person whose line was rejected', async () => {
+    const { db, updates } = createMockDb([
+      [existingOfficial],
+      [conseillerMandate],
+      [adjointMandate],
+    ]);
+    const { upsertConseillersMunicipaux } =
+      await import('./conseillers-municipaux.js');
+
+    const summary = await upsertConseillersMunicipaux(
+      db as never,
+      [
+        row({ functionLabel: '', mandateStartDate: '2020-03-15' }),
+        newcomerAdjoint,
+      ],
+      {
+        rejected: [
+          {
+            reason: 'missing_field',
+            communeCode: '01001',
+            lastName: 'ARMANDO',
+            firstName: 'Chantal',
+          },
+        ],
+      },
+    );
+
+    expect(summary.adjointEnded).toBe(0);
+    expect(updates).toHaveLength(0);
+  });
+
+  it('never closes the adjoint of a person absent from the file', async () => {
+    const { db, updates } = createMockDb([
+      [existingOfficial, parti],
+      [conseillerMandate],
+      [
+        adjointMandate,
+        {
+          ...adjointMandate,
+          id: 'adjoint-2',
+          officialId: 'official-2',
+          communeCode: '01002',
+          district: 'Autre',
+        },
+      ],
+    ]);
+    const { upsertConseillersMunicipaux } =
+      await import('./conseillers-municipaux.js');
+
+    const summary = await upsertConseillersMunicipaux(db as never, [
+      adjRow(emptyFunction),
+      newcomerAdjoint,
+    ]);
+
+    // Seul l'adjoint de la personne présente (fonction perdue) est clos.
+    expect(summary.adjointEnded).toBe(1);
+    expect(updates).toHaveLength(1);
+  });
+
+  it('attaches the adjoint to the smallest id when two officials share the key', async () => {
+    const { db, store } = createMockDb([
+      [
+        { ...existingOfficial, id: 'official-b' },
+        { ...existingOfficial, id: 'official-a' },
+      ],
+      [],
+      [],
+    ]);
+    const { upsertConseillersMunicipaux } =
+      await import('./conseillers-municipaux.js');
+
+    await upsertConseillersMunicipaux(db as never, [adjRow()]);
+
+    expect(adjointsOf(store)[0]).toMatchObject({ officialId: 'official-a' });
+  });
+
+  it('counts a unique-index conflict on the adjoint insert as skipped', async () => {
+    const { db, store } = createMockDb([[], [], []], {
+      conflict: (r) => r.type === 'adjoint_maire',
+    });
+    const { upsertConseillersMunicipaux } =
+      await import('./conseillers-municipaux.js');
+
+    const summary = await upsertConseillersMunicipaux(db as never, [adjRow()]);
+
+    expect(summary).toMatchObject({
+      adjointCreated: 0,
+      adjointSkipped: 1,
+      mandates: 1,
+    });
+    expect(adjointsOf(store)).toHaveLength(0);
+  });
+
+  it('caps the detailed journal per category (detail-log)', async () => {
+    const { logger } = await import('../logger.js');
+    vi.mocked(logger.info).mockClear();
+    const n = 201;
+    const officials = Array.from({ length: n }, (_, i) => ({
+      id: `off-${String(i).padStart(3, '0')}`,
+      firstName: 'Prenom',
+      lastName: `NOM${i}`,
+      birthDate: `${1900 + i}-01-01`,
+      slug: `prenom-nom${i}`,
+    }));
+    const councillors = officials.map((o, i) => ({
+      id: `c-${i}`,
+      type: 'conseiller_municipal',
+      officialId: o.id,
+      communeCode: '01001',
+      startDate: '2020-03-15',
+      endDate: null,
+      district: "L'Abergement-Clémenciat",
+      department: 'Ain',
+    }));
+    const adjoints = officials.map((o, i) => ({
+      id: `a-${i}`,
+      type: 'adjoint_maire',
+      officialId: o.id,
+      communeCode: '01001',
+      startDate: '2020-07-03',
+      endDate: null,
+      district: 'Ancien nom',
+      department: 'Ain',
+      rank: 1,
+    }));
+    const { db, updates } = createMockDb([officials, councillors, adjoints]);
+    const { upsertConseillersMunicipaux } =
+      await import('./conseillers-municipaux.js');
+    const file = officials.map((o, i) =>
+      adjRow({
+        firstName: 'Prenom',
+        lastName: `NOM${i}`,
+        birthDate: o.birthDate,
+      }),
+    );
+
+    const summary = await upsertConseillersMunicipaux(db as never, file);
+
+    expect(summary.adjointUpdated).toBe(n);
+    expect(updates).toHaveLength(n);
+    expect(logger.info).toHaveBeenCalledWith(
+      expect.stringContaining(
+        `1 autre(s) ligne(s) « adjoint : mise à jour en place » non journalisée(s)`,
+      ),
+    );
+  });
+});
+
+describe('upsertConseillersMunicipaux: adjoints, lectures paginées (#561)', () => {
+  it('reads every adjoint across pages without creating or closing any', async () => {
+    const { CHECKPOINT_NAME, upsertConseillersMunicipaux } =
+      await import('./conseillers-municipaux.js');
+    const { clearCheckpoint } = await import('../utils/checkpoint.js');
+    clearCheckpoint(CHECKPOINT_NAME);
+    const n = 25;
+    const officials = Array.from({ length: n }, (_, i) => ({
+      id: `o-${String(i).padStart(2, '0')}`,
+      firstName: 'Prenom',
+      lastName: `NOM${i}`,
+      birthDate: `${1900 + i}-01-01`,
+      slug: `prenom-nom${i}`,
+    }));
+    const mandates = officials.flatMap((o, i) => [
+      {
+        id: `c-${i}`,
+        type: 'conseiller_municipal',
+        officialId: o.id,
+        communeCode: '01001',
+        startDate: '2020-03-15',
+        endDate: null,
+        district: "L'Abergement-Clémenciat",
+        department: 'Ain',
+      },
+      {
+        id: `a-${i}`,
+        type: 'adjoint_maire',
+        officialId: o.id,
+        communeCode: '01001',
+        startDate: '2020-07-03',
+        endDate: null,
+        district: "L'Abergement-Clémenciat",
+        department: 'Ain',
+        rank: 1,
+      },
+    ]);
+    const file = officials.map((o, i) =>
+      adjRow({
+        firstName: 'Prenom',
+        lastName: `NOM${i}`,
+        birthDate: o.birthDate,
+      }),
+    );
+    const { db, store } = createPagedMockDb({ officials, mandates });
+
+    const summary = await upsertConseillersMunicipaux(db as never, file, {
+      pageSize: 10,
+    });
+
+    expect(summary).toMatchObject({
+      adjointUnchanged: n,
+      adjointCreated: 0,
+      adjointEnded: 0,
+    });
+    expect(store.mandates).toHaveLength(0);
+  });
+
+  it('refuses to run when the cursor is ignored (paged read)', async () => {
+    const { CHECKPOINT_NAME, upsertConseillersMunicipaux } =
+      await import('./conseillers-municipaux.js');
+    const { clearCheckpoint } = await import('../utils/checkpoint.js');
+    clearCheckpoint(CHECKPOINT_NAME);
+    const officials = [
+      {
+        id: 'o-00',
+        firstName: 'Prenom',
+        lastName: 'NOM0',
+        birthDate: '1900-01-01',
+        slug: 'prenom-nom0',
+      },
+      {
+        id: 'o-01',
+        firstName: 'Prenom',
+        lastName: 'NOM1',
+        birthDate: '1901-01-01',
+        slug: 'prenom-nom1',
+      },
+    ];
+    const mandates = [
+      {
+        id: 'a-0',
+        type: 'adjoint_maire',
+        officialId: 'o-00',
+        communeCode: '01001',
+        startDate: '2020-07-03',
+        endDate: null,
+        district: 'x',
+        department: 'Ain',
+        rank: 1,
+      },
+      {
+        id: 'a-1',
+        type: 'adjoint_maire',
+        officialId: 'o-01',
+        communeCode: '01001',
+        startDate: '2020-07-03',
+        endDate: null,
+        district: 'x',
+        department: 'Ain',
+        rank: 1,
+      },
+      {
+        id: 'a-2',
+        type: 'adjoint_maire',
+        officialId: 'o-01',
+        communeCode: '01001',
+        startDate: '2020-07-03',
+        endDate: null,
+        district: 'x',
+        department: 'Ain',
+        rank: 1,
+      },
+    ];
+    const { db } = createPagedMockDb(
+      { officials, mandates },
+      { ignoreCursor: true },
+    );
+    const file = [
+      adjRow({
+        firstName: 'Prenom',
+        lastName: 'NOM0',
+        birthDate: '1900-01-01',
+      }),
+      adjRow({
+        firstName: 'Prenom',
+        lastName: 'NOM1',
+        birthDate: '1901-01-01',
+      }),
+    ];
+
+    await expect(
+      upsertConseillersMunicipaux(db as never, file, { pageSize: 1 }),
+    ).rejects.toThrow(/ordre des ids/);
+  });
+});
+
+describe('collectAdjoints: doublon à date égale (#561)', () => {
+  it('retient le plus petit rang à date égale, quel que soit l ordre des lignes', async () => {
+    const { collectAdjoints, officialKey } =
+      await import('./conseillers-municipaux.js');
+    const key = `${officialKey('Chantal', 'ARMANDO', '1972-06-02')}|01001`;
+    const rank3 = adjRow({
+      functionLabel: '3e adjoint au Maire',
+      functionStartDate: '2026-04-15',
+    });
+    const rank2 = adjRow({
+      functionLabel: '2e adjoint au Maire',
+      functionStartDate: '2026-04-15',
+    });
+    const forward = collectAdjoints([rank3, rank2]).known.get(key);
+    const backward = collectAdjoints([rank2, rank3]).known.get(key);
+    expect(forward).toEqual({ rank: 2, startDate: '2026-04-15' });
+    expect(backward).toEqual(forward);
   });
 });

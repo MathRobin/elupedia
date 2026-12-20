@@ -12,7 +12,8 @@
  * d'une fiche existante) et `mandates` (type 'conseiller_municipal',
  * `commune_code` = code INSEE de la commune, `district` = nom de commune,
  * `department` = nom de département, `start_date` = début du mandat de
- * conseiller ; la fonction d'adjoint/maire n'est pas stockée).
+ * conseiller ; les fonctions d'adjoint sont des mandats `adjoint_maire`, voir
+ * plus bas).
  * Clé de rapprochement official : (prénom, nom, date de naissance) normalisés
  * — le RNE ne fournit aucun identifiant stable. Mandat : (official_id, type,
  * commune_code) actif (end_date NULL). Une personne présente deux fois dans
@@ -25,9 +26,26 @@
  * ~1,5 million d'allers-retours Neon HTTP. Les index (fiches par clé, mandats
  * actifs par (official, commune)) sont chargés en mémoire une seule fois.
  *
+ * Adjoints (#561) : pour chaque ligne dont le libellé désigne un adjoint, un
+ * mandat `adjoint_maire` sur la même fiche et la même commune, `rank` = rang
+ * lu dans le libellé, `start_date` = début de la fonction (à défaut, début du
+ * mandat de conseiller). Le mandat de conseiller reste. Changement de rang ou
+ * date postérieure : l'ancien mandat est clos à la date de la nouvelle fonction
+ * et un nouveau s'ouvre (même transaction). Date antérieure : correction en
+ * place. Fonction perdue (fiche et commune présentes, pas d'adjoint sur le
+ * couple) : mandat clos à la date du run, avec les mêmes garde-fous que les
+ * conseillers (couverture globale et par département, lignes rejetées). Les
+ * fonctions sont lues sur les lignes brutes, avant dédoublonnage. Doublon de
+ * couple (fiche, commune) : la fonction la plus récente l'emporte, puis le plus
+ * petit rang (ordre total, indépendant de l'ordre des lignes). Retrait de la
+ * fonction la plus récente du fichier : le mandat en base, plus récent, est
+ * réécrit en place sur l'ancienne fonction (correction, pas de nouveau mandat).
+ * Rang illisible
+ * ou hors 1–99 : ni écrit ni clôturé, compté (`adjointUnknownRank`).
+ *
  * Journal : les lignes détaillées (réouverture, mise à jour en place, conflit
- * d'index) sont plafonnées par catégorie (`detail-log.ts`) ; les écritures
- * ne changent pas.
+ * d'index, adjoints) sont plafonnées par catégorie (`detail-log.ts`) ; les
+ * écritures ne changent pas.
  *
  * Idempotent : mandat inchangé -> aucune écriture ; district/département ou
  * date antérieure -> mise à jour en place ; date de début plus récente
@@ -66,9 +84,11 @@ import { createHash } from 'node:crypto';
 import { type NeonHttpDatabase } from 'drizzle-orm/neon-http';
 import { officials, mandates, normalizePersonName } from '@elupedia/shared';
 import { and, eq, gt, inArray } from 'drizzle-orm';
-import type {
-  RejectedRow,
-  RneConseillerMunicipal,
+import {
+  ADJOINT_RANK_UNKNOWN,
+  parseAdjointRank,
+  type RejectedRow,
+  type RneConseillerMunicipal,
 } from '../sources/rne-conseillers-municipaux.js';
 import { logger } from '../logger.js';
 import { DetailLog } from './detail-log.js';
@@ -81,9 +101,14 @@ import {
   saveCheckpoint,
   clearCheckpoint,
 } from '../utils/checkpoint.js';
-import { selectAllById } from '../utils/paged-select.js';
+import { putIfAbsent, selectAllById } from '../utils/paged-select.js';
 
 const MANDATE_TYPE = 'conseiller_municipal' as const;
+// Fonction d'adjoint au maire (#561) : même fiche et même commune que le
+// mandat de conseiller, `rank` = rang lu dans le libellé de fonction.
+const ADJOINT_TYPE = 'adjoint_maire' as const;
+// Borne de la colonne `mandates.rank` (CHECK 1–99, migration 0056).
+const MAX_ADJOINT_RANK = 99;
 // Lignes par lot : 1000 x 7 colonnes reste très en dessous des 65 535
 // paramètres d'une requête Postgres.
 const BATCH_SIZE = 1000;
@@ -187,6 +212,66 @@ export function fingerprintRows(sorted: RneConseillerMunicipal[]): string {
     hash.update(`${sortKey(row)}|${row.mandateStartDate}\n`);
   }
   return `${sorted.length}:${hash.digest('hex')}`;
+}
+
+/** Fonction d'adjoint lue dans une ligne RNE : rang (1–99) et début de fonction. */
+export interface AdjointFunction {
+  rank: number;
+  startDate: string;
+}
+
+/**
+ * Fonctions d'adjoint d'un fichier, par clé (personne + commune), lues sur les
+ * lignes BRUTES (avant dédoublonnage, pour ne pas perdre un adjoint qui
+ * partage sa clé avec un « Maire délégué »). `known` : rang lisible.
+ * `unknown` : libellé d'adjoint dont le rang est illisible ou hors 1–99 ; ces
+ * couples ne sont ni écrits ni clôturés. Une clé qui a un rang lisible sur une
+ * ligne n'est jamais dans `unknown`. Si plusieurs lignes donnent un rang pour
+ * la même clé, la fonction la plus récente l'emporte (puis le plus petit rang). Au relevé du 20/12/2026, 14 couples ont deux lignes : la plus récente est la fonction en cours.
+ * La date de début est `functionStartDate` si elle est une date ISO valide, à
+ * défaut `mandateStartDate`.
+ */
+export function collectAdjoints(rows: RneConseillerMunicipal[]): {
+  known: Map<string, AdjointFunction>;
+  unknown: Set<string>;
+} {
+  const known = new Map<string, AdjointFunction>();
+  const unknown = new Set<string>();
+  for (const row of rows) {
+    const rank = parseAdjointRank(row.functionLabel);
+    if (rank === null) continue;
+    const key = rowKey(row);
+    if (rank === ADJOINT_RANK_UNKNOWN || rank > MAX_ADJOINT_RANK) {
+      unknown.add(key);
+      continue;
+    }
+    const startDate = isIsoDate(row.functionStartDate)
+      ? row.functionStartDate
+      : row.mandateStartDate;
+    const existing = known.get(key);
+    if (
+      !existing ||
+      startDate > existing.startDate ||
+      (startDate === existing.startDate && rank < existing.rank)
+    ) {
+      known.set(key, { rank, startDate });
+    }
+  }
+  for (const key of known.keys()) unknown.delete(key);
+  return { known, unknown };
+}
+
+/** Mandat d'adjoint actif connu pour un couple (fiche, commune) ; `id` vide si créé dans ce run. */
+interface ActiveAdjoint {
+  id: string;
+  startDate: string;
+  rank: number | null;
+  district: string | null;
+  department: string | null;
+}
+
+function isIsoDate(value: string): boolean {
+  return /^\d{4}-\d{2}-\d{2}$/.test(value) && !Number.isNaN(Date.parse(value));
 }
 
 interface ActiveMandateRow {
@@ -298,6 +383,16 @@ export async function upsertConseillersMunicipaux(
     reopened: 0,
     unchanged: 0,
     skipped: 0,
+    // Adjoints (#561) : créés en lot, historisés (nouveau rang ou nouvelle
+    // date), rouverts, corrigés en place, inchangés, clos (fonction perdue).
+    adjointCreated: 0,
+    adjointHistorized: 0,
+    adjointReopened: 0,
+    adjointUpdated: 0,
+    adjointUnchanged: 0,
+    adjointEnded: 0,
+    adjointSkipped: 0,
+    adjointUnknownRank: 0,
   };
 
   const sorted = dedupeConseillers(conseillers);
@@ -344,9 +439,12 @@ export async function upsertConseillersMunicipaux(
     options.pageSize,
   );
 
+  // Clé en double : la fiche d'id le plus petit gagne (lectures en ordre d'id,
+  // règle `putIfAbsent` de #575, docs/INGEST.md « Lectures en une requête »).
   const officialByKey = new Map<string, { id: string; slug: string | null }>();
   for (const official of allOfficials) {
-    officialByKey.set(
+    putIfAbsent(
+      officialByKey,
       officialKey(official.firstName, official.lastName, official.birthDate),
       { id: official.id, slug: official.slug },
     );
@@ -415,6 +513,70 @@ export async function upsertConseillersMunicipaux(
     }
   }
 
+  // Mandats adjoint_maire (#561), même lecture paginée. Indexés comme les
+  // conseillers : actifs par (fiche, commune), clos par (fiche, commune, début).
+  const adjointRows = await selectAllById(
+    (afterId, limit) =>
+      db
+        .select({
+          id: mandates.id,
+          officialId: mandates.officialId,
+          communeCode: mandates.communeCode,
+          startDate: mandates.startDate,
+          endDate: mandates.endDate,
+          district: mandates.district,
+          department: mandates.department,
+          rank: mandates.rank,
+        })
+        .from(mandates)
+        .where(
+          afterId === null
+            ? eq(mandates.type, ADJOINT_TYPE)
+            : and(eq(mandates.type, ADJOINT_TYPE), gt(mandates.id, afterId)),
+        )
+        .orderBy(mandates.id)
+        .limit(limit),
+    options.pageSize,
+  );
+  const activeAdjoints = adjointRows.filter((m) => m.endDate == null);
+  const activeAdjointByPair = new Map<string, ActiveAdjoint>();
+  for (const mandate of activeAdjoints) {
+    activeAdjointByPair.set(`${mandate.officialId}|${mandate.communeCode}`, {
+      id: mandate.id,
+      startDate: mandate.startDate,
+      rank: mandate.rank,
+      district: mandate.district,
+      department: mandate.department,
+    });
+  }
+  const closedAdjointByTriple = new Map<string, { id: string }>();
+  for (const mandate of adjointRows) {
+    if (mandate.endDate != null) {
+      closedAdjointByTriple.set(
+        `${mandate.officialId}|${mandate.communeCode}|${mandate.startDate}`,
+        { id: mandate.id },
+      );
+    }
+  }
+
+  // Fonctions d'adjoint du fichier, rapportées aux fiches connues. Les couples
+  // « rang illisible » sont protégés : ni écrits, ni clôturés.
+  const adjoints = collectAdjoints(conseillers);
+  const adjointPairIds = new Set<string>();
+  const protectedAdjointPairIds = new Set<string>();
+  for (const row of conseillers) {
+    const key = rowKey(row);
+    const isKnown = adjoints.known.has(key);
+    if (!isKnown && !adjoints.unknown.has(key)) continue;
+    const known = officialByKey.get(
+      officialKey(row.firstName, row.lastName, row.birthDate),
+    );
+    if (!known) continue;
+    (isKnown ? adjointPairIds : protectedAdjointPairIds).add(
+      `${known.id}|${row.communeCode}`,
+    );
+  }
+
   // Clôture des mandats dont le titulaire n'est plus listé pour sa commune
   // (règle complète dans l'en-tête). Exécutée à chaque run, y compris en
   // reprise sur checkpoint. Une fiche absente de la base n'a pas de mandat
@@ -439,6 +601,15 @@ export async function upsertConseillersMunicipaux(
     }
   }
   const rejected = options.rejected ?? [];
+  const nameOf = (officialId: string) => {
+    const o = officialById.get(officialId);
+    return o
+      ? {
+          first: normalizePersonName(o.firstName),
+          last: normalizePersonName(o.lastName),
+        }
+      : undefined;
+  };
 
   if (
     activeRows.length > 0 &&
@@ -454,15 +625,7 @@ export async function upsertConseillersMunicipaux(
       filePersons,
       fileCommunes,
       fileCountByDepartment,
-      nameOf: (officialId) => {
-        const o = officialById.get(officialId);
-        return o
-          ? {
-              first: normalizePersonName(o.firstName),
-              last: normalizePersonName(o.lastName),
-            }
-          : undefined;
-      },
+      nameOf,
       rejected,
     });
     if (keptByDepartment > 0 || keptByRejection > 0) {
@@ -481,6 +644,68 @@ export async function upsertConseillersMunicipaux(
     for (const mandate of activeRows) {
       if (closed.has(mandate.id)) {
         activeByPair.delete(`${mandate.officialId}|${mandate.communeCode}`);
+      }
+    }
+  }
+
+  // Fonction d'adjoint perdue (#561) : même règle de clôture que les conseillers.
+  // Le couple (fiche, commune) est « tenu » s'il porte une fonction d'adjoint
+  // dans le fichier ou un rang illisible ; tout autre mandat actif d'adjoint
+  // dont la fiche et la commune figurent dans le fichier est clos.
+  // Garde propre aux adjoints : on compte les lignes d'adjoint du fichier (rang
+  // reconnu), pas les lignes de conseillers. Sinon un libellé de fonction qui
+  // changerait de format ferait clore des milliers de fonctions sans garde.
+  // Même seuil global et départemental que les conseillers (50 %).
+  const fileAdjointCountByDepartment = new Map<string, number>();
+  const countedAdjointKeys = new Set<string>();
+  for (const row of conseillers) {
+    const key = rowKey(row);
+    if (!adjoints.known.has(key) || countedAdjointKeys.has(key)) continue;
+    countedAdjointKeys.add(key);
+    fileAdjointCountByDepartment.set(
+      row.departmentName,
+      (fileAdjointCountByDepartment.get(row.departmentName) ?? 0) + 1,
+    );
+  }
+  const fileAdjointCount = adjoints.known.size;
+  if (
+    activeAdjoints.length > 0 &&
+    (fileAdjointCount === 0 ||
+      fileAdjointCount < activeAdjoints.length * MIN_COVERAGE_FOR_CLOSURE)
+  ) {
+    logger.warn(
+      fileAdjointCount === 0
+        ? `  RNE file has no readable adjoint line (0 for ${activeAdjoints.length} active adjoint mandates): no adjoint closed`
+        : `  RNE file looks truncated for adjoints (${fileAdjointCount} adjoint lines for ${activeAdjoints.length} active adjoint mandates): no adjoint closed`,
+    );
+  } else {
+    const { ids, keptByDepartment, keptByRejection } = selectMandatesToClose({
+      active: activeAdjoints,
+      filePairs: new Set([...adjointPairIds, ...protectedAdjointPairIds]),
+      filePersons,
+      fileCommunes,
+      fileCountByDepartment: fileAdjointCountByDepartment,
+      nameOf,
+      rejected,
+    });
+    if (keptByDepartment > 0 || keptByRejection > 0) {
+      logger.warn(
+        `  Adjoint closure held back: ${keptByDepartment} mandate(s) in departments under ${MIN_COVERAGE_FOR_CLOSURE * 100}% coverage, ${keptByRejection} tied to rejected file lines`,
+      );
+    }
+    for (let i = 0; i < ids.length; i += CLOSE_CHUNK_SIZE) {
+      await db
+        .update(mandates)
+        .set({ endDate: today, updatedAt: new Date() })
+        .where(inArray(mandates.id, ids.slice(i, i + CLOSE_CHUNK_SIZE)));
+    }
+    summary.adjointEnded = ids.length;
+    const closed = new Set(ids);
+    for (const mandate of activeAdjoints) {
+      if (closed.has(mandate.id)) {
+        activeAdjointByPair.delete(
+          `${mandate.officialId}|${mandate.communeCode}`,
+        );
       }
     }
   }
@@ -702,6 +927,213 @@ export async function upsertConseillersMunicipaux(
       }
     }
 
+    // 3. Fonctions d'adjoint du lot (#561). Même logique que les conseillers :
+    // création en lot, changements un par un, sans écriture si rien ne change.
+    const adjointInserts: Array<{
+      officialId: string;
+      type: typeof ADJOINT_TYPE;
+      district: string;
+      department: string;
+      startDate: string;
+      communeCode: string;
+      rank: number;
+    }> = [];
+
+    for (const row of batch) {
+      const key = rowKey(row);
+      const fn = adjoints.known.get(key);
+      if (!fn) {
+        if (adjoints.unknown.has(key)) summary.adjointUnknownRank++;
+        continue;
+      }
+      const official = officialByKey.get(
+        officialKey(row.firstName, row.lastName, row.birthDate),
+      )!;
+      const pair = `${official.id}|${row.communeCode}`;
+      const active = activeAdjointByPair.get(pair);
+      const values = {
+        officialId: official.id,
+        type: ADJOINT_TYPE,
+        district: row.communeName,
+        department: row.departmentName,
+        startDate: fn.startDate,
+        communeCode: row.communeCode,
+        rank: fn.rank,
+      };
+
+      if (!active) {
+        const tripleKey = `${pair}|${fn.startDate}`;
+        const closedAdjoint = closedAdjointByTriple.get(tripleKey);
+        if (closedAdjoint) {
+          // Même fonction, même début, même commune : on rouvre (index unique).
+          await db
+            .update(mandates)
+            .set({
+              rank: fn.rank,
+              district: row.communeName,
+              department: row.departmentName,
+              endDate: null,
+              updatedAt: new Date(),
+            })
+            .where(eq(mandates.id, closedAdjoint.id));
+          closedAdjointByTriple.delete(tripleKey);
+          activeAdjointByPair.set(pair, {
+            id: closedAdjoint.id,
+            startDate: fn.startDate,
+            rank: fn.rank,
+            district: row.communeName,
+            department: row.departmentName,
+          });
+          summary.adjointReopened++;
+          detailLog.add(
+            'adjoint : réouverture',
+            'info',
+            `  Adjoint rouvert (fiche ${official.id}, mandat ${closedAdjoint.id}, rang ${fn.rank})`,
+          );
+          continue;
+        }
+        adjointInserts.push(values);
+        // Réserve la paire pour le reste du run (voir le même traitement des conseillers).
+        activeAdjointByPair.set(pair, {
+          id: '',
+          startDate: fn.startDate,
+          rank: fn.rank,
+          district: row.communeName,
+          department: row.departmentName,
+        });
+        continue;
+      }
+
+      const same =
+        active.rank === fn.rank &&
+        active.startDate === fn.startDate &&
+        active.district === row.communeName &&
+        active.department === row.departmentName;
+      if (same) {
+        summary.adjointUnchanged++;
+        continue;
+      }
+      if (!active.id) {
+        // Paire déjà traitée dans ce run (deux clés pour une même fiche via un
+        // alias) : on ne touche pas à un mandat qui n'a pas encore d'identifiant.
+        summary.adjointSkipped++;
+        detailLog.add(
+          'adjoint : paire déjà traitée',
+          'warn',
+          `  Adjoint ignoré (fiche ${official.id}, commune ${row.communeCode}) : paire déjà traitée dans ce run`,
+        );
+        continue;
+      }
+
+      if (fn.startDate > active.startDate) {
+        // Nouveau rang ou nouvelle date de fonction : clôture de l'ancien
+        // mandat (au début de la nouvelle fonction) et ouverture du nouveau,
+        // dans une même transaction pour ne jamais clore sans remplaçant.
+        try {
+          await db.batch([
+            db
+              .update(mandates)
+              .set({ endDate: fn.startDate, updatedAt: new Date() })
+              .where(eq(mandates.id, active.id)),
+            db.insert(mandates).values(values),
+          ]);
+          summary.adjointHistorized++;
+          activeAdjointByPair.set(pair, {
+            id: '',
+            startDate: fn.startDate,
+            rank: fn.rank,
+            district: row.communeName,
+            department: row.departmentName,
+          });
+          detailLog.add(
+            'adjoint : changement de rang ou de date',
+            'info',
+            `  Adjoint historisé (fiche ${official.id}, mandat ${active.id}) : rang ${active.rank} → ${fn.rank}, début ${active.startDate} → ${fn.startDate}`,
+          );
+        } catch (error) {
+          if (isUniqueViolation(error)) {
+            summary.adjointSkipped++;
+            detailLog.add(
+              'adjoint : historisation ignorée (contrainte unique)',
+              'warn',
+              `  Adjoint ignoré (fiche ${official.id}, mandat ${active.id}) : contrainte unique`,
+            );
+          } else {
+            throw error;
+          }
+        }
+        continue;
+      }
+
+      // Rang corrigé à date égale ou antérieure, ou libellé de commune modifié :
+      // mise à jour en place, sans historisation.
+      const changes = [
+        active.rank !== fn.rank ? `rang : ${active.rank} → ${fn.rank}` : '',
+        active.startDate !== fn.startDate
+          ? `début : ${active.startDate} → ${fn.startDate}`
+          : '',
+        active.district !== row.communeName
+          ? `libellé de commune : ${JSON.stringify(active.district)} → ${JSON.stringify(row.communeName)}`
+          : '',
+        active.department !== row.departmentName
+          ? `libellé de département : ${JSON.stringify(active.department)} → ${JSON.stringify(row.departmentName)}`
+          : '',
+      ].filter(Boolean);
+      try {
+        await db
+          .update(mandates)
+          .set({
+            rank: fn.rank,
+            district: row.communeName,
+            department: row.departmentName,
+            startDate: fn.startDate,
+            endDate: null,
+            updatedAt: new Date(),
+          })
+          .where(eq(mandates.id, active.id));
+        summary.adjointUpdated++;
+        activeAdjointByPair.set(pair, {
+          id: active.id,
+          startDate: fn.startDate,
+          rank: fn.rank,
+          district: row.communeName,
+          department: row.departmentName,
+        });
+        detailLog.add(
+          'adjoint : mise à jour en place',
+          'info',
+          `  Adjoint mis à jour en place (fiche ${official.id}, mandat ${active.id}) : ${changes.join(' ; ')}`,
+        );
+      } catch (error) {
+        if (isUniqueViolation(error)) {
+          summary.adjointSkipped++;
+          detailLog.add(
+            'adjoint : mise à jour ignorée (contrainte unique)',
+            'warn',
+            `  Adjoint ignoré (fiche ${official.id}, mandat ${active.id}) : contrainte unique`,
+          );
+        } else {
+          throw error;
+        }
+      }
+    }
+
+    if (adjointInserts.length > 0) {
+      const inserted = await db
+        .insert(mandates)
+        .values(adjointInserts)
+        .onConflictDoNothing()
+        .returning({ id: mandates.id });
+      summary.adjointCreated += inserted.length;
+      const conflicts = adjointInserts.length - inserted.length;
+      if (conflicts > 0) {
+        logger.warn(
+          `  ${conflicts} adjoint mandate(s) skipped: unique (official, type, start_date) already taken`,
+        );
+        summary.adjointSkipped += conflicts;
+      }
+    }
+
     saveCheckpoint(CHECKPOINT_NAME, sortKey(batch[batch.length - 1]), source);
     await new Promise((resolve) => setTimeout(resolve, BATCH_PAUSE_MS));
   }
@@ -711,6 +1143,9 @@ export async function upsertConseillersMunicipaux(
 
   logger.info(
     `Conseillers municipaux: ${summary.officials} officials created, ${summary.mandates} mandates upserted, ${summary.unchanged} unchanged, ${summary.ended} mandates ended, ${summary.reelected} re-elections historized, ${summary.reopened} reopened, ${summary.skipped} skipped`,
+  );
+  logger.info(
+    `Adjoints (adjoint_maire): ${summary.adjointCreated} created, ${summary.adjointHistorized} historized, ${summary.adjointReopened} reopened, ${summary.adjointUpdated} updated in place, ${summary.adjointUnchanged} unchanged, ${summary.adjointEnded} ended, ${summary.adjointSkipped} skipped, ${summary.adjointUnknownRank} rang illisible`,
   );
   return summary;
 }

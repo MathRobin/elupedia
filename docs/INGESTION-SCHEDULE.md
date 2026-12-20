@@ -162,11 +162,11 @@ Convention des fichiers : `name` est le slug du fichier (Dagu 2 n'accepte que
 
 - `ingest:conseillers-municipaux` (DAG `dagu-dags/ingest-conseillers-municipaux.yaml`) — RNE
   conseillers municipaux, ~510 000 lignes, mis à jour trimestriellement comme la source.
-  Durée attendue 6 à 10 min (run prod du 20/12/2026 : 5 min 24 s). `timeoutSec: 1800`,
+  Durée attendue 6 à 10 min (run prod du 20/12/2026 : 5 min 24 s). `timeout_sec: 1800`,
   aucune reprise automatique : en cas d'échec, relance manuelle (le point de reprise
   local `~/.elupedia/checkpoints` permet de reprendre là où le run s'est arrêté).
-  `timeoutSec` est une clé DAG-level de Dagu 2.18.1 (vérifiée dans le binaire `dagu`) ;
-  c'est le seul DAG du dépôt qui la définit (les autres DAG ne fixent pas de délai).
+  Écart corrigé (#566) : la première version écrivait `timeoutSec`, que Dagu 2.18.1 refuse (« has invalid keys: timeoutSec; use snake_case keys »). La clé attendue est `timeout_sec` (comme `squadflow-ingest.yaml`).
+  Les autres DAG du dépôt n'en fixent pas (sauf `squadflow-ingest.yaml`, hors de ce dépôt).
 - Journal plafonné : 200 lignes détaillées par catégorie (réouverture, mise à jour en
   place, conflit d'index), puis un compteur « N autre(s) ligne(s) » (`detail-log.ts`).
 - Créneau : `publish-shorts` tourne aussi à 12:00 UTC (`0 */4`), mais il ne lit que

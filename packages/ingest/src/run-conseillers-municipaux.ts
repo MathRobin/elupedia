@@ -6,6 +6,7 @@
  * Convention du package : les `run-*.ts` portent la logique testable — pas
  * de parsing d'arguments, pas de process.exit() — et sont lancés par le
  * `main-*.ts` du même nom (`yarn --cwd packages/ingest ingest:conseillers-municipaux`).
+ * Écrit aussi les mandats `adjoint_maire` (#561), dans la même passe.
  * Volontairement absent de run.ts (run complet) : l'étape est lourde et
  * relève de son propre calendrier, comme les conseillers communautaires.
  *
@@ -188,11 +189,18 @@ export async function runConseillersMunicipaux(
           rejected,
           targetId: targetFingerprint(databaseUrl),
         });
-        // created = fiches officials créées, updated = mandats touchés.
+        // created = fiches officials créées, updated = mandats touchés
+        // (conseillers et adjoints, #561).
+        const adjointWrites =
+          upsert.adjointCreated +
+          upsert.adjointHistorized +
+          upsert.adjointReopened +
+          upsert.adjointUpdated +
+          upsert.adjointEnded;
         return {
           source: 'conseillers-municipaux',
           created: upsert.officials,
-          updated: upsert.mandates,
+          updated: upsert.mandates + adjointWrites,
           durationMs: 0,
         };
       }),
