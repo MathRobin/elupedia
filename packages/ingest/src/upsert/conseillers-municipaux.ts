@@ -306,7 +306,7 @@ export async function upsertConseillersMunicipaux(
   const checkpoint = loadCheckpoint(CHECKPOINT_NAME, source);
   if (!checkpoint && loadCheckpoint(CHECKPOINT_NAME) !== null) {
     logger.warn(
-      '  Checkpoint existant ignoré : posé pour un autre fichier ou une autre base cible, reprise depuis le début',
+      '  Checkpoint existant ignoré : posé pour un autre fichier ou une autre base cible, le run repart de zéro',
     );
   }
   let startIndex = 0;

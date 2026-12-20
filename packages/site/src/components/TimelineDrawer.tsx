@@ -9,7 +9,9 @@
  *
  * Modèle d'affichage :
  * - la page n'émet plus d'événement `birth` (dates de naissance masquées, revue
- *   RGPD de la PR #434) ; le type reste accepté mais n'est pas alimenté ;
+ *   RGPD de la PR #434) ; le type reste accepté mais n'est pas alimenté. L'année
+ *   de naissance est affichée dans l'en-tête de la fiche, pas dans la chronologie
+ *   (#563) ;
  * - les événements « ponctuels » (décès, élection, parrainage)
  *   sont des cartes à une date ;
  * - les événements « à durée » (mandat, affiliation, commission,

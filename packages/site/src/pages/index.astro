@@ -13,11 +13,14 @@
  * la hauteur de toute la page. Le garder si ce paragraphe est remanié.
  *
  * Mandats (#487) : les mandats `erroneous` (information fausse) sont exclus.
+ *
+ * Garde #573 (temporaire) : les mandats de type masqué (conseiller municipal)
+ * sont exclus de la recherche et des compteurs (`publicMandateCondition`).
  */
 import BaseLayout from '../layouts/BaseLayout.astro';
 import HeroSearch from '../components/HeroSearch';
 import { getDb } from '../lib/db.js';
-import { officials, mandates, ballots } from '@elupedia/shared';
+import { officials, mandates, ballots, publicMandateCondition } from '@elupedia/shared';
 import { and, eq, isNull, sql } from 'drizzle-orm';
 
 const db = getDb();
@@ -35,7 +38,9 @@ const searchRows = await db
   })
   .from(officials)
   .innerJoin(mandates, eq(mandates.officialId, officials.id))
-  .where(and(isNull(mandates.endDate), eq(mandates.erroneous, false)))
+  .where(
+    and(isNull(mandates.endDate), eq(mandates.erroneous, false), publicMandateCondition()),
+  )
   .orderBy(officials.lastName);
 
 const searchList = searchRows.map((r) => ({
@@ -51,7 +56,9 @@ const [activeOfficialsCountRow] = await db
   .select({ count: sql<number>`count(distinct ${officials.id})` })
   .from(officials)
   .innerJoin(mandates, eq(mandates.officialId, officials.id))
-  .where(and(isNull(mandates.endDate), eq(mandates.erroneous, false)));
+  .where(
+    and(isNull(mandates.endDate), eq(mandates.erroneous, false), publicMandateCondition()),
+  );
 
 const [ballotsCountRow] = await db
   .select({ count: sql<number>`count(*)` })

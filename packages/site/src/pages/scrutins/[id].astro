@@ -20,11 +20,14 @@
  * tests/site-ballot-page.test.js : ne pas reformater les blocs cités.
  *
  * Mandats (#487) : les mandats `erroneous` (information fausse) sont exclus.
+ *
+ * Garde #573 (temporaire) : les élus dont tous les mandats sont masqués
+ * (conseiller municipal) ne sont pas affichés ici (`publicOfficialCondition`).
  */
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import { getDb } from '../../lib/db.js';
 import { isBallotId } from '../../lib/ballot-id.js';
-import { ballots, votes, officials, mandates, ballotGroupPositions, officialBallotSources, senateSeats, senateSeatsApply } from '@elupedia/shared';
+import { ballots, votes, officials, mandates, ballotGroupPositions, officialBallotSources, senateSeats, senateSeatsApply, publicMandateCondition, publicOfficialCondition } from '@elupedia/shared';
 import { eq, isNull, and, or, inArray, lte, gte } from 'drizzle-orm';
 import { DEPARTMENT_CODES } from '../../lib/department-codes.js';
 import DepartmentMapWrapper from '../../components/DepartmentMapWrapper';
@@ -72,7 +75,7 @@ const ballotVotesRaw = await db
 const officialIds = [...new Set(ballotVotesRaw.map((v) => v.officialId))];
 
 const officialRows = officialIds.length > 0
-  ? await db.select({ id: officials.id, slug: officials.slug, firstName: officials.firstName, lastName: officials.lastName, photoUrl: officials.photoUrl }).from(officials).where(inArray(officials.id, officialIds))
+  ? await db.select({ id: officials.id, slug: officials.slug, firstName: officials.firstName, lastName: officials.lastName, photoUrl: officials.photoUrl }).from(officials).where(and(inArray(officials.id, officialIds), publicOfficialCondition()))
   : [];
 const officialMap = new Map(officialRows.map((o) => [o.id, o]));
 
@@ -92,7 +95,7 @@ const senateSeatMap = new Map(senateSeatRows.map((r) => [r.officialId, r.seatNum
 // Mandat en vigueur à la date du scrutin (et non le mandat en cours) : un
 // scrutin de 2018 doit donner la circonscription de 2018.
 const mandateRows = officialIds.length > 0
-  ? await db.select({ officialId: mandates.officialId, politicalGroup: mandates.politicalGroup, department: mandates.department }).from(mandates).where(and(inArray(mandates.officialId, officialIds), eq(mandates.erroneous, false), eq(mandates.type, voterMandateType), lte(mandates.startDate, ballot.date), or(isNull(mandates.endDate), gte(mandates.endDate, ballot.date))))
+  ? await db.select({ officialId: mandates.officialId, politicalGroup: mandates.politicalGroup, department: mandates.department }).from(mandates).where(and(inArray(mandates.officialId, officialIds), eq(mandates.erroneous, false), publicMandateCondition(), eq(mandates.type, voterMandateType), lte(mandates.startDate, ballot.date), or(isNull(mandates.endDate), gte(mandates.endDate, ballot.date))))
   : [];
 const mandateMap = new Map(mandateRows.map((m) => [m.officialId, m]));
 

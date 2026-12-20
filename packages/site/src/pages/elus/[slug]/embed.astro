@@ -14,10 +14,13 @@
  * Ancien permalien (#504) : 301 vers l'embed du slug courant (lib/official-slug-redirect.ts).
  *
  * Mandats (#487) : les mandats `erroneous` (information fausse) sont exclus.
+ *
+ * Garde #573 (temporaire) : les mandats de type masqué (conseiller municipal)
+ * sont exclus ; un élu dont tous les mandats sont masqués donne une 404 nue.
  */
 import { getDb } from '../../../lib/db.js';
 import { resolveRenamedOfficialSlug } from '../../../lib/official-slug-redirect.js';
-import { officials, mandates, mandateTypeLabel, pickPrimaryMandate } from '@elupedia/shared';
+import { officials, mandates, mandateTypeLabel, pickPrimaryMandate, publicMandateCondition } from '@elupedia/shared';
 import { and, eq, or, desc } from 'drizzle-orm';
 import PortraitSilhouette from '../../../components/PortraitSilhouette.tsx';
 
@@ -56,7 +59,7 @@ const officialMandateRows = await db
   })
   .from(officials)
   .innerJoin(mandates, eq(mandates.officialId, officials.id))
-  .where(and(slugFilter, eq(mandates.erroneous, false)))
+  .where(and(slugFilter, eq(mandates.erroneous, false), publicMandateCondition()))
   .orderBy(mandates.endDate, desc(mandates.startDate));
 
 // Mandat mis en avant : le mandat en cours, sinon le plus récent.

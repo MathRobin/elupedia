@@ -10,12 +10,15 @@
  * de l'ordre SQL des mandats ; l'ordre SQL ne fixe que l'ordre des élus.
  *
  * Mandats (#487) : les mandats `erroneous` (information fausse) sont exclus.
+ *
+ * Garde #573 (temporaire) : les mandats de type masqué (conseiller municipal)
+ * sont exclus ; un élu dont tous les mandats sont masqués n'a aucune ligne.
  */
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import OfficialsList from '../../components/OfficialsList';
 import { getDb } from '../../lib/db.js';
-import { officials, mandates } from '@elupedia/shared';
-import { eq, sql } from 'drizzle-orm';
+import { officials, mandates, publicMandateCondition } from '@elupedia/shared';
+import { and, eq, sql } from 'drizzle-orm';
 import {
   groupMandatesByOfficial,
   type DirectoryOfficial,
@@ -52,7 +55,7 @@ try {
     })
     .from(officials)
     .innerJoin(mandates, eq(mandates.officialId, officials.id))
-    .where(eq(mandates.erroneous, false))
+    .where(and(eq(mandates.erroneous, false), publicMandateCondition()))
     .orderBy(officials.lastName, officials.firstName, officials.id);
 
   officialsList = groupMandatesByOfficial(

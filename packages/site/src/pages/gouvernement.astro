@@ -47,11 +47,14 @@
  * échoue, la note est omise ; si seule la liste échoue, la note garde son texte
  * de décompte. Le libellé « Note corrective », l'icône et les mots de la
  * correction portent la note, pas la couleur.
+ *
+ * Garde #573 (temporaire) : les élus dont tous les mandats sont masqués
+ * (conseiller municipal) ne sont pas affichés ici (`publicOfficialCondition`).
  */
 import BaseLayout from '../layouts/BaseLayout.astro';
 import PortraitSilhouette from '../components/PortraitSilhouette.tsx';
 import { getDb } from '../lib/db.js';
-import { officials, mandates, mandateCorrections, GOVERNMENT_MANDATE_TYPES } from '@elupedia/shared';
+import { officials, mandates, mandateCorrections, GOVERNMENT_MANDATE_TYPES, publicMandateCondition, publicOfficialCondition } from '@elupedia/shared';
 import { and, eq, inArray } from 'drizzle-orm';
 import {
   formatIsoDateFr,
@@ -103,6 +106,8 @@ try {
       and(
         inArray(mandates.type, [...GOVERNMENT_MANDATE_TYPES]),
         eq(mandates.erroneous, false),
+        publicMandateCondition(),
+        publicOfficialCondition(),
       ),
     );
   rows = allRows.filter((r) => r.endDate === null);
@@ -153,6 +158,8 @@ try {
       and(
         inArray(mandateCorrections.previousType, [...GOVERNMENT_MANDATE_TYPES]),
         inArray(mandateCorrections.decision, [...GOVERNMENT_NOTE_DECISIONS]),
+        publicMandateCondition(),
+        publicOfficialCondition(),
       ),
     );
 } catch (e) {

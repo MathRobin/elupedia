@@ -19,6 +19,9 @@
  * Ancien permalien (#504) : la fiche courante est servie en 200 (pas de 301), lib/official-slug-redirect.ts.
  *
  * Mandats (#487) : les mandats `erroneous` (information fausse) sont exclus.
+ *
+ * Garde #573 (temporaire) : les mandats de type masqué (conseiller municipal)
+ * sont exclus ; un élu dont tous les mandats sont masqués donne 404.
  */
 import type { APIRoute } from 'astro';
 import { getDb } from '../../lib/db.js';
@@ -29,6 +32,7 @@ import {
   ballots,
   MANDATE_TYPE_LABELS,
   pickPrimaryMandate,
+  publicMandateCondition,
 } from '@elupedia/shared';
 import { and, eq, or } from 'drizzle-orm';
 import { isBallotId } from '../../lib/ballot-id.js';
@@ -200,7 +204,9 @@ export const GET: APIRoute = async ({ url }) => {
       })
       .from(officials)
       .innerJoin(mandates, eq(mandates.officialId, officials.id))
-      .where(and(filter, eq(mandates.erroneous, false)))
+      .where(
+        and(filter, eq(mandates.erroneous, false), publicMandateCondition()),
+      )
       .limit(10);
 
     // Une ligne par mandat : on décrit l'élu par son mandat en cours, à

@@ -140,9 +140,13 @@ Hooks, branche `main`).
 
 Constat (commentaire de revue du 20/12/2026 sur #566) : la limite de réponse Neon HTTP est de 64 MiB. Les upserts RNE lisent `officials` (toutes les fiches) en une seule requête. Les upserts maires, conseillers départementaux, régionaux, arrondissement et EPCI le font, comme `upsert/conseillers-municipaux.ts` avant #566. Au-delà de ~500 000 fiches, la lecture échoue (erreur 507). Le run des conseillers municipaux a franchi ce seuil : ces upserts, qui tournent dans `run.ts` (donc dans le DAG prod), sont à corriger avant un run complet. Correctif de référence : `utils/paged-select.ts` (voir `docs/INGEST.md`, « Lectures en une requête »), appliqué aux conseillers municipaux. Ticket de correction : #575. Retirer cette entrée quand ces upserts sont paginés.
 
+## Garde temporaire des conseillers municipaux (#573)
+
+- Les mandats `conseiller_municipal` sont exclus de toutes les surfaces publiques par `HIDDEN_PUBLIC_MANDATE_TYPES` (`packages/shared/src/public-visibility.ts`). Condition de retrait : fin de #570, #571 et #572. Retrait : vider la constante, retirer cette entrée et `tests/public-visibility-guard.test.ts`. Détail dans `docs/DOMAINS.md` (« Garde d'exposition des conseillers municipaux »).
+
 ## Site : listes d'élus embarquées
 
-- Mesure sur la branche dev, 2026-12-20, après le run des conseillers municipaux (#566) : `HeroSearch` embarque 613 852 lignes (mandats actifs), soit environ 88 Mo de JSON contre environ 15 Mo avant le run ; le sitemap `sitemap-elus.xml` lit 527 876 fiches en une réponse (environ 75 Mo) ; `/elus` (statique au build) charge toutes les lignes officiel × mandat. Ces trois points doivent être traités avant tout run prod (tickets M28T8/T9/T10).
+- Mesure sur la branche dev, 2026-12-20, après le run des conseillers municipaux (#566) : l'accueil (`HeroSearch`) passait à 149,7 Mo, que la garde #576 ramène à 25,3 Mo sur dev. Le sitemap `sitemap-elus.xml` lit 527 876 fiches en une réponse (environ 75 Mo) et `/elus` (statique au build) charge toutes les lignes officiel × mandat : à vérifier après la garde, avant tout run prod (tickets M28T8/T9/T10).
 - L'accueil (`HeroSearch`) et `/elus` embarquent la liste complète des élus : une ligne par mandat actif (accueil) ou une carte par élu avec un mandat par type (annuaire, #501 : un maire et conseiller communautaire n'y apparaît plus qu'une fois). Poids de la page à surveiller avec les ~62 000 lignes de conseillers communautaires. L'accueil (`HeroSearch`) garde une ligne par mandat : mêmes doublons de recherche à arbitrer (ticket à ouvrir si besoin). `OfficialsList` a une case « Conseillers communautaires ».
 
 ## Compteurs et retours trompeurs

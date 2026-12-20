@@ -3,6 +3,9 @@
  * Fiche d'une commission, délégation ou groupe parlementaire (route
  * /commissions/[slug]).
  *
+ * Garde #573 (temporaire) : les élus dont tous les mandats sont masqués
+ * (conseiller municipal) n'apparaissent pas parmi les membres.
+ *
  * Rendu à la demande (SSR, `prerender = false`). Le slug est dérivé du nom de
  * l'organe par slugifyText (même fonction que les liens des fiches d'élus) :
  * il n'est pas stocké en base. Affiche les membres actuels et passés avec
@@ -15,8 +18,8 @@
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import PortraitSilhouette from '../../components/PortraitSilhouette.tsx';
 import { getDb } from '../../lib/db.js';
-import { committees, officials, slugifyText } from '@elupedia/shared';
-import { desc, inArray } from 'drizzle-orm';
+import { committees, officials, publicOfficialCondition, slugifyText } from '@elupedia/shared';
+import { and, desc, inArray } from 'drizzle-orm';
 import { committeeTypeGlossarySlug } from '../../lib/glossary.js';
 
 export const prerender = false;
@@ -93,7 +96,7 @@ const officialRows = officialIds.length > 0
         s3PhotoUrl: officials.s3PhotoUrl,
       })
       .from(officials)
-      .where(inArray(officials.id, officialIds))
+      .where(and(inArray(officials.id, officialIds), publicOfficialCondition()))
   : [];
 
 const officialMap = new Map(officialRows.map((o) => [o.id, o]));

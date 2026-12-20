@@ -14,11 +14,25 @@
  * MaDada, budget Bursae, élections municipales), puis construit les libellés,
  * le JSON-LD Person et la chronologie.
  *
+ * Garde #573 (temporaire) : les mandats de type masqué (conseiller municipal)
+ * sont exclus de la fiche ; un élu dont tous les mandats sont masqués donne
+ * une 404 (son slug existe, mais la fiche n'est pas publique). Les candidats
+ * municipaux sans fiche publique ne reçoivent pas de lien.
+ *
  * Pièges :
- * - La date et le lieu de naissance ne sont ni lus, ni affichés, ni émis
- *   (JSON-LD, chronologie, âge) : décision de masquage RGPD (revue de la PR
- *   #434, lieu de naissance retiré du JSON-LD par #523). Ils restent en base
- *   et dans l'admin. Ne pas les réintroduire sur le site public.
+ * - La date de naissance n'est jamais lue en entier : seule son année est
+ *   lue (`extract(year from …)`, colonne `birthYear`) et affichée sous le
+ *   libellé du mandat (« Né en 1968 », « Née en 1968 », lib/birth-year.ts,
+ *   #563). Le JSON-LD ne porte aucune date de naissance complète ni date de
+ *   décès complète : seule l'année de décès figure (clé JSON-LD de décès, format YYYY,
+ *   bornée par `deathYearForJsonLd`). Pas d'année de naissance dans le JSON-LD
+ *   (format schema.org « Date » attendu pour une date complète, voir le
+ *   journal du ticket #563).
+ *   La chronologie n'émet plus de `birth`. Le lieu de naissance ne sert
+ *   plus (JSON-LD retiré par #523) : décision de masquage RGPD (revue de
+ *   la PR #434). La date complète reste en base et dans l'admin ; ne pas
+ *   la réintroduire sur le site public, ni dans les props, le HTML, le
+ *   JSON-LD ou l'embed.
  * - `deputy` désigne l'élu quel que soit son mandat (député, sénateur, maire…),
  *   de même que le préfixe `deputyXxx` des jeux de données. Ces noms sont
  *   vérifiés tels quels par tests/site-deputy-page.test.js, ne pas renommer.
@@ -98,8 +112,8 @@
  */
 import BaseLayout from '../../../layouts/BaseLayout.astro';
 import { getDb } from '../../../lib/db.js';
-import { resolveRenamedOfficialSlug } from '../../../lib/official-slug-redirect.js';
-import { officials, mandates, votes, ballots, affiliations, staffers, interests, pressMentions, addresses, externalLinks, parliamentaryActivity, committees, electoralResults, declarationSnapshots, mandateCorrections, campaignAccounts, sponsorships, municipalElections, municipalCandidates, decorations, factChecks, communeTransparency, madadaRequests, europarlAttendance, DEPARTMENT_CODES, POLITICAL_GROUP_COLORS, POLITICAL_GROUP_URLS, buildHatvpUrl, slugifyText, MANDATE_TYPE_LABELS, MANDATE_TYPE_DESCRIPTIONS, GOVERNMENT_MANDATE_TYPES, pickPrimaryMandate, computeMepGap, isMandateCoveredByAttendance, MIN_ROLLCALL_DAYS } from '@elupedia/shared';
+import { resolveRenamedOfficialSlug, resolvesToHiddenOfficial } from '../../../lib/official-slug-redirect.js';
+import { officials, mandates, votes, ballots, affiliations, staffers, interests, pressMentions, addresses, externalLinks, parliamentaryActivity, committees, electoralResults, declarationSnapshots, mandateCorrections, campaignAccounts, sponsorships, municipalElections, municipalCandidates, decorations, factChecks, communeTransparency, madadaRequests, europarlAttendance, DEPARTMENT_CODES, POLITICAL_GROUP_COLORS, POLITICAL_GROUP_URLS, buildHatvpUrl, slugifyText, MANDATE_TYPE_LABELS, MANDATE_TYPE_DESCRIPTIONS, GOVERNMENT_MANDATE_TYPES, pickPrimaryMandate, computeMepGap, isMandateCoveredByAttendance, MIN_ROLLCALL_DAYS, publicMandateCondition, publicOfficialCondition, hiddenOfficialCondition } from '@elupedia/shared';
 import { eq, isNull, desc, and, isNotNull, or, inArray, gte, lte, sql, count } from 'drizzle-orm';
 import { createHash } from 'node:crypto';
 import PortraitSilhouette from '../../../components/PortraitSilhouette.tsx';
@@ -120,6 +134,7 @@ import {
   OFFICIAL_QUERY_DECISIONS,
 } from '../../../lib/mandate-corrections.js';
 import { mandateDetailText } from '../../../lib/mandate-display.js';
+import { birthYearLabel, deathYearForJsonLd } from '../../../lib/birth-year.js';
 
 export const prerender = false;
 
@@ -159,7 +174,10 @@ const mandateRows = await db
     slug: officials.slug,
     firstName: officials.firstName,
     lastName: officials.lastName,
-    deathDate: officials.deathDate,
+    // Année seule de décès (#563) : la date complète n'est jamais lue.
+    deathYear: sql<number | null>`extract(year from ${officials.deathDate})::int`,
+    // Année seule (#563) : la date complète de naissance n'est jamais lue.
+    birthYear: sql<number | null>`extract(year from ${officials.birthDate})::int`,
     photoUrl: officials.photoUrl,
     s3PhotoUrl: officials.s3PhotoUrl,
     anId: officials.anId,
@@ -179,7 +197,7 @@ const mandateRows = await db
   })
   .from(officials)
   .innerJoin(mandates, eq(mandates.officialId, officials.id))
-  .where(and(slugFilter, eq(mandates.erroneous, false)))
+  .where(and(slugFilter, eq(mandates.erroneous, false), publicMandateCondition()))
   .orderBy(mandates.endDate, desc(mandates.startDate));
 
 // Élu + mandat principal : parmi les mandats en cours, le plus prioritaire
@@ -201,7 +219,10 @@ const erroneousOnlyOfficial = publicPrimaryMandateRow
           slug: officials.slug,
           firstName: officials.firstName,
           lastName: officials.lastName,
-          deathDate: officials.deathDate,
+          // Année seule de décès (#563) : la date complète n'est jamais lue.
+          deathYear: sql<number | null>`extract(year from ${officials.deathDate})::int`,
+          // Année seule (#563) : la date complète de naissance n'est jamais lue.
+          birthYear: sql<number | null>`extract(year from ${officials.birthDate})::int`,
           photoUrl: officials.photoUrl,
           s3PhotoUrl: officials.s3PhotoUrl,
           anId: officials.anId,
@@ -216,6 +237,7 @@ const erroneousOnlyOfficial = publicPrimaryMandateRow
         .where(
           and(
             slugFilter,
+            publicOfficialCondition(),
             sql`exists (select 1 from ${mandates} where ${mandates.officialId} = ${officials.id} and ${mandates.erroneous} = true)`,
           ),
         )
@@ -239,7 +261,19 @@ const primaryMandateRow: (typeof mandateRows)[number] | null =
       }
     : null);
 
-if (!primaryMandateRow) return Astro.redirect('/elus');
+// Garde #573 (choix noté au journal) : fiche dont tous les mandats sont masqués
+// (conseiller municipal) = 404 explicite, pas de redirection vers l'annuaire.
+if (!primaryMandateRow) {
+  const [hiddenOfficial] = await db
+    .select({ id: officials.id })
+    .from(officials)
+    .where(and(slugFilter, hiddenOfficialCondition()))
+    .limit(1);
+  if (hiddenOfficial || (await resolvesToHiddenOfficial(db, slug!))) {
+    return new Response(null, { status: 404 });
+  }
+  return Astro.redirect('/elus');
+}
 
 const officialId = primaryMandateRow.id;
 const isMaire = primaryMandateRow.mandateType === 'maire';
@@ -259,7 +293,7 @@ const deputyMandates = await db
     updatedAt: mandates.updatedAt,
   })
   .from(mandates)
-  .where(and(eq(mandates.officialId, officialId), eq(mandates.erroneous, false)))
+  .where(and(eq(mandates.officialId, officialId), eq(mandates.erroneous, false), publicMandateCondition()))
   .orderBy(desc(mandates.startDate));
 
 // Notes correctives (#488) : décisions `information_fausse` et `fin_sourcee` sur
@@ -284,6 +318,7 @@ const correctionRows = await db
   .where(
     and(
       eq(mandates.officialId, officialId),
+      publicMandateCondition(),
       inArray(mandateCorrections.decision, [...OFFICIAL_QUERY_DECISIONS]),
     ),
   )
@@ -650,7 +685,7 @@ const candidateOfficials = candidateOfficialIds.length > 0
   ? await db
       .select({ id: officials.id, slug: officials.slug })
       .from(officials)
-      .where(inArray(officials.id, candidateOfficialIds))
+      .where(and(inArray(officials.id, candidateOfficialIds), publicOfficialCondition()))
   : [];
 const candidateSlugMap = new Map(candidateOfficials.map((o) => [o.id, o.slug]));
 
@@ -954,6 +989,8 @@ const honorificPrefix = (civility?.civ as string)
 const gender = honorificPrefix === 'Mme' ? 'Female'
   : honorificPrefix === 'M.' ? 'Male'
   : undefined;
+// Année de naissance seule, accordée au genre (#563). Null si inconnue.
+const birthLabel = birthYearLabel(deputy.birthYear, gender);
 
 // MANDATE_TYPE_LABELS ne connaît pas le féminin : seul le cas eurodéputé est accordé ici.
 if (deputy.mandateType === 'eurodepute' && gender) {
@@ -1004,6 +1041,9 @@ const affiliationEntries: Record<string, unknown>[] = affiliationNames
     name,
   }));
 
+// Pas de date de naissance (#563) : la date complète est interdite, l'année
+// seule n'est pas émise (format schema.org « Date » non vérifié pour une année).
+const deathYearJsonLd = deathYearForJsonLd(deputy.deathYear);
 const personJsonLd: Record<string, unknown> = {
   '@context': 'https://schema.org',
   '@type': 'Person',
@@ -1020,7 +1060,8 @@ const personJsonLd: Record<string, unknown> = {
   nationality: { '@type': 'Country', name: 'France' },
   knowsLanguage: 'fr',
   ...(photo && { image: { '@type': 'ImageObject', url: photo, contentUrl: photo } }),
-  ...(deputy.deathDate && { deathDate: deputy.deathDate }),
+  // Année de décès seule (#563, décision du 20/12/2026).
+  ...(deathYearJsonLd && { deathDate: deathYearJsonLd }),
   ...(sameAs.length > 0 && { sameAs }),
   ...(worksForName && {
     worksFor: {
@@ -1302,6 +1343,9 @@ for (const sp of deputySponsorships) {
             {mandateLabel}
             {deputy.district && deputy.department && ` — ${deputy.district} (${deputy.department})`}
           </p>
+        )}
+        {birthLabel && (
+          <p class="mt-1 text-sm text-slate-600 dark:text-slate-400" data-testid="birth-year">{birthLabel}</p>
         )}
         {deputy.politicalGroup && groupUrl ? (
           <a
