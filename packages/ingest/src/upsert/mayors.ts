@@ -38,7 +38,7 @@ import {
   saveCheckpoint,
   clearCheckpoint,
 } from '../utils/checkpoint.js';
-import { selectAllById } from '../utils/paged-select.js';
+import { putIfAbsent, selectAllById } from '../utils/paged-select.js';
 
 const MANDATE_TYPE = 'maire' as const;
 const BATCH_SIZE = 200;
@@ -143,7 +143,8 @@ export async function upsertMayors(db: NeonHttpDatabase, maires: RneMaire[]) {
 
   const officialByKey = new Map<string, { id: string; slug: string | null }>();
   for (const official of allOfficials) {
-    officialByKey.set(
+    putIfAbsent(
+      officialByKey,
       officialKey(official.firstName, official.lastName, official.birthDate),
       { id: official.id, slug: official.slug },
     );

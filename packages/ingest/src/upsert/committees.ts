@@ -26,10 +26,11 @@
  */
 import { type NeonHttpDatabase } from 'drizzle-orm/neon-http';
 import { officials, committees } from '@elupedia/shared';
-import { eq } from 'drizzle-orm';
+import { eq, gt } from 'drizzle-orm';
 import type { DeputeCommittees } from '../sources/an-commissions.js';
 import { pickRole, pickEndDate } from './committee-role.js';
 import { logger } from '../logger.js';
+import { putIfAbsent, selectAllById } from '../utils/paged-select.js';
 
 // Taille max d'un INSERT multi-lignes.
 const INSERT_CHUNK_SIZE = 500;
@@ -73,12 +74,18 @@ export async function upsertCommittees(
 ) {
   const summary = { created: 0, updated: 0 };
 
-  const allOfficials = await db
-    .select({ id: officials.id, anId: officials.anId })
-    .from(officials);
+  // Lecture paginée (#575) ; clé en double : la fiche d'id le plus petit gagne.
+  const allOfficials = await selectAllById((afterId, limit) =>
+    db
+      .select({ id: officials.id, anId: officials.anId })
+      .from(officials)
+      .where(afterId === null ? undefined : gt(officials.id, afterId))
+      .orderBy(officials.id)
+      .limit(limit),
+  );
   const officialByAnId = new Map<string, string>();
   for (const official of allOfficials) {
-    if (official.anId) officialByAnId.set(official.anId, official.id);
+    if (official.anId) putIfAbsent(officialByAnId, official.anId, official.id);
   }
 
   logger.info(`  ${deputeCommittees.length} deputes to process`);

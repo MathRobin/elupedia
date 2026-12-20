@@ -30,7 +30,7 @@ import {
   applyOfficialAliases,
   loadOfficialAliases,
 } from './official-aliases.js';
-import { selectAllById } from '../utils/paged-select.js';
+import { putIfAbsent, selectAllById } from '../utils/paged-select.js';
 
 const MANDATE_TYPE = 'conseiller_departemental' as const;
 
@@ -118,7 +118,8 @@ export async function upsertConseillersDep(
 
   const officialByKey = new Map<string, { id: string; slug: string | null }>();
   for (const official of allOfficials) {
-    officialByKey.set(
+    putIfAbsent(
+      officialByKey,
       officialKey(official.firstName, official.lastName, official.birthDate),
       { id: official.id, slug: official.slug },
     );

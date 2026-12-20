@@ -52,7 +52,7 @@ import {
   saveCheckpoint,
   clearCheckpoint,
 } from '../utils/checkpoint.js';
-import { selectAllById } from '../utils/paged-select.js';
+import { putIfAbsent, selectAllById } from '../utils/paged-select.js';
 
 export const MANDATE_TYPE = 'conseiller_communautaire' as const;
 export const BATCH_SIZE = 500;
@@ -158,7 +158,11 @@ export async function upsertConseillersEpci(
 
   const officialByKey = new Map<string, string>();
   for (const o of allOfficials) {
-    officialByKey.set(officialKey(o.firstName, o.lastName, o.birthDate), o.id);
+    putIfAbsent(
+      officialByKey,
+      officialKey(o.firstName, o.lastName, o.birthDate),
+      o.id,
+    );
   }
   // Identités alternatives (fusions de doublons, corrections) : la clé source
   // redirige vers la fiche cible au lieu de recréer une fiche.

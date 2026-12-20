@@ -8,14 +8,29 @@ vi.mock('../logger.js', () => ({
   logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() },
 }));
 
+// Lecture paginée des fiches (#575) : curseur honoré, pages de 1 ligne.
+vi.mock('drizzle-orm', async (importOriginal) => ({
+  ...(await importOriginal<Record<string, unknown>>()),
+  gt: (_column: unknown, cursor: unknown) => ({ cursor }),
+}));
+vi.mock('../utils/paged-select.js', async (importOriginal) => {
+  const mod = await importOriginal<typeof import('../utils/paged-select.js')>();
+  return {
+    ...mod,
+    selectAllById: <T extends { id: string }>(
+      fetchPage: (afterId: string | null, limit: number) => Promise<T[]>,
+    ) => mod.selectAllById(fetchPage, 1),
+  };
+});
+import { pagedChain } from '../utils/paged-chain-fake.js';
+
 const DRIZZLE_NAME = Symbol.for('drizzle:Name');
 function getTableName(table: unknown): string {
   return (table as Record<symbol, string>)[DRIZZLE_NAME] ?? 'unknown';
 }
 
 function makeThenable(rows: unknown[]) {
-  const promise = Promise.resolve(rows);
-  return Object.assign(promise, { where: () => makeThenable(rows) });
+  return pagedChain(rows);
 }
 
 /** Mock DB minimal : un store par table, INSERT et UPDATE enregistrés. */
@@ -213,5 +228,28 @@ describe('upsertCommittees', () => {
 
     expect(summary).toEqual({ created: 0, updated: 0 });
     expect(store.committees).toHaveLength(0);
+  });
+});
+
+describe('upsertCommittees — clés de fiche en double (#575)', () => {
+  it('la fiche d’id le plus petit gagne quand deux fiches ont le même anId', async () => {
+    const { db, store } = createMockDb({
+      officials: [
+        { id: 'zz-9', anId: 'PA721964' },
+        { id: 'aa-1', anId: 'PA721964' },
+      ],
+    });
+    await upsertCommittees(
+      db as never,
+      depute([
+        {
+          name: 'Commission des finances',
+          type: 'standing_committee',
+          start_date: '2024-07-18',
+        },
+      ]),
+    );
+    expect(store.committees).toHaveLength(1);
+    expect(store.committees[0]).toMatchObject({ officialId: 'aa-1' });
   });
 });

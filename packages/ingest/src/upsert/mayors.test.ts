@@ -225,3 +225,26 @@ describe('upsertMayors — historisation des réélections', () => {
     });
   });
 });
+
+describe('upsertMayors — clés de fiche en double (#575)', () => {
+  it('la fiche d’id le plus petit gagne quand deux fiches ont la même clé', async () => {
+    // Deux fiches homonymes à l'identique (nom, prénom, naissance) : la
+    // lecture paginée arrive en ordre d'id, donc le premier gagne. La fiche
+    // d'id « official-1 » doit recevoir le mandat, quel que soit l'ordre de la
+    // table physique.
+    const { db, store } = createMockDb([
+      [
+        { ...existingOfficial, id: 'official-9', slug: 'jean-dupont-2' },
+        existingOfficial,
+      ],
+      [],
+      [],
+    ]);
+    const { upsertMayors } = await import('./mayors.js');
+
+    await upsertMayors(db as never, [maire]);
+
+    expect(store.mandates).toHaveLength(1);
+    expect(store.mandates[0]).toMatchObject({ officialId: 'official-1' });
+  });
+});

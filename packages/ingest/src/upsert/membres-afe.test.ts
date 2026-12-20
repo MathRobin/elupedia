@@ -174,3 +174,14 @@ describe('upsertMembresAfe — historisation des remplacements', () => {
     expect(updates).toHaveLength(0);
   });
 });
+
+describe('upsertMembresAfe — clés de fiche en double (#575)', () => {
+  it('la fiche d’id le plus petit gagne quand deux fiches ont la même clé', async () => {
+    const twin = { ...existingOfficial, id: 'official-9', slug: 'autre-slug' };
+    const { db, store } = createMockDb([[twin, existingOfficial], [], []]);
+    const { upsertMembresAfe } = await import('./membres-afe.js');
+    await upsertMembresAfe(db as never, [membre]);
+    expect(store.mandates).toHaveLength(1);
+    expect(store.mandates[0]).toMatchObject({ officialId: 'official-1' });
+  });
+});

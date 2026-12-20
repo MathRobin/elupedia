@@ -337,3 +337,13 @@ describe('alias de fiche', () => {
     ]);
   });
 });
+
+describe('upsertConseillersEpci — clés de fiche en double (#575)', () => {
+  it('la fiche d’id le plus petit gagne quand deux fiches ont la même clé', async () => {
+    const twin = { ...existingOfficial(), id: 'off-9', slug: 'autre-slug' };
+    const { db, calls } = createDb({ officials: [twin, existingOfficial()] });
+    await upsertConseillersEpci(db, [row()]);
+    expect(calls.officialInserts).toHaveLength(0);
+    expect(calls.mandateInserts[0][0]).toMatchObject({ officialId: 'off-1' });
+  });
+});

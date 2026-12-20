@@ -70,3 +70,15 @@ export async function selectAllById<T extends { id: string }>(
   }
   return all;
 }
+
+/**
+ * Index clé → fiche pour les lectures paginées de `officials` (#575). Règle
+ * unique : en cas de clé en double (même nom, prénom, naissance), c'est la
+ * fiche dont l'id est le plus petit qui gagne. Les lectures arrivent en ordre
+ * d'id croissant, donc le premier écrit gagne ; sans ce garde-fou, le dernier
+ * écrit gagnait, et l'ordre physique de la table décidait. Règle documentée
+ * dans docs/INGEST.md, « Lectures en une requête ».
+ */
+export function putIfAbsent<K, V>(map: Map<K, V>, key: K, value: V): void {
+  if (!map.has(key)) map.set(key, value);
+}
