@@ -1,6 +1,6 @@
 /** Tests du schéma `mandates` : colonne `rank` (#559), nullable, sans écriture ni lecture dans cette PR. */
 import { describe, it, expect } from 'vitest';
-import { getTableConfig } from 'drizzle-orm/pg-core';
+import { getTableConfig, PgDialect } from 'drizzle-orm/pg-core';
 import { mandates } from './mandates.js';
 
 describe('mandates.rank', () => {
@@ -13,8 +13,12 @@ describe('mandates.rank', () => {
     expect(rank?.notNull).toBe(false);
   });
 
-  it('has a CHECK constraint 1 to 99 or NULL', () => {
+  it('has a CHECK constraint that allows NULL or a value from 1 to 99', () => {
     const check = config.checks.find((c) => c.name === 'mandates_rank_check');
     expect(check).toBeDefined();
+    const { sql } = new PgDialect().sqlToQuery(check!.value);
+    expect(sql).toMatch(
+      /"mandates"\."rank" is null or "mandates"\."rank" between 1 and 99/,
+    );
   });
 });
