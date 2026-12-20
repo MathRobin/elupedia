@@ -1,78 +1,75 @@
 /**
- * Champ de recherche d'élu de la page d'accueil, avec liste de suggestions
- * (combobox accessible : navigation clavier, aria-activedescendant).
+ * Champ de recherche d'élu de la page d'accueil (#571) : interroge
+ * `/api/recherche-elus` à la demande. Aucune liste d'élus n'est chargée ni
+ * embarquée dans la page.
  *
- * Rendu sur `pages/index.astro` avec `client:load` : c'est l'élément central
- * de la page, il doit réagir immédiatement. La recherche est locale : la
- * page passe en props la liste complète des élus (nom, mandat, groupe), pas
- * d'appel réseau. La logique de filtrage est dupliquée dans
- * `HeroSearch.test.ts` ; garder les deux alignées.
+ * Comportement :
+ * - saisie progressive : requête après 250 ms sans frappe (debounce) ; une
+ *   requête périmée est annulée (AbortController) et sa réponse ignorée ;
+ * - combobox ARIA : flèches haut/bas, Entrée ouvre la fiche surlignée, Échap
+ *   ferme la liste ; `aria-activedescendant` suit la sélection ;
+ * - tout le contenu est du texte (mandat, groupe, département, année de
+ *   naissance) : aucune information n'est codée par la couleur seule ;
+ * - homonymes : mandat principal, département et année de naissance seule.
+ *
+ * Rendu sur `pages/index.astro` avec `client:load`. Logique de messages :
+ * lib/search-status.ts. Endpoint : pages/api/recherche-elus.ts.
  */
 import { useState, useRef, useEffect, useCallback } from 'react';
+import {
+  hitDetailLines,
+  searchStatusMessage,
+  type SearchResponse,
+} from '../lib/search-status.js';
+import type { SearchHit } from '../lib/search-elus.js';
+import { SEARCH_MIN_LENGTH } from '../lib/search-constants.js';
 
-type SearchResult = {
-  slug: string;
-  firstName: string;
-  lastName: string;
-  mandateType: string;
-  politicalGroup: string | null;
-};
-
-/** Props injectées par la page Astro. */
-type Props = {
-  /** Liste complète des élus cherchables (sérialisée au build). */
-  officials: SearchResult[];
-};
-
-/** Nombre minimal de caractères avant d'afficher des suggestions. */
-const MIN_QUERY_LENGTH = 2;
-/** Nombre maximal de suggestions affichées. */
-const MAX_RESULTS = 8;
+/** Délai après la dernière frappe avant d'interroger l'endpoint. */
+const DEBOUNCE_MS = 250;
 const LISTBOX_ID = 'hero-search-listbox';
+/** Longueur minimale, alignée sur l'endpoint (lib/search-elus.ts). */
+const MIN_LENGTH = SEARCH_MIN_LENGTH;
 
-/** Libellés affichés à côté du nom, par type de mandat. */
-const MANDATE_LABELS: Record<string, string> = {
-  premier_ministre: 'Premier·ère ministre',
-  ministre: 'Ministre',
-  secretaire_etat: "Secrétaire d'État",
-  depute: 'Député·e',
-  senateur: 'Sénateur·rice',
-  maire: 'Maire',
-  eurodepute: 'Député·e européen·ne',
-  conseiller_departemental: 'Conseiller·ère départemental·e',
-  conseiller_communautaire: 'Conseiller·ère communautaire',
-  conseiller_regional: 'Conseiller·ère régional·e',
-  conseiller_arrondissement: "Conseiller·ère d'arrondissement",
-  membre_assemblee_statut_particulier: "Membre d'assemblée territoriale",
-};
-
-/** Minuscules sans diacritiques, pour une comparaison tolérante. */
-function normalize(s: string): string {
-  return s.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
-}
-
-export default function HeroSearch({ officials }: Props) {
+export default function HeroSearch() {
   const [query, setQuery] = useState('');
   const [listOpen, setListOpen] = useState(false);
-  // Index de la suggestion surlignée au clavier ; -1 = aucune.
   const [activeIndex, setActiveIndex] = useState(-1);
+  const [response, setResponse] = useState<SearchResponse | null>(null);
+  const [failed, setFailed] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
 
-  const normalizedQuery = normalize(query);
-
-  const results =
-    normalizedQuery.length >= MIN_QUERY_LENGTH
-      ? officials
-          .filter((official) => {
-            const fullName = normalize(
-              `${official.firstName} ${official.lastName}`,
-            );
-            return fullName.includes(normalizedQuery);
-          })
-          .slice(0, MAX_RESULTS)
-      : [];
-
-  const showResults = listOpen && results.length > 0;
+  // Requête à la demande : debounce, annulation de la requête précédente.
+  useEffect(() => {
+    const trimmed = query.trim();
+    setActiveIndex(-1);
+    setFailed(false);
+    if (trimmed.length === 0) {
+      setResponse(null);
+      return;
+    }
+    const controller = new AbortController();
+    const timer = window.setTimeout(async () => {
+      try {
+        const res = await fetch(
+          `/api/recherche-elus?q=${encodeURIComponent(trimmed)}`,
+          {
+            signal: controller.signal,
+            headers: { Accept: 'application/json' },
+          },
+        );
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        setResponse((await res.json()) as SearchResponse);
+      } catch (error) {
+        if ((error as Error).name === 'AbortError') return;
+        setResponse(null);
+        setFailed(true);
+      }
+    }, DEBOUNCE_MS);
+    return () => {
+      window.clearTimeout(timer);
+      controller.abort();
+    };
+  }, [query]);
 
   // Ferme la liste sur clic en dehors du champ.
   useEffect(() => {
@@ -88,14 +85,14 @@ export default function HeroSearch({ officials }: Props) {
     return () => document.removeEventListener('mousedown', closeOnOutsideClick);
   }, []);
 
-  useEffect(() => {
-    setActiveIndex(-1);
-  }, [query]);
+  const results: SearchHit[] =
+    response?.status === 'ok' ? (response.results ?? []) : [];
+  const statusText = searchStatusMessage(query, response, failed, MIN_LENGTH);
+  const showList = listOpen && results.length > 0;
 
   const handleKeyDown = useCallback(
     (e: React.KeyboardEvent) => {
-      if (!showResults) return;
-
+      if (!showList) return;
       switch (e.key) {
         case 'ArrowDown':
           e.preventDefault();
@@ -116,7 +113,7 @@ export default function HeroSearch({ officials }: Props) {
           break;
       }
     },
-    [showResults, results, activeIndex],
+    [showList, results, activeIndex],
   );
 
   return (
@@ -133,12 +130,14 @@ export default function HeroSearch({ officials }: Props) {
           id="hero-search"
           type="search"
           role="combobox"
+          autoComplete="off"
           aria-autocomplete="list"
-          aria-expanded={showResults}
+          aria-expanded={showList}
           aria-controls={LISTBOX_ID}
           aria-activedescendant={
             activeIndex >= 0 ? `hero-search-option-${activeIndex}` : undefined
           }
+          aria-describedby="hero-search-status"
           value={query}
           onChange={(e) => {
             setQuery(e.target.value);
@@ -151,35 +150,34 @@ export default function HeroSearch({ officials }: Props) {
         />
       </div>
 
-      {showResults && (
+      {showList && (
         <ul
           id={LISTBOX_ID}
           role="listbox"
           aria-label="Résultats de recherche"
           className="absolute z-50 mt-2 w-full rounded-xl border border-slate-200 bg-white py-2 shadow-lg dark:border-slate-700 dark:bg-slate-800"
         >
-          {results.map((official, index) => (
+          {results.map((hit, index) => (
             <li
-              key={official.slug}
+              key={hit.slug}
               id={`hero-search-option-${index}`}
               role="option"
               aria-selected={index === activeIndex}
             >
               <a
-                href={`/elus/${official.slug}`}
-                className={`flex items-center gap-3 px-4 py-2.5 text-sm no-underline transition-colors ${
+                href={`/elus/${hit.slug}`}
+                className={`block px-4 py-2.5 text-sm no-underline transition-colors ${
                   index === activeIndex
                     ? 'bg-indigo-50 dark:bg-indigo-900/30'
                     : 'hover:bg-slate-50 dark:hover:bg-slate-700/50'
                 }`}
                 tabIndex={-1}
               >
-                <span className="font-medium text-slate-900 dark:text-white">
-                  {official.firstName} {official.lastName}
+                <span className="block font-medium text-slate-900 dark:text-white">
+                  {hit.firstName} {hit.lastName}
                 </span>
-                <span className="ml-auto text-xs text-slate-400">
-                  {MANDATE_LABELS[official.mandateType] ?? official.mandateType}
-                  {official.politicalGroup && ` · ${official.politicalGroup}`}
+                <span className="block text-xs text-slate-500 dark:text-slate-400">
+                  {hitDetailLines(hit).join(' · ')}
                 </span>
               </a>
             </li>
@@ -187,10 +185,13 @@ export default function HeroSearch({ officials }: Props) {
         </ul>
       )}
 
-      <div aria-live="polite" className="sr-only">
-        {showResults &&
-          `${results.length} résultat${results.length > 1 ? 's' : ''} trouvé${results.length > 1 ? 's' : ''}`}
-      </div>
+      <p
+        id="hero-search-status"
+        aria-live="polite"
+        className="mt-2 text-center text-sm text-slate-500 dark:text-slate-400"
+      >
+        {statusText}
+      </p>
     </div>
   );
 }

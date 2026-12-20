@@ -27,6 +27,7 @@ const PUBLIC_MANDATE_READERS = [
   'pages/api/oembed.ts',
   'pages/api/og/official/[slug].png.ts',
   'pages/api/commune/[code].ts',
+  'lib/search-elus.ts',
 ];
 
 function read(file: string): string {

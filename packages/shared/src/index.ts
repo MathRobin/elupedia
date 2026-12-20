@@ -94,3 +94,10 @@ export {
   type AutoReviewCheck,
   type AutoReviewTrace,
 } from './video-review-trace.js';
+export {
+  SEARCH_FROM,
+  SEARCH_TO,
+  normalizeSearchText,
+  normalizedNameSql,
+  officialSearchKeySql,
+} from './search-name.js';

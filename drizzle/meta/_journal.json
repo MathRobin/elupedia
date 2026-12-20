@@ -400,6 +400,13 @@
       "when": 1797786523904,
       "tag": "0056_adjoint_maire_rank",
       "breakpoints": true
+    },
+    {
+      "idx": 57,
+      "version": "7",
+      "when": 1797804554056,
+      "tag": "0057_officials_search_index",
+      "breakpoints": true
     }
   ]
 }
