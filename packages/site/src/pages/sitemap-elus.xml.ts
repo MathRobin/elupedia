@@ -1,46 +1,25 @@
 /**
- * `GET /sitemap-elus.xml` : une entrée par fiche élu ayant un slug (les
- * fiches sans slug, accessibles par UUID, ne sont pas référencées). Lit la
- * table `officials` en entier à chaque génération ; cache CDN 24 h.
- * Référencé par `sitemap-index.xml.ts`.
- *
- * Garde #573 (temporaire) : les élus dont tous les mandats sont masqués
- * (conseiller municipal) ne sont pas listés (`publicOfficialCondition`).
+ * `GET /sitemap-elus.xml` : ancienne adresse du sitemap des élus (#570). Elle
+ * répond désormais par un index des parties `sitemap-elus-N.xml` (50 000 URLs
+ * au plus chacune), pour que les moteurs qui la connaissent continuent d'y
+ * trouver les fiches. Le contenu des parties est dans `sitemap-elus-[part].xml.ts`.
+ * Référencé aussi par `sitemap-index.xml.ts`, qui liste les parties directement.
+ * Total et bornes lus une fois par 5 min (`lib/sitemap-elus.ts`). Cache CDN 24 h.
  */
 import type { APIRoute } from 'astro';
-import { getDb } from '../lib/db.js';
-import { officials, publicOfficialCondition } from '@elupedia/shared';
-import { and, isNotNull } from 'drizzle-orm';
-
-const SITE = 'https://www.elupedia.fr';
+import {
+  elusBoundaries,
+  elusPartLocs,
+  elusSource,
+  sitemapIndexXml,
+} from '../lib/sitemap-elus.js';
 
 export const prerender = false;
 
 export const GET: APIRoute = async () => {
-  const db = getDb();
+  const { total } = await elusBoundaries(elusSource());
 
-  const rows = await db
-    .select({ slug: officials.slug })
-    .from(officials)
-    .where(and(isNotNull(officials.slug), publicOfficialCondition()));
-
-  const urls = rows
-    .map(
-      (official) =>
-        `  <url>
-    <loc>${SITE}/elus/${official.slug}</loc>
-    <changefreq>weekly</changefreq>
-    <priority>0.7</priority>
-  </url>`,
-    )
-    .join('\n');
-
-  const body = `<?xml version="1.0" encoding="UTF-8"?>
-<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
-${urls}
-</urlset>`;
-
-  return new Response(body, {
+  return new Response(sitemapIndexXml(elusPartLocs(total)), {
     headers: {
       'Content-Type': 'application/xml; charset=utf-8',
       'Cache-Control': 'public, s-maxage=86400, stale-while-revalidate=86400',

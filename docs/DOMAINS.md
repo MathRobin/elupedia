@@ -116,6 +116,22 @@ Cartographie des domaines couverts par Elupedia, avec les tables DB et sources a
 - **Retrait** : vider `HIDDEN_PUBLIC_MANDATE_TYPES` (une ligne) quand #562 (affichage des adjoints), #570 (sitemap), #571 (recherche accueil) et #572 (annuaire à l'échelle) sont livrés. Retirer aussi l'entrée de `docs/KNOWN-ISSUES.md` et le test `tests/public-visibility-guard.test.ts` si la garde n'a plus lieu d'être.
 - **Tests e2e** (`packages/e2e/tests/garde-conseillers-municipaux.spec.ts`) : `E2E_CONSEILLER_SLUG` (fiche 404 d'un conseiller seul) ; `E2E_MAIRE_ADJOINT_SLUG` et `E2E_MAIRE_ADJOINT_COMMUNE` (fiche d'un maire adjoint : aucun mandat d'adjoint sur la fiche, l'embed, l'image OG ou l'API commune). Lancement : `yarn test:e2e`, site en dev sur :4321.
 
+## Sitemap des élus (#570)
+
+- **Adresses** : `/sitemap-index.xml` (index principal, référencé par `robots.txt`) liste `sitemap-static.xml`, les parties `sitemap-elus-N.xml` (N à partir de 1) et `sitemap-scrutins.xml`. `/sitemap-elus.xml` (ancienne adresse) répond par un index des seules parties.
+- **Découpage** : 50 000 URLs au plus par partie, ordre croissant de `officials.id` parmi les fiches publiques. Les bornes viennent d'une seule requête fenêtrée (`row_number`, sans OFFSET), mise en cache 5 min en mémoire ; chaque partie se lit en pages keyset de 5 000 lignes (`lib/sitemap-elus.ts`).
+- **Contenu** : une URL par fiche publique avec slug, filtrée par la garde `publicOfficialCondition` (un conseiller municipal ou adjoint seul n'y figure pas).
+- **Mesures sur dev (lecture seule, SQL, 2026-12-20)** :
+  - Sans garde (527 876 fiches avec slug, simulation du jour où tout sera public) : bornes en 0,7 s, 11 parties.
+  - Avec garde (90 344 fiches publiques) : bornes en 1,9 s à chaud (6,4 s à froid), 2 parties ; partie 1 (50 000 URLs, environ 7,1 Mo) : lecture en 1,0 s ; partie 2 (40 344 URLs, environ 5,7 Mo).
+  - Sans garde, une partie de 50 000 lignes se lit en 40 ms : le coût vient de la garde (sous-requêtes corrélées sur `mandates`, évaluées pour chaque fiche de la table).
+  - Pas de temps de génération de bout en bout mesuré : aucune URL dev n'était disponible dans l'agent.
+- **Stabilité** : ordre déterministe ; un changement de l'ensemble public entre deux générations (cache CDN 24 h) peut décaler quelques URLs d'une partie à l'autre.
+- **Limites assumées** :
+  - Fenêtre de cache des bornes de 5 min : si la table change entre le calcul des bornes et la lecture d'une partie, cette partie peut dépasser 50 000 URLs ; elle répond alors 500 (non cachée par le CDN) jusqu'au prochain recalcul.
+  - Coût à froid : environ 6,4 s pour les bornes (garde, mesure dev). Après une purge du CDN, plusieurs requêtes simultanées se partagent une seule requête de bornes par instance, mais chaque instance froide paie ce coût. À mesurer sur le déploiement de preview avant la publication des conseillers (#562).
+- **Garde** : ce ticket ne retire pas la garde ; le retrait reste conditionné à #562, #571 et #572 (section ci-dessus).
+
 ## Activité parlementaire
 
 - **Tables** : `parliamentary_activity`

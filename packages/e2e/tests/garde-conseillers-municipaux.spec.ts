@@ -41,10 +41,38 @@ test.describe('Garde conseillers municipaux (#573)', () => {
     expect(html).not.toContain('adjoint_maire');
   });
 
-  test('le sitemap des élus répond avec des URLs', async ({ request }) => {
-    const response = await request.get('/sitemap-elus.xml');
-    expect(response.status()).toBe(200);
-    expect(await response.text()).toContain('<urlset');
+  test('le sitemap des élus répond par un index de parties, et la première partie liste des URLs', async ({
+    request,
+  }) => {
+    const index = await request.get('/sitemap-elus.xml');
+    expect(index.status()).toBe(200);
+    expect(await index.text()).toContain('<sitemapindex');
+    const part = await request.get('/sitemap-elus-1.xml');
+    expect(part.status()).toBe(200);
+    expect(await part.text()).toContain('<urlset');
+    expect((await request.get('/sitemap-elus-0.xml')).status()).toBe(404);
+  });
+
+  test('le sitemap des élus ne liste pas la fiche d un conseiller municipal seul', async ({
+    request,
+  }) => {
+    const slug = process.env.E2E_CONSEILLER_SLUG;
+    test.skip(
+      !slug,
+      'Définir E2E_CONSEILLER_SLUG (élu dont le seul mandat est conseiller municipal)',
+    );
+    const index = await (await request.get('/sitemap-index.xml')).text();
+    const partLocs = [
+      ...index.matchAll(/<loc>([^<]*sitemap-elus-\d+\.xml)<\/loc>/g),
+    ].map((m) => m[1]!);
+    expect(partLocs.length).toBeGreaterThan(0);
+    for (const loc of partLocs) {
+      const part = await request.get(new URL(loc).pathname);
+      expect(part.status(), loc).toBe(200);
+      const body = await part.text();
+      expect(body, loc).not.toContain(`/elus/${slug}</loc>`);
+      expect(body, loc).toContain('<urlset');
+    }
   });
 
   test('la fiche d un conseiller municipal seul répond 404', async ({
