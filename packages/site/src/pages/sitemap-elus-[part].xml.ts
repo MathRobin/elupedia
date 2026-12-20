@@ -1,16 +1,16 @@
 /**
  * `GET /sitemap-elus-N.xml` : partie N (à partir de 1) du sitemap des élus
  * (#570), au plus 50 000 URLs. N hors de la liste, ou non entier positif : 404.
- * Découpage, lecture par pages keyset et garde : `lib/sitemap-elus.ts`.
- * Référencé par `sitemap-index.xml.ts` et par `sitemap-elus.xml.ts`.
- * Cache CDN 24 h.
+ * Découpage, bornes sans OFFSET, lecture par pages keyset et garde :
+ * `lib/sitemap-elus.ts`. Référencé par `sitemap-index.xml.ts` et par
+ * `sitemap-elus.xml.ts`. Cache CDN 24 h.
  */
 import type { APIRoute } from 'astro';
-import { getDb } from '../lib/db.js';
 import {
   buildElusPartXml,
-  createDrizzleElusSource,
+  elusBoundaries,
   elusSitemapPartCount,
+  elusSource,
 } from '../lib/sitemap-elus.js';
 
 export const prerender = false;
@@ -21,8 +21,8 @@ export const GET: APIRoute = async ({ params }) => {
     return new Response('Not found', { status: 404 });
   }
   const part = Number(raw) - 1;
-  const source = createDrizzleElusSource(getDb());
-  const total = await source.count();
+  const source = elusSource();
+  const { total } = await elusBoundaries(source);
   if (part >= elusSitemapPartCount(total)) {
     return new Response('Not found', { status: 404 });
   }

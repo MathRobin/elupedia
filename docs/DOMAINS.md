@@ -119,9 +119,13 @@ Cartographie des domaines couverts par Elupedia, avec les tables DB et sources a
 ## Sitemap des élus (#570)
 
 - **Adresses** : `/sitemap-index.xml` (index principal, référencé par `robots.txt`) liste `sitemap-static.xml`, les parties `sitemap-elus-N.xml` (N à partir de 1) et `sitemap-scrutins.xml`. `/sitemap-elus.xml` (ancienne adresse) répond par un index des seules parties.
-- **Découpage** : 50 000 URLs au plus par partie, ordre croissant de `officials.id`. Partie p : ids aux positions p×50 000 − 1 (exclue) à (p+1)×50 000 − 1 (incluse), lues par pages keyset de 5 000 lignes. Le nombre de parties vient d'un comptage des fiches publiques.
+- **Découpage** : 50 000 URLs au plus par partie, ordre croissant de `officials.id` parmi les fiches publiques. Les bornes viennent d'une seule requête fenêtrée (`row_number`, sans OFFSET), mise en cache 5 min en mémoire ; chaque partie se lit en pages keyset de 5 000 lignes (`lib/sitemap-elus.ts`).
 - **Contenu** : une URL par fiche publique avec slug, filtrée par la garde `publicOfficialCondition` (un conseiller municipal ou adjoint seul n'y figure pas).
-- **Mesure (dev, 2026-12-20)** : 90 344 fiches publiques, 2 parties (50 000 URLs, environ 7,1 Mo ; 40 344 URLs, environ 5,7 Mo). Une requête de borne (offset 49 999) prend environ 1 s sur la branche dev : une partie coûte deux bornes plus ses pages, à surveiller.
+- **Mesures sur dev (lecture seule, SQL, 2026-12-20)** :
+  - Sans garde (527 876 fiches avec slug, simulation du jour où tout sera public) : bornes en 0,7 s, 11 parties.
+  - Avec garde (90 344 fiches publiques) : bornes en 1,9 s à chaud (6,4 s à froid), 2 parties ; partie 1 (50 000 URLs, environ 7,1 Mo) : lecture en 1,0 s ; partie 2 (40 344 URLs, environ 5,7 Mo).
+  - Sans garde, une partie de 50 000 lignes se lit en 40 ms : le coût vient de la garde (sous-requêtes corrélées sur `mandates`, évaluées pour chaque fiche de la table).
+  - Pas de temps de génération de bout en bout mesuré : aucune URL dev n'était disponible dans l'agent.
 - **Stabilité** : ordre déterministe ; un changement de l'ensemble public entre deux générations (cache CDN 24 h) peut décaler quelques URLs d'une partie à l'autre.
 - **Garde** : ce ticket ne retire pas la garde ; le retrait reste conditionné à #562, #571 et #572 (section ci-dessus).
 

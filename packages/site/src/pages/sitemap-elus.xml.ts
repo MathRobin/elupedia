@@ -4,22 +4,20 @@
  * au plus chacune), pour que les moteurs qui la connaissent continuent d'y
  * trouver les fiches. Le contenu des parties est dans `sitemap-elus-[part].xml.ts`.
  * Référencé aussi par `sitemap-index.xml.ts`, qui liste les parties directement.
- * Compte les fiches publiques (garde `publicOfficialCondition`) : une requête
- * sur la table. Cache CDN 24 h.
+ * Total et bornes lus une fois par 5 min (`lib/sitemap-elus.ts`). Cache CDN 24 h.
  */
 import type { APIRoute } from 'astro';
-import { getDb } from '../lib/db.js';
 import {
-  createDrizzleElusSource,
+  elusBoundaries,
   elusPartLocs,
+  elusSource,
   sitemapIndexXml,
 } from '../lib/sitemap-elus.js';
 
 export const prerender = false;
 
 export const GET: APIRoute = async () => {
-  const source = createDrizzleElusSource(getDb());
-  const total = await source.count();
+  const { total } = await elusBoundaries(elusSource());
 
   return new Response(sitemapIndexXml(elusPartLocs(total)), {
     headers: {

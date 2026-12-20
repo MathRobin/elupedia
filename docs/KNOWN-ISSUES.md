@@ -168,7 +168,7 @@ Retirer cette entrée quand la liste restante est vide ou explicitement accepté
 
 ## Site : listes d'élus embarquées
 
-- Mesure sur la branche dev, 2026-12-20, après le run des conseillers municipaux (#566) : l'accueil (`HeroSearch`) passait à 149,7 Mo, que la garde #576 ramène à 25,3 Mo sur dev. Le sitemap des élus est découpé en parties de 50 000 URLs (#570) ; `/elus` (statique au build) charge encore `/elus` (statique au build) charge toutes les lignes officiel × mandat : à vérifier après la garde, avant tout run prod (tickets M28T8/T9/T10).
+- Mesure sur la branche dev, 2026-12-20, après le run des conseillers municipaux (#566) : l'accueil (`HeroSearch`) passait à 149,7 Mo, que la garde #576 ramène à 25,3 Mo sur dev. Le sitemap des élus est découpé en parties de 50 000 URLs (#570) : bornes en une requête fenêtrée (cache 5 min), puis lecture par pages keyset. Coût mesuré sur dev : bornes en 1,9 s avec la garde (90 344 fiches publiques, 2 parties), 0,7 s sans garde (527 876 fiches, 11 parties) ; voir docs/DOMAINS.md, « Sitemap des élus ». `/elus` (statique au build) charge toutes les lignes officiel × mandat : à vérifier après la garde, avant tout run prod (tickets M28T9/T10).
 - L'accueil (`HeroSearch`) et `/elus` embarquent la liste complète des élus : une ligne par mandat actif (accueil) ou une carte par élu avec un mandat par type (annuaire, #501 : un maire et conseiller communautaire n'y apparaît plus qu'une fois). Poids de la page à surveiller avec les ~62 000 lignes de conseillers communautaires. L'accueil (`HeroSearch`) garde une ligne par mandat : mêmes doublons de recherche à arbitrer (ticket à ouvrir si besoin). `OfficialsList` a une case « Conseillers communautaires ».
 
 ## Compteurs et retours trompeurs
