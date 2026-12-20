@@ -158,6 +158,8 @@ try {
       and(
         inArray(mandateCorrections.previousType, [...GOVERNMENT_MANDATE_TYPES]),
         inArray(mandateCorrections.decision, [...GOVERNMENT_NOTE_DECISIONS]),
+        publicMandateCondition(),
+        publicOfficialCondition(),
       ),
     );
 } catch (e) {

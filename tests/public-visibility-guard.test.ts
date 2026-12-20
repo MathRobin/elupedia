@@ -4,15 +4,21 @@
  * qui exclut les mandats `conseiller_municipal` et les fiches dont tous les
  * mandats sont de ce type. Test de source : pas de base requise.
  *
- * Règle : un fichier de `packages/site/src` (hors tests) qui contient une
- * lecture de table (`from(officials)`, `innerJoin(mandates, …)`, SQL brut
- * `from "mandates"`…) doit appeler un helper de garde, ou figurer dans
- * `ALLOWLIST` avec sa raison. Une entrée de l'allowlist qui n'existe plus, ou
- * qui n'a plus de lecture de table, fait échouer le test (liste à jour).
+ * Règle, par fichier de `packages/site/src` (hors tests) :
+ * - `reads` = nombre de lectures de `officials` ou `mandates` (`from`,
+ *   `innerJoin`, `leftJoin`, SQL brut) ;
+ * - `guards` = nombre d'appels aux helpers de garde ;
+ * - `reads` doit égaler `guards` plus `READS_WITHOUT_OWN_GUARD[file]`. Cette
+ *   dernière valeur liste, avec sa raison, les lectures qui n'ont pas leur
+ *   propre appel de garde : jointure dont la ligne `mandates` est déjà
+ *   filtrée, existence d'un slug, lecture par identifiant après contrôle.
+ *   Une lecture ajoutée sans garde fait échouer le test ; une entrée devenue
+ *   inexacte aussi (liste à jour).
  *
- * Limite : la règle se vérifie par fichier, pas par requête. Un fichier qui
- * garde une requête et en lit une autre sans garde passe. La revue (agent
- * `revue`) et le test e2e restent nécessaires pour les nouvelles pages.
+ * Limite : c'est un comptage, pas une preuve par requête. Un fichier qui
+ * garde une requête et en lit une autre sans garde, avec la même
+ * comptabilité que la liste, passe. La revue (agent `revue`) et le test e2e
+ * restent nécessaires pour les nouvelles pages.
  *
  * Retrait : quand la garde est retirée (#570, #571, #572 livrés), ce test
  * peut être supprimé avec `HIDDEN_PUBLIC_MANDATE_TYPES`.
@@ -28,18 +34,67 @@ const SITE = join(__dirname, '..', 'packages', 'site', 'src');
 
 /** Helpers qui portent la garde (exportés par `@elupedia/shared`). */
 const GUARD_CALL =
-  /\b(publicMandateCondition|publicOfficialCondition|hiddenOfficialCondition|isPublicMandateType)\(/;
+  /\b(publicMandateCondition|publicOfficialCondition|hiddenOfficialCondition|isPublicMandateType)\(/g;
 
 /** Lecture d'une table `officials` ou `mandates` (builder Drizzle ou SQL brut). */
 const TABLE_READ =
-  /\b(?:from|innerJoin|leftJoin|join)\(\s*(?:officials|mandates)\s*[,)]|\b(?:from|innerJoin|leftJoin)\(\s*(?:officials|mandates)\b|\$\{\s*(?:officials|mandates)\s*\}|\b(?:from|join)\s+"?(?:officials|mandates)"?\b/;
+  /\b(?:from|innerJoin|leftJoin|join)\(\s*(?:officials|mandates)\s*[,)]|\b(?:from|innerJoin|leftJoin)\(\s*(?:officials|mandates)\b|\$\{\s*(?:officials|mandates)\s*\}|\b(?:from|join)\s+"?(?:officials|mandates)"?\b/g;
 
 /**
- * Fichiers qui lisent une table sans appeler la garde, avec la raison.
- * Vide : toute lecture publique passe par la garde. Ajouter une entrée exige
- * une raison écrite et une revue.
+ * Lectures sans appel de garde propre, par fichier, avec la raison. Le total
+ * doit égaler lectures − appels de garde. Vide pour un fichier absent.
  */
-const ALLOWLIST: Record<string, string> = {};
+const READS_WITHOUT_OWN_GUARD: Record<
+  string,
+  { count: number; reason: string }
+> = {
+  'lib/doc-examples.ts': {
+    count: 1,
+    reason:
+      'from(officials) jointe à mandates, filtrée par publicMandateCondition.',
+  },
+  'lib/official-slug-redirect.ts': {
+    count: 2,
+    reason:
+      "Existence du slug demandé (décision de redirection, rien n'est affiché).",
+  },
+  'pages/api/commune/[code].ts': {
+    count: 2,
+    reason: 'innerJoin(officials) des deux requêtes, lignes mandates filtrées.',
+  },
+  'pages/api/oembed.ts': {
+    count: 1,
+    reason:
+      'from(officials) jointe à mandates, filtrée par publicMandateCondition.',
+  },
+  'pages/api/og/official/[slug].png.ts': {
+    count: 1,
+    reason:
+      'from(officials) jointe à mandates, filtrée par publicMandateCondition.',
+  },
+  'pages/elus/[slug]/embed.astro': {
+    count: 1,
+    reason:
+      'from(officials) jointe à mandates, filtrée par publicMandateCondition.',
+  },
+  'pages/elus/index.astro': {
+    count: 1,
+    reason:
+      'from(officials) jointe à mandates, filtrée par publicMandateCondition.',
+  },
+  'pages/index.astro': {
+    count: 2,
+    reason:
+      'from(officials) des deux requêtes (recherche, compteur), jointes à mandates filtrées.',
+  },
+  'pages/elus/[slug]/index.astro': {
+    count: 3,
+    reason:
+      'from(officials) de la requête principale (jointe à mandates filtrée) ; ' +
+      'mandates en sous-requête exists (correlée à officials, filtrée en tête) ; ' +
+      'officials.full lu par identifiant après contrôle de la fiche.',
+  },
+};
 
 function listSourceFiles(dir: string, out: string[] = []): string[] {
   for (const entry of readdirSync(dir, { withFileTypes: true })) {
@@ -55,42 +110,59 @@ function listSourceFiles(dir: string, out: string[] = []): string[] {
   return out;
 }
 
-const files = listSourceFiles(SITE);
+const count = (re: RegExp, text: string) => (text.match(re) ?? []).length;
 const relativePath = (full: string) =>
   relative(SITE, full).split(sep).join('/');
-const readerFiles = files
-  .filter((full) => TABLE_READ.test(readFileSync(full, 'utf8')))
-  .map(relativePath)
-  .sort();
+
+const readers = listSourceFiles(SITE)
+  .map((full) => {
+    const text = readFileSync(full, 'utf8');
+    return {
+      file: relativePath(full),
+      reads: count(TABLE_READ, text),
+      guards: count(GUARD_CALL, text),
+    };
+  })
+  .filter((entry) => entry.reads > 0)
+  .sort((a, b) => a.file.localeCompare(b.file));
 
 describe("garde d'exposition des conseillers municipaux (#573)", () => {
   it('la garde masque au moins un type de mandat', () => {
     expect(HIDDEN_PUBLIC_MANDATE_TYPES).toContain('conseiller_municipal');
   });
 
-  it('tout fichier du site qui lit officials ou mandates appelle la garde', () => {
-    const unguarded = readerFiles.filter((file) => {
-      if (ALLOWLIST[file]) return false;
-      const text = readFileSync(join(SITE, file), 'utf8');
-      return !GUARD_CALL.test(text);
-    });
-    expect(unguarded).toEqual([]);
+  it('chaque lecture de officials ou mandates a son appel de garde ou une raison listée', () => {
+    const mismatches = readers
+      .filter(({ file, reads, guards }) => {
+        const allowed = READS_WITHOUT_OWN_GUARD[file]?.count ?? 0;
+        return reads !== guards + allowed;
+      })
+      .map(
+        ({ file, reads, guards }) =>
+          `${file}: ${reads} lectures, ${guards} gardes, ${READS_WITHOUT_OWN_GUARD[file]?.count ?? 0} listées`,
+      );
+    expect(mismatches).toEqual([]);
   });
 
-  it("l'allowlist ne contient que des fichiers qui lisent encore une table", () => {
-    const stale = Object.keys(ALLOWLIST).filter(
-      (file) => !readerFiles.includes(file),
+  it('un fichier qui lit une table appelle au moins la garde ou liste une raison', () => {
+    const unguarded = readers.filter(
+      ({ file, guards }) => guards === 0 && !READS_WITHOUT_OWN_GUARD[file],
     );
-    expect(stale).toEqual([]);
+    expect(unguarded.map((r) => r.file)).toEqual([]);
   });
 
-  it("l'allowlist est commentée (raison non vide)", () => {
-    for (const reason of Object.values(ALLOWLIST)) {
-      expect(reason.trim().length).toBeGreaterThan(10);
+  it('la liste ne contient que des fichiers qui lisent encore une table, avec une raison', () => {
+    const known = new Set(readers.map((r) => r.file));
+    for (const [file, entry] of Object.entries(READS_WITHOUT_OWN_GUARD)) {
+      expect(known.has(file), `${file} ne lit plus de table`).toBe(true);
+      expect(entry.reason.trim().length, `${file} sans raison`).toBeGreaterThan(
+        10,
+      );
     }
   });
 
   it('les pages et API publiques connues sont dans le périmètre de la garde', () => {
+    const known = new Set(readers.map((r) => r.file));
     for (const file of [
       'pages/index.astro',
       'pages/elus/index.astro',
@@ -102,7 +174,7 @@ describe("garde d'exposition des conseillers municipaux (#573)", () => {
       'pages/api/commune/[code].ts',
       'lib/official-slug-redirect.ts',
     ]) {
-      expect(readerFiles).toContain(file);
+      expect(known).toContain(file);
     }
   });
 });

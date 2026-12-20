@@ -1,6 +1,9 @@
 /** Tests de official-slug-redirect.ts : décision de repli 301 des anciens permaliens (#504, lot 2). */
 import { describe, it, expect } from 'vitest';
-import { pickRenamedSlug } from './official-slug-redirect.js';
+import {
+  pickRenamedSlug,
+  pickHiddenRenamedTarget,
+} from './official-slug-redirect.js';
 
 describe('pickRenamedSlug', () => {
   it('redirige un ancien slug vers le slug courant de la fiche', () => {
@@ -41,5 +44,25 @@ describe('pickRenamedSlug', () => {
         currentSlugOfRedirect: 'a-b',
       }),
     ).toBeNull();
+  });
+});
+
+describe('pickHiddenRenamedTarget (garde #573)', () => {
+  it('signale un ancien slug dont la fiche cible est masquée', () => {
+    expect(
+      pickHiddenRenamedTarget({ slugExistsNow: false, targetHidden: true }),
+    ).toBe(true);
+  });
+
+  it('ne signale rien pour une cible visible', () => {
+    expect(
+      pickHiddenRenamedTarget({ slugExistsNow: false, targetHidden: false }),
+    ).toBe(false);
+  });
+
+  it('ne signale rien si le slug est encore porté par une fiche, même si la cible est masquée', () => {
+    expect(
+      pickHiddenRenamedTarget({ slugExistsNow: true, targetHidden: true }),
+    ).toBe(false);
   });
 });

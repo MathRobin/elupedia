@@ -114,6 +114,7 @@ export const GET: APIRoute = async ({ params }) => {
             eq(mandates.type, 'depute'),
             isNull(mandates.endDate),
             eq(mandates.erroneous, false),
+            publicMandateCondition(),
           ),
         );
     }

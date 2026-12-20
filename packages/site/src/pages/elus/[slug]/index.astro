@@ -112,7 +112,7 @@
  */
 import BaseLayout from '../../../layouts/BaseLayout.astro';
 import { getDb } from '../../../lib/db.js';
-import { resolveRenamedOfficialSlug } from '../../../lib/official-slug-redirect.js';
+import { resolveRenamedOfficialSlug, resolvesToHiddenOfficial } from '../../../lib/official-slug-redirect.js';
 import { officials, mandates, votes, ballots, affiliations, staffers, interests, pressMentions, addresses, externalLinks, parliamentaryActivity, committees, electoralResults, declarationSnapshots, mandateCorrections, campaignAccounts, sponsorships, municipalElections, municipalCandidates, decorations, factChecks, communeTransparency, madadaRequests, europarlAttendance, DEPARTMENT_CODES, POLITICAL_GROUP_COLORS, POLITICAL_GROUP_URLS, buildHatvpUrl, slugifyText, MANDATE_TYPE_LABELS, MANDATE_TYPE_DESCRIPTIONS, GOVERNMENT_MANDATE_TYPES, pickPrimaryMandate, computeMepGap, isMandateCoveredByAttendance, MIN_ROLLCALL_DAYS, publicMandateCondition, publicOfficialCondition, hiddenOfficialCondition } from '@elupedia/shared';
 import { eq, isNull, desc, and, isNotNull, or, inArray, gte, lte, sql, count } from 'drizzle-orm';
 import { createHash } from 'node:crypto';
@@ -269,7 +269,9 @@ if (!primaryMandateRow) {
     .from(officials)
     .where(and(slugFilter, hiddenOfficialCondition()))
     .limit(1);
-  if (hiddenOfficial) return new Response(null, { status: 404 });
+  if (hiddenOfficial || (await resolvesToHiddenOfficial(db, slug!))) {
+    return new Response(null, { status: 404 });
+  }
   return Astro.redirect('/elus');
 }
 
