@@ -54,9 +54,22 @@ describe('ingest-conseillers-municipaux.yaml (#566)', () => {
   });
 
   it('délai maximal de 30 min et aucune reprise automatique', () => {
-    expect(dag.timeoutSec).toBe(1800);
+    expect(dag.timeout_sec).toBe(1800);
     expect(dag.retryPolicy).toBeUndefined();
     for (const s of dag.steps) expect(s.retryPolicy, s.name).toBeUndefined();
+  });
+
+  it('les clés du DAG et de ses étapes sont en snake_case (Dagu refuse timeoutSec, #566)', () => {
+    // Dagu 2.18.1 rejette les clés camelCase (« use snake_case keys »).
+    const camel = /^[a-z]+[A-Z]/;
+    const topLevel = Object.keys(dag).filter((k) => camel.test(k));
+    expect(topLevel).toEqual([]);
+    for (const s of dag.steps) {
+      expect(
+        Object.keys(s).filter((k) => camel.test(k)),
+        s.name,
+      ).toEqual([]);
+    }
   });
 
   it('une seule étape d’ingestion, sans rebuild-site (garde #573)', () => {

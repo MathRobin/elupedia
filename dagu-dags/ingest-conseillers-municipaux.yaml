@@ -7,9 +7,9 @@ name: ingest-conseillers-municipaux
 description: Ingest — Conseillers municipaux (RNE, ~510 000 lignes)
 schedule: '0 12 15 1,4,7,10 *'
 # Arrêt forcé au bout de 30 min (run prod du 20/12/2026 : 5 min 24 s). Clé
-# DAG-level de Dagu 2.18.1 (présente dans le binaire `dagu`) ; seul DAG du dépôt
-# à la définir pour l'instant.
-timeoutSec: 1800
+# DAG-level snake_case de Dagu 2.18.1 : la forme camelCase `timeoutSec` est
+# refusée par Dagu (#566).
+timeout_sec: 1800
 env:
   - DATABASE_URL: ${DATABASE_URL}
 # Pas d'étape rebuild-site : les mandats conseiller_municipal sont masqués du
