@@ -18,8 +18,11 @@
  * - La date de naissance n'est jamais lue en entier : seule son année est
  *   lue (`extract(year from …)`, colonne `birthYear`) et affichée sous le
  *   libellé du mandat (« Né en 1968 », « Née en 1968 », lib/birth-year.ts,
- *   #563). Le JSON-LD ne porte pas de date de naissance (format année seule non
- *   retenu : schema.org attend une date, voir le journal du ticket #563).
+ *   #563). Le JSON-LD ne porte aucune date de naissance complète ni date de
+ *   décès complète : seule l'année de décès figure (clé JSON-LD de décès, format YYYY,
+ *   bornée par `deathYearForJsonLd`). Pas d'année de naissance dans le JSON-LD
+ *   (format schema.org « Date » attendu pour une date complète, voir le
+ *   journal du ticket #563).
  *   La chronologie n'émet plus de `birth`. Le lieu de naissance ne sert
  *   plus (JSON-LD retiré par #523) : décision de masquage RGPD (revue de
  *   la PR #434). La date complète reste en base et dans l'admin ; ne pas
@@ -168,7 +171,7 @@ const mandateRows = await db
     lastName: officials.lastName,
     // Année seule de décès (#563) : la date complète n'est jamais lue.
     deathYear: sql<number | null>`extract(year from ${officials.deathDate})::int`,
-    // Année seule (#563) (#563) : la date complète de naissance n'est jamais lue.
+    // Année seule (#563) : la date complète de naissance n'est jamais lue.
     birthYear: sql<number | null>`extract(year from ${officials.birthDate})::int`,
     photoUrl: officials.photoUrl,
     s3PhotoUrl: officials.s3PhotoUrl,
