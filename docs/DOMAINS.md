@@ -134,7 +134,7 @@ Cartographie des domaines couverts par Elupedia, avec les tables DB et sources a
 
 ## Recherche d'élus de l'accueil (#571)
 
-- Endpoint `GET /api/recherche-elus?q=` (`pages/api/recherche-elus.ts`, logique dans `lib/search-elus.ts`). Réponse `{ status, results, minLength }` : `ok` (résultats classés), `too_short` (moins de 3 lettres), `too_broad` (plus de 2 000 fiches publiques matchent le préfixe : demander de préciser).
+- Endpoint `GET /api/recherche-elus?q=` (`pages/api/recherche-elus.ts`, logique dans `lib/search-elus.ts`). Réponse `{ status, results, minLength }` : `ok` (résultats classés), `too_short` (moins de 3 lettres), `too_broad` (plus de 1 500 fiches publiques matchent le préfixe : demander de préciser).
 - Normalisation : casse, accents, œ, tirets et apostrophes (`packages/shared/src/search-name.ts`). La même expression SQL sert à deux index d'expression `officials_search_last_first_idx` et `officials_search_first_last_idx` (migration 0057) et à la requête : sans cette identité, PostgreSQL n'utilise pas l'index.
 - Classement : meilleur mandat (parlementaire, maire ou membre du gouvernement d'abord), puis nombre de mandats actifs visibles, puis nom. Les fiches sont filtrées par la garde d'exposition (`publicOfficialCondition`) et par `publicMandateCondition`.
 - Homonymes : mandat principal, département et année de naissance seule (jamais la date complète).

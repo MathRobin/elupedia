@@ -3,7 +3,11 @@
  * détail des résultats (texte seul, pas de couleur seule).
  */
 import { describe, it, expect } from 'vitest';
-import { hitDetailLines, searchStatusMessage } from './search-status.js';
+import {
+  hitDetailLines,
+  searchStatusMessage,
+  shouldQuery,
+} from './search-status.js';
 import type { SearchHit } from './search-elus.js';
 
 const hit: SearchHit = {
@@ -70,5 +74,17 @@ describe('hitDetailLines', () => {
     expect(
       hitDetailLines({ ...hit, department: null, birthYearLabel: null }),
     ).toEqual(['Maire']);
+  });
+});
+
+describe('shouldQuery', () => {
+  it('ne lance aucune requête sous le seuil, espaces compris', () => {
+    expect(shouldQuery('d', 3)).toBe(false);
+    expect(shouldQuery('  du ', 3)).toBe(false);
+  });
+
+  it('lance la requête à partir du seuil', () => {
+    expect(shouldQuery('dup', 3)).toBe(true);
+    expect(shouldQuery(' dupont ', 3)).toBe(true);
   });
 });

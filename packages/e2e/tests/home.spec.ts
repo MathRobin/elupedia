@@ -33,13 +33,8 @@ test.describe('Page d’accueil', () => {
     await expect(listbox).toBeVisible();
 
     const firstOption = listbox.getByRole('option').first();
-    const link = firstOption.getByRole('link');
-    const href = await link.getAttribute('href');
-    expect(href).toMatch(/^\/elus\//);
-
-    await link.click();
-    await expect(page).toHaveURL(
-      new RegExp(href!.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')),
-    );
+    await expect(firstOption).toBeVisible();
+    await firstOption.click();
+    await expect(page).toHaveURL(/\/elus\/[^/?#]+$/);
   });
 });

@@ -18,7 +18,7 @@
  * unitaire le vérifie.
  *
  * Appelants : schema/officials.ts (index), lib/search-elus.ts (site),
- * tests/search-name.test.ts (racine, équivalence SQL / TypeScript n'a pas de
+ * search-name.test.ts (même dossier, équivalence SQL / TypeScript sans
  * base : seul le SQL rendu est comparé).
  */
 import { sql, type SQL, type SQLWrapper } from 'drizzle-orm';

@@ -17,6 +17,15 @@ export interface SearchResponse {
   minLength?: number;
 }
 
+/**
+ * Vrai si la saisie justifie une requête : assez de caractères après trim.
+ * En dessous, aucune requête n'est envoyée et les résultats précédents sont
+ * effacés (appelant : HeroSearch).
+ */
+export function shouldQuery(query: string, minLength: number): boolean {
+  return query.trim().length >= minLength;
+}
+
 /** Texte annoncé et affiché sous le champ (lecteurs d'écran et visuel). */
 export function searchStatusMessage(
   query: string,

@@ -16,4 +16,4 @@ export const SEARCH_RESULT_LIMIT = 8;
  * recherche demande de préciser : le classement de tous les candidats ne tient
  * pas sous 500 ms (mesures du ticket #571, journal).
  */
-export const SEARCH_MAX_CANDIDATES = 2000;
+export const SEARCH_MAX_CANDIDATES = 1500;
