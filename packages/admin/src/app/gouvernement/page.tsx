@@ -63,7 +63,6 @@ import {
   type BatchResult,
   type GovernmentMandateRow,
   type MissionDecisionInput,
-  type MissionPage,
   type ProposalRow,
 } from './actions';
 import {
@@ -77,6 +76,7 @@ import {
   validateMissionInput,
   type MissionDecision,
   type MissionFilter,
+  type MissionPage,
   type MissionRow,
 } from './missions';
 import type { ProposalDecision } from './proposals';
@@ -1025,9 +1025,9 @@ function MissionsTab({ onNotice }: { onNotice: (n: Notice) => void }) {
                         })}
                         target="_blank"
                         rel="noopener noreferrer"
-                        aria-label={`Recherche Google du décret de ${r.name} (nouvel onglet)`}
+                        aria-label={`Recherche Google (nouvel onglet) du décret de ${r.name}`}
                       >
-                        Recherche Google
+                        Recherche Google (nouvel onglet)
                       </Button>
                     </Stack>
                   </Table.Td>

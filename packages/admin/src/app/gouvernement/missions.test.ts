@@ -25,6 +25,8 @@ import {
   googleMissionSearchUrl,
   missionSearchQuery,
   missionStartYears,
+  checkMissionListQuery,
+  composeMissionList,
   paginateRows,
   runInformationFausseBatch,
   validateMissionInput,
@@ -825,5 +827,94 @@ describe('recherche Google d’un mandat en mission (#590)', () => {
     expect(
       missionSearchQuery({ lastName: '  Martin ', startDate: '2024-01-15' }),
     ).toMatch(/ 2024 Martin$/);
+  });
+});
+
+describe('contrôle et composition de la liste « en mission » (#590)', () => {
+  it('accepte une année AAAA plausible, vide ou absente', () => {
+    expect(checkMissionListQuery({ year: '2019' })).toBeNull();
+    expect(checkMissionListQuery({ year: '' })).toBeNull();
+    expect(checkMissionListQuery({ year: null })).toBeNull();
+    expect(checkMissionListQuery({})).toBeNull();
+  });
+
+  it('refuse une année mal formée ou hors plage', () => {
+    for (const year of [
+      '19',
+      '2019a',
+      '20190',
+      ' 2019',
+      2019,
+      '1899',
+      '2101',
+    ]) {
+      expect(checkMissionListQuery({ year })).not.toBeNull();
+    }
+  });
+
+  it('refuse « Sans lien » qui n’est pas un booléen', () => {
+    expect(checkMissionListQuery({ withoutLink: 'oui' })).not.toBeNull();
+    expect(checkMissionListQuery({ withoutLink: true })).toBeNull();
+    expect(checkMissionListQuery({ withoutLink: undefined })).toBeNull();
+  });
+
+  const rows = [
+    row('1', 'Élise Dupont', null, '2019-07-01'),
+    row('2', 'Marc Martin', null, '2024-01-15'),
+    row('3', 'Jean Élu', null, '2019-03-02'),
+    row(
+      '4',
+      'Ana Lys',
+      {
+        decision: 'information_fausse',
+        endDate: null,
+        sourceUrl: null,
+        missionSubject: null,
+        note: null,
+        decidedBy: 'a@b.test',
+        decidedAt: '2026-12-10T10:00:00.000Z',
+      },
+      '2019-11-20',
+    ),
+  ];
+
+  it('filtre sans que les années proposées dépendent de l’année choisie', () => {
+    const page = composeMissionList(rows, {
+      decision: 'toutes',
+      search: '',
+      page: 1,
+      pageSize: 25,
+      year: '2019',
+    });
+    expect(page.rows.map((r) => r.mandateId)).toEqual(['1', '3', '4']);
+    expect(page.total).toBe(3);
+    expect(page.startYears).toEqual(['2024', '2019']);
+  });
+
+  it('« Sans lien » et décision se combinent, années issues de la décision', () => {
+    const page = composeMissionList(rows, {
+      decision: 'a_traiter',
+      search: '',
+      page: 1,
+      pageSize: 25,
+      withoutLink: true,
+    });
+    expect(page.rows.map((r) => r.mandateId)).toEqual(['1', '2', '3']);
+    expect(page.startYears).toEqual(['2024', '2019']);
+  });
+
+  it('pagine et borne la page, taille 25 ou 50 seulement', () => {
+    const many = Array.from({ length: 30 }, (_, i) =>
+      row(String(i), `Nom${String(i).padStart(2, '0')} Test`),
+    );
+    const p = composeMissionList(many, {
+      decision: 'toutes',
+      search: '',
+      page: 9,
+      pageSize: 999,
+    });
+    expect(p.pageCount).toBe(2);
+    expect(p.page).toBe(2);
+    expect(p.rows).toHaveLength(5);
   });
 });

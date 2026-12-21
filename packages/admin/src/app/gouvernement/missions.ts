@@ -576,3 +576,70 @@ export async function runInformationFausseBatch(
   }
   return { total: ids.length, succeeded, failures };
 }
+
+/** Une page des mandats « en mission » et les années de début proposées (#590). */
+export type MissionPage = Page<MissionRow> & { startYears: string[] };
+
+/** Paramètres de la liste « en mission » (#590), tels que reçus du client. */
+export interface MissionListQuery {
+  decision: MissionFilter;
+  search: string;
+  page: number;
+  pageSize: number;
+  year?: string | null;
+  withoutLink?: boolean;
+}
+
+const YEAR = /^\d{4}$/;
+
+/**
+ * Contrôle des paramètres « année de début » et « Sans lien » (#590) côté
+ * serveur : AAAA entre 1900 et 2100 (vide = toutes), booléen. Renvoie le
+ * message à montrer, ou null.
+ */
+export function checkMissionListQuery(query: {
+  year?: unknown;
+  withoutLink?: unknown;
+}): string | null {
+  const { year, withoutLink } = query;
+  if (year !== undefined && year !== null && year !== '') {
+    if (typeof year !== 'string' || !YEAR.test(year)) {
+      return 'année de début invalide : format AAAA attendu';
+    }
+    const n = Number(year);
+    if (n < 1900 || n > 2100) {
+      return 'année de début hors de la plage 1900 à 2100';
+    }
+  }
+  if (withoutLink !== undefined && typeof withoutLink !== 'boolean') {
+    return 'filtre « Sans lien » invalide : booléen attendu';
+  }
+  return null;
+}
+
+/**
+ * Composition de la liste « en mission » (#590) : `listed` = lignes de la
+ * décision et de la recherche (sert aux années proposées, sans l'année ni
+ * « Sans lien » pour ne pas vider la liste en changeant de filtre), `filtered`
+ * = `listed` filtré par année et « Sans lien », puis une page.
+ */
+export function composeMissionList(
+  rows: MissionRow[],
+  query: MissionListQuery,
+): MissionPage {
+  const size = query.pageSize === 50 ? 50 : 25;
+  const listed = filterMissionRows(rows, {
+    decision: query.decision,
+    search: query.search,
+  });
+  const filtered = filterMissionRows(listed, {
+    decision: 'toutes',
+    search: '',
+    year: query.year ?? null,
+    withoutLink: query.withoutLink ?? false,
+  });
+  return {
+    ...paginateRows(filtered, query.page, size),
+    startYears: missionStartYears(listed),
+  };
+}
