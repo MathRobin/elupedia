@@ -175,9 +175,8 @@ Convention des fichiers : `name` est le slug du fichier (Dagu 2 n'accepte que
   `group-directories` 03:00) et le 12 (`conseillers-epci` 07:30). Un rythme plus rapide
   n'apporterait rien : le fichier RNE ne change pas d'un mois sur l'autre.
 - Cron `0 12 15 1,4,7,10 *`.
-- Chaîne : `git-pull`, `install-dependencies`, `ingestion-conseillers-municipaux`. Pas
-  d'étape `rebuild-site` tant que la garde #573 masque les conseillers municipaux du public
-  (voir `docs/KNOWN-ISSUES.md`) ; le rapport `ingest-report-conseillers-municipaux.json`
+- Chaîne : `git-pull`, `install-dependencies`, `ingestion-conseillers-municipaux`, puis
+  `rebuild-site` (#562, garde retirée : les conseillers et adjoints sont publics) ; le rapport `ingest-report-conseillers-municipaux.json`
   est tout de même écrit par le run hors `--dry-run`.
 
 ## Créneau principal — un job lourd par jour, 01:30 UTC

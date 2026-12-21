@@ -102,19 +102,11 @@ Cartographie des domaines couverts par Elupedia, avec les tables DB et sources a
   - Champs utiles : `adresse` (JSON : numéro_voie, code_postal, nom_commune, longitude, latitude), `telephone`, `adresse_courriel`, `site_internet`, `code_insee_commune`
 - **Pages** : page d'accueil (grille des élus actifs avec badge de mandat genré, filtre département et type de mandat), fiche élu (identité, mandat, historique des mandats)
 
-## Garde d'exposition des conseillers municipaux (#573, temporaire)
+## Garde d'exposition des conseillers municipaux (#573, retirée en #562)
 
-- **Quoi** : les mandats `conseiller_municipal` (RNE, #566 : ~509 000 mandats, ~437 000 fiches) et `adjoint_maire` (#561 : ~116 000 mandats, rang dans `mandates.rank`) ne sont publiés nulle part sur le site. Décision de Mathieu : tous publiés à terme ; en attendant, garde retirable. Un adjoint seul sur sa fiche reste masqué comme un conseiller seul ; l'affichage des fonctions d'adjoint relève de #562.
-- **Où** : `HIDDEN_PUBLIC_MANDATE_TYPES` dans `packages/shared/src/public-visibility.ts`, helpers `publicMandateCondition()` (mandat), `publicOfficialCondition()` et `hiddenOfficialCondition()` (fiche). Toute requête publique de `packages/site` qui lit `mandates` ou `officials` les utilise ; `tests/public-visibility-guard.test.ts` le vérifie par fichier.
-- **Règle** : un mandat masqué n'est pas public. Une fiche est masquée si elle n'a que des mandats masqués. Un élu qui est aussi maire, parlementaire, etc. reste visible, sans son mandat de conseiller municipal. Un élu sans aucun mandat reste visible (comportement inchangé).
-- **Cas limites (décisions validées)** :
-  - Un élu dont le seul autre mandat est `erroneous` (#488) reste visible : sa fiche garde son statut « mandats erronés » et n'affiche aucun mandat.
-  - Un conseiller municipal seul dont le mandat est `erroneous` donne une 404 ; sa note corrective disparaît tant que la garde est active (la note est lue par les mêmes requêtes filtrées).
-  - La règle ne dépend pas de `end_date` : un conseiller municipal dont le mandat est terminé reste masqué.
-  - Un ancien slug d'une fiche entièrement masquée donne une 404 sur la fiche (pas de redirection vers une 404).
-- **Effets** : accueil (recherche et compteurs), annuaire `/elus`, sitemap des élus, fiche `/elus/[slug]` et embed (404 pour une fiche entièrement masquée), oEmbed, image OG, API commune (les conseillers municipaux de la commune ne sont plus listés), commissions, pages présidentielle 2027 et élections (pas de lien vers une fiche masquée), scrutins, gouvernement.
-- **Retrait** : vider `HIDDEN_PUBLIC_MANDATE_TYPES` (une ligne) quand #562 (affichage des adjoints), #570 (sitemap), #571 (recherche accueil) et #572 (annuaire à l'échelle) sont livrés. Retirer aussi l'entrée de `docs/KNOWN-ISSUES.md` et le test `tests/public-visibility-guard.test.ts` si la garde n'a plus lieu d'être.
-- **Tests e2e** (`packages/e2e/tests/garde-conseillers-municipaux.spec.ts`) : `E2E_CONSEILLER_SLUG` (fiche 404 d'un conseiller seul) ; `E2E_MAIRE_ADJOINT_SLUG` et `E2E_MAIRE_ADJOINT_COMMUNE` (fiche d'un maire adjoint : aucun mandat d'adjoint sur la fiche, l'embed, l'image OG ou l'API commune). Lancement : `yarn test:e2e`, site en dev sur :4321.
+- **Retrait** : `HIDDEN_PUBLIC_MANDATE_TYPES` est vide (`packages/shared/src/public-visibility.ts`). Les conseillers municipaux (`conseiller_municipal`, ~509 000 mandats, ~437 000 fiches) et les adjoints (`adjoint_maire`, `mandates.rank`) sont publics : annuaire, recherche, sitemap, fiche, API commune. Le merge de #562 rend donc publiques ~437 000 fiches.
+- **Reste** : les helpers gardent leur signature et valent `true` / `false` ; le nettoyage des appels est listé dans `docs/KNOWN-ISSUES.md`.
+- **Tests e2e** (`packages/e2e/tests/publication-conseillers-adjoints.spec.ts`) : `E2E_CONSEILLER_SLUG` (fiche 200 et présente au sitemap), `E2E_MAIRE_ADJOINT_SLUG` et `E2E_MAIRE_ADJOINT_COMMUNE` (fiche d'un maire adjoint : « N adjoint au maire de X », API commune avec `adjoint_maire`). Lancement : `yarn test:e2e`, site en dev sur :4321.
 
 ## Sitemap des élus (#570)
 
@@ -130,7 +122,7 @@ Cartographie des domaines couverts par Elupedia, avec les tables DB et sources a
 - **Limites assumées** :
   - Fenêtre de cache des bornes de 5 min : si la table change entre le calcul des bornes et la lecture d'une partie, cette partie peut dépasser 50 000 URLs ; elle répond alors 500 (non cachée par le CDN) jusqu'au prochain recalcul.
   - Coût à froid : environ 6,4 s pour les bornes (garde, mesure dev). Après une purge du CDN, plusieurs requêtes simultanées se partagent une seule requête de bornes par instance, mais chaque instance froide paie ce coût. À mesurer sur le déploiement de preview avant la publication des conseillers (#562).
-- **Garde** : ce ticket ne retire pas la garde ; le retrait reste conditionné à #562, #571 et #572 (section ci-dessus).
+- **Garde** : retirée en #562 (section ci-dessus).
 
 ## Recherche d'élus de l'accueil (#571)
 

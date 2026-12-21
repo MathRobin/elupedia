@@ -155,10 +155,9 @@ Restant, non migré (priorité 3, sous la limite, ~30 à 40 Mo estimés à 527 0
 
 Retirer cette entrée quand la liste restante est vide ou explicitement acceptée.
 
-## Garde temporaire des conseillers municipaux (#573)
+## Nettoyage de la garde retirée (#562)
 
-- Les mandats `conseiller_municipal` et `adjoint_maire` (#561, ~116 000 mandats d'adjoint créés sur dev le 20/12/2026) sont exclus de toutes les surfaces publiques par `HIDDEN_PUBLIC_MANDATE_TYPES` (`packages/shared/src/public-visibility.ts`). Condition de retrait : fin de #562 (affichage des adjoints), #570, #571 et #572. Retrait : vider la constante, retirer cette entrée et `tests/public-visibility-guard.test.ts`. Au même retrait : remettre l'étape rebuild-site dans `dagu-dags/ingest-conseillers-municipaux.yaml` (retirée tant que la garde masque les mandats : un déploiement déclenché par ces créations serait inutile ; le test `tests/dagu-dags.test.js` l'attend absente). Détail dans `docs/DOMAINS.md` (« Garde d'exposition des conseillers municipaux »).
-- Adjoints (#561) : une seule fonction d'adjoint par couple (fiche, commune) est écrite, la plus récente (règle de revue, `docs/DOMAINS.md`). Au relevé du 20/12/2026, 14 couples ont deux lignes d'adjoint : la seconde n'est pas écrite (dry-run 116 836 lignes, base 116 822 mandats). À valider par Mathieu : une personne peut-elle être adjointe à deux rangs dans une même commune ? Si oui, un mandat par fonction serait nécessaire (ticket à ouvrir).
+- La garde #573 n'exclut plus rien (`HIDDEN_PUBLIC_MANDATE_TYPES` vide, `packages/shared/src/public-visibility.ts`) : les helpers `publicMandateCondition`, `publicOfficialCondition` et `hiddenOfficialCondition` valent `true` / `false` et restent appelés par les pages, l'API, le sitemap et la recherche. Nettoyage à faire dans un ticket dédié : retirer les appels et `tests/public-visibility-guard.test.ts`.
 
 ## Conseillers municipaux : 11 mandats ignorés au run prod du 20/12/2026 (#566)
 
@@ -169,7 +168,7 @@ Retirer cette entrée quand la liste restante est vide ou explicitement accepté
 ## Site : listes d'élus embarquées
 
 - Mesure sur la branche dev, 2026-12-20, après le run des conseillers municipaux (#566) : l'accueil passait à 149,7 Mo, que la garde #576 ramène à 25,3 Mo sur dev. La liste embarquée de l'accueil a été retirée (#571, recherche à la demande). Le sitemap des élus est découpé en parties de 50 000 URLs (#570) : bornes en une requête fenêtrée (cache 5 min), puis lecture par pages keyset. Coût mesuré sur dev : bornes en 1,9 s avec la garde (90 344 fiches publiques, 2 parties), 0,7 s sans garde (527 876 fiches, 11 parties) ; voir docs/DOMAINS.md, « Sitemap des élus ». `/elus` (statique au build) charge toutes les lignes officiel × mandat : à vérifier après la garde, avant tout run prod (tickets M28T9/T10).
-- Recherche d'élus (#571), risques ouverts : (a) pas de limite de débit : chaque saisie différente contourne le cache CDN (clé = la requête) et coûte 2 à 3 requêtes SQL ; pistes : règle WAF Vercel ou limite par IP sur `/api/recherche-elus`, ticket de suivi à ouvrir. (b) pas de repli sans JavaScript : le champ de l'accueil n'a pas de page de résultats sans script ; à ajouter (formulaire GET vers une page dédiée) si le besoin se confirme. (c) conseiller municipal simple introuvable tant que la garde #573 est en place : test e2e prévu, `skip` tant que la garde n'est pas retirée (#562).
+- Recherche d'élus (#571), risques ouverts : (a) pas de limite de débit : chaque saisie différente contourne le cache CDN (clé = la requête) et coûte 2 à 3 requêtes SQL ; pistes : règle WAF Vercel ou limite par IP sur `/api/recherche-elus`, ticket de suivi à ouvrir. (b) pas de repli sans JavaScript : le champ de l'accueil n'a pas de page de résultats sans script ; à ajouter (formulaire GET vers une page dédiée) si le besoin se confirme. (c) conseiller municipal simple : test e2e activé par `ELUPEDIA_E2E_CM_SIMPLE` depuis le retrait de la garde (#562).
 - Recherche d'élus (#571) : une saisie de 1 ou 2 lettres ne lance pas de requête, et une saisie qui matche plus de 1 500 fiches publiques (par exemple « mar », « jean ») demande de préciser sans résultat. Au-delà de 1 500 fiches, le classement de tous les candidats ne tient pas sous 500 ms (mesures du journal #571) ; à revoir si un classement précalculé est ajouté.
 
 ## Compteurs et retours trompeurs
