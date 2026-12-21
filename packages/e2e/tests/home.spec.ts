@@ -21,10 +21,11 @@ test.describe('Page d’accueil', () => {
     await page.waitForLoadState('networkidle');
 
     const search = page.getByRole('combobox', { name: /rechercher un élu/i });
-    // La recherche ne s'active qu'à partir de 2 caractères (cf.
-    // HeroSearch.tsx) ; une paire de lettres courante suffit à faire
-    // remonter des résultats quel que soit le contenu réel de la base.
-    await search.fill('an');
+    // La recherche ne s'active qu'à partir de 3 caractères (cf.
+    // lib/search-constants.ts) et l'interroge à la demande (#571). « martin »
+    // est un nom courant : il remonte des résultats quel que soit le contenu
+    // réel de la base, sans dépasser le plafond de préfixe.
+    await search.fill('martin');
 
     const listbox = page.getByRole('listbox', {
       name: /résultats de recherche/i,
@@ -32,13 +33,8 @@ test.describe('Page d’accueil', () => {
     await expect(listbox).toBeVisible();
 
     const firstOption = listbox.getByRole('option').first();
-    const link = firstOption.getByRole('link');
-    const href = await link.getAttribute('href');
-    expect(href).toMatch(/^\/elus\//);
-
-    await link.click();
-    await expect(page).toHaveURL(
-      new RegExp(href!.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')),
-    );
+    await expect(firstOption).toBeVisible();
+    await firstOption.click();
+    await expect(page).toHaveURL(/\/elus\/[^/?#]+$/);
   });
 });

@@ -2,20 +2,18 @@
 /**
  * Page d'accueil (route /).
  *
- * Prérendue au build (pas de `prerender = false`) : les requêtes ci-dessous
- * tournent à la génération du site, pas à chaque visite. Charge la liste des
- * élus en mandat pour la recherche instantanée (HeroSearch) et les compteurs du
- * bandeau. L'encart présidentielle renvoie vers /elections/presidentielle-2027.
+ * Prérendue au build (pas de `prerender = false`) : seuls les compteurs du
+ * bandeau sont lus en base à la génération. La recherche d'élus (HeroSearch) ne
+ * charge aucune liste : elle interroge `/api/recherche-elus` à la demande (#571).
+ * L'encart présidentielle renvoie vers /elections/presidentielle-2027.
  *
  * Pièges : `data-live-counter` marque les deux compteurs issus de la base. Le
  * test de régression visuelle (packages/e2e/tests/visual.spec.ts) les retire du
  * rendu, parce qu'un chiffre plus long déplace un retour à la ligne et change
  * la hauteur de toute la page. Le garder si ce paragraphe est remanié.
  *
- * Mandats (#487) : les mandats `erroneous` (information fausse) sont exclus.
- *
- * Garde #573 (temporaire) : les mandats de type masqué (conseiller municipal)
- * sont exclus de la recherche et des compteurs (`publicMandateCondition`).
+ * Garde #573 : le compteur d'élus exclut les mandats masqués
+ * (`publicMandateCondition`).
  */
 import BaseLayout from '../layouts/BaseLayout.astro';
 import HeroSearch from '../components/HeroSearch';
@@ -24,32 +22,6 @@ import { officials, mandates, ballots, publicMandateCondition } from '@elupedia/
 import { and, eq, isNull, sql } from 'drizzle-orm';
 
 const db = getDb();
-
-// Liste complète des élus en mandat (type + groupe) : alimente la recherche
-// instantanée côté client du composant HeroSearch. Un élu cumulant plusieurs
-// mandats actifs apparaît une fois par mandat.
-const searchRows = await db
-  .select({
-    slug: officials.slug,
-    firstName: officials.firstName,
-    lastName: officials.lastName,
-    mandateType: mandates.type,
-    politicalGroup: mandates.politicalGroup,
-  })
-  .from(officials)
-  .innerJoin(mandates, eq(mandates.officialId, officials.id))
-  .where(
-    and(isNull(mandates.endDate), eq(mandates.erroneous, false), publicMandateCondition()),
-  )
-  .orderBy(officials.lastName);
-
-const searchList = searchRows.map((r) => ({
-  slug: r.slug!,
-  firstName: r.firstName,
-  lastName: r.lastName,
-  mandateType: r.mandateType,
-  politicalGroup: r.politicalGroup,
-}));
 
 // Compteurs affichés dans le bandeau d'accueil.
 const [activeOfficialsCountRow] = await db
@@ -100,7 +72,7 @@ const presidentialIsUpcoming = new Date(PRESIDENTIAL_DATE).getTime() > Date.now(
       </p>
 
       <div class="mt-8">
-        <HeroSearch client:load officials={searchList} />
+        <HeroSearch client:load />
       </div>
 
       <div class="mt-8 flex flex-wrap items-center justify-center gap-4">

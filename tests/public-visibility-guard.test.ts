@@ -83,9 +83,9 @@ const READS_WITHOUT_OWN_GUARD: Record<
       'from(officials) jointe à mandates, filtrée par publicMandateCondition.',
   },
   'pages/index.astro': {
-    count: 2,
+    count: 1,
     reason:
-      'from(officials) des deux requêtes (recherche, compteur), jointes à mandates filtrées.',
+      'from(officials) du compteur d’élus, jointe à mandates filtrée par publicMandateCondition. La recherche passe par /api/recherche-elus (#571).',
   },
   'pages/elus/[slug]/index.astro': {
     count: 3,
@@ -173,6 +173,7 @@ describe("garde d'exposition des conseillers municipaux (#573)", () => {
       'pages/elus/[slug]/index.astro',
       'pages/elus/[slug]/embed.astro',
       'lib/sitemap-elus.ts',
+      'lib/search-elus.ts',
       'pages/api/oembed.ts',
       'pages/api/og/official/[slug].png.ts',
       'pages/api/commune/[code].ts',
