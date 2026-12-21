@@ -58,6 +58,7 @@ import {
   checkInformationFausseTarget,
   isIsoDate,
   filterMissionRows,
+  missionStartYears,
   guard,
   isUuid,
   paginateRows,
@@ -364,24 +365,42 @@ export interface MissionQuery {
   search: string;
   page: number;
   pageSize: number;
+  /** Année de début (AAAA), vide pour toutes (#590). */
+  year?: string | null;
+  /** Seulement les mandats sans lien vers le décret (#590). */
+  withoutLink?: boolean;
 }
+
+/** Une page des mandats « en mission » et les années de début proposées (#590). */
+export type MissionPage = Page<MissionRow> & { startYears: string[] };
 
 /** Une page des mandats « en mission », filtrée côté serveur. */
 export async function listMissionRows(
   query: MissionQuery,
-): Promise<Result<Page<MissionRow>>> {
+): Promise<Result<MissionPage>> {
   return guard(() => readMissionRows(query));
 }
 
-async function readMissionRows(query: MissionQuery): Promise<Page<MissionRow>> {
+async function readMissionRows(query: MissionQuery): Promise<MissionPage> {
   await requireAdmin();
   const size = query.pageSize === 50 ? 50 : 25;
   const rows = await loadMissionRows();
-  const filtered = filterMissionRows(rows, {
+  // Les années proposées viennent des lignes de la décision et de la recherche,
+  // sans l'année elle-même ni « Sans lien » : la liste ne se vide pas en changeant de filtre.
+  const listed = filterMissionRows(rows, {
     decision: query.decision,
     search: query.search,
   });
-  return paginateRows(filtered, query.page, size);
+  const filtered = filterMissionRows(listed, {
+    decision: 'toutes',
+    search: '',
+    year: query.year ?? null,
+    withoutLink: query.withoutLink ?? false,
+  });
+  return {
+    ...paginateRows(filtered, query.page, size),
+    startYears: missionStartYears(listed),
+  };
 }
 
 export interface MissionDecisionInput {

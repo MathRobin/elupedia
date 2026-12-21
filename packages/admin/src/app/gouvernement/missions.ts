@@ -18,6 +18,13 @@
  * pagination (`filterMissionRows`, `paginateRows`) et action groupée
  * (`runInformationFausseBatch`) sont aussi ici.
  *
+ * Filtres « année de début » et « Sans lien » (#590) : `filterMissionRows`
+ * accepte `year` (AAAA, année de `startDate`) et `withoutLink` (`sourceUrl`
+ * vide, décidé ou non). `missionStartYears` donne les années proposées dans
+ * la liste. `googleMissionSearchUrl` construit le lien « Recherche Google » de
+ * chaque ligne : une URL google.com ouverte au clic seulement, sans appel
+ * serveur ni écriture.
+ *
  * Pièges :
  * - `mandat` peut être un objet seul (un seul mandat dans la fiche AN) au lieu
  *   d'un tableau : `normalizeMandats` les traite pareil.
@@ -290,11 +297,15 @@ export interface MissionRow {
   mandateId: string;
   officialId: string;
   name: string;
+  /** Nom de famille tel qu'en base (requête Google, #590). */
+  lastName: string;
   slug: string | null;
   mandateType: string;
   district: string | null;
   startDate: string;
   endDate: string | null;
+  /** Lien vers le décret : `decision.sourceUrl` si décidé, sinon null (#590). */
+  sourceUrl: string | null;
   dataset: { name: string; fetchedAt: string } | null;
   decision: {
     decision: MissionDecision;
@@ -338,11 +349,13 @@ export function buildMissionRows(
       mandateId: c.mandateId,
       officialId: c.officialId,
       name: `${c.firstName} ${c.lastName}`,
+      lastName: c.lastName,
       slug: c.slug,
       mandateType: c.mandateType,
       district: c.district,
       startDate: c.startDate,
       endDate: c.endDate,
+      sourceUrl: correction?.sourceUrl ?? null,
       dataset: correction
         ? {
             name: correction.datasetName,
@@ -375,10 +388,19 @@ function normalizeText(value: string): string {
     .trim();
 }
 
-/** Filtre par décision (ou à traiter) et recherche par nom (casse et accents ignorés). */
+/**
+ * Filtre par décision (ou à traiter), recherche par nom (casse et accents
+ * ignorés), année de début (`year`, AAAA) et « Sans lien » (`withoutLink` :
+ * `sourceUrl` vide, décidé ou non). Tous les critères se combinent.
+ */
 export function filterMissionRows(
   rows: MissionRow[],
-  filter: { decision: MissionFilter; search: string },
+  filter: {
+    decision: MissionFilter;
+    search: string;
+    year?: string | null;
+    withoutLink?: boolean;
+  },
 ): MissionRow[] {
   const needle = normalizeText(filter.search);
   return rows.filter((r) => {
@@ -390,8 +412,43 @@ export function filterMissionRows(
     ) {
       return false;
     }
+    if (filter.year && r.startDate.slice(0, 4) !== filter.year) return false;
+    if (filter.withoutLink && (r.sourceUrl ?? '').trim() !== '') return false;
     return needle === '' || normalizeText(r.name).includes(needle);
   });
+}
+
+/** Années de début des lignes (AAAA), sans doublon, la plus récente d'abord (#590). */
+export function missionStartYears(rows: MissionRow[]): string[] {
+  const years = new Set(rows.map((r) => r.startDate.slice(0, 4)));
+  return [...years].sort((a, b) => (a < b ? 1 : a > b ? -1 : 0));
+}
+
+/** Expression de recherche des décrets de mission (schéma #590, guillemets compris). */
+export const MISSION_SEARCH_PHRASE = '"chargé d\'une mission temporaire"';
+
+/** Domaine Legifrance ciblé par la recherche Google (#590). */
+export const MISSION_SEARCH_SITE = 'site:https://www.legifrance.gouv.fr/jorf';
+
+/**
+ * Requête Google d'un mandat en mission : `site:… "chargé d'une mission
+ * temporaire" <année de début> <nom de famille>`. Le nom est repris tel qu'en
+ * base (seuls les espaces en bordure sont retirés) ; l'encodage est fait ici.
+ */
+export function missionSearchQuery(input: {
+  lastName: string;
+  startDate: string;
+}): string {
+  const year = input.startDate.slice(0, 4);
+  return `${MISSION_SEARCH_SITE} ${MISSION_SEARCH_PHRASE} ${year} ${input.lastName.trim()}`;
+}
+
+/** URL Google (`https://www.google.com/search?q=…`) de la requête d'un mandat (#590). */
+export function googleMissionSearchUrl(input: {
+  lastName: string;
+  startDate: string;
+}): string {
+  return `https://www.google.com/search?q=${encodeURIComponent(missionSearchQuery(input))}`;
 }
 
 export interface Page<T> {

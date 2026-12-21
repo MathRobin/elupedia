@@ -22,6 +22,9 @@ import {
   filterMissionRows,
   isIsoDate,
   isMissionMandate,
+  googleMissionSearchUrl,
+  missionSearchQuery,
+  missionStartYears,
   paginateRows,
   runInformationFausseBatch,
   validateMissionInput,
@@ -304,16 +307,19 @@ function row(
   mandateId: string,
   name: string,
   decision: MissionRow['decision'] = null,
+  startDate = '2024-01-15',
 ): MissionRow {
   return {
     mandateId,
     officialId: `off-${mandateId}`,
     name,
+    lastName: name.split(' ').pop() ?? name,
     slug: null,
     mandateType: 'ministre',
     district: null,
-    startDate: '2024-01-15',
+    startDate,
     endDate: null,
+    sourceUrl: decision?.sourceUrl ?? null,
     dataset: null,
     decision,
   };
@@ -676,5 +682,148 @@ describe('erreurs de la modale d’édition, par champ (#546)', () => {
     expect(
       checkMissionEditFields({ missionSubject: 'la laïcité', sourceUrl: '' }),
     ).toEqual({ subject: null, url: null });
+  });
+});
+
+describe('filtres année de début et sans lien (#590)', () => {
+  const linked = row(
+    '1',
+    'Élise Dupont',
+    {
+      decision: 'fin_sourcee',
+      endDate: '2025-01-01',
+      sourceUrl: 'https://exemple.test/decret',
+      missionSubject: null,
+      note: null,
+      decidedBy: 'a@b.test',
+      decidedAt: '2026-12-10T10:00:00.000Z',
+    },
+    '2019-07-01',
+  );
+  const undecided2024 = row('2', 'Marc Martin', null, '2024-01-15');
+  const undecided2019 = row('3', 'Jean Élu', null, '2019-03-02');
+  const decidedNoLink = row(
+    '4',
+    'Ana Lys',
+    {
+      decision: 'information_fausse',
+      endDate: null,
+      sourceUrl: null,
+      missionSubject: null,
+      note: null,
+      decidedBy: 'a@b.test',
+      decidedAt: '2026-12-10T10:00:00.000Z',
+    },
+    '2019-11-20',
+  );
+  const rows = [linked, undecided2024, undecided2019, decidedNoLink];
+
+  function ids(filter: Partial<Parameters<typeof filterMissionRows>[1]>) {
+    return filterMissionRows(rows, {
+      decision: 'toutes',
+      search: '',
+      ...filter,
+    }).map((r) => r.mandateId);
+  }
+
+  it('filtre sur l’année de début (AAAA) seulement', () => {
+    expect(ids({ year: '2019' })).toEqual(['1', '3', '4']);
+    expect(ids({ year: '2024' })).toEqual(['2']);
+    expect(ids({ year: '2030' })).toEqual([]);
+  });
+
+  it('« Sans lien » garde les mandats sans sourceUrl, décidés ou non', () => {
+    expect(ids({ withoutLink: true })).toEqual(['2', '3', '4']);
+    expect(ids({ withoutLink: false })).toEqual(['1', '2', '3', '4']);
+  });
+
+  it('une URL faite d’espaces compte comme pas de lien', () => {
+    const blank = { ...linked, sourceUrl: '   ' };
+    expect(
+      filterMissionRows([blank], {
+        decision: 'toutes',
+        search: '',
+        withoutLink: true,
+      }),
+    ).toHaveLength(1);
+  });
+
+  it('se combine avec la décision, la recherche et l’année', () => {
+    expect(
+      ids({ decision: 'a_traiter', year: '2019', withoutLink: true }),
+    ).toEqual(['3']);
+    expect(ids({ search: 'élise', year: '2019' })).toEqual(['1']);
+    expect(ids({ decision: 'information_fausse', withoutLink: true })).toEqual([
+      '4',
+    ]);
+    expect(ids({ search: 'martin', year: '2019' })).toEqual([]);
+  });
+
+  it('missionStartYears donne les années distinctes, la plus récente d’abord', () => {
+    expect(missionStartYears(rows)).toEqual(['2024', '2019']);
+    expect(missionStartYears([])).toEqual([]);
+  });
+});
+
+describe('lignes : nom de famille et lien du décret (#590)', () => {
+  it('buildMissionRows porte le nom de famille et le lien de la décision', () => {
+    const rows = buildMissionRows(
+      [candidate({ mandateId: 'm1' }), candidate({ mandateId: 'm2' })],
+      [
+        correction({
+          mandateId: 'm2',
+          decision: 'fin_sourcee',
+          endDate: '2025-01-01',
+          sourceUrl: 'https://exemple.test/decret',
+        }),
+      ],
+    );
+    const byId = Object.fromEntries(rows.map((r) => [r.mandateId, r]));
+    expect(byId.m1.lastName).toBe('Exemple');
+    expect(byId.m1.sourceUrl).toBeNull();
+    expect(byId.m2.sourceUrl).toBe('https://exemple.test/decret');
+  });
+});
+
+describe('recherche Google d’un mandat en mission (#590)', () => {
+  it('reprend le schéma exact, année de début et nom de famille', () => {
+    expect(
+      missionSearchQuery({ lastName: 'Dupont', startDate: '2019-07-01' }),
+    ).toBe(
+      'site:https://www.legifrance.gouv.fr/jorf "chargé d\'une mission temporaire" 2019 Dupont',
+    );
+  });
+
+  it('encode la requête dans l’URL Google, sans perte', () => {
+    const lastName = "Le Maire-Dupré d'Ormesson";
+    const url = googleMissionSearchUrl({
+      lastName,
+      startDate: '2024-01-15',
+    });
+    expect(url.startsWith('https://www.google.com/search?q=')).toBe(true);
+    expect(new URL(url).searchParams.get('q')).toBe(
+      missionSearchQuery({ lastName, startDate: '2024-01-15' }),
+    );
+    expect(url).not.toContain(' ');
+    expect(url).not.toContain('"');
+  });
+
+  it('garde accents, apostrophes et guillemets du nom dans la requête', () => {
+    const q = missionSearchQuery({
+      lastName: 'Gémé "junior" O\'Brien',
+      startDate: '2020-02-02',
+    });
+    expect(q.endsWith(' 2020 Gémé "junior" O\'Brien')).toBe(true);
+    const url = googleMissionSearchUrl({
+      lastName: 'Gémé "junior" O\'Brien',
+      startDate: '2020-02-02',
+    });
+    expect(new URL(url).searchParams.get('q')).toBe(q);
+  });
+
+  it('retire seulement les espaces en bordure du nom', () => {
+    expect(
+      missionSearchQuery({ lastName: '  Martin ', startDate: '2024-01-15' }),
+    ).toMatch(/ 2024 Martin$/);
   });
 });
