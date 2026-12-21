@@ -196,9 +196,10 @@ Inventaire des sources de données utilisées par Elupedia et de leurs condition
   - Attribution obligatoire : mentionner la source (Répertoire national des élus, data.gouv.fr)
   - Pas de restriction sur l'usage commercial
 - **URL** : https://www.data.gouv.fr (jeu « Répertoire national des élus »)
-- **Volumétrie** : environ 510 000 conseillers municipaux (fichier d'environ 62 Mo, tous conseillers) et environ 117 000 fonctions d'adjoint au maire (lignes de même fichier, libellé de fonction)
+- **Volumétrie** : environ 510 000 conseillers municipaux (fichier d'environ 62 Mo, tous conseillers) et 116 822 mandats d'adjoint au maire, créés en prod le 20/12/2026 (lignes de même fichier, libellé de fonction)
 - **Fréquence** : fichiers actualisés trimestriellement par la source ; ingestion trimestrielle (`dagu-dags/ingest-conseillers-municipaux.yaml`, 15 janvier, avril, juillet, octobre)
 - **Usage sur le site** : publication des fiches conseillers municipaux et adjoints au maire (#562, garde d'exposition retirée), mandats `conseiller_municipal` et `adjoint_maire` (rang lu dans le libellé, `mandates.rank`)
+- **Minimisation (décision de Mathieu, #563)** : la fiche n'affiche que l'année de naissance (« Né en 1968 »). La date complète de naissance n'est jamais publiée. L'année de décès n'apparaît que dans le JSON-LD.
 - **Statut** : active (conseillers municipaux depuis #566, publication depuis #562)
 
 ### data.gouv.fr (résultats électoraux)
