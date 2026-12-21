@@ -164,7 +164,7 @@ Retirer cette entrée quand la liste restante est vide ou explicitement accepté
 ## Site : listes d'élus embarquées
 
 - Mesure sur la branche dev, 2026-12-20, après le run des conseillers municipaux (#566) : l'accueil passait à 149,7 Mo, que la garde #573 (PR #576) ramène à 25,3 Mo sur dev. La liste embarquée de l'accueil a été retirée (#571, recherche à la demande). Le sitemap des élus est découpé en parties de 50 000 URLs (#570) : bornes en une requête fenêtrée (cache 5 min), puis lecture par pages keyset. Coût mesuré sur dev : bornes en 1,9 s avec la garde (90 344 fiches publiques, 2 parties), 0,7 s sans garde (527 876 fiches, 11 parties) ; voir docs/DOMAINS.md, « Sitemap des élus ». `/elus` est rendu côté serveur depuis #572 (curseur, 30 élus par page), et non plus chargé en statique.
-- Recherche d'élus (#571), risques ouverts : (a) pas de limite de débit : chaque saisie différente contourne le cache CDN (clé = la requête) et coûte 2 à 3 requêtes SQL ; pistes : règle WAF Vercel ou limite par IP sur `/api/recherche-elus`, suivi dans le ticket #583. (b) pas de repli sans JavaScript : le champ de l'accueil n'a pas de page de résultats sans script ; à ajouter (formulaire GET vers une page dédiée) si le besoin se confirme. (c) conseiller municipal simple : test e2e activé par `ELUPEDIA_E2E_CM_SIMPLE` depuis le retrait de la garde (#584).
+- Recherche d'élus (#571), risques ouverts : (a) pas de limite de débit : chaque saisie différente contourne le cache CDN (clé = la requête) et coûte 2 à 3 requêtes SQL ; pistes : règle WAF Vercel ou limite par IP sur `/api/recherche-elus`, suivi dans le ticket #583. (b) pas de repli sans JavaScript : le champ de l'accueil n'a pas de page de résultats sans script ; à ajouter (formulaire GET vers une page dédiée) si le besoin se confirme. (c) conseiller municipal simple : test e2e activé par `ELUPEDIA_E2E_CM_SIMPLE` depuis le retrait de la garde (#562, PR #584).
 - Recherche d'élus (#571) : une saisie de 1 ou 2 lettres ne lance pas de requête, et une saisie qui matche plus de 1 500 fiches publiques (par exemple « mar », « jean ») demande de préciser sans résultat. Au-delà de 1 500 fiches, le classement de tous les candidats ne tient pas sous 500 ms (mesures du journal #571) ; à revoir si un classement précalculé est ajouté.
 
 ## Compteurs et retours trompeurs
@@ -337,7 +337,7 @@ test.
 
 ## Annuaire `/elus` à l'échelle (#572)
 
-Mesures historiques sur la branche Neon de dev, avant le retrait de la garde #573 (#584) : 527 876 élus, 778 785 mandats, client côté serveur, p50 / p95, 10 appels par scénario, garde active (72 174 élus avec un mandat en cours visible) :
+Mesures historiques sur la branche Neon de dev, avant le retrait de la garde #573 (#562, PR #584) : 527 876 élus, 778 785 mandats, client côté serveur, p50 / p95, 10 appels par scénario, garde active (72 174 élus avec un mandat en cours visible) :
 
 - Filtre par défaut : 310 / 410 ms ; recherche par nom (« martin », 1 400 élus) : 640 / 950 ms ; tri par département : 350 / 410 ms ; `type=maire` : 310 / 360 ms ; pagination (10 pages suivantes) : 210 à 310 ms par page.
 - Premier calcul des compteurs et listes (cache d'une heure, par instance) : environ 0,6 s ; le total des élus filtrés et les compteurs sont agrégés à part.
@@ -349,8 +349,15 @@ Mesures historiques sur la branche Neon de dev, avant le retrait de la garde #57
 - La recherche de l'annuaire utilise la normalisation de la recherche d'accueil (#571, `normalizedNameSql`). Une sous-chaîne ne profite pas des index préfixe : la recherche par nom reste un parcours des élus retenus. Saisie de moins de 3 caractères : filtre ignoré (serveur et interface).
 - Le tri par département prend le plus petit département des mandats visibles, pas le premier mandat par priorité de type.
 - Aucun index sur `officials(last_name, first_name, id)` : le tri par nom trie les élus retenus à chaque page (environ 130 ms sans garde, mesuré par EXPLAIN). Un index serait une migration : à signaler avant ajout.
-- Depuis le retrait de la garde (#584), les totaux sont ceux de la base entière (environ 530 000 élus) et non plus environ 72 000. Mesure sans garde (EXPLAIN sur dev, avant #584) : compte des élus avec un mandat en cours, environ 270 ms ; page par nom, environ 130 ms. La recherche et le tri par département n'ont pas été mesurés sans garde.
+- Depuis le retrait de la garde (#562, PR #584), les totaux sont ceux de la base entière (environ 530 000 élus) et non plus environ 72 000. Mesure sans garde (EXPLAIN sur dev, avant le retrait par #562 (PR #584)) : compte des élus avec un mandat en cours, environ 270 ms ; page par nom, environ 130 ms. La recherche et le tri par département n'ont pas été mesurés sans garde.
 - Tests de pagination contre la base : `packages/site/src/lib/annuaire-elus.db.test.ts`, sautés sans `ANNUAIRE_TEST_DATABASE_URL` (branche de dev uniquement, lecture seule).
+
+## Base légale et mentions : cohérence à traiter
+
+- `docs/DATA-LICENSES.md` (RNE) cite l'article 6.1.e RGPD (mission d'intérêt public) pour le RNE.
+- `packages/site/src/pages/donnees-personnelles.astro` invoque l'article 6.1.f (intérêt légitime) pour les fiches et l'année de naissance, et l'article 6.1.e pour d'autres traitements. Cette page ne mentionne pas les conseillers municipaux.
+- Le droit d'opposition et la procédure de retrait ne sont pas traités (`docs/DATA-LICENSES.md`, section données personnelles).
+- Décision de Mathieu en attente sur la base légale à retenir. Ticket de suite à créer. Ni la page ni la base légale ne sont modifiées par ce ticket.
 
 ## Publication des conseillers municipaux et adjoints (#584, 21/12/2026)
 
