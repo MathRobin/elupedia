@@ -114,14 +114,22 @@ function isPointEvent(event: TimelineEvent): boolean {
 }
 
 /**
- * `commission_des_lois` → « Commission des lois ». Une chaîne sans underscore
- * (libellé déjà humain, ex. « 1er adjoint au maire de Lussan ») est rendue
- * telle quelle : sinon les noms propres et départements seraient mis en minuscules.
+ * Libellé lisible d'une valeur de la chronologie.
+ * - Identifiant snake_case (`commission_des_lois`) → « Commission des lois ».
+ * - Tout en minuscules ou tout en majuscules (`lussan`, `LUSSAN`) → « Lussan ».
+ * - Casse mixte (`Mer, pêche…`, `MoDem`, `Saint-Étienne`, `Jérôme LOUBET`) : rendu
+ *   tel quel, sinon noms propres et sigles seraient abîmés (dev : districts,
+ *   noms de commissions et groupes sont en casse mixte dans la base).
  */
 export function humanize(s: string): string {
-  if (!s.includes('_')) return s;
-  const spaced = s.replace(/_/g, ' ').trim();
-  return spaced.charAt(0).toUpperCase() + spaced.slice(1).toLowerCase();
+  const lower = (x: string) =>
+    x.charAt(0).toUpperCase() + x.slice(1).toLowerCase();
+  if (s.includes('_')) return lower(s.replace(/_/g, ' ').trim());
+  const letters = s.replace(/[^\p{L}]/gu, '');
+  const allUpper = letters.length > 0 && letters === letters.toUpperCase();
+  const allLower = letters.length > 0 && letters === letters.toLowerCase();
+  if (allUpper || allLower) return lower(s.trim());
+  return s;
 }
 
 function formatDate(isoDate: string): string {
