@@ -165,3 +165,20 @@ describe('curseur de pagination', () => {
     expect(decodeCursor(bad)).toBeNull();
   });
 });
+
+describe('filtre adjoint au maire (#562)', () => {
+  it('lit adjoint_maire dans ?type= et le réécrit', () => {
+    const filters = {
+      ...DEFAULT_FILTERS,
+      ...parseAnnuaireParams(new URLSearchParams('type=adjoint_maire')),
+    };
+    expect(filters.adjointMaire).toBe(true);
+    expect(filters.depute).toBe(false);
+    expect(filtersToParams(filters).get('type')).toBe('adjoint_maire');
+  });
+
+  it('décochée : adjoint_maire est exclu, mais aucun autre type', () => {
+    const filters = { ...DEFAULT_FILTERS, adjointMaire: false };
+    expect(excludedMandateTypes(filters)).toEqual(['adjoint_maire']);
+  });
+});

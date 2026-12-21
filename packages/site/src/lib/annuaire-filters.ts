@@ -45,6 +45,8 @@ export type Filters = {
   conseillerFrancaisEtranger: boolean;
   membreAfe: boolean;
   conseillerCommunautaire: boolean;
+  /** Adjoints au maire (`adjoint_maire`, #562). */
+  adjointMaire: boolean;
   /** Ministre, secrétaire d'État et premier ministre (`GOVERNMENT_TYPES`). */
   gouvernement: boolean;
   /** Ne montrer que les mandats en cours. */
@@ -70,6 +72,7 @@ export const DEFAULT_FILTERS: Filters = {
   conseillerFrancaisEtranger: true,
   membreAfe: true,
   conseillerCommunautaire: true,
+  adjointMaire: true,
   gouvernement: true,
   mandatActif: true,
   photoFilter: '',
@@ -90,6 +93,7 @@ export type MandateTypeFilterKey =
   | 'conseillerFrancaisEtranger'
   | 'membreAfe'
   | 'conseillerCommunautaire'
+  | 'adjointMaire'
   | 'gouvernement';
 
 /**
@@ -108,6 +112,7 @@ export const TYPE_FILTER_KEY: Record<string, MandateTypeFilterKey> = {
   conseiller_francais_etranger: 'conseillerFrancaisEtranger',
   membre_afe: 'membreAfe',
   conseiller_communautaire: 'conseillerCommunautaire',
+  adjoint_maire: 'adjointMaire',
   ministre: 'gouvernement',
   secretaire_etat: 'gouvernement',
   premier_ministre: 'gouvernement',
@@ -126,6 +131,7 @@ const TYPES_BY_FILTER_KEY: Record<MandateTypeFilterKey, string[]> = {
   conseillerFrancaisEtranger: [],
   membreAfe: [],
   conseillerCommunautaire: [],
+  adjointMaire: [],
   gouvernement: [],
 };
 for (const [type, key] of Object.entries(TYPE_FILTER_KEY)) {
@@ -170,6 +176,7 @@ export function parseAnnuaireParams(params: URLSearchParams): Partial<Filters> {
     );
     filters.membreAfe = types.has('membre_afe');
     filters.conseillerCommunautaire = types.has('conseiller_communautaire');
+    filters.adjointMaire = types.has('adjoint_maire');
     filters.gouvernement = GOVERNMENT_TYPES.some((t) => types.has(t));
   }
   if (params.has('actif')) filters.mandatActif = params.get('actif') !== '0';
@@ -200,6 +207,7 @@ export function filtersToParams(filters: Filters): URLSearchParams {
     filters.conseillerFrancaisEtranger && 'conseiller_francais_etranger',
     filters.membreAfe && 'membre_afe',
     filters.conseillerCommunautaire && 'conseiller_communautaire',
+    filters.adjointMaire && 'adjoint_maire',
     ...(filters.gouvernement ? GOVERNMENT_TYPES : []),
   ].filter(Boolean) as string[];
   if (activeTypes.length > 0 && isAnyMandateTypeUnchecked(filters)) {

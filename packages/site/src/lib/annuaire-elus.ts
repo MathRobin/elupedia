@@ -388,6 +388,7 @@ const FILTER_KEYS: MandateTypeFilterKey[] = [
   'conseillerFrancaisEtranger',
   'membreAfe',
   'conseillerCommunautaire',
+  'adjointMaire',
   'gouvernement',
 ];
 
