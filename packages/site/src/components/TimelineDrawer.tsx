@@ -113,8 +113,13 @@ function isPointEvent(event: TimelineEvent): boolean {
   );
 }
 
-/** `commission_des_lois` → « Commission des lois ». */
-function humanize(s: string): string {
+/**
+ * `commission_des_lois` → « Commission des lois ». Une chaîne sans underscore
+ * (libellé déjà humain, ex. « 1er adjoint au maire de Lussan ») est rendue
+ * telle quelle : sinon les noms propres et départements seraient mis en minuscules.
+ */
+export function humanize(s: string): string {
+  if (!s.includes('_')) return s;
   const spaced = s.replace(/_/g, ' ').trim();
   return spaced.charAt(0).toUpperCase() + spaced.slice(1).toLowerCase();
 }
