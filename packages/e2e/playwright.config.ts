@@ -21,6 +21,9 @@ export default defineConfig({
   },
   use: {
     baseURL,
+    // Pas d'extraHTTPHeaders ici : l'en-tête de bypass de la limite (#583)
+    // casserait le chargement des polices cross-origin. Il est ajouté aux seules
+    // requêtes du site par fixtures/test.ts, importé par les specs hors visual.
     trace: 'on-first-retry',
     viewport: { width: 1280, height: 900 },
   },

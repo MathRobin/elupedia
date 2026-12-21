@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect } from '../fixtures/test.js';
 
 test.describe('Page d’accueil', () => {
   test('affiche le titre et le champ de recherche', async ({ page }) => {

@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect } from '../fixtures/test.js';
 
 for (const path of ['/a-propos', '/donnees-personnelles']) {
   test(`${path} se charge avec un contenu visible`, async ({ page }) => {

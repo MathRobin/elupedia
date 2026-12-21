@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect } from '../fixtures/test.js';
 
 // Année de naissance seule sur la fiche élu (#563, #436). Fiche d'Anne-Marie
 // Nédélec (`anne-marie-nedelec-1`), dont la date de naissance est connue en

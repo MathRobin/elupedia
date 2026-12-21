@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect } from '../fixtures/test.js';
 
 // Page /gouvernement : membres du Gouvernement dont le mandat est en cours,
 // regroupés par portefeuille (une section par portefeuille, titre h2).

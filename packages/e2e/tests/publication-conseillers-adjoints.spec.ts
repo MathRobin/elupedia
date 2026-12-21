@@ -14,7 +14,7 @@
  * Lancement : `E2E_MAIRE_ADJOINT_SLUG=jerome-loubet E2E_MAIRE_ADJOINT_COMMUNE=32221 yarn test:e2e`
  * (site en dev sur :4321, base de dev uniquement).
  */
-import { test, expect, type APIRequestContext } from '@playwright/test';
+import { test, expect, type APIRequestContext } from '../fixtures/test.js';
 
 // Rang obligatoire : « 2e adjoint au maire de … », « 1re adjointe … » (#562).
 const ADJOINT_TITLE = /(1er|1re|\d+e) adjoint(e)? au maire de /i;

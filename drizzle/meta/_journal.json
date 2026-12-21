@@ -407,6 +407,13 @@
       "when": 1797804554056,
       "tag": "0057_officials_search_index",
       "breakpoints": true
+    },
+    {
+      "idx": 58,
+      "version": "7",
+      "when": 1797851934392,
+      "tag": "0058_officials_name_order_idx",
+      "breakpoints": true
     }
   ]
 }

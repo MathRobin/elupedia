@@ -1,0 +1,1 @@
+CREATE INDEX "officials_name_order_idx" ON "officials" USING btree ("last_name","first_name","id");

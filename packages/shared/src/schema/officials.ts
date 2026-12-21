@@ -13,6 +13,9 @@
  * la requête de recherche du site (lib/search-elus.ts), sinon l'index n'est pas
  * utilisé. Migration 0057.
  *
+ * Index `officials_name_order_idx` (#583) : tri par nom de l'annuaire /elus,
+ * qui sert aussi au curseur keyset. Migration 0058.
+ *
  * `slug` est le permalink public (`/elus/{slug}`), généré à l'insertion par
  * `slugifyText`, suffixé `-1`, `-2`... pour les homonymes : ne jamais le
  * recalculer sur une fiche existante.
@@ -76,6 +79,14 @@ export const officials = pgTable(
     ),
     index('officials_search_first_last_idx').on(
       sql`${officialSearchKeySql(table.firstName, table.lastName, false)} text_pattern_ops`,
+    ),
+    // Tri par défaut de l'annuaire /elus (#583) : `ORDER BY last_name, first_name, id`
+    // et curseur keyset sur le même triplet (lib/annuaire-elus.ts). Colonnes
+    // brutes, sans normalisation : le tri SQL ne normalise pas. Migration 0058.
+    index('officials_name_order_idx').on(
+      table.lastName,
+      table.firstName,
+      table.id,
     ),
   ],
 );

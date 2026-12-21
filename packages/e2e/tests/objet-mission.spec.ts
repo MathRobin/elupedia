@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect } from '../fixtures/test.js';
 
 // Objet de la mission (#546, lot 3) : sur la fiche d'un « Chargé de mission »
 // dont la correction `mission_validee` porte un `mission_subject`, l'objet

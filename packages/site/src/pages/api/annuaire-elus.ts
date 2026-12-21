@@ -13,13 +13,39 @@
  * jamais mis en cache.
  *
  * Garde #573 retirée en #562 : conseillers municipaux et adjoints publics, sans filtre.
+ *
+ * Limite de débit (#583) : 429 avec `Retry-After` au-delà de 60 requêtes par
+ * minute et par IP (lib/rate-limit.ts), avant toute requête en base. Le 429
+ * n'est jamais mis en cache.
  */
 import type { APIRoute } from 'astro';
 import { loadAnnuairePayload } from '../../lib/annuaire-elus.js';
+import {
+  clientKey,
+  createRateLimiter,
+  isDevBypass,
+  RATE_LIMIT_PER_MINUTE,
+  RATE_LIMIT_WINDOW_MS,
+  tooManyRequestsResponse,
+} from '../../lib/rate-limit.js';
 
 export const prerender = false;
 
-export const GET: APIRoute = async ({ url }) => {
+/** Limite de débit par IP (#583) : avant toute requête en base. */
+const limiter = createRateLimiter({
+  limit: RATE_LIMIT_PER_MINUTE,
+  windowMs: RATE_LIMIT_WINDOW_MS,
+});
+
+export const GET: APIRoute = async (context) => {
+  const { request, url } = context;
+  if (!isDevBypass(request, import.meta.env.DEV)) {
+    const decision = limiter.check(
+      clientKey(request, () => context.clientAddress),
+    );
+    if (!decision.allowed)
+      return tooManyRequestsResponse(decision.retryAfterSeconds);
+  }
   try {
     const payload = await loadAnnuairePayload(url.searchParams);
     return new Response(JSON.stringify(payload), {

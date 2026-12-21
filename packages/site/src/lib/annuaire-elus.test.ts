@@ -1,12 +1,14 @@
 /**
- * Tests de lib/annuaire-elus.ts : texte SQL des filtres de mandat (sans base).
- * Vérifie que la garde #573 est retirée (#562 : aucun type masqué), les exclusions de type, le
- * filtre « mandat en cours » et la recherche insensible à la casse et aux
- * accents. La réponse réelle est testée en e2e (packages/e2e, annuaire).
+ * Tests de lib/annuaire-elus.ts : texte SQL des filtres de mandat et de la
+ * recherche par nom (sans base). Vérifie que la garde #573 est retirée (#562 :
+ * aucun type masqué), les exclusions de type, le filtre « mandat en cours », et
+ * la recherche `q` (#583) : préfixe sur le nom, insensible à la casse et aux
+ * accents, avec les expressions des index 0057. La réponse réelle est testée
+ * par le test d'oracle (annuaire-elus.db.test.ts) et e2e (packages/e2e, annuaire).
  */
 import { describe, it, expect } from 'vitest';
 import { PgDialect } from 'drizzle-orm/pg-core';
-import { mandateMatchSql } from './annuaire-elus.js';
+import { mandateMatchSql, nameSearchSql } from './annuaire-elus.js';
 import { DEFAULT_FILTERS, type Filters } from './annuaire-filters.js';
 
 const dialect = new PgDialect();
@@ -43,17 +45,51 @@ describe('mandateMatchSql', () => {
     );
   });
 
-  it('recherche sans casse ni accents des deux côtés (translate, lower)', () => {
-    const { sql: text, params } = render({
-      ...DEFAULT_FILTERS,
-      search: 'Élise',
-    });
-    expect(text).toContain('translate(replace(lower(');
-    expect(text).toContain('strpos(');
-    expect(params).toContain('elise');
+  it('ne porte plus la recherche sur le mandat (circonscription, département)', () => {
+    const { sql: text } = render({ ...DEFAULT_FILTERS, search: 'Élise' });
+    expect(text).not.toContain('strpos(');
+    expect(text).not.toContain('"district"');
+  });
+});
+
+describe('nameSearchSql (#583, recherche par préfixe du nom)', () => {
+  const renderName = (search: string) => {
+    const expr = nameSearchSql(search);
+    return expr ? dialect.sqlToQuery(expr) : undefined;
+  };
+
+  it('normalise la saisie (casse, accents) et ajoute le motif de préfixe', () => {
+    const query = renderName('Élise');
+    expect(query?.params).toContain('elise%');
   });
 
-  it('ne cherche pas quand la recherche est vide', () => {
-    expect(render(DEFAULT_FILTERS).sql).not.toContain('strpos(');
+  it('cherche dans les deux ordres « nom prénom » et « prénom nom » avec les expressions d’index', () => {
+    const query = renderName('dupont');
+    expect(query?.sql).toContain('translate(replace(lower(');
+    expect(query?.sql).toContain(' like ');
+    expect(query?.sql.match(/ like /g)?.length).toBe(2);
+  });
+
+  it.each([
+    ['Jean Dupont', 'jean dupont%'],
+    ['Le Pen', 'le pen%'],
+    ['Anne-Marie', 'anne marie%'],
+    ["D'Artagnan", 'd artagnan%'],
+    ['Élise', 'elise%'],
+    ['Cœur', 'coeur%'],
+    ['a_b', 'a\\_b%'],
+    ['ma%rt', 'ma\\%rt%'],
+  ])('normalise « %s » en motif « %s »', (input, pattern) => {
+    expect(renderName(input)?.params).toContain(pattern);
+  });
+
+  it('n’ajoute rien quand la saisie est vide ou trop courte (moins de 3 caractères)', () => {
+    expect(nameSearchSql('')).toBeUndefined();
+    expect(nameSearchSql('ab')).toBeUndefined();
+    expect(renderName(DEFAULT_FILTERS.search)).toBeUndefined();
+  });
+
+  it('échappe les caractères joker LIKE de la saisie', () => {
+    expect(renderName('ma%rt')?.params).toContain('ma\\%rt%');
   });
 });

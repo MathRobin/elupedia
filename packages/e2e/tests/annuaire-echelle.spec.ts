@@ -12,7 +12,7 @@
  * Lancement : `yarn test:e2e` (site en dev sur :4321), ou seul :
  * `yarn workspace @elupedia/e2e exec playwright test annuaire-echelle`.
  */
-import { test, expect, type Page } from '@playwright/test';
+import { test, expect, type Page } from '../fixtures/test.js';
 
 const CARD = 'a[href^="/elus/"]';
 
@@ -87,7 +87,7 @@ test.describe('Annuaire des élus à l’échelle (#572)', () => {
 
   test('la recherche par nom est reportée dans l’URL', async ({ page }) => {
     await openAnnuaire(page);
-    await page.getByPlaceholder('Nom, prénom, ville…').first().fill('dupont');
+    await page.getByPlaceholder('Nom ou prénom…').first().fill('dupont');
     // Délai large : la liste de 530 000 élus répond plus lentement sur dev.
     await expect(page).toHaveURL(/q=dupont/, { timeout: 15000 });
     await expect(page.locator(CARD).first()).toBeVisible();
@@ -153,7 +153,8 @@ test.describe('Annuaire des élus à l’échelle (#572)', () => {
   test('le tri par département fonctionne sans erreur', async ({ page }) => {
     await openAnnuaire(page);
     await page.locator('#officials-sort').selectOption('department');
-    await expect(page).toHaveURL(/tri=department/);
+    // Délai large : le tri par département agrège les mandats (plusieurs secondes sur dev).
+    await expect(page).toHaveURL(/tri=department/, { timeout: 15000 });
     await expect(page.locator(CARD).first()).toBeVisible();
   });
 
