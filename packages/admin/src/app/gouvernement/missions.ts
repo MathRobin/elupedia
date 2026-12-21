@@ -18,6 +18,13 @@
  * pagination (`filterMissionRows`, `paginateRows`) et action groupée
  * (`runInformationFausseBatch`) sont aussi ici.
  *
+ * Filtres « année de début » et « Sans lien » (#590) : `filterMissionRows`
+ * accepte `year` (AAAA, année de `startDate`) et `withoutLink` (`sourceUrl`
+ * vide, décidé ou non). `missionStartYears` donne les années proposées dans
+ * la liste. `googleMissionSearchUrl` construit le lien « Recherche Google » de
+ * chaque ligne : une URL google.com ouverte au clic seulement, sans appel
+ * serveur ni écriture.
+ *
  * Pièges :
  * - `mandat` peut être un objet seul (un seul mandat dans la fiche AN) au lieu
  *   d'un tableau : `normalizeMandats` les traite pareil.
@@ -290,11 +297,15 @@ export interface MissionRow {
   mandateId: string;
   officialId: string;
   name: string;
+  /** Nom de famille tel qu'en base (requête Google, #590). */
+  lastName: string;
   slug: string | null;
   mandateType: string;
   district: string | null;
   startDate: string;
   endDate: string | null;
+  /** Lien vers le décret : `decision.sourceUrl` si décidé, sinon null (#590). */
+  sourceUrl: string | null;
   dataset: { name: string; fetchedAt: string } | null;
   decision: {
     decision: MissionDecision;
@@ -338,11 +349,13 @@ export function buildMissionRows(
       mandateId: c.mandateId,
       officialId: c.officialId,
       name: `${c.firstName} ${c.lastName}`,
+      lastName: c.lastName,
       slug: c.slug,
       mandateType: c.mandateType,
       district: c.district,
       startDate: c.startDate,
       endDate: c.endDate,
+      sourceUrl: correction?.sourceUrl ?? null,
       dataset: correction
         ? {
             name: correction.datasetName,
@@ -375,10 +388,19 @@ function normalizeText(value: string): string {
     .trim();
 }
 
-/** Filtre par décision (ou à traiter) et recherche par nom (casse et accents ignorés). */
+/**
+ * Filtre par décision (ou à traiter), recherche par nom (casse et accents
+ * ignorés), année de début (`year`, AAAA) et « Sans lien » (`withoutLink` :
+ * `sourceUrl` vide, décidé ou non). Tous les critères se combinent.
+ */
 export function filterMissionRows(
   rows: MissionRow[],
-  filter: { decision: MissionFilter; search: string },
+  filter: {
+    decision: MissionFilter;
+    search: string;
+    year?: string | null;
+    withoutLink?: boolean;
+  },
 ): MissionRow[] {
   const needle = normalizeText(filter.search);
   return rows.filter((r) => {
@@ -390,8 +412,43 @@ export function filterMissionRows(
     ) {
       return false;
     }
+    if (filter.year && r.startDate.slice(0, 4) !== filter.year) return false;
+    if (filter.withoutLink && (r.sourceUrl ?? '').trim() !== '') return false;
     return needle === '' || normalizeText(r.name).includes(needle);
   });
+}
+
+/** Années de début des lignes (AAAA), sans doublon, la plus récente d'abord (#590). */
+export function missionStartYears(rows: MissionRow[]): string[] {
+  const years = new Set(rows.map((r) => r.startDate.slice(0, 4)));
+  return [...years].sort((a, b) => (a < b ? 1 : a > b ? -1 : 0));
+}
+
+/** Expression de recherche des décrets de mission (schéma #590, guillemets compris). */
+export const MISSION_SEARCH_PHRASE = '"chargé d\'une mission temporaire"';
+
+/** Domaine Legifrance ciblé par la recherche Google (#590). */
+export const MISSION_SEARCH_SITE = 'site:https://www.legifrance.gouv.fr/jorf';
+
+/**
+ * Requête Google d'un mandat en mission : `site:… "chargé d'une mission
+ * temporaire" <année de début> <nom de famille>`. Le nom est repris tel qu'en
+ * base (seuls les espaces en bordure sont retirés) ; l'encodage est fait ici.
+ */
+export function missionSearchQuery(input: {
+  lastName: string;
+  startDate: string;
+}): string {
+  const year = input.startDate.slice(0, 4);
+  return `${MISSION_SEARCH_SITE} ${MISSION_SEARCH_PHRASE} ${year} ${input.lastName.trim()}`;
+}
+
+/** URL Google (`https://www.google.com/search?q=…`) de la requête d'un mandat (#590). */
+export function googleMissionSearchUrl(input: {
+  lastName: string;
+  startDate: string;
+}): string {
+  return `https://www.google.com/search?q=${encodeURIComponent(missionSearchQuery(input))}`;
 }
 
 export interface Page<T> {
@@ -518,4 +575,71 @@ export async function runInformationFausseBatch(
     }
   }
   return { total: ids.length, succeeded, failures };
+}
+
+/** Une page des mandats « en mission » et les années de début proposées (#590). */
+export type MissionPage = Page<MissionRow> & { startYears: string[] };
+
+/** Paramètres de la liste « en mission » (#590), tels que reçus du client. */
+export interface MissionListQuery {
+  decision: MissionFilter;
+  search: string;
+  page: number;
+  pageSize: number;
+  year?: string | null;
+  withoutLink?: boolean;
+}
+
+const YEAR = /^\d{4}$/;
+
+/**
+ * Contrôle des paramètres « année de début » et « Sans lien » (#590) côté
+ * serveur : AAAA entre 1900 et 2100 (vide = toutes), booléen. Renvoie le
+ * message à montrer, ou null.
+ */
+export function checkMissionListQuery(query: {
+  year?: unknown;
+  withoutLink?: unknown;
+}): string | null {
+  const { year, withoutLink } = query;
+  if (year !== undefined && year !== null && year !== '') {
+    if (typeof year !== 'string' || !YEAR.test(year)) {
+      return 'année de début invalide : format AAAA attendu';
+    }
+    const n = Number(year);
+    if (n < 1900 || n > 2100) {
+      return 'année de début hors de la plage 1900 à 2100';
+    }
+  }
+  if (withoutLink !== undefined && typeof withoutLink !== 'boolean') {
+    return 'filtre « Sans lien » invalide : booléen attendu';
+  }
+  return null;
+}
+
+/**
+ * Composition de la liste « en mission » (#590) : `listed` = lignes de la
+ * décision et de la recherche (sert aux années proposées, sans l'année ni
+ * « Sans lien » pour ne pas vider la liste en changeant de filtre), `filtered`
+ * = `listed` filtré par année et « Sans lien », puis une page.
+ */
+export function composeMissionList(
+  rows: MissionRow[],
+  query: MissionListQuery,
+): MissionPage {
+  const size = query.pageSize === 50 ? 50 : 25;
+  const listed = filterMissionRows(rows, {
+    decision: query.decision,
+    search: query.search,
+  });
+  const filtered = filterMissionRows(listed, {
+    decision: 'toutes',
+    search: '',
+    year: query.year ?? null,
+    withoutLink: query.withoutLink ?? false,
+  });
+  return {
+    ...paginateRows(filtered, query.page, size),
+    startYears: missionStartYears(listed),
+  };
 }

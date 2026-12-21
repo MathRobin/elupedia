@@ -32,6 +32,13 @@
  * (`mandate_corrections`, email de l'admin) que l'action groupée. Note
  * facultative ; lien source http(s) obligatoire, sans exception (#513). Revalide /gouvernement et la
  * fiche admin de l'élu.
+ *
+ * `listMissionRows` (#590) : filtres « année de début » (AAAA, 1900 à 2100) et
+ * « Sans lien » (booléen), contrôlés par `checkMissionListQuery` (refus
+ * explicite, message métier). La composition (listed / filtered / pagination /
+ * `startYears`) est dans `composeMissionList` (missions.ts, testée). Retour :
+ * `MissionPage`, c'est-à-dire la page plus `startYears`, les années proposées.
+ * Aucune donnée n'est envoyée à un tiers depuis cette action.
  */
 import { and, asc, eq, inArray, isNull, or, sql } from 'drizzle-orm';
 import {
@@ -57,10 +64,11 @@ import {
   checkInformationFausseSource,
   checkInformationFausseTarget,
   isIsoDate,
-  filterMissionRows,
+  checkMissionListQuery,
+  composeMissionList,
+  type MissionPage,
   guard,
   isUuid,
-  paginateRows,
   runInformationFausseBatch,
   userMessage,
   validateMissionInput,
@@ -70,7 +78,6 @@ import {
   type MissionDecision,
   type MissionFilter,
   type MissionRow,
-  type Page,
   type Result,
 } from './missions';
 
@@ -364,24 +371,24 @@ export interface MissionQuery {
   search: string;
   page: number;
   pageSize: number;
+  /** Année de début (AAAA), vide pour toutes (#590). */
+  year?: string | null;
+  /** Seulement les mandats sans lien vers le décret (#590). */
+  withoutLink?: boolean;
 }
 
-/** Une page des mandats « en mission », filtrée côté serveur. */
+/** Une page des mandats « en mission », filtrée côté serveur (#590 : années proposées incluses). */
 export async function listMissionRows(
   query: MissionQuery,
-): Promise<Result<Page<MissionRow>>> {
+): Promise<Result<MissionPage>> {
   return guard(() => readMissionRows(query));
 }
 
-async function readMissionRows(query: MissionQuery): Promise<Page<MissionRow>> {
+async function readMissionRows(query: MissionQuery): Promise<MissionPage> {
   await requireAdmin();
-  const size = query.pageSize === 50 ? 50 : 25;
-  const rows = await loadMissionRows();
-  const filtered = filterMissionRows(rows, {
-    decision: query.decision,
-    search: query.search,
-  });
-  return paginateRows(filtered, query.page, size);
+  const message = checkMissionListQuery(query);
+  if (message) throw new DecisionError(message);
+  return composeMissionList(await loadMissionRows(), query);
 }
 
 export interface MissionDecisionInput {

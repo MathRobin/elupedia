@@ -16,6 +16,12 @@
  *   au plus, #546) et un lien vers le décret, facultatifs. La décision déjà
  *   prise se modifie (objet et lien) sans changer le mandat : la modification
  *   est tracée dans la note (date et auteur). Affichage en texte seul.
+ *   Filtres (#590) : année de début du mandat (choix tirés des lignes
+ *   listées) et « Sans lien » (mandats sans lien vers le décret, décidés ou
+ *   non), qui se combinent avec la décision, la recherche et la pagination.
+ *   Chaque ligne a un bouton « Recherche Google » : il ouvre un nouvel onglet
+ *   sur la requête Legifrance du mandat (`googleMissionSearchUrl`), au clic
+ *   seulement ; rien n'est envoyé avant.
  *
  * Aucun état n'est porté par la couleur seule : chaque état est écrit en
  * clair (libellé de Badge, texte de décision, intitulé du bouton).
@@ -66,11 +72,12 @@ import {
   MISSION_FILTER_LABELS,
   checkInformationFausseSource,
   checkMissionEditFields,
+  googleMissionSearchUrl,
   validateMissionInput,
   type MissionDecision,
   type MissionFilter,
+  type MissionPage,
   type MissionRow,
-  type Page,
 } from './missions';
 import type { ProposalDecision } from './proposals';
 
@@ -502,9 +509,11 @@ function decisionCell(row: MissionRow) {
 function MissionsTab({ onNotice }: { onNotice: (n: Notice) => void }) {
   const [filter, setFilter] = useState<MissionFilter>('a_traiter');
   const [search, setSearch] = useState('');
+  const [year, setYear] = useState<string | null>(null);
+  const [withoutLink, setWithoutLink] = useState(false);
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(25);
-  const [data, setData] = useState<Page<MissionRow> | null>(null);
+  const [data, setData] = useState<MissionPage | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [reload, setReload] = useState(0);
   const [selected, setSelected] = useState<string[]>([]);
@@ -532,7 +541,14 @@ function MissionsTab({ onNotice }: { onNotice: (n: Notice) => void }) {
 
   useEffect(() => {
     let cancelled = false;
-    listMissionRows({ decision: filter, search, page, pageSize })
+    listMissionRows({
+      decision: filter,
+      search,
+      page,
+      pageSize,
+      year,
+      withoutLink,
+    })
       .then((r) => {
         if (cancelled) return;
         if (r.ok) {
@@ -550,7 +566,7 @@ function MissionsTab({ onNotice }: { onNotice: (n: Notice) => void }) {
     return () => {
       cancelled = true;
     };
-  }, [filter, search, page, pageSize, reload]);
+  }, [filter, search, year, withoutLink, page, pageSize, reload]);
 
   function changeFilter(next: MissionFilter) {
     setFilter(next);
@@ -560,6 +576,18 @@ function MissionsTab({ onNotice }: { onNotice: (n: Notice) => void }) {
 
   function changeSearch(next: string) {
     setSearch(next);
+    setPage(1);
+    setSelected([]);
+  }
+
+  function changeYear(next: string | null) {
+    setYear(next);
+    setPage(1);
+    setSelected([]);
+  }
+
+  function changeWithoutLink(next: boolean) {
+    setWithoutLink(next);
     setPage(1);
     setSelected([]);
   }
@@ -725,6 +753,12 @@ function MissionsTab({ onNotice }: { onNotice: (n: Notice) => void }) {
 
   const rows = data?.rows ?? [];
   const undecidedRows = rows.filter((r) => r.decision === null);
+  // Années proposées : celles des lignes listées, plus l'année choisie si elle n'y figure plus.
+  const startYears = data?.startYears ?? [];
+  const yearOptions =
+    year !== null && !startYears.includes(year)
+      ? [year, ...startYears]
+      : startYears;
   const allVisibleSelected =
     undecidedRows.length > 0 &&
     undecidedRows.every((r) => selected.includes(r.mandateId));
@@ -790,6 +824,22 @@ function MissionsTab({ onNotice }: { onNotice: (n: Notice) => void }) {
           value={search}
           onChange={(e) => changeSearch(e.currentTarget.value)}
           w={260}
+        />
+        <Select
+          label="Année de début du mandat"
+          placeholder="Toutes les années"
+          clearable
+          value={year}
+          onChange={changeYear}
+          data={yearOptions}
+          w={200}
+        />
+        <Checkbox
+          label="Sans lien"
+          description="Mandats sans lien vers le décret, décidés ou non"
+          checked={withoutLink}
+          onChange={(e) => changeWithoutLink(e.currentTarget.checked)}
+          mb={6}
         />
         <SegmentedControl
           aria-label="Lignes par page"
@@ -925,45 +975,61 @@ function MissionsTab({ onNotice }: { onNotice: (n: Notice) => void }) {
                   </Table.Td>
                   <Table.Td>{decisionCell(r)}</Table.Td>
                   <Table.Td>
-                    {r.decision?.decision === 'mission_validee' ? (
+                    <Stack gap={4}>
+                      {r.decision?.decision === 'mission_validee' ? (
+                        <Button
+                          size="compact-xs"
+                          variant="default"
+                          onClick={() => openEdit(r)}
+                          aria-label={`Modifier l'objet et le lien de ${r.name}`}
+                        >
+                          Modifier l&apos;objet et le lien
+                        </Button>
+                      ) : r.decision === null ? (
+                        <>
+                          <Button
+                            size="compact-xs"
+                            variant="default"
+                            onClick={() => openAction(r, 'mission_validee')}
+                          >
+                            Mission validée
+                          </Button>
+                          <Button
+                            size="compact-xs"
+                            variant="default"
+                            onClick={() => openAction(r, 'fin_sourcee')}
+                          >
+                            Fin sourcée
+                          </Button>
+                          <Button
+                            size="compact-xs"
+                            color="red"
+                            variant="light"
+                            onClick={() => openAction(r, 'information_fausse')}
+                          >
+                            Information fausse
+                          </Button>
+                        </>
+                      ) : (
+                        <Text size="xs" c="dimmed">
+                          Lecture seule
+                        </Text>
+                      )}
                       <Button
                         size="compact-xs"
                         variant="default"
-                        onClick={() => openEdit(r)}
-                        aria-label={`Modifier l'objet et le lien de ${r.name}`}
+                        component="a"
+                        href={googleMissionSearchUrl({
+                          lastName: r.lastName,
+                          startDate: r.startDate,
+                        })}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        aria-label={`Recherche Google (nouvel onglet) du décret de ${r.name}`}
                       >
-                        Modifier l&apos;objet et le lien
+                        Recherche Google (nouvel onglet)
                       </Button>
-                    ) : r.decision === null ? (
-                      <Stack gap={4}>
-                        <Button
-                          size="compact-xs"
-                          variant="default"
-                          onClick={() => openAction(r, 'mission_validee')}
-                        >
-                          Mission validée
-                        </Button>
-                        <Button
-                          size="compact-xs"
-                          variant="default"
-                          onClick={() => openAction(r, 'fin_sourcee')}
-                        >
-                          Fin sourcée
-                        </Button>
-                        <Button
-                          size="compact-xs"
-                          color="red"
-                          variant="light"
-                          onClick={() => openAction(r, 'information_fausse')}
-                        >
-                          Information fausse
-                        </Button>
-                      </Stack>
-                    ) : (
-                      <Text size="xs" c="dimmed">
-                        Lecture seule
-                      </Text>
-                    )}
+                    </Stack>
                   </Table.Td>
                 </Table.Tr>
               ))}
