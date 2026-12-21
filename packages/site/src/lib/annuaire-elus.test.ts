@@ -70,6 +70,19 @@ describe('nameSearchSql (#583, recherche par préfixe du nom)', () => {
     expect(query?.sql.match(/ like /g)?.length).toBe(2);
   });
 
+  it.each([
+    ['Jean Dupont', 'jean dupont%'],
+    ['Le Pen', 'le pen%'],
+    ['Anne-Marie', 'anne marie%'],
+    ["D'Artagnan", 'd artagnan%'],
+    ['Élise', 'elise%'],
+    ['Cœur', 'coeur%'],
+    ['a_b', 'a\\_b%'],
+    ['ma%rt', 'ma\\%rt%'],
+  ])('normalise « %s » en motif « %s »', (input, pattern) => {
+    expect(renderName(input)?.params).toContain(pattern);
+  });
+
   it('n’ajoute rien quand la saisie est vide ou trop courte (moins de 3 caractères)', () => {
     expect(nameSearchSql('')).toBeUndefined();
     expect(nameSearchSql('ab')).toBeUndefined();

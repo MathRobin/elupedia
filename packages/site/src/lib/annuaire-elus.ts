@@ -37,8 +37,8 @@
  *
  * Index : `officials_search_*_idx` (0057) pour `q` ; l'index de tri
  * `officials_name_order_idx` (0058, `officials(last_name, first_name, id)`) pour
- * le tri par défaut, en attente de validation de Mathieu avant application en
- * production (voir docs/INGEST.md et docs/KNOWN-ISSUES.md).
+ * le tri par défaut ; migration validée par Mathieu le 21/12/2026, appliquée en
+ * production par la CI au merge (voir docs/INGEST.md).
  *
  * Appelants : `pages/elus/index.astro` (SSR), `pages/api/annuaire-elus.ts`.
  * Tests : lib/annuaire-filters.test.ts (pur) ; e2e `packages/e2e` (annuaire).

@@ -381,3 +381,25 @@ Un `[bursae] contrat` dans les journaux signale que la réponse n'est plus explo
 - **Framework** : Vitest (configuré à la racine et dans chaque package)
 - **Commande** : `yarn test` lance les tests racine puis ceux de chaque workspace
 - **Couverture M7** : structure monorepo, configs, schéma DB, migration, CI, clients API (ZIP/JSON et CSV), upsert/diff, retry, orchestration, cron workflow, change detection, layout, tarteaucitron, SEO, Vercel Web Analytics, page d'accueil, fiche élu avec 14 sections et âge calculé, page scrutin, page à propos, page RGPD, page mentions légales, accessibilité, README, DATA-LICENSES
+
+## Limite de débit des recherches d'élus (#583)
+
+- Code : `packages/site/src/lib/rate-limit.ts` (fenêtre fixe, en mémoire, par instance ; 60 requêtes par minute et par IP ; plafond de 10 000 clés, éviction de la plus ancienne fenêtre). Appliquée avant toute requête en base dans `pages/api/recherche-elus.ts` et `pages/api/annuaire-elus.ts`.
+- Réponse refusée : 429, `Retry-After` en secondes, corps JSON `{ "error": "rate_limited" }`, `Cache-Control: no-store`. Les composants (`HeroSearch`, `OfficialsList`) affichent le délai en texte.
+- Clé d'IP, par ordre de confiance : `x-vercel-forwarded-for` (réécrit par Vercel à chaque requête, un client ne peut pas le forger en production), puis `x-forwarded-for` (repli : un proxy placé devant Vercel peut le modifier), puis `clientAddress` d'Astro (lu dans un try/catch), puis la clé commune `inconnue`. Source : documentation Vercel, « Request headers ».
+- En développement seulement, l'en-tête `x-e2e-no-rate-limit: 1` exclut une requête de la limite (tests navigateur, `packages/e2e/playwright.config.ts`). Hors développement, l'en-tête est ignoré.
+- Usage normal : la recherche attend 250 ms sans frappe et annule la requête précédente ; l'annuaire ne demande qu'à chaque changement de filtre ou de page. Un usage normal n'atteint pas le seuil.
+- Limite de la protection : la limite par instance est un plancher. Sur Vercel, plusieurs instances peuvent coexister ; la limite globale relève de la règle de pare-feu ci-dessous.
+
+### Règle de pare-feu Vercel (action de Mathieu)
+
+Non appliquée par le code ni par l'agent. Le plan du projet n'a pas pu être vérifié depuis les outils. À faire dans le tableau de bord du projet :
+
+1. Ouvrir Firewall, puis Rules, puis New rule.
+2. Choisir le type Rate limiting. Si l'option n'apparaît pas, le plan ne l'inclut pas : la limite applicative reste seule en place.
+3. Condition : le chemin commence par `/api/recherche-elus`, OU le chemin commence par `/api/annuaire-elus` (deux conditions reliées par OU).
+4. Clé de comptage : IP. Seuil : 60 requêtes par fenêtre de 60 secondes.
+5. Action au dépassement : deny (réponse 429).
+6. Enregistrer, puis publier les changements du pare-feu. Vérifier avec `curl` sur une URL de production : au 61e appel par minute, 429.
+
+Variante CLI (à valider par Mathieu avant usage) : `vercel firewall rules add "Limite recherche d'élus" --condition '{"type":"path","op":"pre","value":"/api/recherche-elus"}' --action rate_limit --rate-limit-window 60 --rate-limit-requests 60 --rate-limit-keys ip --rate-limit-action deny --yes`, puis la même commande pour `/api/annuaire-elus`, puis publication.
