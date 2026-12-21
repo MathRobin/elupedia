@@ -8,7 +8,7 @@
  * - préfixe sur « nom prénom » et « prénom nom » : deux index d'expression
  *   (`officials_search_*_idx`). L'expression SQL est la même que celle de
  *   l'index, sinon PostgreSQL ne l'utilise pas ;
- * - les fiches passent par la garde d'exposition (`publicOfficialCondition`,
+ * - les fiches ne sont plus filtrées par une garde d'exposition (retirée en #562) ;
  *   vide depuis #562) et seuls les mandats actifs et visibles comptent ;
  * - classement : meilleur mandat (parlementaire, maire ou ministre avant les
  *   autres), puis nombre de mandats actifs visibles, puis nom ;
@@ -30,8 +30,6 @@ import {
   officials,
   officialSearchKeySql,
   normalizeSearchText,
-  publicMandateCondition,
-  publicOfficialCondition,
   pickPrimaryMandate,
   mandateTypeLabel,
 } from '@elupedia/shared';
@@ -133,7 +131,6 @@ export function probeSql(normalized: string): SQL {
       select 1 from ${officials}
       where ${officials.slug} is not null
         and (${lastFirst} like ${pattern} or ${firstLast} like ${pattern})
-        and ${publicOfficialCondition()}
       limit ${SEARCH_MAX_CANDIDATES + 1}
     ) matched
   `;
@@ -167,7 +164,6 @@ export function candidatesSql(normalized: string): SQL {
       from ${officials}
       where ${officials.slug} is not null
         and (${lastFirst} like ${pattern} or ${firstLast} like ${pattern})
-        and ${publicOfficialCondition()}
     )
     select cand.id, cand.slug, cand.first_name, cand.last_name, cand.birth_year,
            agg.n as mandate_count, agg.tier
@@ -179,7 +175,6 @@ export function candidatesSql(normalized: string): SQL {
       where ${mandates.officialId} = cand.id
         and ${mandates.endDate} is null
         and ${mandates.erroneous} = false
-        and ${publicMandateCondition()}
     ) agg
     where agg.n > 0
     order by agg.tier desc, agg.n desc, cand.last_name, cand.first_name, cand.id
@@ -279,7 +274,6 @@ export async function searchOfficials(raw: string): Promise<SearchOutcome> {
         inArray(mandates.officialId, ids),
         isNull(mandates.endDate),
         eq(mandates.erroneous, false),
-        publicMandateCondition(),
       ),
     );
 

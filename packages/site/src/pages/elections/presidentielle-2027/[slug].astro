@@ -16,7 +16,7 @@
  * provenance détaillée (drawer M11) n'est pas encore branchée ici.
  *
  * Garde #573 (temporaire) : les élus dont tous les mandats sont masqués
- * (conseiller municipal) ne sont pas affichés ici (`publicOfficialCondition`).
+ * ne sont pas affichés ici (conseillers et adjoints publics depuis #562).
  */
 export const prerender = false;
 
@@ -31,8 +31,7 @@ import {
   votes,
   ballots,
   ballotThemes,
-  publicOfficialCondition,
-} from '@elupedia/shared';
+  } from '@elupedia/shared'
 import { and, eq } from 'drizzle-orm';
 import { buildThemeColumns } from '../../../lib/m23-programmes.js';
 import { LAST_UPDATED, formatFrDate } from '../../../lib/presidentielle-2027.js';
@@ -53,7 +52,7 @@ const [candidate] = await db
   })
   .from(candidates)
   .innerJoin(elections, eq(candidates.electionId, elections.id))
-  .leftJoin(officials, and(eq(candidates.officialId, officials.id), publicOfficialCondition()))
+  .leftJoin(officials, and(eq(candidates.officialId, officials.id)))
   .where(
     and(
       eq(elections.type, 'presidentielle'),

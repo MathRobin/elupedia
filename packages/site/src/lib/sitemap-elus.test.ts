@@ -1,14 +1,13 @@
 /**
  * Tests de lib/sitemap-elus.ts (#570) : découpage du sitemap des élus en
  * parties de 50 000 URLs, sans base. La source en mémoire applique la même
- * règle de rang que la requête fenêtrée (`boundariesFromRows`) et la même garde
- * (`isOfficialPublic`, miroir TypeScript de `publicOfficialCondition`). La
+ * règle de rang que la requête fenêtrée (`boundariesFromRows`). Depuis le
+ * retrait de la garde (#562), toutes les fiches avec un slug sont listées. La
  * requête SQL réelle est rendue sans connexion et ses conditions vérifiées.
  */
 import { describe, it, expect, vi } from 'vitest';
 import { PgDialect } from 'drizzle-orm/pg-core';
 import { createDb } from '@elupedia/shared';
-import { isOfficialPublic } from '../../../shared/src/public-visibility.ts';
 import {
   ELUS_BOUNDARIES_TTL_MS,
   ELUS_SITEMAP_PART_SIZE,
@@ -35,7 +34,7 @@ interface FakeOfficial {
 }
 
 /** Ids en ordre pseudo-aléatoire, pour ne pas coïncider avec l'ordre d'insertion. */
-function fakeOfficials(count: number, publicOnly = false): FakeOfficial[] {
+function fakeOfficials(count: number): FakeOfficial[] {
   const all = Array.from({ length: count }, (_, i) => {
     const hash = ((i * 2654435761) % 4294967296).toString(16).padStart(8, '0');
     const mandateTypes =
@@ -52,7 +51,7 @@ function fakeOfficials(count: number, publicOnly = false): FakeOfficial[] {
       mandateTypes,
     };
   });
-  return publicOnly ? all.filter((o) => isOfficialPublic(o.mandateTypes)) : all;
+  return all;
 }
 
 const byId = (a: { id: string }, b: { id: string }) =>
@@ -62,9 +61,7 @@ const byId = (a: { id: string }, b: { id: string }) =>
 function fakeSource(all: FakeOfficial[]): ElusSitemapSource & {
   calls: number;
 } {
-  const publics = all
-    .filter((o) => isOfficialPublic(o.mandateTypes))
-    .sort(byId);
+  const publics = all.sort(byId);
   const source = {
     calls: 0,
     async boundaries() {
@@ -150,7 +147,7 @@ describe('parties du sitemap des élus', () => {
   // quatre parties, la dernière partielle.
   const all = fakeOfficials(200_000);
   const source = fakeSource(all);
-  const expected = fakeOfficials(200_000, true)
+  const expected = fakeOfficials(200_000)
     .sort(byId)
     .map((o) => o.slug);
 
@@ -206,7 +203,7 @@ describe('parties du sitemap des élus', () => {
 describe('bornes d’une partie : exactement 50 000, partie vide, n + 1', () => {
   it('50 000 fiches publiques : une partie pleine, pas de deuxième partie', async () => {
     const source = fakeSource(
-      fakeOfficials(90_000, true)
+      fakeOfficials(90_000)
         .slice(0, 50_000)
         .map((o) => ({ ...o, mandateTypes: ['maire'] })),
     );
@@ -218,7 +215,7 @@ describe('bornes d’une partie : exactement 50 000, partie vide, n + 1', () => 
 
   it('50 001 fiches publiques : une partie pleine et une partie d’une fiche', async () => {
     const source = fakeSource(
-      fakeOfficials(90_000, true)
+      fakeOfficials(90_000)
         .slice(0, 50_001)
         .map((o) => ({ ...o, mandateTypes: ['maire'] })),
     );
@@ -312,7 +309,7 @@ describe('requêtes SQL réelles (rendues sans connexion)', () => {
 describe('100 000 fiches publiques exactement', () => {
   it('donne deux parties pleines, sans troisième partie vide', async () => {
     const source = fakeSource(
-      fakeOfficials(170_000, true)
+      fakeOfficials(170_000)
         .slice(0, 100_000)
         .map((o) => ({ ...o, mandateTypes: ['maire'] })),
     );

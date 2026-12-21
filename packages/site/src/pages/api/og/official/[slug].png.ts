@@ -24,7 +24,6 @@ import {
   mandates,
   MANDATE_TYPE_LABELS,
   pickPrimaryMandate,
-  publicMandateCondition,
 } from '@elupedia/shared';
 import { and, eq, or } from 'drizzle-orm';
 import { renderOgImage } from '../../../../lib/og.js';
@@ -74,7 +73,7 @@ export const GET: APIRoute = async ({ params }) => {
     })
     .from(officials)
     .innerJoin(mandates, eq(mandates.officialId, officials.id))
-    .where(and(filter, eq(mandates.erroneous, false), publicMandateCondition()))
+    .where(and(filter, eq(mandates.erroneous, false)))
     .limit(10);
 
   // Une ligne par mandat : on décrit l'élu par son mandat en cours, à défaut

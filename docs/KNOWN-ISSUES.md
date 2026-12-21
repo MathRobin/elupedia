@@ -155,10 +155,6 @@ Restant, non migré (priorité 3, sous la limite, ~30 à 40 Mo estimés à 527 0
 
 Retirer cette entrée quand la liste restante est vide ou explicitement acceptée.
 
-## Nettoyage de la garde retirée (#562)
-
-- La garde #573 n'exclut plus rien (`HIDDEN_PUBLIC_MANDATE_TYPES` vide, `packages/shared/src/public-visibility.ts`) : les helpers `publicMandateCondition`, `publicOfficialCondition` et `hiddenOfficialCondition` valent `true` / `false` et restent appelés par les pages, l'API, le sitemap et la recherche. Nettoyage à faire dans un ticket dédié : retirer les appels et `tests/public-visibility-guard.test.ts`.
-
 ## Conseillers municipaux : 11 mandats ignorés au run prod du 20/12/2026 (#566)
 
 - Le run a ignoré 11 lignes du fichier RNE : la contrainte unique `(official, type, start_date)` était déjà prise. Le run les a signalées comme homonymes ou données source à vérifier. Aucun rejet, aucune erreur.
@@ -301,7 +297,7 @@ Relevé lors de la vérification des chiffres du guide (`docs/livre-guide/02-chi
 
 ## Site
 
-- `components/OfficialsList.tsx` : les filtres par type de mandat sont codés en dur (12 cases, table `TYPE_FILTER_KEY`) ; les types sans case (`charge_de_mission`, `conseiller_municipal`, `president`) passent toujours le filtre.
+- `components/OfficialsList.tsx` : les filtres par type de mandat sont codés en dur (13 cases, table `TYPE_FILTER_KEY`) ; `charge_de_mission` et `president` n'ont pas de case : ils passent quand toutes les cases sont cochées, et sont exclus dès qu'une case est décochée (`KEYLESS_MANDATE_TYPES`).
 
 - `api/commune/[code].ts` : aucun en-tête `Access-Control-*` n'est posé (la doc le dit depuis #523, un CORS ouvert reste à décider) ; `selectDistinctOn([officials.id])` sans `orderBy`, le mandat renvoyé pour un cumulant est non déterministe.
 - `api/og/scrutin/[id].png.ts` et `components/BallotsList.tsx` : « Adopté » = `pour > contre` sur les votes stockés, pas un résultat officiel ; une égalité est « Rejeté ».

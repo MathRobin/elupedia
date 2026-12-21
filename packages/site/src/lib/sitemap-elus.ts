@@ -3,7 +3,7 @@
  * plus (limite du protocole sitemaps.org), référencées par un index.
  *
  * Source : table `officials`, fiches publiques ayant un slug. La garde
- * d'exposition (`publicOfficialCondition`, packages/shared/src/public-visibility.ts)
+ * d'exposition retirée en #562 (aucun filtre sur les fiches)
  * est vide depuis #562 : toute fiche avec un slug est listée.
  *
  * Découpage : rangs 1-based dans l'ordre croissant de `id` parmi les fiches
@@ -26,7 +26,7 @@
  * Tests : lib/sitemap-elus.test.ts (source en mémoire ; requête rendue en SQL).
  */
 import { and, asc, gt, isNotNull, lte, sql } from 'drizzle-orm';
-import { officials, publicOfficialCondition } from '@elupedia/shared';
+import { officials } from '@elupedia/shared';
 import { getDb } from './db.js';
 
 export const SITE = 'https://www.elupedia.fr';
@@ -109,7 +109,7 @@ export function elusBoundariesQuery(db: ReturnType<typeof getDb>) {
       total: sql<number>`count(*) over ()::int`.as('total'),
     })
     .from(officials)
-    .where(and(isNotNull(officials.slug), publicOfficialCondition()))
+    .where(and(isNotNull(officials.slug)))
     .as('ranked');
   return db
     .select({ id: ranked.id, rn: ranked.rn, total: ranked.total })
@@ -132,7 +132,6 @@ export function elusPageQuery(
     .where(
       and(
         isNotNull(officials.slug),
-        publicOfficialCondition(),
         after !== null ? gt(officials.id, after) : undefined,
         upTo !== null ? lte(officials.id, upTo) : undefined,
       ),

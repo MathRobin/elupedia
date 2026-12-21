@@ -116,8 +116,8 @@
  */
 import BaseLayout from '../../../layouts/BaseLayout.astro';
 import { getDb } from '../../../lib/db.js';
-import { resolveRenamedOfficialSlug, resolvesToHiddenOfficial } from '../../../lib/official-slug-redirect.js';
-import { officials, mandates, votes, ballots, affiliations, staffers, interests, pressMentions, addresses, externalLinks, parliamentaryActivity, committees, electoralResults, declarationSnapshots, mandateCorrections, campaignAccounts, sponsorships, municipalElections, municipalCandidates, decorations, factChecks, communeTransparency, madadaRequests, europarlAttendance, DEPARTMENT_CODES, POLITICAL_GROUP_COLORS, POLITICAL_GROUP_URLS, buildHatvpUrl, slugifyText, MANDATE_TYPE_LABELS, MANDATE_TYPE_DESCRIPTIONS, GOVERNMENT_MANDATE_TYPES, pickPrimaryMandate, computeMepGap, isMandateCoveredByAttendance, MIN_ROLLCALL_DAYS, publicMandateCondition, publicOfficialCondition, hiddenOfficialCondition } from '@elupedia/shared';
+import { resolveRenamedOfficialSlug } from '../../../lib/official-slug-redirect.js';
+import { officials, mandates, votes, ballots, affiliations, staffers, interests, pressMentions, addresses, externalLinks, parliamentaryActivity, committees, electoralResults, declarationSnapshots, mandateCorrections, campaignAccounts, sponsorships, municipalElections, municipalCandidates, decorations, factChecks, communeTransparency, madadaRequests, europarlAttendance, DEPARTMENT_CODES, POLITICAL_GROUP_COLORS, POLITICAL_GROUP_URLS, buildHatvpUrl, slugifyText, MANDATE_TYPE_LABELS, MANDATE_TYPE_DESCRIPTIONS, GOVERNMENT_MANDATE_TYPES, pickPrimaryMandate, computeMepGap, isMandateCoveredByAttendance, MIN_ROLLCALL_DAYS, } from '@elupedia/shared'
 import { eq, isNull, desc, and, isNotNull, or, inArray, gte, lte, sql, count } from 'drizzle-orm';
 import { createHash } from 'node:crypto';
 import PortraitSilhouette from '../../../components/PortraitSilhouette.tsx';
@@ -203,7 +203,7 @@ const mandateRows = await db
   })
   .from(officials)
   .innerJoin(mandates, eq(mandates.officialId, officials.id))
-  .where(and(slugFilter, eq(mandates.erroneous, false), publicMandateCondition()))
+  .where(and(slugFilter, eq(mandates.erroneous, false)))
   .orderBy(mandates.endDate, desc(mandates.startDate));
 
 // Élu + mandat principal : parmi les mandats en cours, le plus prioritaire
@@ -243,7 +243,6 @@ const erroneousOnlyOfficial = publicPrimaryMandateRow
         .where(
           and(
             slugFilter,
-            publicOfficialCondition(),
             sql`exists (select 1 from ${mandates} where ${mandates.officialId} = ${officials.id} and ${mandates.erroneous} = true)`,
           ),
         )
@@ -268,17 +267,8 @@ const primaryMandateRow: (typeof mandateRows)[number] | null =
       }
     : null);
 
-// Garde #573 (choix noté au journal) : fiche dont tous les mandats sont masqués
-// (conseiller municipal) = 404 explicite, pas de redirection vers l'annuaire.
+// Élu sans aucun mandat (ni erroné) : retour à l'annuaire.
 if (!primaryMandateRow) {
-  const [hiddenOfficial] = await db
-    .select({ id: officials.id })
-    .from(officials)
-    .where(and(slugFilter, hiddenOfficialCondition()))
-    .limit(1);
-  if (hiddenOfficial || (await resolvesToHiddenOfficial(db, slug!))) {
-    return new Response(null, { status: 404 });
-  }
   return Astro.redirect('/elus');
 }
 
@@ -301,7 +291,7 @@ const deputyMandates = await db
     rank: mandates.rank,
   })
   .from(mandates)
-  .where(and(eq(mandates.officialId, officialId), eq(mandates.erroneous, false), publicMandateCondition()))
+  .where(and(eq(mandates.officialId, officialId), eq(mandates.erroneous, false)))
   .orderBy(desc(mandates.startDate));
 
 // Notes correctives (#488) : décisions `information_fausse` et `fin_sourcee` sur
@@ -326,7 +316,6 @@ const correctionRows = await db
   .where(
     and(
       eq(mandates.officialId, officialId),
-      publicMandateCondition(),
       inArray(mandateCorrections.decision, [...OFFICIAL_QUERY_DECISIONS]),
     ),
   )
@@ -693,7 +682,7 @@ const candidateOfficials = candidateOfficialIds.length > 0
   ? await db
       .select({ id: officials.id, slug: officials.slug })
       .from(officials)
-      .where(and(inArray(officials.id, candidateOfficialIds), publicOfficialCondition()))
+      .where(and(inArray(officials.id, candidateOfficialIds)))
   : [];
 const candidateSlugMap = new Map(candidateOfficials.map((o) => [o.id, o.slug]));
 

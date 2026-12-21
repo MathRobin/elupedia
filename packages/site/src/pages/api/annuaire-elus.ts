@@ -13,7 +13,7 @@
  * jamais mis en cache.
  *
  * Garde #573 : `loadAnnuairePayload` (lib/annuaire-elus.ts) passe par
- * `publicMandateCondition`.
+ * Filtre de mandat public : sans effet depuis #562.
  */
 import type { APIRoute } from 'astro';
 import { loadAnnuairePayload } from '../../lib/annuaire-elus.js';

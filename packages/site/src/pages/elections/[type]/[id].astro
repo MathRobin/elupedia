@@ -10,7 +10,7 @@
  * Tout type ou id inconnu redirige vers /404.
  *
  * Garde #573 (temporaire) : les élus dont tous les mandats sont masqués
- * (conseiller municipal) ne sont pas affichés ici (`publicOfficialCondition`).
+ * ne sont pas affichés ici (conseillers et adjoints publics depuis #562).
  */
 export const prerender = false;
 
@@ -25,8 +25,7 @@ import {
   senatorialElections,
   senatorialCandidates,
   officials,
-  publicOfficialCondition,
-} from '@elupedia/shared';
+  } from '@elupedia/shared'
 import { eq, and, ilike, sql } from 'drizzle-orm';
 import type { PanoramaCandidate } from '../../../lib/election-types.js';
 
@@ -83,7 +82,7 @@ if (type === 'senatoriale') {
       })
       .from(senatorialCandidates)
       .innerJoin(senatorialElections, eq(senatorialCandidates.electionId, senatorialElections.id))
-      .leftJoin(officials, and(eq(senatorialCandidates.officialId, officials.id), publicOfficialCondition()))
+      .leftJoin(officials, and(eq(senatorialCandidates.officialId, officials.id)))
       // Filtre sur l'année seule (pas le tour) : les deux tours sont affichés ensemble.
       .where(eq(senatorialElections.electionYear, year ?? ''));
 
@@ -136,7 +135,7 @@ if (type === 'senatoriale') {
         })
         .from(candidatesTable)
         .innerJoin(electionsTable, eq(candidatesTable.electionId, electionsTable.id))
-        .leftJoin(officials, and(eq(candidatesTable.officialId, officials.id), publicOfficialCondition()))
+        .leftJoin(officials, and(eq(candidatesTable.officialId, officials.id)))
         .where(
           and(
             eq(electionsTable.electionId, id ?? ''),

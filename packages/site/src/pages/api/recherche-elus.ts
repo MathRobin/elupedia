@@ -13,9 +13,8 @@
  * pour qu'une fiche créée ou masquée apparaisse vite. Pas de prérendu : la
  * réponse dépend de la saisie.
  *
- * Garde #573 : la requête passe par `publicOfficialCondition` et
- * `publicMandateCondition` (lib/search-elus.ts). Tests : lib/search-elus.test.ts,
- * tests/public-visibility-guard.test.ts (racine).
+ * Filtres de mandat et d'élu : lib/search-elus.ts (garde #573 retirée en #562).
+ * Tests : lib/search-elus.test.ts.
  *
  * Vie privée : la saisie est dans l'URL (requête GET). Le site ne la journalise
  * pas ; les journaux du CDN et de Vercel peuvent la garder.

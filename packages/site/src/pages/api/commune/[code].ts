@@ -29,7 +29,6 @@ import {
   mandates,
   legislativeElections,
   legislativeCandidates,
-  publicMandateCondition,
 } from '@elupedia/shared';
 import { eq, or, and, isNull, isNotNull, desc, inArray } from 'drizzle-orm';
 
@@ -66,7 +65,6 @@ export const GET: APIRoute = async ({ params }) => {
         ),
         isNull(mandates.endDate),
         eq(mandates.erroneous, false),
-        publicMandateCondition(),
       ),
     );
 
@@ -114,7 +112,6 @@ export const GET: APIRoute = async ({ params }) => {
             eq(mandates.type, 'depute'),
             isNull(mandates.endDate),
             eq(mandates.erroneous, false),
-            publicMandateCondition(),
           ),
         );
     }

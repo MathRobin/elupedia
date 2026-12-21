@@ -18,7 +18,7 @@
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import PortraitSilhouette from '../../components/PortraitSilhouette.tsx';
 import { getDb } from '../../lib/db.js';
-import { committees, officials, publicOfficialCondition, slugifyText } from '@elupedia/shared';
+import { committees, officials, slugifyText } from '@elupedia/shared'
 import { and, desc, inArray } from 'drizzle-orm';
 import { committeeTypeGlossarySlug } from '../../lib/glossary.js';
 
@@ -96,7 +96,7 @@ const officialRows = officialIds.length > 0
         s3PhotoUrl: officials.s3PhotoUrl,
       })
       .from(officials)
-      .where(and(inArray(officials.id, officialIds), publicOfficialCondition()))
+      .where(and(inArray(officials.id, officialIds)))
   : [];
 
 const officialMap = new Map(officialRows.map((o) => [o.id, o]));
