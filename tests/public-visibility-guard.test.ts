@@ -77,10 +77,10 @@ const READS_WITHOUT_OWN_GUARD: Record<
     reason:
       'from(officials) jointe à mandates, filtrée par publicMandateCondition.',
   },
-  'pages/elus/index.astro': {
-    count: 1,
+  'lib/annuaire-elus.ts': {
+    count: 5,
     reason:
-      'from(officials) jointe à mandates, filtrée par publicMandateCondition.',
+      'Annuaire #572 : la page et les facettes lisent officials ou mandates ; la garde est portée par mandateMatchSql ou publicMandateCondition dans chaque requête, et les lignes mandates de la page sont filtrées par publicMandateCondition.',
   },
   'pages/index.astro': {
     count: 1,
@@ -169,7 +169,7 @@ describe("garde d'exposition des conseillers municipaux (#573)", () => {
     const known = new Set(readers.map((r) => r.file));
     for (const file of [
       'pages/index.astro',
-      'pages/elus/index.astro',
+      'lib/annuaire-elus.ts',
       'pages/elus/[slug]/index.astro',
       'pages/elus/[slug]/embed.astro',
       'lib/sitemap-elus.ts',

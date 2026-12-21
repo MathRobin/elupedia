@@ -1,82 +1,54 @@
 ---
 /**
- * Annuaire des élus (route /elus).
+ * Annuaire des élus (route /elus), rendu à la demande (SSR, #572).
  *
- * Page prérendue au build : la liste complète (élus en mandat et anciens
- * mandataires) est chargée en une requête puis filtrée/paginée côté client par
- * le composant React OfficialsList. Une carte par élu (#501), portant un
- * mandat par type de mandat : le regroupement est fait par
- * `groupMandatesByOfficial` (lib/officials-directory.ts), qui ne dépend pas
- * de l'ordre SQL des mandats ; l'ordre SQL ne fixe que l'ordre des élus.
+ * Avant #572, la liste complète (530 000 élus à terme) était chargée au build
+ * et embarquée dans la page. Désormais, chaque requête lit une page de 30 élus
+ * avec les filtres de la query string (`loadAnnuairePayload`,
+ * lib/annuaire-elus.ts) : la page et l'endpoint `/api/annuaire-elus` partagent
+ * la même requête. Le composant OfficialsList reçoit la première page et
+ * interroge l'API à chaque changement de filtre ou de page.
  *
- * Mandats (#487) : les mandats `erroneous` (information fausse) sont exclus.
+ * Cache CDN : `s-maxage=300` (5 min) ; le prérendu n'est plus utilisé ici.
  *
- * Garde #573 (temporaire) : les mandats de type masqué (conseiller municipal)
- * sont exclus ; un élu dont tous les mandats sont masqués n'a aucune ligne.
+ * Erreur de base : le message s'affiche à la place de la liste, la page reste
+ * servie (statut 200, comme avant).
+ *
+ * Garde #573 (temporaire) : les mandats de type masqué (conseiller municipal,
+ * adjoint de maire) sont exclus par `loadAnnuairePayload`.
+ *
+ * Appelants : aucun lien direct (la page est la route /elus).
  */
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import OfficialsList from '../../components/OfficialsList';
-import { getDb } from '../../lib/db.js';
-import { officials, mandates, publicMandateCondition } from '@elupedia/shared';
-import { and, eq, sql } from 'drizzle-orm';
+import { loadAnnuairePayload } from '../../lib/annuaire-elus.js';
 import {
-  groupMandatesByOfficial,
-  type DirectoryOfficial,
-} from '../../lib/officials-directory.js';
+  DEFAULT_FILTERS,
+  decodeCursor,
+  parseAnnuaireParams,
+  type AnnuairePayload,
+  type Filters,
+} from '../../lib/annuaire-filters.js';
 
-let officialsList: DirectoryOfficial[] = [];
-// Message d'erreur affiché à la place de la liste si la base est injoignable
-// au build (le site reste générable, sans annuaire).
+export const prerender = false;
+
+let initial: AnnuairePayload | null = null;
+// Filtres lus dans l'URL : le premier rendu client part du même état que le SSR.
+const initialCursor = decodeCursor(Astro.url.searchParams.get('apres')) ? Astro.url.searchParams.get('apres') : null;
+const initialFilters: Filters = { ...DEFAULT_FILTERS, ...parseAnnuaireParams(Astro.url.searchParams) };
+// Message d'erreur affiché à la place de la liste si la base est injoignable.
 let error: string | null = null;
 
 try {
-  const db = getDb();
-  // Une ligne par couple (élu, mandat), tous mandats confondus, anciens inclus.
-  // Le tri par nom (puis identifiant) fixe l'ordre des cartes et garde les
-  // lignes d'un même élu contiguës ; le choix du mandat par type se fait dans
-  // `groupMandatesByOfficial`.
-  const officialMandateRows = await db
-    .select({
-      id: officials.id,
-      slug: officials.slug,
-      firstName: officials.firstName,
-      lastName: officials.lastName,
-      photoUrl: officials.photoUrl,
-      s3PhotoUrl: officials.s3PhotoUrl,
-      district: mandates.district,
-      department: mandates.department,
-      politicalGroup: mandates.politicalGroup,
-      mandateType: mandates.type,
-      startDate: mandates.startDate,
-      endDate: mandates.endDate,
-      // Civilité : chemin du JSON open data de l'AN, sinon champ « Qualite »
-      // du RNE/Sénat. Sert uniquement à l'accord féminin des libellés.
-      civ: sql<string>`COALESCE("officials"."full"->'acteur'->'etatCivil'->'ident'->>'civ', "officials"."full"->>'Qualite')`,
-    })
-    .from(officials)
-    .innerJoin(mandates, eq(mandates.officialId, officials.id))
-    .where(and(eq(mandates.erroneous, false), publicMandateCondition()))
-    .orderBy(officials.lastName, officials.firstName, officials.id);
-
-  officialsList = groupMandatesByOfficial(
-    officialMandateRows.map((r) => ({
-      id: r.id,
-      slug: r.slug,
-      firstName: r.firstName,
-      lastName: r.lastName,
-      photoUrl: r.s3PhotoUrl ?? r.photoUrl,
-      isFemale: r.civ === 'Mme',
-      mandateType: r.mandateType,
-      district: r.district,
-      department: r.department,
-      politicalGroup: r.politicalGroup,
-      startDate: r.startDate ? String(r.startDate) : null,
-      endDate: r.endDate ? String(r.endDate) : null,
-    })),
-  );
+  initial = await loadAnnuairePayload(Astro.url.searchParams);
 } catch (e) {
   error = e instanceof Error ? e.message : String(e);
 }
+
+Astro.response.headers.set(
+  'Cache-Control',
+  'public, s-maxage=300, stale-while-revalidate=600',
+);
 
 const breadcrumbJsonLd = {
   '@context': 'https://schema.org',
@@ -87,14 +59,14 @@ const breadcrumbJsonLd = {
   ],
 };
 
-// Seules les 50 premières cartes entrent dans le JSON-LD (taille de page).
-const itemListJsonLd = {
+// JSON-LD : première page seulement (taille de page).
+const itemListJsonLd = initial && {
   '@context': 'https://schema.org',
   '@type': 'ItemList',
   name: 'Annuaire des élus français',
   description: 'Députés, sénateurs, maires, conseillers départementaux et régionaux français',
-  numberOfItems: officialsList.length,
-  itemListElement: officialsList.slice(0, 50).map((o, i) => ({
+  numberOfItems: initial.total,
+  itemListElement: initial.officials.map((o, i) => ({
     '@type': 'ListItem',
     position: i + 1,
     url: `https://www.elupedia.fr/elus/${o.slug ?? o.id}`,
@@ -109,7 +81,7 @@ const itemListJsonLd = {
   jsonLd={breadcrumbJsonLd}
 >
   <Fragment slot="head">
-    <script type="application/ld+json" set:html={JSON.stringify(itemListJsonLd)} />
+    {itemListJsonLd && <script type="application/ld+json" set:html={JSON.stringify(itemListJsonLd)} />}
   </Fragment>
   <div class="text-center mb-8">
     <h1 class="text-3xl sm:text-4xl font-extrabold tracking-tight text-slate-900 dark:text-white">
@@ -124,5 +96,10 @@ const itemListJsonLd = {
     </p>
   )}
 
-  <OfficialsList client:load officials={officialsList} />
+  {initial && <OfficialsList
+      client:load
+      initial={initial}
+      initialFilters={initialFilters}
+      initialCursor={initialCursor}
+    />}
 </BaseLayout>

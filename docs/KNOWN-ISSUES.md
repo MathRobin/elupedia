@@ -340,3 +340,19 @@ du flux. Celui-ci résiste parce qu'il vérifie précisément le rendu d'un vrai
 mandat ; le rendre insensible reviendrait à ne plus rien vérifier. À reprendre
 le jour où il échoue pour de bon, avec une fiche figée ou un jeu de données de
 test.
+
+## Annuaire `/elus` à l'échelle (#572)
+
+Mesures sur la branche Neon de dev (527 876 élus, 778 785 mandats), client côté serveur, p50 / p95, 10 appels par scénario, garde #573 active (72 174 élus avec un mandat en cours visible) :
+
+- Filtre par défaut : 310 / 410 ms ; recherche par nom (« martin », 1 400 élus) : 640 / 950 ms ; tri par département : 350 / 410 ms ; `type=maire` : 310 / 360 ms ; pagination (10 pages suivantes) : 210 à 310 ms par page.
+- Premier calcul des compteurs et listes (cache d'une heure, par instance) : environ 0,6 s ; le total des élus filtrés et les compteurs sont agrégés à part.
+- Build `astro build` (dev, 27 Mo de sortie, 29 pages HTML statiques) : 31 s, 930 Mo de pic mémoire.
+
+Écarts et limites connus :
+
+- `page=N` n'existe plus : la pagination passe par `apres` (curseur). Les anciens liens `?page=3` affichent la première page.
+- La recherche insensible aux accents ne traite que les accents français courants (`translate` SQL dans `lib/annuaire-elus.ts`) ; une lettre accentuée hors de cette liste n'est pas repliée.
+- Le tri par département prend le plus petit département des mandats visibles, pas le premier mandat par priorité de type.
+- Aucun index sur `officials(last_name, first_name, id)` : le tri par nom trie les élus retenus à chaque page (environ 130 ms sans garde, mesuré par EXPLAIN). Un index serait une migration : à signaler avant ajout.
+- Quand la garde #573 sera retirée (#562), les totaux passeront d'environ 72 000 à environ 530 000 élus. Mesure sans garde (EXPLAIN sur dev) : compte des élus avec un mandat en cours, environ 270 ms ; page par nom, environ 130 ms. La recherche et le tri par département n'ont pas été mesurés sans garde.
