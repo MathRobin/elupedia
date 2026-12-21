@@ -16,19 +16,10 @@
  * une fiche existante n'est jamais redirigée (`slugExistsNow`). Un slug présent
  * dans `officials` l'emporte donc sur un alias ancien qui pointerait ailleurs.
  *
- * Garde #573 (temporaire) : un ancien permalien vers un élu entièrement masqué
- * ne redirige pas : `resolvesToHiddenOfficial` le dit à la page fiche, qui
- * répond 404 (embed, OG et oEmbed répondent 404 faute de mandat visible).
- *
  * Appelants : pages/elus/[slug]/index.astro, pages/elus/[slug]/embed.astro,
  * pages/api/og/official/[slug].png.ts, pages/api/oembed.ts.
  */
-import {
-  officials,
-  officialSlugRedirects,
-  hiddenOfficialCondition,
-  publicOfficialCondition,
-} from '@elupedia/shared';
+import { officials, officialSlugRedirects } from '@elupedia/shared';
 import { and, eq } from 'drizzle-orm';
 import type { getDb } from './db.js';
 
@@ -45,51 +36,6 @@ export function pickRenamedSlug(input: {
   if (!target) return null;
   if (target === input.requested) return null;
   return target;
-}
-
-/**
- * Décision pure (garde #573) : l'ancien slug mène à une fiche entièrement
- * masquée. Faux si le slug est encore porté par une fiche (il l'emporte).
- */
-export function pickHiddenRenamedTarget(input: {
-  slugExistsNow: boolean;
-  targetHidden: boolean;
-}): boolean {
-  return !input.slugExistsNow && input.targetHidden;
-}
-
-/**
- * Vrai si `slug` est un ancien permalien dont la fiche cible est entièrement
- * masquée par la garde #573. Une requête de plus, uniquement quand la fiche
- * demandée n'existe pas (appel depuis la page fiche, après son 404 direct).
- */
-export async function resolvesToHiddenOfficial(
-  db: SiteDb,
-  slug: string,
-): Promise<boolean> {
-  const [alias] = await db
-    .select({ officialId: officialSlugRedirects.officialId })
-    .from(officialSlugRedirects)
-    .where(eq(officialSlugRedirects.oldSlug, slug))
-    .limit(1);
-  if (!alias) return false;
-
-  const [existing] = await db
-    .select({ id: officials.id })
-    .from(officials)
-    .where(eq(officials.slug, slug))
-    .limit(1);
-
-  const [targetHidden] = await db
-    .select({ id: officials.id })
-    .from(officials)
-    .where(and(eq(officials.id, alias.officialId), hiddenOfficialCondition()))
-    .limit(1);
-
-  return pickHiddenRenamedTarget({
-    slugExistsNow: Boolean(existing),
-    targetHidden: Boolean(targetHidden),
-  });
 }
 
 /**
@@ -113,11 +59,10 @@ export async function resolveRenamedOfficialSlug(
     .where(eq(officials.slug, slug))
     .limit(1);
 
-  // Cible masquée (#573) : pas de redirection vers une fiche qui répond 404.
   const [current] = await db
     .select({ slug: officials.slug })
     .from(officials)
-    .where(and(eq(officials.id, alias.officialId), publicOfficialCondition()))
+    .where(and(eq(officials.id, alias.officialId)))
     .limit(1);
 
   return pickRenamedSlug({

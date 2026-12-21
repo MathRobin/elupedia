@@ -27,12 +27,11 @@
  * ces deux zones : leur contenu vient de l'ingestion et changerait la capture
  * à chaque collecte. Les garder si le balisage de la carte est remanié.
  *
- * Garde #573 (temporaire) : les élus dont tous les mandats sont masqués
- * (conseiller municipal) ne sont pas affichés ici (`publicOfficialCondition`).
+ * Garde #573 retirée en #562 : conseillers municipaux et adjoints publics, sans filtre.
  */
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import { getDb } from '../../lib/db.js';
-import { officials, votes, ballots, candidates as candidatesTable, elections, publicOfficialCondition, slugifyText } from '@elupedia/shared';
+import { officials, votes, ballots, candidates as candidatesTable, elections, slugifyText } from '@elupedia/shared'
 import { inArray, eq, and, min, max, sql } from 'drizzle-orm';
 import {
   DECLARED_CANDIDATES,
@@ -56,7 +55,7 @@ const existingRows = await db
     photoUrl: sql<string | null>`coalesce(${officials.s3PhotoUrl}, ${officials.photoUrl})`,
   })
   .from(officials)
-  .where(and(inArray(officials.slug, slugs), publicOfficialCondition()));
+  .where(and(inArray(officials.slug, slugs)));
 const existingSlugs = new Set(existingRows.map((r) => r.slug));
 const photoBySlug = new Map(existingRows.map((r) => [r.slug, r.photoUrl]));
 
@@ -91,7 +90,7 @@ const coverageRows = await db
   .from(votes)
   .innerJoin(ballots, eq(votes.ballotId, ballots.id))
   .innerJoin(officials, eq(votes.officialId, officials.id))
-  .where(and(inArray(officials.slug, slugs), publicOfficialCondition()))
+  .where(and(inArray(officials.slug, slugs)))
   .groupBy(officials.slug, chamberExpr);
 
 const coverage = buildVoteCoverage(coverageRows);

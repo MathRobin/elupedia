@@ -40,14 +40,21 @@ import {
 } from '../lib/annuaire-filters.js';
 import PortraitSilhouette from './PortraitSilhouette.js';
 import { SEARCH_MIN_LENGTH } from '../lib/search-constants.js';
-import { isShortSearch } from '../lib/annuaire-filters.js';
+import { effectiveSearch, isShortSearch } from '../lib/annuaire-filters.js';
 
 /** Délai avant d'interroger l'API après une saisie (ms). */
 const SEARCH_DEBOUNCE_MS = 250;
 
-/** Fabrique la query string de l'API (filtres + curseur). */
+/**
+ * Fabrique la query string de l'API (filtres + curseur). Une recherche de moins
+ * de SEARCH_MIN_LENGTH lettres n'est pas envoyée : `q` disparaît de la requête,
+ * donc aussi de sa clé de cache (#582, réserve).
+ */
 function apiQuery(filters: Filters, cursor: string | null): string {
-  const params = filtersToParams(filters);
+  const params = filtersToParams({
+    ...filters,
+    search: effectiveSearch(filters.search),
+  });
   if (cursor) params.set('apres', cursor);
   return params.toString();
 }
@@ -105,6 +112,7 @@ function FilterPanel({
   counts,
   groups,
   departments,
+  idPrefix,
 }: {
   filters: Filters;
   onChange: (filters: Filters) => void;
@@ -122,12 +130,18 @@ function FilterPanel({
     conseillerFrancaisEtranger: number;
     membreAfe: number;
     conseillerCommunautaire: number;
+    adjointMaire: number;
+    conseillerMunicipal: number;
     gouvernement: number;
   };
   groups: string[];
   departments: string[];
+  /** Préfixe des ids du panneau : la barre latérale et le tiroir sont montés ensemble. */
+  idPrefix: string;
 }) {
   const activeCount = countActiveFilters(filters);
+  const searchId = `${idPrefix}-search`;
+  const searchHintId = `${idPrefix}-search-hint`;
 
   return (
     <div className="space-y-6">
@@ -135,23 +149,23 @@ function FilterPanel({
         <legend className="text-sm font-semibold text-slate-700 dark:text-slate-300">
           Recherche
         </legend>
-        <label htmlFor="officials-search" className="sr-only">
+        <label htmlFor={searchId} className="sr-only">
           Rechercher un élu par nom, prénom, circonscription ou département
         </label>
         <input
-          id="officials-search"
+          id={searchId}
           type="search"
           value={filters.search}
           onChange={(e) => onChange({ ...filters, search: e.target.value })}
           placeholder="Nom, prénom, ville…"
           aria-describedby={
-            isShortSearch(filters.search) ? 'officials-search-hint' : undefined
+            isShortSearch(filters.search) ? searchHintId : undefined
           }
           className="mt-2 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-700 shadow-sm focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-200"
         />
         {isShortSearch(filters.search) && (
           <p
-            id="officials-search-hint"
+            id={searchHintId}
             className="mt-1 text-xs text-slate-500 dark:text-slate-400"
           >
             Saisissez au moins {SEARCH_MIN_LENGTH} caractères pour filtrer par
@@ -345,6 +359,36 @@ function FilterPanel({
               Conseillers·ères communautaires{' '}
               <span className="text-slate-400">
                 ({counts.conseillerCommunautaire})
+              </span>
+            </span>
+          </label>
+          <label className="flex items-center gap-3 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={filters.adjointMaire}
+              onChange={(e) =>
+                onChange({ ...filters, adjointMaire: e.target.checked })
+              }
+              className="h-4 w-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
+            />
+            <span className="text-sm text-slate-700 dark:text-slate-300">
+              Adjoints·es au maire{' '}
+              <span className="text-slate-400">({counts.adjointMaire})</span>
+            </span>
+          </label>
+          <label className="flex items-center gap-3 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={filters.conseillerMunicipal}
+              onChange={(e) =>
+                onChange({ ...filters, conseillerMunicipal: e.target.checked })
+              }
+              className="h-4 w-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
+            />
+            <span className="text-sm text-slate-700 dark:text-slate-300">
+              Conseillers·ères municipaux·ales{' '}
+              <span className="text-slate-400">
+                ({counts.conseillerMunicipal})
               </span>
             </span>
           </label>
@@ -623,6 +667,7 @@ export default function OfficialsList({
             counts={payload.counts}
             groups={payload.groups}
             departments={payload.departments}
+            idPrefix="officials-desktop"
           />
         </div>
       </aside>
@@ -767,7 +812,7 @@ export default function OfficialsList({
                 ))}
               </div>
 
-              {(previous.length > 0 || payload.nextCursor) && (
+              {(canPrevious || payload.nextCursor !== null) && (
                 <Pagination
                   hasPrevious={canPrevious}
                   hasNext={payload.nextCursor !== null}
@@ -815,6 +860,7 @@ export default function OfficialsList({
                 counts={payload.counts}
                 groups={payload.groups}
                 departments={payload.departments}
+                idPrefix="officials-drawer"
               />
             </div>
           </div>

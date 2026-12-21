@@ -1,14 +1,13 @@
 /**
  * Tests de lib/sitemap-elus.ts (#570) : découpage du sitemap des élus en
  * parties de 50 000 URLs, sans base. La source en mémoire applique la même
- * règle de rang que la requête fenêtrée (`boundariesFromRows`) et la même garde
- * (`isOfficialPublic`, miroir TypeScript de `publicOfficialCondition`). La
+ * règle de rang que la requête fenêtrée (`boundariesFromRows`). Depuis le
+ * retrait de la garde (#562), toutes les fiches avec un slug sont listées. La
  * requête SQL réelle est rendue sans connexion et ses conditions vérifiées.
  */
 import { describe, it, expect, vi } from 'vitest';
 import { PgDialect } from 'drizzle-orm/pg-core';
 import { createDb } from '@elupedia/shared';
-import { isOfficialPublic } from '../../../shared/src/public-visibility.ts';
 import {
   ELUS_BOUNDARIES_TTL_MS,
   ELUS_SITEMAP_PART_SIZE,
@@ -35,7 +34,7 @@ interface FakeOfficial {
 }
 
 /** Ids en ordre pseudo-aléatoire, pour ne pas coïncider avec l'ordre d'insertion. */
-function fakeOfficials(count: number, publicOnly = false): FakeOfficial[] {
+function fakeOfficials(count: number): FakeOfficial[] {
   const all = Array.from({ length: count }, (_, i) => {
     const hash = ((i * 2654435761) % 4294967296).toString(16).padStart(8, '0');
     const mandateTypes =
@@ -52,7 +51,7 @@ function fakeOfficials(count: number, publicOnly = false): FakeOfficial[] {
       mandateTypes,
     };
   });
-  return publicOnly ? all.filter((o) => isOfficialPublic(o.mandateTypes)) : all;
+  return all;
 }
 
 const byId = (a: { id: string }, b: { id: string }) =>
@@ -62,9 +61,7 @@ const byId = (a: { id: string }, b: { id: string }) =>
 function fakeSource(all: FakeOfficial[]): ElusSitemapSource & {
   calls: number;
 } {
-  const publics = all
-    .filter((o) => isOfficialPublic(o.mandateTypes))
-    .sort(byId);
+  const publics = all.sort(byId);
   const source = {
     calls: 0,
     async boundaries() {
@@ -146,18 +143,18 @@ describe('boundariesFromRows : bornes sans OFFSET', () => {
 });
 
 describe('parties du sitemap des élus', () => {
-  // 200 000 fiches, dont environ 40 % masquées par la garde : environ 120 000
-  // publiques, soit deux parties pleines et une troisième partielle.
+  // 200 000 fiches, toutes publiques depuis le retrait de la garde (#562) :
+  // quatre parties, la dernière partielle.
   const all = fakeOfficials(200_000);
   const source = fakeSource(all);
-  const expected = fakeOfficials(200_000, true)
+  const expected = fakeOfficials(200_000)
     .sort(byId)
     .map((o) => o.slug);
 
   it('une URL par fiche publique, exactement une fois, dans l’ordre des ids', async () => {
     const { total } = await elusBoundaries(source);
     const parts = elusSitemapPartCount(total);
-    expect(parts).toBe(3);
+    expect(parts).toBe(4);
     const listed: string[] = [];
     for (let part = 0; part < parts; part++) {
       listed.push(...slugsOf(await buildElusPartXml(source, part)));
@@ -175,17 +172,21 @@ describe('parties du sitemap des élus', () => {
     }
   });
 
-  it('une fiche masquée (conseiller municipal seul, adjoint seul) n’apparaît dans aucune partie', async () => {
+  it('un conseiller municipal seul et un adjoint seul figurent dans les parties (garde retirée, #562)', async () => {
     const { total } = await elusBoundaries(source);
-    const hidden = new Set(
-      all.filter((o) => !isOfficialPublic(o.mandateTypes)).map((o) => o.slug),
-    );
-    expect(hidden.size).toBeGreaterThan(0);
+    const listed = new Set<string>();
     for (let part = 0; part < elusSitemapPartCount(total); part++) {
       for (const slug of slugsOf(await buildElusPartXml(source, part))) {
-        expect(hidden.has(slug)).toBe(false);
+        listed.add(slug);
       }
     }
+    expect(listed.size).toBe(all.length);
+    const conseiller = all.find(
+      (o) => o.mandateTypes[0] === 'conseiller_municipal',
+    );
+    const adjoint = all.find((o) => o.mandateTypes[0] === 'adjoint_maire');
+    expect(listed.has(conseiller!.slug)).toBe(true);
+    expect(listed.has(adjoint!.slug)).toBe(true);
   });
 
   it('la taille de lot ne change pas le contenu', async () => {
@@ -202,7 +203,7 @@ describe('parties du sitemap des élus', () => {
 describe('bornes d’une partie : exactement 50 000, partie vide, n + 1', () => {
   it('50 000 fiches publiques : une partie pleine, pas de deuxième partie', async () => {
     const source = fakeSource(
-      fakeOfficials(90_000, true)
+      fakeOfficials(90_000)
         .slice(0, 50_000)
         .map((o) => ({ ...o, mandateTypes: ['maire'] })),
     );
@@ -214,7 +215,7 @@ describe('bornes d’une partie : exactement 50 000, partie vide, n + 1', () => 
 
   it('50 001 fiches publiques : une partie pleine et une partie d’une fiche', async () => {
     const source = fakeSource(
-      fakeOfficials(90_000, true)
+      fakeOfficials(90_000)
         .slice(0, 50_001)
         .map((o) => ({ ...o, mandateTypes: ['maire'] })),
     );
@@ -223,13 +224,8 @@ describe('bornes d’une partie : exactement 50 000, partie vide, n + 1', () => 
     expect((await readElusPart(source, 1)).length).toBe(1);
   });
 
-  it('aucune fiche publique : une partie vide, index valide', async () => {
-    const source = fakeSource(
-      fakeOfficials(10, false).map((o) => ({
-        ...o,
-        mandateTypes: ['conseiller_municipal'],
-      })),
-    );
+  it('aucune fiche : une partie vide, index valide', async () => {
+    const source = fakeSource([]);
     expect(await source.boundaries()).toEqual({
       total: 0,
       ids: [],
@@ -285,28 +281,27 @@ describe('requêtes SQL réelles (rendues sans connexion)', () => {
   const db = createDb('postgres://user:secret@localhost:5432/elupedia');
   const dialect = new PgDialect();
 
-  it('la requête de bornes applique la garde et ne contient pas OFFSET', () => {
+  it('la requête de bornes ne filtre par aucun type et ne contient pas OFFSET', () => {
     const { sql, params } = dialect.sqlToQuery(
       elusBoundariesQuery(db).getSQL(),
     );
     expect(sql).toMatch(/row_number\(\) over \(order by "id"\)/);
     expect(sql).toMatch(/count\(\*\) over \(\)/);
     expect(sql).toMatch(/"officials"\."slug" is not null/);
-    expect(sql).toMatch(/exists \(select 1 from "mandates"/);
+    expect(sql).not.toMatch(/exists \(select 1 from "mandates"/);
     expect(sql).not.toMatch(/offset/i);
-    expect(params).toEqual(
-      expect.arrayContaining(['conseiller_municipal', 'adjoint_maire', 50000]),
-    );
+    expect(params).toContain(50000);
+    expect(params).not.toContain('conseiller_municipal');
   });
 
-  it('la requête de page applique la garde et borne les ids', () => {
+  it('la requête de page borne les ids, sans filtre de type masqué', () => {
     const { sql, params } = dialect.sqlToQuery(
       elusPageQuery(db, 'a', 'z', 5000).getSQL(),
     );
     expect(sql).toMatch(/"officials"\."id" > \$\d+/);
     expect(sql).toMatch(/"officials"\."id" <= \$\d+/);
     expect(sql).toMatch(/order by "officials"\."id" asc/i);
-    expect(sql).toMatch(/not in/);
+    expect(sql).not.toMatch(/"type" not in/);
     expect(params).toEqual(expect.arrayContaining(['a', 'z', 5000]));
   });
 });
@@ -314,7 +309,7 @@ describe('requêtes SQL réelles (rendues sans connexion)', () => {
 describe('100 000 fiches publiques exactement', () => {
   it('donne deux parties pleines, sans troisième partie vide', async () => {
     const source = fakeSource(
-      fakeOfficials(170_000, true)
+      fakeOfficials(170_000)
         .slice(0, 100_000)
         .map((o) => ({ ...o, mandateTypes: ['maire'] })),
     );

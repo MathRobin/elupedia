@@ -33,10 +33,11 @@ test.describe('Annuaire — une carte par élu (#501)', () => {
     await page
       .getByPlaceholder('Nom, prénom, ville…')
       .fill('Anne-Marie Nédélec');
-    await expect(page.getByText('1 élu trouvé')).toBeVisible();
+    // Deux homonymes (sénateur et conseillère municipale, #562) : on vérifie la
+    // carte du sénateur, pas un compteur fixe.
     await expect(
       page.locator('a[href="/elus/anne-marie-nedelec-1"]'),
-    ).toContainText(/sénatrice/i);
+    ).toContainText(/sénat(eur|rice)/i, { timeout: 15000 });
   });
 });
 

@@ -187,6 +187,21 @@ Inventaire des sources de données utilisées par Elupedia et de leurs condition
 - **Données collectées** :
   - Populations municipales par commune (fichier `donnees_communes.csv`), utilisé pour identifier les communes >20 000 habitants soumises à obligation de déclaration HATVP
 
+### RNE, Répertoire national des élus (data.gouv.fr, #566, #561, #562)
+
+- **Éditeur** : Ministère de l'Intérieur (DGCL, via data.gouv.fr)
+- **Licence** : Licence Ouverte / Open Licence 2.0 (Etalab), telle qu'affichée sur la page du jeu de données (relevée le 21/12/2026)
+- **Base légale RGPD** : mission d'intérêt public (article 6.1.e), mandat électif public. Validée par Mathieu le 21/12/2026, sans avis juridique externe
+- **Obligations** :
+  - Attribution obligatoire : mentionner la source (Répertoire national des élus, data.gouv.fr)
+  - Pas de restriction sur l'usage commercial
+- **URL** : https://www.data.gouv.fr (jeu « Répertoire national des élus »)
+- **Volumétrie** : environ 510 000 conseillers municipaux (fichier d'environ 62 Mo, tous conseillers) et 116 822 mandats d'adjoint au maire, créés en prod le 20/12/2026 (lignes de même fichier, libellé de fonction)
+- **Fréquence** : fichiers actualisés trimestriellement par la source ; ingestion trimestrielle (`dagu-dags/ingest-conseillers-municipaux.yaml`, 15 janvier, avril, juillet, octobre)
+- **Usage sur le site** : publication des fiches conseillers municipaux et adjoints au maire (#562, garde d'exposition retirée), mandats `conseiller_municipal` et `adjoint_maire` (rang lu dans le libellé, `mandates.rank`)
+- **Minimisation (décision de Mathieu, #563)** : la fiche n'affiche que l'année de naissance (« Né en 1968 »). La date complète de naissance n'est jamais publiée. L'année de décès n'apparaît que dans le JSON-LD.
+- **Statut** : active (conseillers municipaux depuis #566, publication depuis #562)
+
 ### data.gouv.fr (résultats électoraux)
 
 - **Éditeur** : Ministère de l'Intérieur (via data.gouv.fr)
@@ -307,7 +322,7 @@ Inventaire des sources de données utilisées par Elupedia et de leurs condition
 | Font Awesome                | CC BY 4.0 (icônes)                           | Oui                 | Autorisé              | ✅ active                |
 | Places du Sénat (senat.fr)  | Licence Ouverte (Etalab), validée 18/12/2026 | Oui                 | Autorisé              | ✅ active                |
 | Bursae                      | Intégration oEmbed, rien stocké en base      | Oui (provider_name) | N/A                   | ✅ active (site)         |
-| RNE (data.gouv.fr)          | À confirmer par Mathieu (aucune section)     | À confirmer         | À confirmer           | ⚠️ à valider             |
+| RNE (data.gouv.fr)          | Licence Ouverte 2.0                          | Oui                 | Autorisé              | ✅ active                |
 | Photos élus AN/Sénat        | Non trouvée (aucune licence nommée)          | Non trouvée         | Non trouvé            | ⚠️ à valider par Mathieu |
 | Sites de campagne           | Droit d'auteur                               | Oui (extrait daté)  | Courte citation       | ⏸ investigation M23T1    |
 

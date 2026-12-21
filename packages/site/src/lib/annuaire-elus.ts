@@ -7,7 +7,7 @@
  * 1. page : au plus 31 élus (`PAGE_SIZE` + 1 pour savoir s'il y a une suite),
  *    triés par nom (ou par département), pagination keyset par curseur, sans
  *    OFFSET ;
- * 2. mandats des seuls élus de la page, avec les mêmes conditions de garde ;
+ * 2. mandats des seuls élus de la page, avec les mêmes conditions de mandat ;
  * 3. total des élus filtrés (un seul scalaire).
  * Les compteurs par type, les groupes et les départements sont agrégés une
  * fois par heure et par instance (`FACET_TTL_MS`), pas à chaque page.
@@ -31,9 +31,7 @@
  *   par priorité de type ;
  * - `page=N` n'existe plus : pagination par curseur (`apres`), suivant/précédent.
  *
- * Garde #573 : toutes les lectures de `mandates` passent par
- * `publicMandateCondition` ; l'élu est retenu par un mandat visible, donc
- * `publicOfficialCondition` n'est pas nécessaire en plus.
+ * Garde #573 retirée en #562 : aucun filtre de visibilité sur `mandates`.
  *
  * Index : aucun ajouté. Le tri par nom n'a pas d'index (officials(last_name,
  * first_name, id)) : mesure sur dev dans docs/KNOWN-ISSUES.md ; un index serait
@@ -58,9 +56,9 @@ import {
   normalizedNameSql,
   normalizeSearchText,
   officials,
-  publicMandateCondition,
 } from '@elupedia/shared';
 import { getDb } from './db.js';
+import { SEARCH_MAX_LENGTH } from './search-constants.js';
 import {
   groupMandatesByOfficial,
   type DirectoryOfficial,
@@ -84,20 +82,14 @@ import {
 /** Durée de vie des agrégats (compteurs, groupes, départements) par instance. */
 export const FACET_TTL_MS = 60 * 60 * 1000;
 
-/** Longueur maximale de la recherche (au-delà, tronquée). */
-const SEARCH_MAX_LENGTH = 80;
-
 type Db = ReturnType<typeof getDb>;
 
 /** Expression SQL de la civilité (accord féminin des libellés), comme la page statique. */
 const CIVILITY_SQL = sql<string>`COALESCE("officials"."full"->'acteur'->'etatCivil'->'ident'->>'civ', "officials"."full"->>'Qualite')`;
 
-/** Condition d'un mandat visible (garde, erreurs, mandat en cours), sans filtre de recherche. */
+/** Condition d'un mandat visible (erreurs, mandat en cours), sans filtre de recherche. */
 function visibleMandateSql(mandatActif: boolean): SQL {
-  const conditions: SQL[] = [
-    eq(mandates.erroneous, false),
-    publicMandateCondition(),
-  ];
+  const conditions: SQL[] = [eq(mandates.erroneous, false)];
   if (mandatActif) conditions.push(isNull(mandates.endDate));
   return and(...conditions) as SQL;
 }
@@ -125,10 +117,7 @@ function departmentSubquery(db: Db, mandatActif: boolean) {
  * `officials`) : tous les filtres de mandat réunis.
  */
 export function mandateMatchSql(filters: Filters): SQL {
-  const conditions: SQL[] = [
-    eq(mandates.erroneous, false),
-    publicMandateCondition(),
-  ];
+  const conditions: SQL[] = [eq(mandates.erroneous, false)];
   const excluded = excludedMandateTypes(filters);
   if (excluded.length > 0) conditions.push(notInArray(mandates.type, excluded));
   if (filters.mandatActif) conditions.push(isNull(mandates.endDate));
@@ -240,7 +229,6 @@ export async function loadOfficialsPage(
   const mandateConditions: SQL[] = [
     inArray(mandates.officialId, ids),
     eq(mandates.erroneous, false),
-    publicMandateCondition(),
   ];
   if (filters.mandatActif) mandateConditions.push(isNull(mandates.endDate));
   const mandateRows = await db
@@ -328,11 +316,7 @@ export async function loadFacets(
   if (cached && Date.now() - cached.at < FACET_TTL_MS) return cached.value;
 
   const activeOnly = mandatActif ? isNull(mandates.endDate) : undefined;
-  const base = and(
-    eq(mandates.erroneous, false),
-    publicMandateCondition(),
-    activeOnly,
-  );
+  const base = and(eq(mandates.erroneous, false), activeOnly);
   // Un élu compte une fois par case : count(distinct officialId) filtré par type.
   const selection: Record<string, SQL<number>> = {};
   for (const key of FILTER_KEYS) {
@@ -388,6 +372,8 @@ const FILTER_KEYS: MandateTypeFilterKey[] = [
   'conseillerFrancaisEtranger',
   'membreAfe',
   'conseillerCommunautaire',
+  'adjointMaire',
+  'conseillerMunicipal',
   'gouvernement',
 ];
 

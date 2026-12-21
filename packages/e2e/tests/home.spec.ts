@@ -22,10 +22,11 @@ test.describe('Page d’accueil', () => {
 
     const search = page.getByRole('combobox', { name: /rechercher un élu/i });
     // La recherche ne s'active qu'à partir de 3 caractères (cf.
-    // lib/search-constants.ts) et l'interroge à la demande (#571). « martin »
-    // est un nom courant : il remonte des résultats quel que soit le contenu
-    // réel de la base, sans dépasser le plafond de préfixe.
-    await search.fill('martin');
+    // lib/search-constants.ts) et l'interroge à la demande (#571).
+    // « martin » dépasse le plafond de candidats depuis la publication des
+    // conseillers municipaux (#562, réponse « too_broad ») : « dupont » reste sous
+    // le plafond et remonte des résultats.
+    await search.fill('dupont');
 
     const listbox = page.getByRole('listbox', {
       name: /résultats de recherche/i,

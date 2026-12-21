@@ -155,11 +155,6 @@ Restant, non migré (priorité 3, sous la limite, ~30 à 40 Mo estimés à 527 0
 
 Retirer cette entrée quand la liste restante est vide ou explicitement acceptée.
 
-## Garde temporaire des conseillers municipaux (#573)
-
-- Les mandats `conseiller_municipal` et `adjoint_maire` (#561, ~116 000 mandats d'adjoint créés sur dev le 20/12/2026) sont exclus de toutes les surfaces publiques par `HIDDEN_PUBLIC_MANDATE_TYPES` (`packages/shared/src/public-visibility.ts`). Condition de retrait : fin de #562 (affichage des adjoints), #570, #571 et #572. Retrait : vider la constante, retirer cette entrée et `tests/public-visibility-guard.test.ts`. Au même retrait : remettre l'étape rebuild-site dans `dagu-dags/ingest-conseillers-municipaux.yaml` (retirée tant que la garde masque les mandats : un déploiement déclenché par ces créations serait inutile ; le test `tests/dagu-dags.test.js` l'attend absente). Détail dans `docs/DOMAINS.md` (« Garde d'exposition des conseillers municipaux »).
-- Adjoints (#561) : une seule fonction d'adjoint par couple (fiche, commune) est écrite, la plus récente (règle de revue, `docs/DOMAINS.md`). Au relevé du 20/12/2026, 14 couples ont deux lignes d'adjoint : la seconde n'est pas écrite (dry-run 116 836 lignes, base 116 822 mandats). À valider par Mathieu : une personne peut-elle être adjointe à deux rangs dans une même commune ? Si oui, un mandat par fonction serait nécessaire (ticket à ouvrir).
-
 ## Conseillers municipaux : 11 mandats ignorés au run prod du 20/12/2026 (#566)
 
 - Le run a ignoré 11 lignes du fichier RNE : la contrainte unique `(official, type, start_date)` était déjà prise. Le run les a signalées comme homonymes ou données source à vérifier. Aucun rejet, aucune erreur.
@@ -169,7 +164,7 @@ Retirer cette entrée quand la liste restante est vide ou explicitement accepté
 ## Site : listes d'élus embarquées
 
 - Mesure sur la branche dev, 2026-12-20, après le run des conseillers municipaux (#566) : l'accueil passait à 149,7 Mo, que la garde #576 ramène à 25,3 Mo sur dev. La liste embarquée de l'accueil a été retirée (#571, recherche à la demande). Le sitemap des élus est découpé en parties de 50 000 URLs (#570) : bornes en une requête fenêtrée (cache 5 min), puis lecture par pages keyset. Coût mesuré sur dev : bornes en 1,9 s avec la garde (90 344 fiches publiques, 2 parties), 0,7 s sans garde (527 876 fiches, 11 parties) ; voir docs/DOMAINS.md, « Sitemap des élus ». `/elus` (statique au build) charge toutes les lignes officiel × mandat : à vérifier après la garde, avant tout run prod (tickets M28T9/T10).
-- Recherche d'élus (#571), risques ouverts : (a) pas de limite de débit : chaque saisie différente contourne le cache CDN (clé = la requête) et coûte 2 à 3 requêtes SQL ; pistes : règle WAF Vercel ou limite par IP sur `/api/recherche-elus`, ticket de suivi à ouvrir. (b) pas de repli sans JavaScript : le champ de l'accueil n'a pas de page de résultats sans script ; à ajouter (formulaire GET vers une page dédiée) si le besoin se confirme. (c) conseiller municipal simple introuvable tant que la garde #573 est en place : test e2e prévu, `skip` tant que la garde n'est pas retirée (#562).
+- Recherche d'élus (#571), risques ouverts : (a) pas de limite de débit : chaque saisie différente contourne le cache CDN (clé = la requête) et coûte 2 à 3 requêtes SQL ; pistes : règle WAF Vercel ou limite par IP sur `/api/recherche-elus`, ticket de suivi à ouvrir. (b) pas de repli sans JavaScript : le champ de l'accueil n'a pas de page de résultats sans script ; à ajouter (formulaire GET vers une page dédiée) si le besoin se confirme. (c) conseiller municipal simple : test e2e activé par `ELUPEDIA_E2E_CM_SIMPLE` depuis le retrait de la garde (#562).
 - Recherche d'élus (#571) : une saisie de 1 ou 2 lettres ne lance pas de requête, et une saisie qui matche plus de 1 500 fiches publiques (par exemple « mar », « jean ») demande de préciser sans résultat. Au-delà de 1 500 fiches, le classement de tous les candidats ne tient pas sous 500 ms (mesures du journal #571) ; à revoir si un classement précalculé est ajouté.
 
 ## Compteurs et retours trompeurs
@@ -302,7 +297,7 @@ Relevé lors de la vérification des chiffres du guide (`docs/livre-guide/02-chi
 
 ## Site
 
-- `components/OfficialsList.tsx` : les filtres par type de mandat sont codés en dur (12 cases, table `TYPE_FILTER_KEY`) ; les types sans case (`charge_de_mission`, `conseiller_municipal`, `president`) passent toujours le filtre.
+- `components/OfficialsList.tsx` : les filtres par type de mandat sont codés en dur (13 cases, table `TYPE_FILTER_KEY`) ; `charge_de_mission` et `president` n'ont pas de case : ils passent quand toutes les cases sont cochées, et sont exclus dès qu'une case est décochée (`KEYLESS_MANDATE_TYPES`).
 
 - `api/commune/[code].ts` : aucun en-tête `Access-Control-*` n'est posé (la doc le dit depuis #523, un CORS ouvert reste à décider) ; `selectDistinctOn([officials.id])` sans `orderBy`, le mandat renvoyé pour un cumulant est non déterministe.
 - `api/og/scrutin/[id].png.ts` et `components/BallotsList.tsx` : « Adopté » = `pour > contre` sur les votes stockés, pas un résultat officiel ; une égalité est « Rejeté ».
@@ -342,7 +337,7 @@ test.
 
 ## Annuaire `/elus` à l'échelle (#572)
 
-Mesures sur la branche Neon de dev (527 876 élus, 778 785 mandats), client côté serveur, p50 / p95, 10 appels par scénario, garde #573 active (72 174 élus avec un mandat en cours visible) :
+Mesures historiques sur la branche Neon de dev, avant le retrait de la garde #573 (#562) : 527 876 élus, 778 785 mandats, client côté serveur, p50 / p95, 10 appels par scénario, garde active (72 174 élus avec un mandat en cours visible) :
 
 - Filtre par défaut : 310 / 410 ms ; recherche par nom (« martin », 1 400 élus) : 640 / 950 ms ; tri par département : 350 / 410 ms ; `type=maire` : 310 / 360 ms ; pagination (10 pages suivantes) : 210 à 310 ms par page.
 - Premier calcul des compteurs et listes (cache d'une heure, par instance) : environ 0,6 s ; le total des élus filtrés et les compteurs sont agrégés à part.
@@ -354,5 +349,5 @@ Mesures sur la branche Neon de dev (527 876 élus, 778 785 mandats), client côt
 - La recherche de l'annuaire utilise la normalisation de la recherche d'accueil (#571, `normalizedNameSql`). Une sous-chaîne ne profite pas des index préfixe : la recherche par nom reste un parcours des élus retenus. Saisie de moins de 3 caractères : filtre ignoré (serveur et interface).
 - Le tri par département prend le plus petit département des mandats visibles, pas le premier mandat par priorité de type.
 - Aucun index sur `officials(last_name, first_name, id)` : le tri par nom trie les élus retenus à chaque page (environ 130 ms sans garde, mesuré par EXPLAIN). Un index serait une migration : à signaler avant ajout.
-- Quand la garde #573 sera retirée (#562), les totaux passeront d'environ 72 000 à environ 530 000 élus. Mesure sans garde (EXPLAIN sur dev) : compte des élus avec un mandat en cours, environ 270 ms ; page par nom, environ 130 ms. La recherche et le tri par département n'ont pas été mesurés sans garde.
+- Depuis le retrait de la garde (#562), les totaux sont ceux de la base entière (environ 530 000 élus) et non plus environ 72 000. Mesure sans garde (EXPLAIN sur dev, avant #562) : compte des élus avec un mandat en cours, environ 270 ms ; page par nom, environ 130 ms. La recherche et le tri par département n'ont pas été mesurés sans garde.
 - Tests de pagination contre la base : `packages/site/src/lib/annuaire-elus.db.test.ts`, sautés sans `ANNUAIRE_TEST_DATABASE_URL` (branche de dev uniquement, lecture seule).

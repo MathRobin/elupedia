@@ -174,6 +174,7 @@ const GENDERED_LABELS: Record<string, [string, string]> = {
     'Conseiller communautaire',
     'Conseillère communautaire',
   ],
+  adjoint_maire: ['Adjoint au maire', 'Adjointe au maire'],
   conseiller_francais_etranger: [
     "Conseiller des Français·es de l'étranger",
     "Conseillère des Français·es de l'étranger",

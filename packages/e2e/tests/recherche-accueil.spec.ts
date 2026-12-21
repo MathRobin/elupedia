@@ -6,10 +6,9 @@
  * Prérequis : site en dev sur :4321 (`yarn dev` dans packages/site) avec la base
  * de dev. Lancer : `yarn workspace @elupedia/e2e exec playwright test recherche-accueil`.
  *
- * Test « conseiller municipal simple » : `test.skip` tant que la garde #573 est
- * en place (les conseillers municipaux sont masqués, donc introuvables). À
- * activer au retrait de la garde (#562) : définir ELUPEDIA_E2E_CM_SIMPLE au nom
- * d'un conseiller municipal sans autre mandat (« NOM Prénom »).
+ * Test « conseiller municipal simple » : activé par ELUPEDIA_E2E_CM_SIMPLE
+ * (#562, garde retirée). Définir cette variable au nom d'un conseiller
+ * municipal sans autre mandat (« NOM Prénom »).
  *
  * Appelants : aucun (exécution manuelle et CI e2e).
  */
@@ -53,10 +52,13 @@ test.describe("Recherche d'élus de l'accueil", () => {
       name: /résultats de recherche/i,
     });
     await expect(listbox).toBeVisible();
-    await expect(listbox.getByRole('option').first()).toContainText(
-      'Conseiller départemental',
-    );
-    await expect(page.getByText(/1 résultat trouvé/)).toBeVisible();
+    // « lurin » remonte aussi un adjoint et des conseillers municipaux (#562) :
+    // on cherche l'option du conseiller départemental, pas la première.
+    await expect(
+      listbox
+        .getByRole('option')
+        .filter({ hasText: 'Conseiller départemental' }),
+    ).toBeVisible();
     await expect(field).toHaveAttribute('aria-expanded', 'true');
   });
 
@@ -78,7 +80,7 @@ test.describe("Recherche d'élus de l'accueil", () => {
   test('clavier : flèche bas marque l’option, Échap ferme la liste', async ({
     page,
   }) => {
-    const field = await search(page, 'martin');
+    const field = await search(page, 'dupont');
     const listbox = page.getByRole('listbox', {
       name: /résultats de recherche/i,
     });
@@ -97,7 +99,7 @@ test.describe("Recherche d'élus de l'accueil", () => {
   });
 
   test('Entrée ouvre la fiche de l’option active', async ({ page }) => {
-    const field = await search(page, 'martin');
+    const field = await search(page, 'dupont');
     await expect(
       page.getByRole('listbox', { name: /résultats de recherche/i }),
     ).toBeVisible();

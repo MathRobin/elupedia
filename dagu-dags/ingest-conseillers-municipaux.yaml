@@ -12,10 +12,6 @@ schedule: '0 12 15 1,4,7,10 *'
 timeout_sec: 1800
 env:
   - DATABASE_URL: ${DATABASE_URL}
-# Pas d'étape rebuild-site : les mandats conseiller_municipal sont masqués du
-# public par la garde #573 (HIDDEN_PUBLIC_MANDATE_TYPES), un déploiement déclenché
-# par ces créations serait inutile. À remettre quand la garde est retirée
-# (docs/KNOWN-ISSUES.md, « Garde temporaire des conseillers municipaux »).
 steps:
   - name: git-pull
     command: bash scripts/dagu-git-pull.sh
@@ -32,3 +28,9 @@ steps:
     command: yarn --cwd packages/ingest ingest:conseillers-municipaux
     depends:
       - install-dependencies
+  # Rebuild Vercel des pages statiques si l'ingestion a changé quelque chose
+  # (garde #573 retirée en #562 : les conseillers et adjoints sont publics).
+  - name: rebuild-site
+    command: yarn --cwd packages/ingest rebuild:site --report ingest-report-conseillers-municipaux.json
+    depends:
+      - ingestion-conseillers-municipaux

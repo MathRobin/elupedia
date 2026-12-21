@@ -72,12 +72,13 @@ describe('ingest-conseillers-municipaux.yaml (#566)', () => {
     }
   });
 
-  it('une seule étape d’ingestion, sans rebuild-site (garde #573)', () => {
+  it('ingestion puis relance du site (rebuild-site, #562)', () => {
     expect(dag.steps.map((s) => s.name)).toEqual([
       'git-pull',
       'enable-corepack',
       'install-dependencies',
       'ingestion-conseillers-municipaux',
+      'rebuild-site',
     ]);
     expect(step('ingestion-conseillers-municipaux').command).toBe(
       'yarn --cwd packages/ingest ingest:conseillers-municipaux',
@@ -85,8 +86,12 @@ describe('ingest-conseillers-municipaux.yaml (#566)', () => {
     expect(step('ingestion-conseillers-municipaux').depends).toEqual([
       'install-dependencies',
     ]);
-    const doc = readFileSync(join(root, 'docs/KNOWN-ISSUES.md'), 'utf-8');
-    expect(doc).toContain("remettre l'étape rebuild-site");
+    expect(step('rebuild-site').command).toBe(
+      'yarn --cwd packages/ingest rebuild:site --report ingest-report-conseillers-municipaux.json',
+    );
+    expect(step('rebuild-site').depends).toEqual([
+      'ingestion-conseillers-municipaux',
+    ]);
   });
 
   it('le run écrit le rapport de changements attendu', () => {

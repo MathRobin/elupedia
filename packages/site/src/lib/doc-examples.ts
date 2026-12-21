@@ -14,10 +14,9 @@
  * (« Député », puis circonscription et département quand ils existent) : les
  * pages de doc ne doivent citer aucun nom d'élu en dur (#523).
  *
- * Garde #573 (temporaire) : les élus dont tous les mandats sont masqués
- * (conseiller municipal) ne sont pas affichés ici (`publicOfficialCondition`).
+ * Garde #573 retirée en #562 : conseillers municipaux et adjoints publics, sans filtre.
  */
-import { officials, mandates, publicMandateCondition } from '@elupedia/shared';
+import { officials, mandates } from '@elupedia/shared';
 import { eq, and, isNull, isNotNull } from 'drizzle-orm';
 import { getDb } from './db.js';
 
@@ -66,7 +65,6 @@ export async function getDocExample(): Promise<DocExample> {
           eq(mandates.type, 'depute'),
           isNull(mandates.endDate),
           eq(mandates.erroneous, false),
-          publicMandateCondition(),
           isNotNull(officials.slug),
           // Une photo existe : la carte oEmbed et l'image Open Graph montrées
           // en exemple sont alors représentatives du rendu réel.

@@ -15,7 +15,8 @@
  * Pièges :
  * - Les types de mandat absents de `?type=` sont exclus ; sans `type`, tous
  *   sont cochés. Un type sans case (`charge_de_mission`, `conseiller_municipal`…)
- *   passe toujours : `excludedMandateTypes` ne liste que les types à case.
+ *   passe quand toutes les cases sont cochées ; dès qu'une case est décochée,
+ *   il est exclu (`KEYLESS_MANDATE_TYPES`), comme l'URL le lit.
  * - Un curseur mal formé est ignoré (première page), jamais une erreur.
  */
 import type { DirectoryOfficial } from './officials-directory.js';
@@ -45,6 +46,10 @@ export type Filters = {
   conseillerFrancaisEtranger: boolean;
   membreAfe: boolean;
   conseillerCommunautaire: boolean;
+  /** Adjoints au maire (`adjoint_maire`, #562). */
+  adjointMaire: boolean;
+  /** Conseillers municipaux (`conseiller_municipal`, #562). */
+  conseillerMunicipal: boolean;
   /** Ministre, secrétaire d'État et premier ministre (`GOVERNMENT_TYPES`). */
   gouvernement: boolean;
   /** Ne montrer que les mandats en cours. */
@@ -70,6 +75,8 @@ export const DEFAULT_FILTERS: Filters = {
   conseillerFrancaisEtranger: true,
   membreAfe: true,
   conseillerCommunautaire: true,
+  adjointMaire: true,
+  conseillerMunicipal: true,
   gouvernement: true,
   mandatActif: true,
   photoFilter: '',
@@ -90,6 +97,8 @@ export type MandateTypeFilterKey =
   | 'conseillerFrancaisEtranger'
   | 'membreAfe'
   | 'conseillerCommunautaire'
+  | 'adjointMaire'
+  | 'conseillerMunicipal'
   | 'gouvernement';
 
 /**
@@ -108,6 +117,8 @@ export const TYPE_FILTER_KEY: Record<string, MandateTypeFilterKey> = {
   conseiller_francais_etranger: 'conseillerFrancaisEtranger',
   membre_afe: 'membreAfe',
   conseiller_communautaire: 'conseillerCommunautaire',
+  adjoint_maire: 'adjointMaire',
+  conseiller_municipal: 'conseillerMunicipal',
   ministre: 'gouvernement',
   secretaire_etat: 'gouvernement',
   premier_ministre: 'gouvernement',
@@ -126,17 +137,33 @@ const TYPES_BY_FILTER_KEY: Record<MandateTypeFilterKey, string[]> = {
   conseillerFrancaisEtranger: [],
   membreAfe: [],
   conseillerCommunautaire: [],
+  adjointMaire: [],
+  conseillerMunicipal: [],
   gouvernement: [],
 };
 for (const [type, key] of Object.entries(TYPE_FILTER_KEY)) {
   TYPES_BY_FILTER_KEY[key].push(type);
 }
 
+/**
+ * Types de mandat sans case dans l'interface. Quand un filtre de type est actif
+ * (au moins une case décochée, donc `?type=` présent), ils sont exclus aussi :
+ * l'URL ne les liste jamais, donc un filtre `?type=adjoint_maire` ne doit pas
+ * ramener les élus qui n'ont que ces mandats (#584, revue).
+ */
+export const KEYLESS_MANDATE_TYPES: readonly string[] = [
+  'charge_de_mission',
+  'president',
+];
+
 /** Types de mandat dont la case est décochée : exclus par la requête. */
 export function excludedMandateTypes(filters: Filters): string[] {
-  return (Object.keys(TYPES_BY_FILTER_KEY) as MandateTypeFilterKey[])
+  const keyed = (Object.keys(TYPES_BY_FILTER_KEY) as MandateTypeFilterKey[])
     .filter((key) => !filters[key])
     .flatMap((key) => TYPES_BY_FILTER_KEY[key]);
+  return isAnyMandateTypeUnchecked(filters)
+    ? [...keyed, ...KEYLESS_MANDATE_TYPES]
+    : keyed;
 }
 
 /** Vrai si au moins une case de type de mandat est décochée. */
@@ -170,6 +197,8 @@ export function parseAnnuaireParams(params: URLSearchParams): Partial<Filters> {
     );
     filters.membreAfe = types.has('membre_afe');
     filters.conseillerCommunautaire = types.has('conseiller_communautaire');
+    filters.adjointMaire = types.has('adjoint_maire');
+    filters.conseillerMunicipal = types.has('conseiller_municipal');
     filters.gouvernement = GOVERNMENT_TYPES.some((t) => types.has(t));
   }
   if (params.has('actif')) filters.mandatActif = params.get('actif') !== '0';
@@ -200,6 +229,8 @@ export function filtersToParams(filters: Filters): URLSearchParams {
     filters.conseillerFrancaisEtranger && 'conseiller_francais_etranger',
     filters.membreAfe && 'membre_afe',
     filters.conseillerCommunautaire && 'conseiller_communautaire',
+    filters.adjointMaire && 'adjoint_maire',
+    filters.conseillerMunicipal && 'conseiller_municipal',
     ...(filters.gouvernement ? GOVERNMENT_TYPES : []),
   ].filter(Boolean) as string[];
   if (activeTypes.length > 0 && isAnyMandateTypeUnchecked(filters)) {

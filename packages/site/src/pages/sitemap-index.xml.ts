@@ -3,7 +3,7 @@
  * statiques, chaque partie du sitemap des élus (`sitemap-elus-N.xml`, 50 000
  * URLs au plus) et les scrutins. C'est l'URL déclarée dans `public/robots.txt`.
  * Le nombre de parties vient des bornes (une requête, cache 5 min, garde
- * `publicOfficialCondition`). Cache CDN 24 h.
+ * Cache CDN 24 h.
  */
 import type { APIRoute } from 'astro';
 import {
