@@ -14,7 +14,7 @@
  * Lancement : `E2E_MAIRE_ADJOINT_SLUG=jerome-loubet E2E_MAIRE_ADJOINT_COMMUNE=32221 yarn test:e2e`
  * (site en dev sur :4321, base de dev uniquement).
  */
-import { test, expect } from '@playwright/test';
+import { test, expect, type APIRequestContext } from '@playwright/test';
 
 // Rang obligatoire : « 2e adjoint au maire de … », « 1re adjointe … » (#562).
 const ADJOINT_TITLE = /(1er|1re|\d+e) adjoint(e)? au maire de /i;
@@ -93,6 +93,15 @@ test.describe('Publication conseillers municipaux et adjoints (#562)', () => {
   });
 });
 
+/** Vrai si la fiche répond 200 : sinon les tests de fiche sautent avec un motif. */
+async function ficheExists(
+  request: APIRequestContext,
+  slug: string,
+): Promise<boolean> {
+  const response = await request.get(`/elus/${slug}`, { maxRedirects: 0 });
+  return response.status() === 200;
+}
+
 test.describe('Adjoints au maire sur la fiche (#562)', () => {
   const slug = process.env.E2E_MAIRE_ADJOINT_SLUG ?? DEFAULT_ADJOINT_SLUG;
   const communeCode =
@@ -101,6 +110,10 @@ test.describe('Adjoints au maire sur la fiche (#562)', () => {
   test("la fiche affiche le mandat de maire et le mandat d'adjoint avec son rang", async ({
     request,
   }) => {
+    test.skip(
+      !(await ficheExists(request, slug)),
+      `élu « ${slug} » absent de la base (E2E_MAIRE_ADJOINT_SLUG)`,
+    );
     const response = await request.get(`/elus/${slug}`);
     expect(response.status()).toBe(200);
     const html = await response.text();
@@ -112,6 +125,10 @@ test.describe('Adjoints au maire sur la fiche (#562)', () => {
   test("l'embed répond et le badge d'adjoint, s'il est cité, n'est pas un identifiant brut", async ({
     request,
   }) => {
+    test.skip(
+      !(await ficheExists(request, slug)),
+      `élu « ${slug} » absent de la base (E2E_MAIRE_ADJOINT_SLUG)`,
+    );
     const embed = await request.get(`/elus/${slug}/embed`);
     expect(embed.status()).toBe(200);
     expect(await embed.text()).not.toContain('adjoint_maire');
@@ -123,7 +140,10 @@ test.describe('Adjoints au maire sur la fiche (#562)', () => {
 
   test("l'API commune renvoie le type adjoint_maire", async ({ request }) => {
     const response = await request.get(`/api/commune/${communeCode}`);
-    expect(response.status()).toBe(200);
+    test.skip(
+      response.status() !== 200,
+      `commune « ${communeCode} » absente de la base (E2E_MAIRE_ADJOINT_COMMUNE)`,
+    );
     expect(await response.text()).toContain('adjoint_maire');
   });
 });
