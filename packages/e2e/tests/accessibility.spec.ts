@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect } from '../fixtures/test.js';
 
 test.describe('Accessibilité de base', () => {
   test('la page a lang="fr" et un lien d’évitement fonctionnel', async ({

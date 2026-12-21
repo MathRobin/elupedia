@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect } from '../fixtures/test.js';
 
 // Fiches de bords politiques et types de mandat différents, pour couvrir les
 // variations d'affichage entre mandat local (maire, conseiller départemental,

@@ -12,7 +12,7 @@
  * Lancement : `yarn test:e2e` (site en dev sur :4321), ou seul :
  * `yarn workspace @elupedia/e2e exec playwright test annuaire-echelle`.
  */
-import { test, expect, type Page } from '@playwright/test';
+import { test, expect, type Page } from '../fixtures/test.js';
 
 const CARD = 'a[href^="/elus/"]';
 

@@ -6,7 +6,7 @@
  * du composant (`CampaignAccountCard.test.ts`) ; il n'est pas testé ici faute de
  * fiche élu avec compte en base.
  */
-import { test, expect } from '@playwright/test';
+import { test, expect } from '../fixtures/test.js';
 
 const SLUG = 'statuts-financement-campagne';
 

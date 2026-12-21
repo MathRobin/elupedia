@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect } from '../fixtures/test.js';
 
 // Décret de mission (#536) : sur la fiche d'un élu « Chargé de mission » dont la
 // correction `mission_validee` porte un `source_url` http(s), un lien « Décret de

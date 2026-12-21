@@ -3,7 +3,7 @@
  * groupes) : accessibles depuis l'index /glossaire, et chacune affiche ses
  * quatre sections et ses sources officielles. Pages statiques, sans base.
  */
-import { test, expect } from '@playwright/test';
+import { test, expect } from '../fixtures/test.js';
 
 const ORGANE_SLUGS = [
   'commission-permanente',

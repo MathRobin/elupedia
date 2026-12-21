@@ -10,7 +10,7 @@
  * Lancement : `yarn test:e2e` (site en dev sur :4321), ou seul :
  * `yarn workspace @elupedia/e2e exec playwright test limite-debit`.
  */
-import { test, expect } from '@playwright/test';
+import { test, expect } from '../fixtures/test.js';
 import { randomUUID } from 'node:crypto';
 
 const LIMIT = 60;

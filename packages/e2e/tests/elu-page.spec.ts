@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect } from '../fixtures/test.js';
 
 test.describe('Annuaire → fiche élu', () => {
   test('depuis l’annuaire, on accède à une fiche avec ses sections principales', async ({

@@ -21,9 +21,9 @@ export default defineConfig({
   },
   use: {
     baseURL,
-    // Limite de débit des recherches (#583) : exclue pour les tests, en
-    // développement seulement (ignorée par le serveur hors développement).
-    extraHTTPHeaders: { 'x-e2e-no-rate-limit': '1' },
+    // Pas d'extraHTTPHeaders ici : l'en-tête de bypass de la limite (#583)
+    // casserait le chargement des polices cross-origin. Il est ajouté aux seules
+    // requêtes du site par fixtures/test.ts, importé par les specs hors visual.
     trace: 'on-first-retry',
     viewport: { width: 1280, height: 900 },
   },

@@ -12,7 +12,7 @@
  *
  * Appelants : aucun (exécution manuelle et CI e2e).
  */
-import { test, expect, type Page } from '@playwright/test';
+import { test, expect, type Page } from '../fixtures/test.js';
 
 async function search(page: Page, text: string) {
   await page.goto('/');
