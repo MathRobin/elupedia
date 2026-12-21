@@ -23,6 +23,7 @@ import { createDb } from '@elupedia/shared';
 import { countOfficials, loadOfficialsPage } from './annuaire-elus.js';
 import {
   DEFAULT_FILTERS,
+  PAGE_SIZE,
   decodeCursor,
   type Filters,
 } from './annuaire-filters.js';
@@ -187,6 +188,9 @@ describe.skipIf(!DB_URL)('annuaire : pagination contre la base (#572)', () => {
         NAME_ORDER,
         `limit ${got.length}`,
       );
+      expect(got.length).toBe(
+        Math.min(await countOfficials(db, SENATORS), PAGE_SIZE * PREFIX_PAGES),
+      );
       expect(new Set(got).size).toBe(got.length);
       expect(got).toEqual(want);
     },
@@ -207,6 +211,9 @@ describe.skipIf(!DB_URL)('annuaire : pagination contre la base (#572)', () => {
         DEPARTMENT_ORDER,
         `limit ${got.length}`,
       );
+      expect(got.length).toBe(
+        Math.min(await countOfficials(db, SENATORS), PAGE_SIZE * PREFIX_PAGES),
+      );
       expect(new Set(got).size).toBe(got.length);
       expect(got).toEqual(want);
     },
@@ -226,7 +233,7 @@ describe.skipIf(!DB_URL)('annuaire : pagination contre la base (#572)', () => {
           false,
           offset,
         );
-        expect(got.length).toBeGreaterThan(0);
+        expect(got.length).toBe(Math.min(PAGE_SIZE, total - offset));
         expect(got).toEqual(want);
       }
     },
@@ -246,7 +253,7 @@ describe.skipIf(!DB_URL)('annuaire : pagination contre la base (#572)', () => {
         true,
         offset,
       );
-      expect(got.length).toBeGreaterThan(0);
+      expect(got.length).toBe(Math.min(PAGE_SIZE, total - offset));
       expect(got).toEqual(want);
     },
     SLOW,
