@@ -7,6 +7,10 @@
  * est posé ensuite avec `yarn --cwd packages/admin set-password <email>`.
  * Rôles acceptés : admin et moderator. Réservé au rôle admin
  * (`requireAdmin`, vérifié à chaque appel) ; chaque écriture revalide /users.
+ * Piège : le résultat d'une action serveur est sérialisé jusqu'au navigateur.
+ * `listUsers` ne sélectionne donc que id, email, role et createdAt, jamais
+ * `password_hash` (ni les autres colonnes de `users`) : un `select()` sans
+ * colonnes enverrait les hachages bcrypt de tous les comptes au client.
  */
 import { eq } from 'drizzle-orm';
 import { createDb, users } from '@elupedia/shared';
@@ -23,7 +27,14 @@ async function requireAdmin() {
 
 export async function listUsers() {
   await requireAdmin();
-  return db.select().from(users);
+  return db
+    .select({
+      id: users.id,
+      email: users.email,
+      role: users.role,
+      createdAt: users.createdAt,
+    })
+    .from(users);
 }
 
 export async function updateUserRole(userId: string, role: string) {
