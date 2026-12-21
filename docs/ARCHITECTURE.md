@@ -386,10 +386,12 @@ Un `[bursae] contrat` dans les journaux signale que la réponse n'est plus explo
 
 - Code : `packages/site/src/lib/rate-limit.ts` (fenêtre fixe, en mémoire, par instance ; 60 requêtes par minute et par IP ; plafond de 10 000 clés, éviction de la plus ancienne fenêtre). Appliquée avant toute requête en base dans `pages/api/recherche-elus.ts` et `pages/api/annuaire-elus.ts`.
 - Réponse refusée : 429, `Retry-After` en secondes, corps JSON `{ "error": "rate_limited" }`, `Cache-Control: no-store`. Les composants (`HeroSearch`, `OfficialsList`) affichent le délai en texte.
-- Clé d'IP, par ordre de confiance : `x-vercel-forwarded-for` (réécrit par Vercel à chaque requête, un client ne peut pas le forger en production), puis `x-forwarded-for` (repli : un proxy placé devant Vercel peut le modifier), puis `clientAddress` d'Astro (lu dans un try/catch), puis la clé commune `inconnue`. Source : documentation Vercel, « Request headers ».
-- En développement seulement, l'en-tête `x-e2e-no-rate-limit: 1` exclut une requête de la limite (tests navigateur, `packages/e2e/playwright.config.ts`). Hors développement, l'en-tête est ignoré.
+- Clé d'IP, par ordre de confiance : `x-vercel-forwarded-for`, puis `x-forwarded-for`, puis `clientAddress` d'Astro (lu dans un try/catch), puis la clé commune `inconnue`. La documentation Vercel (« Request headers ») dit que `x-vercel-forwarded-for` est identique à `x-forwarded-for`, et que Vercel écrase `X-Forwarded-For` pour empêcher l'usurpation ; elle signale qu'un proxy placé devant Vercel peut réécrire `x-forwarded-for`. D'où l'ordre : `x-vercel-forwarded-for` d'abord. Un client ne doit pas pouvoir forger cet en-tête en production : à confirmer en production par un essai (en-tête forgé sans effet sur le compteur).
+- En développement seulement, l'en-tête `x-e2e-no-rate-limit: 1` exclut une requête de la limite (tests navigateur, `packages/e2e/playwright.config.ts`). Hors développement, l'en-tête est ignoré : `import.meta.env.DEV` vaut `false` dans le build de production (`astro build`, lancé par `buildCommand` de `vercel.json` avec `NODE_ENV=production`). Vérification du build : voir la section « Vérification du build » ci-dessous.
 - Usage normal : la recherche attend 250 ms sans frappe et annule la requête précédente ; l'annuaire ne demande qu'à chaque changement de filtre ou de page. Un usage normal n'atteint pas le seuil.
 - Limite de la protection : la limite par instance est un plancher. Sur Vercel, plusieurs instances peuvent coexister ; la limite globale relève de la règle de pare-feu ci-dessous.
+- Plafond de clés (10 000 par instance) : quand il est atteint, la fenêtre la plus ancienne est évincée (en O(1), la Map garde l'ordre de début de fenêtre). L'éviction ne protège pas contre un attaquant qui change d'IP : chaque nouvelle IP obtient sa propre fenêtre, comme sans plafond. Elle borne seulement la mémoire.
+- Clé `inconnue` : une fenêtre unique, partagée par toutes les requêtes sans IP. Sur Vercel, `x-vercel-forwarded-for` et `x-forwarded-for` sont toujours présents, donc ce cas est inatteignable en production ; il ne sert qu'aux appels sans en-tête (tests, outils locaux).
 
 ### Règle de pare-feu Vercel (action de Mathieu)
 
@@ -402,4 +404,12 @@ Non appliquée par le code ni par l'agent. Le plan du projet n'a pas pu être v�
 5. Action au dépassement : deny (réponse 429).
 6. Enregistrer, puis publier les changements du pare-feu. Vérifier avec `curl` sur une URL de production : au 61e appel par minute, 429.
 
-Variante CLI (à valider par Mathieu avant usage) : `vercel firewall rules add "Limite recherche d'élus" --condition '{"type":"path","op":"pre","value":"/api/recherche-elus"}' --action rate_limit --rate-limit-window 60 --rate-limit-requests 60 --rate-limit-keys ip --rate-limit-action deny --yes`, puis la même commande pour `/api/annuaire-elus`, puis publication.
+Variante CLI (syntaxe calquée sur l'exemple « Rate limit API » de la documentation `vercel firewall rules add` ; à vérifier avant usage) : `vercel firewall rules add "Limite recherche d'élus" --condition '{"type":"path","op":"pre","value":"/api/recherche-elus"}' --action rate_limit --rate-limit-window 60 --rate-limit-requests 60 --rate-limit-keys ip --rate-limit-action deny --yes`, puis la même commande pour `/api/annuaire-elus`, puis publication.
+
+### Seuil de 60 requêtes par minute
+
+Vient de la mesure de saturation sur dev avant passage en préfixe : la recherche par sous-chaîne soutient environ 1,2 requête par seconde (environ 72 par minute) avant que le p95 ne se dégrade. 60 par minute garde une marge. Ajustable : `RATE_LIMIT_PER_MINUTE` dans `packages/site/src/lib/rate-limit.ts`, et la règle de pare-feu.
+
+### Vérification du build
+
+`vercel.json` lance `astro build` (`NODE_ENV=production`). Vérifié le 21/12/2026 : dans le bundle serveur produit, l'appel est compilé en `isDevBypass(request, false)`, donc l'en-tête de test est ignoré en production. Vérification à refaire après tout changement de `rate-limit.ts` ou de la configuration de build.

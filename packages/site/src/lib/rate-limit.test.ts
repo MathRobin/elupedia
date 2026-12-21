@@ -1,6 +1,6 @@
 /**
  * Tests de lib/rate-limit.ts (#583) : fenêtre fixe par IP, délai Retry-After,
- * purge, clé d'IP, réponse 429 et messages texte. Sans horloge réelle.
+ * éviction, clé d'IP, réponse 429 et messages texte. Sans horloge réelle.
  */
 import { describe, it, expect } from 'vitest';
 import {
@@ -114,7 +114,7 @@ describe('createRateLimiter', () => {
     expect(limiter.check('a').allowed).toBe(false);
   });
 
-  it('purge les fenêtres expirées quand le nombre de clés atteint le maximum', () => {
+  it('évince les fenêtres les plus anciennes quand le nombre de clés atteint le maximum', () => {
     const c = clock();
     const limiter = createRateLimiter({
       limit: 1,

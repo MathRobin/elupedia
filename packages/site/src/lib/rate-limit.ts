@@ -93,10 +93,11 @@ export function createRateLimiter(options: {
 
 /**
  * Clé d'IP d'une requête (#583). Ordre de confiance :
- * 1. `x-vercel-forwarded-for` : Vercel le réécrit à chaque requête, un client ne
- *    peut pas le forger en production. Documentation Vercel, « Request headers ».
- * 2. `x-forwarded-for` : même valeur chez Vercel, mais un proxy placé devant
- *    Vercel peut le réécrire ; repli seulement.
+ * 1. `x-vercel-forwarded-for` : d'après la documentation Vercel (« Request
+ *    headers »), identique à `x-forwarded-for`, qui est écrasé par Vercel pour
+ *    empêcher l'usurpation d'IP. Préféré, car un proxy placé devant Vercel peut
+ *    réécrire `x-forwarded-for` (la doc le signale pour `x-vercel-forwarded-for`).
+ * 2. `x-forwarded-for` : même valeur chez Vercel ; repli seulement.
  * 3. `clientAddress` d'Astro : lu dans un try/catch, car Astro lève une erreur
  *    quand l'adaptateur ne fournit pas l'adresse (`getClientAddress` est une
  *    fonction pour cette raison).
