@@ -30,9 +30,7 @@ test.describe('Annuaire — une carte par élu (#501)', () => {
     expect(hrefs.length).toBeGreaterThan(0);
     expect(new Set(hrefs).size).toBe(hrefs.length);
 
-    await page
-      .getByPlaceholder('Nom, prénom, ville…')
-      .fill('Anne-Marie Nédélec');
+    await page.getByPlaceholder('Nom ou prénom…').fill('Anne-Marie Nédélec');
     // Deux homonymes (sénateur et conseillère municipale, #562) : on vérifie la
     // carte du sénateur, pas un compteur fixe.
     await expect(

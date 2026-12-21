@@ -87,7 +87,7 @@ test.describe('Annuaire des élus à l’échelle (#572)', () => {
 
   test('la recherche par nom est reportée dans l’URL', async ({ page }) => {
     await openAnnuaire(page);
-    await page.getByPlaceholder('Nom, prénom, ville…').first().fill('dupont');
+    await page.getByPlaceholder('Nom ou prénom…').first().fill('dupont');
     // Délai large : la liste de 530 000 élus répond plus lentement sur dev.
     await expect(page).toHaveURL(/q=dupont/, { timeout: 15000 });
     await expect(page.locator(CARD).first()).toBeVisible();

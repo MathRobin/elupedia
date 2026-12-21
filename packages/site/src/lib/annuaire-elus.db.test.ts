@@ -269,6 +269,28 @@ describe.skipIf(!DB_URL)('annuaire : pagination contre la base (#572)', () => {
   );
 
   it(
+    'recherche par préfixe du nom (#583) : égale à l’oracle (sénateurs en cours)',
+    async () => {
+      // Oracle en clair, sans les expressions normalisées : ASCII uniquement
+      // (« mar » ne contient ni accent ni tiret).
+      const result = await db.execute(
+        sql.raw(`
+        select o.id from officials o
+        where exists (select 1 from mandates m
+          where m.official_id = o.id and m.erroneous = false
+            ${SENATOR_WHERE})
+          and (lower(o.last_name || ' ' || o.first_name) like 'mar%'
+            or lower(o.first_name || ' ' || o.last_name) like 'mar%')`),
+      );
+      const list = (Array.isArray(result) ? result : result.rows) as unknown[];
+      expect(await countOfficials(db, { ...SENATORS, search: 'mar' })).toBe(
+        list.length,
+      );
+    },
+    SLOW,
+  );
+
+  it(
     'recherche : moins de 3 caractères ignorée, 3 et plus filtre',
     async () => {
       const full = await countOfficials(db, SENATORS);

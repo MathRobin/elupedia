@@ -153,14 +153,14 @@ function FilterPanel({
           Recherche
         </legend>
         <label htmlFor={searchId} className="sr-only">
-          Rechercher un élu par nom, prénom, circonscription ou département
+          Rechercher un élu par nom ou prénom (début du nom)
         </label>
         <input
           id={searchId}
           type="search"
           value={filters.search}
           onChange={(e) => onChange({ ...filters, search: e.target.value })}
-          placeholder="Nom, prénom, ville…"
+          placeholder="Nom ou prénom…"
           aria-describedby={
             isShortSearch(filters.search) ? searchHintId : undefined
           }

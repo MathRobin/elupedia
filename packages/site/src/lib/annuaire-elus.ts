@@ -15,15 +15,17 @@
  * Règles reprises de l'annuaire statique (ne pas changer sans revoir les
  * tests) :
  * - un élu est retenu si l'un de ses mandats passe tous les filtres de mandat
- *   (type, département, groupe, recherche, mandat en cours) ;
+ *   (type, département, groupe, mandat en cours) ; la recherche `q` porte sur
+ *   l'élu, pas sur le mandat (voir `matchingOfficialSql`) ;
  * - la carte liste ensuite les mandats visibles de l'élu (en cours seulement
  *   si « Mandat en cours uniquement ») ; le regroupement par type est
  *   `groupMandatesByOfficial` (lib/officials-directory.ts) ;
- * - recherche : sous-chaîne sur « prénom nom », circonscription et département,
- *   sans casse ni diacritiques, avec la normalisation de la recherche
- *   d'accueil (#571, `normalizedNameSql`). Saisie de moins de 3 caractères :
- *   filtre ignoré (`effectiveSearch`). Une sous-chaîne n'utilise pas les index
- *   préfixe de #571 ; la recherche par nom reste un parcours des élus retenus.
+ * - recherche `q` (#583, décision de Mathieu) : préfixe sur le nom, « nom
+ *   prénom » ou « prénom nom », sans casse ni diacritiques, avec la même
+ *   normalisation et les mêmes index que la recherche d'accueil (#571,
+ *   migration 0057). Ne cherche plus dans la circonscription ni dans le
+ *   département (les filtres de département couvrent ce besoin). Saisie de
+ *   moins de 3 caractères : filtre ignoré (`effectiveSearch`).
  *
  * Écarts assumés avec l'annuaire statique :
  * - `tri=department` : le département de la carte est le plus petit
@@ -33,9 +35,10 @@
  *
  * Garde #573 retirée en #562 : aucun filtre de visibilité sur `mandates`.
  *
- * Index : aucun ajouté. Le tri par nom n'a pas d'index (officials(last_name,
- * first_name, id)) : mesure sur dev dans docs/KNOWN-ISSUES.md ; un index serait
- * une migration, à signaler avant ajout.
+ * Index : `officials_search_*_idx` (0057) pour `q` ; l'index de tri
+ * `officials_name_order_idx` (0058, `officials(last_name, first_name, id)`) pour
+ * le tri par défaut, en attente de validation de Mathieu avant application en
+ * production (voir docs/INGEST.md et docs/KNOWN-ISSUES.md).
  *
  * Appelants : `pages/elus/index.astro` (SSR), `pages/api/annuaire-elus.ts`.
  * Tests : lib/annuaire-filters.test.ts (pur) ; e2e `packages/e2e` (annuaire).
@@ -51,14 +54,10 @@ import {
   sql,
   type SQL,
 } from 'drizzle-orm';
-import {
-  mandates,
-  normalizedNameSql,
-  normalizeSearchText,
-  officials,
-} from '@elupedia/shared';
+import { mandates, officialSearchKeySql, officials } from '@elupedia/shared';
 import { getDb } from './db.js';
 import { SEARCH_MAX_LENGTH } from './search-constants.js';
+import { normalizeSearchQuery, prefixPattern } from './search-elus.js';
 import {
   groupMandatesByOfficial,
   type DirectoryOfficial,
@@ -125,16 +124,31 @@ export function mandateMatchSql(filters: Filters): SQL {
     conditions.push(eq(mandates.department, filters.department));
   if (filters.group)
     conditions.push(eq(mandates.politicalGroup, filters.group));
-  const query = effectiveSearch(filters.search).slice(0, SEARCH_MAX_LENGTH);
-  if (query) {
-    // Même normalisation que l'index de la recherche d'accueil (#571) : `normalizeSearchText`
-    // côté saisie, `normalizedNameSql` côté base (packages/shared/src/search-name.ts).
-    const haystack = sql`concat_ws(' ', "officials"."first_name", "officials"."last_name", "mandates"."district", "mandates"."department")`;
-    conditions.push(
-      sql`strpos(${normalizedNameSql(haystack)}, ${normalizeSearchText(query)}) > 0`,
-    );
-  }
   return and(...conditions) as SQL;
+}
+
+/**
+ * Recherche `q` sur le nom de l'élu (#583) : préfixe sur « nom prénom » ou
+ * « prénom nom », mêmes expressions que les index 0057 (lib/search-elus.ts).
+ * Vide si la saisie est trop courte : pas de condition.
+ */
+export function nameSearchSql(search: string): SQL | undefined {
+  const normalized = normalizeSearchQuery(
+    effectiveSearch(search).slice(0, SEARCH_MAX_LENGTH),
+  );
+  if (!normalized) return undefined;
+  const pattern = prefixPattern(normalized);
+  const lastFirst = officialSearchKeySql(
+    officials.firstName,
+    officials.lastName,
+    true,
+  );
+  const firstLast = officialSearchKeySql(
+    officials.firstName,
+    officials.lastName,
+    false,
+  );
+  return sql`(${lastFirst} like ${pattern} or ${firstLast} like ${pattern})`;
 }
 
 /** Conditions sur l'élu (hors mandats) : photo. */
@@ -146,11 +160,16 @@ function officialConditions(filters: Filters): SQL[] {
   return out;
 }
 
-/** Élu retenu : au moins un mandat passe les filtres, et les filtres d'élu aussi. */
+/**
+ * Élu retenu : au moins un mandat passe les filtres de mandat, et les filtres
+ * d'élu (photo, recherche par nom) aussi.
+ */
 function matchingOfficialSql(filters: Filters): SQL {
+  const name = nameSearchSql(filters.search);
   return and(
     sql`exists (select 1 from "mandates" where "mandates"."official_id" = "officials"."id" and ${mandateMatchSql(filters)})`,
     ...officialConditions(filters),
+    name,
   ) as SQL;
 }
 
