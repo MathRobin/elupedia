@@ -19,6 +19,8 @@
  *   naissance) : aucune information n'est codée par la couleur seule ;
  * - homonymes : mandat principal, département et année de naissance seule.
  * - pas de repli sans JavaScript (documenté dans docs/KNOWN-ISSUES.md).
+ * - limite de débit (#583) : sur 429, le texte indique le délai avant une
+ *   nouvelle recherche (lib/rate-limit.ts) ; la liste reste vide.
  *
  * Rendu sur `pages/index.astro` avec `client:load`. Logique de messages :
  * lib/search-status.ts. Endpoint : pages/api/recherche-elus.ts.
@@ -30,6 +32,7 @@ import {
   shouldQuery,
   type SearchResponse,
 } from '../lib/search-status.js';
+import { parseRetryAfter, rateLimitMessage } from '../lib/rate-limit.js';
 import type { SearchHit } from '../lib/search-elus.js';
 import { SEARCH_MIN_LENGTH } from '../lib/search-constants.js';
 
@@ -43,6 +46,8 @@ export default function HeroSearch() {
   const [activeIndex, setActiveIndex] = useState(-1);
   const [response, setResponse] = useState<SearchResponse | null>(null);
   const [failed, setFailed] = useState(false);
+  // Délai (secondes) imposé par la limite de débit (#583), sinon null.
+  const [rateWait, setRateWait] = useState<number | null>(null);
   const [pending, setPending] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
 
@@ -51,6 +56,7 @@ export default function HeroSearch() {
   useEffect(() => {
     setActiveIndex(-1);
     setFailed(false);
+    setRateWait(null);
     setResponse(null);
     if (!shouldQuery(query, SEARCH_MIN_LENGTH)) {
       setPending(false);
@@ -68,6 +74,11 @@ export default function HeroSearch() {
             headers: { Accept: 'application/json' },
           },
         );
+        if (res.status === 429) {
+          if (!controller.signal.aborted)
+            setRateWait(parseRetryAfter(res.headers.get('Retry-After')));
+          return;
+        }
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         const body = (await res.json()) as SearchResponse;
         if (!controller.signal.aborted) setResponse(body);
@@ -100,12 +111,15 @@ export default function HeroSearch() {
 
   const results: SearchHit[] =
     response?.status === 'ok' && !pending ? (response.results ?? []) : [];
-  const statusText = searchStatusMessage(
-    query,
-    pending ? null : response,
-    failed,
-    SEARCH_MIN_LENGTH,
-  );
+  const statusText =
+    rateWait !== null && !pending
+      ? rateLimitMessage(rateWait)
+      : searchStatusMessage(
+          query,
+          pending ? null : response,
+          failed,
+          SEARCH_MIN_LENGTH,
+        );
   const showList = listOpen && results.length > 0;
 
   const openHit = useCallback((slug: string) => {

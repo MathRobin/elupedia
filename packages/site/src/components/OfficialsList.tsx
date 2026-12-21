@@ -7,6 +7,8 @@
  * première page (`initial`) et les filtres lus dans l'URL (`initialFilters`).
  * Chaque changement de filtre ou de page interroge `/api/annuaire-elus` avec la
  * même query string (lib/annuaire-filters.ts) ; le filtrage n'est plus local.
+ * Sur 429 (limite de débit, #583), le message d'erreur indique le délai avant
+ * une nouvelle requête ; la page affichée reste en place.
  *
  * Pagination : curseur keyset (`apres`), pas de numéro de page direct. Une
  * pile des curseurs précédents permet « Page précédente » ; la pile repart de
@@ -40,6 +42,7 @@ import {
 } from '../lib/annuaire-filters.js';
 import PortraitSilhouette from './PortraitSilhouette.js';
 import { SEARCH_MIN_LENGTH } from '../lib/search-constants.js';
+import { parseRetryAfter, rateLimitMessage } from '../lib/rate-limit.js';
 import { effectiveSearch, isShortSearch } from '../lib/annuaire-filters.js';
 
 /** Délai avant d'interroger l'API après une saisie (ms). */
@@ -560,6 +563,13 @@ export default function OfficialsList({
         const res = await fetch(`/api/annuaire-elus?${query}`, {
           headers: { Accept: 'application/json' },
         });
+        if (res.status === 429) {
+          if (id === requestId.current)
+            setError(
+              rateLimitMessage(parseRetryAfter(res.headers.get('Retry-After'))),
+            );
+          return false;
+        }
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         const data = (await res.json()) as AnnuairePayload;
         if (id !== requestId.current) return false;
