@@ -131,6 +131,7 @@ function FilterPanel({
     membreAfe: number;
     conseillerCommunautaire: number;
     adjointMaire: number;
+    conseillerMunicipal: number;
     gouvernement: number;
   };
   groups: string[];
@@ -373,6 +374,22 @@ function FilterPanel({
             <span className="text-sm text-slate-700 dark:text-slate-300">
               Adjoints·es au maire{' '}
               <span className="text-slate-400">({counts.adjointMaire})</span>
+            </span>
+          </label>
+          <label className="flex items-center gap-3 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={filters.conseillerMunicipal}
+              onChange={(e) =>
+                onChange({ ...filters, conseillerMunicipal: e.target.checked })
+              }
+              className="h-4 w-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
+            />
+            <span className="text-sm text-slate-700 dark:text-slate-300">
+              Conseillers·ères municipaux·ales{' '}
+              <span className="text-slate-400">
+                ({counts.conseillerMunicipal})
+              </span>
             </span>
           </label>
           <label className="flex items-center gap-3 cursor-pointer">

@@ -106,18 +106,24 @@ describe('excludedMandateTypes', () => {
       gouvernement: false,
     });
     expect(excluded.sort()).toEqual([
+      'charge_de_mission',
       'ministre',
       'premier_ministre',
+      'president',
       'secretaire_etat',
     ]);
   });
 
-  it('ne liste jamais un type sans case (charge_de_mission)', () => {
+  it('exclut aussi les types sans case dès qu’une case est décochée', () => {
     const excluded = excludedMandateTypes({
       ...DEFAULT_FILTERS,
       depute: false,
     });
-    expect(excluded).toEqual(['depute']);
+    expect(excluded).toEqual(['depute', 'charge_de_mission', 'president']);
+  });
+
+  it('ne liste aucun type quand toutes les cases sont cochées', () => {
+    expect(excludedMandateTypes(DEFAULT_FILTERS)).toEqual([]);
   });
 });
 
@@ -177,8 +183,42 @@ describe('filtre adjoint au maire (#562)', () => {
     expect(filtersToParams(filters).get('type')).toBe('adjoint_maire');
   });
 
-  it('décochée : adjoint_maire est exclu, mais aucun autre type', () => {
+  it('décochée : adjoint_maire est exclu, mais pas les conseillers', () => {
     const filters = { ...DEFAULT_FILTERS, adjointMaire: false };
-    expect(excludedMandateTypes(filters)).toEqual(['adjoint_maire']);
+    expect(excludedMandateTypes(filters)).toContain('adjoint_maire');
+    expect(excludedMandateTypes(filters)).not.toContain('conseiller_municipal');
+  });
+
+  it('seule la case adjoint cochée : conseiller_municipal et maire sont exclus (#584)', () => {
+    const only = {
+      ...DEFAULT_FILTERS,
+      depute: false,
+      senateur: false,
+      maire: false,
+      eurodepute: false,
+      conseillerDepartemental: false,
+      conseillerRegional: false,
+      conseillerArrondissement: false,
+      membreAssembleeStatutParticulier: false,
+      conseillerFrancaisEtranger: false,
+      membreAfe: false,
+      conseillerCommunautaire: false,
+      conseillerMunicipal: false,
+      gouvernement: false,
+    };
+    const excluded = excludedMandateTypes({ ...only, adjointMaire: true });
+    expect(excluded).toContain('conseiller_municipal');
+    expect(excluded).toContain('maire');
+    expect(excluded).not.toContain('adjoint_maire');
+  });
+
+  it('la case conseiller municipal est lue et écrite dans ?type=', () => {
+    const filters = {
+      ...DEFAULT_FILTERS,
+      ...parseAnnuaireParams(new URLSearchParams('type=conseiller_municipal')),
+    };
+    expect(filters.conseillerMunicipal).toBe(true);
+    expect(filters.maire).toBe(false);
+    expect(filtersToParams(filters).get('type')).toBe('conseiller_municipal');
   });
 });

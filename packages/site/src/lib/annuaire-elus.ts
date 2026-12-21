@@ -31,8 +31,7 @@
  *   par priorité de type ;
  * - `page=N` n'existe plus : pagination par curseur (`apres`), suivant/précédent.
  *
- * Garde #573 retirée en #562 : `publicMandateCondition` ne filtre plus rien
- * (toujours vrai) ; les lectures de `mandates` restent écrites avec ce helper.
+ * Garde #573 retirée en #562 : aucun filtre de visibilité sur `mandates`.
  *
  * Index : aucun ajouté. Le tri par nom n'a pas d'index (officials(last_name,
  * first_name, id)) : mesure sur dev dans docs/KNOWN-ISSUES.md ; un index serait
@@ -57,7 +56,6 @@ import {
   normalizedNameSql,
   normalizeSearchText,
   officials,
-  publicMandateCondition,
 } from '@elupedia/shared';
 import { getDb } from './db.js';
 import { SEARCH_MAX_LENGTH } from './search-constants.js';
@@ -91,10 +89,7 @@ const CIVILITY_SQL = sql<string>`COALESCE("officials"."full"->'acteur'->'etatCiv
 
 /** Condition d'un mandat visible (garde, erreurs, mandat en cours), sans filtre de recherche. */
 function visibleMandateSql(mandatActif: boolean): SQL {
-  const conditions: SQL[] = [
-    eq(mandates.erroneous, false),
-    publicMandateCondition(),
-  ];
+  const conditions: SQL[] = [eq(mandates.erroneous, false)];
   if (mandatActif) conditions.push(isNull(mandates.endDate));
   return and(...conditions) as SQL;
 }
@@ -122,10 +117,7 @@ function departmentSubquery(db: Db, mandatActif: boolean) {
  * `officials`) : tous les filtres de mandat réunis.
  */
 export function mandateMatchSql(filters: Filters): SQL {
-  const conditions: SQL[] = [
-    eq(mandates.erroneous, false),
-    publicMandateCondition(),
-  ];
+  const conditions: SQL[] = [eq(mandates.erroneous, false)];
   const excluded = excludedMandateTypes(filters);
   if (excluded.length > 0) conditions.push(notInArray(mandates.type, excluded));
   if (filters.mandatActif) conditions.push(isNull(mandates.endDate));
@@ -237,7 +229,6 @@ export async function loadOfficialsPage(
   const mandateConditions: SQL[] = [
     inArray(mandates.officialId, ids),
     eq(mandates.erroneous, false),
-    publicMandateCondition(),
   ];
   if (filters.mandatActif) mandateConditions.push(isNull(mandates.endDate));
   const mandateRows = await db
@@ -325,11 +316,7 @@ export async function loadFacets(
   if (cached && Date.now() - cached.at < FACET_TTL_MS) return cached.value;
 
   const activeOnly = mandatActif ? isNull(mandates.endDate) : undefined;
-  const base = and(
-    eq(mandates.erroneous, false),
-    publicMandateCondition(),
-    activeOnly,
-  );
+  const base = and(eq(mandates.erroneous, false), activeOnly);
   // Un élu compte une fois par case : count(distinct officialId) filtré par type.
   const selection: Record<string, SQL<number>> = {};
   for (const key of FILTER_KEYS) {
@@ -386,6 +373,7 @@ const FILTER_KEYS: MandateTypeFilterKey[] = [
   'membreAfe',
   'conseillerCommunautaire',
   'adjointMaire',
+  'conseillerMunicipal',
   'gouvernement',
 ];
 
