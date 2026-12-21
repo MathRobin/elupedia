@@ -2,6 +2,10 @@
 /**
  * Fiche d'un élu (route /elus/[slug]), la page la plus lourde du site.
  *
+ * Adjoint au maire (#562) : libellé « 2e adjoint au maire de X » (rang de
+ * `mandates.rank`, `adjointTitle`) dans l'en-tête, la liste des mandats et la
+ * chronologie.
+ *
  * Photo : `s3_photo_url` puis `photo_url` ; sans photo (ou photo cassée), une
  * silhouette neutre décorative `PortraitSilhouette` (#542, tous les élus).
  *
@@ -133,7 +137,7 @@ import {
   buildOfficialNotes,
   OFFICIAL_QUERY_DECISIONS,
 } from '../../../lib/mandate-corrections.js';
-import { mandateDetailText } from '../../../lib/mandate-display.js';
+import { adjointTitle, mandateDetailText } from '../../../lib/mandate-display.js';
 import { birthYearLabel, deathYearForJsonLd } from '../../../lib/birth-year.js';
 
 export const prerender = false;
@@ -194,6 +198,8 @@ const mandateRows = await db
     mandateType: mandates.type,
     communeCode: mandates.communeCode,
     mandateId: mandates.id,
+    // Rang d'un adjoint au maire (#562), NULL pour les autres types.
+    rank: mandates.rank,
   })
   .from(officials)
   .innerJoin(mandates, eq(mandates.officialId, officials.id))
@@ -258,6 +264,7 @@ const primaryMandateRow: (typeof mandateRows)[number] | null =
         mandateType: '',
         communeCode: null,
         mandateId: '',
+        rank: null,
       }
     : null);
 
@@ -291,6 +298,7 @@ const deputyMandates = await db
     endDate: mandates.endDate,
     politicalGroup: mandates.politicalGroup,
     updatedAt: mandates.updatedAt,
+    rank: mandates.rank,
   })
   .from(mandates)
   .where(and(eq(mandates.officialId, officialId), eq(mandates.erroneous, false), publicMandateCondition()))
@@ -996,6 +1004,10 @@ const birthLabel = birthYearLabel(deputy.birthYear, gender);
 if (deputy.mandateType === 'eurodepute' && gender) {
   mandateLabel = gender === 'Female' ? 'Députée européenne' : 'Député européen';
 }
+// Adjoint au maire (#562) : « 2e adjoint au maire de X », rang court et genre.
+if (deputy.mandateType === 'adjoint_maire') {
+  mandateLabel = adjointTitle(deputy.rank, deputy.district, gender === 'Female');
+}
 
 // --- JSON-LD Person (schema.org) ------------------------------------------
 const memberOfEntries: Record<string, unknown>[] = [];
@@ -1241,8 +1253,14 @@ const timelineEvents: TimelineEvent[] = [];
 for (const m of deputyMandates) {
   timelineEvents.push({
     type: 'mandate',
-    label: `${mandateTypeLabels[m.type] ?? m.type}`,
-    detail: [m.district, m.department].filter(Boolean).join(' — '),
+    label: m.type === 'adjoint_maire'
+      ? adjointTitle(m.rank, m.district, gender === 'Female')
+      : `${mandateTypeLabels[m.type] ?? m.type}`,
+    // Pour un adjoint, la commune est déjà dans le libellé : détail = département seul.
+    detail: (m.type === 'adjoint_maire'
+      ? [m.department]
+      : [m.district, m.department]
+    ).filter(Boolean).join(' — '),
     startDate: m.startDate,
     endDate: m.endDate,
     active: !m.endDate,
@@ -1628,7 +1646,11 @@ for (const sp of deputySponsorships) {
                 <div class={`absolute -left-[calc(1rem+5px)] top-1 h-2.5 w-2.5 rounded-full ${m.endDate ? 'bg-slate-300 dark:bg-slate-600' : 'bg-indigo-500'}`}></div>
                 <div class="flex items-center gap-2">
                   <span class="font-medium text-sm dark:text-white" title={MANDATE_TYPE_DESCRIPTIONS[m.type]}>
-                    {GOVERNMENT_MANDATE_TYPES.has(m.type) && m.district ? m.district : (mandateTypeLabels[m.type] ?? m.type)}
+                    {GOVERNMENT_MANDATE_TYPES.has(m.type) && m.district
+                      ? m.district
+                      : m.type === 'adjoint_maire'
+                        ? adjointTitle(m.rank, m.district, gender === 'Female')
+                        : (mandateTypeLabels[m.type] ?? m.type)}
                   </span>
                   {!m.endDate && (
                     <span class="rounded-full bg-green-50 px-2 py-0.5 text-[10px] font-semibold text-green-700 dark:bg-green-900/20 dark:text-green-400">En cours</span>
