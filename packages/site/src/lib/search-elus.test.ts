@@ -52,12 +52,11 @@ describe('préfixe LIKE', () => {
 describe('SQL de recherche', () => {
   const sqlText = render(candidatesSql('dupont'));
 
-  it('filtre par la garde d’exposition et par les mandats masqués', () => {
-    expect(sqlText.sql).toContain('"hm"."type" in');
-    expect(sqlText.sql).toContain('"vm"."type" not in');
-    expect(sqlText.params).toContain('conseiller_municipal');
-    expect(sqlText.params).toContain('adjoint_maire');
-    expect(sqlText.sql).toContain('"mandates"."type" not in');
+  it('ne filtre par aucun type masqué (garde retirée, #562)', () => {
+    expect(sqlText.sql).not.toContain('"hm"."type" in');
+    expect(sqlText.sql).not.toContain('"vm"."type" not in');
+    expect(sqlText.params).not.toContain('conseiller_municipal');
+    expect(sqlText.params).not.toContain('adjoint_maire');
   });
 
   it('ne lit que les mandats actifs et non erronés', () => {

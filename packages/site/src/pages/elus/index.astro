@@ -15,8 +15,8 @@
  * Erreur de base : le message s'affiche à la place de la liste, la page reste
  * servie (statut 200, comme avant), sans cache.
  *
- * Garde #573 (temporaire) : les mandats de type masqué (conseiller municipal,
- * adjoint de maire) sont exclus par `loadAnnuairePayload`.
+ * Garde #573 retirée en #562 : conseillers municipaux et adjoints sont listés
+ * par `loadAnnuairePayload` comme les autres mandats.
  *
  * Appelants : aucun lien direct (la page est la route /elus).
  */

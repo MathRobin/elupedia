@@ -8,8 +8,8 @@
  * - préfixe sur « nom prénom » et « prénom nom » : deux index d'expression
  *   (`officials_search_*_idx`). L'expression SQL est la même que celle de
  *   l'index, sinon PostgreSQL ne l'utilise pas ;
- * - les fiches sont filtrées par la garde d'exposition (`publicOfficialCondition`)
- *   et seuls les mandats actifs et visibles comptent ;
+ * - les fiches passent par la garde d'exposition (`publicOfficialCondition`,
+ *   vide depuis #562) et seuls les mandats actifs et visibles comptent ;
  * - classement : meilleur mandat (parlementaire, maire ou ministre avant les
  *   autres), puis nombre de mandats actifs visibles, puis nom ;
  * - une seule réponse par fiche, limitée à `SEARCH_RESULT_LIMIT` ;

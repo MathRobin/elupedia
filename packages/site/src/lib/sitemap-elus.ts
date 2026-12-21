@@ -4,8 +4,7 @@
  *
  * Source : table `officials`, fiches publiques ayant un slug. La garde
  * d'exposition (`publicOfficialCondition`, packages/shared/src/public-visibility.ts)
- * filtre chaque requête : un élu dont tous les mandats sont masqués n'est listé
- * dans aucune partie.
+ * est vide depuis #562 : toute fiche avec un slug est listée.
  *
  * Découpage : rangs 1-based dans l'ordre croissant de `id` parmi les fiches
  * publiques. La partie p (0-based) couvre les rangs [p × 50 000 + 1,

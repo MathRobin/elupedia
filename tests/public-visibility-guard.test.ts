@@ -20,8 +20,9 @@
  * comptabilité que la liste, passe. La revue (agent `revue`) et le test e2e
  * restent nécessaires pour les nouvelles pages.
  *
- * Retrait : quand la garde est retirée (#570, #571, #572 livrés), ce test
- * peut être supprimé avec `HIDDEN_PUBLIC_MANDATE_TYPES`.
+ * Retrait (#562) : `HIDDEN_PUBLIC_MANDATE_TYPES` est vide, les helpers valent
+ * `true` / `false`. Ce test garde la comptabilité des appels ; il peut être
+ * supprimé avec les appelants quand le nettoyage de la garde est fait.
  *
  * Appelants : `yarn vitest run` à la racine. Pas de base requise.
  */
@@ -127,12 +128,8 @@ const readers = listSourceFiles(SITE)
   .sort((a, b) => a.file.localeCompare(b.file));
 
 describe("garde d'exposition des conseillers municipaux (#573)", () => {
-  it('la garde masque au moins un type de mandat', () => {
-    expect(HIDDEN_PUBLIC_MANDATE_TYPES).toContain('conseiller_municipal');
-  });
-
-  it("la garde masque les fonctions d'adjoint (#561) tant que #562 n'est pas livré", () => {
-    expect(HIDDEN_PUBLIC_MANDATE_TYPES).toContain('adjoint_maire');
+  it('la garde ne masque plus aucun type de mandat depuis #562', () => {
+    expect(HIDDEN_PUBLIC_MANDATE_TYPES).toEqual([]);
   });
 
   it('chaque lecture de officials ou mandates a son appel de garde ou une raison listée', () => {

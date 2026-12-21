@@ -31,9 +31,8 @@
  *   par priorité de type ;
  * - `page=N` n'existe plus : pagination par curseur (`apres`), suivant/précédent.
  *
- * Garde #573 : toutes les lectures de `mandates` passent par
- * `publicMandateCondition` ; l'élu est retenu par un mandat visible, donc
- * `publicOfficialCondition` n'est pas nécessaire en plus.
+ * Garde #573 retirée en #562 : `publicMandateCondition` ne filtre plus rien
+ * (toujours vrai) ; les lectures de `mandates` restent écrites avec ce helper.
  *
  * Index : aucun ajouté. Le tri par nom n'a pas d'index (officials(last_name,
  * first_name, id)) : mesure sur dev dans docs/KNOWN-ISSUES.md ; un index serait
