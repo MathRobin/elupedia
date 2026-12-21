@@ -9,6 +9,7 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import OfficialsList from './OfficialsList.tsx';
 import type { DirectoryOfficial } from '../lib/officials-directory.js';
+import { DEFAULT_FILTERS } from '../lib/annuaire-filters.js';
 
 function official(
   partial: Partial<DirectoryOfficial> &
@@ -37,29 +38,51 @@ function official(
 describe('OfficialsList : portrait sans photo (#542)', () => {
   const html = renderToStaticMarkup(
     createElement(OfficialsList, {
-      officials: [
-        official({
-          firstName: 'Ada',
-          lastName: 'Avec',
-          photoUrl: 'https://img.example/ada.jpg',
-        }),
-        official({ firstName: 'Ben', lastName: 'Sans' }),
-        official({
-          firstName: 'Cam',
-          lastName: 'Ministre',
-          mandates: [
-            {
-              mandateType: 'ministre',
-              district: 'Armées',
-              department: null,
-              politicalGroup: null,
-              startDate: '2024-01-01',
-              endDate: null,
-              active: true,
-            } as unknown as DirectoryOfficial['mandates'][number],
-          ],
-        }),
-      ],
+      initialCursor: null,
+      initialFilters: DEFAULT_FILTERS,
+      initial: {
+        total: 3,
+        counts: {
+          depute: 0,
+          senateur: 0,
+          maire: 0,
+          eurodepute: 0,
+          conseillerDepartemental: 0,
+          conseillerRegional: 0,
+          conseillerArrondissement: 0,
+          membreAssembleeStatutParticulier: 0,
+          conseillerFrancaisEtranger: 0,
+          membreAfe: 0,
+          conseillerCommunautaire: 0,
+          gouvernement: 0,
+        },
+        groups: [],
+        departments: [],
+        nextCursor: null,
+        officials: [
+          official({
+            firstName: 'Ada',
+            lastName: 'Avec',
+            photoUrl: 'https://img.example/ada.jpg',
+          }),
+          official({ firstName: 'Ben', lastName: 'Sans' }),
+          official({
+            firstName: 'Cam',
+            lastName: 'Ministre',
+            mandates: [
+              {
+                mandateType: 'ministre',
+                district: 'Armées',
+                department: null,
+                politicalGroup: null,
+                startDate: '2024-01-01',
+                endDate: null,
+                active: true,
+              } as unknown as DirectoryOfficial['mandates'][number],
+            ],
+          }),
+        ],
+      },
     }),
   );
 

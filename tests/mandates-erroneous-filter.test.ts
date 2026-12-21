@@ -19,7 +19,7 @@ const FILTER = 'eq(mandates.erroneous, false)';
 const PUBLIC_MANDATE_READERS = [
   'lib/doc-examples.ts',
   'pages/index.astro',
-  'pages/elus/index.astro',
+  'lib/annuaire-elus.ts',
   'pages/elus/[slug]/index.astro',
   'pages/elus/[slug]/embed.astro',
   'pages/gouvernement.astro',
