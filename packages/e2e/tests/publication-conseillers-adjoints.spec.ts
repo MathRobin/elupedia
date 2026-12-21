@@ -16,7 +16,11 @@
  */
 import { test, expect } from '@playwright/test';
 
-const ADJOINT_TITLE = /(\d+(er|e) )?adjoint(e)? au maire de /i;
+// Rang obligatoire : « 2e adjoint au maire de … », « 1re adjointe … » (#562).
+const ADJOINT_TITLE = /(1er|1re|\d+e) adjoint(e)? au maire de /i;
+// Élu maire ET adjoint de la base de dev, par défaut (surchargeable).
+const DEFAULT_ADJOINT_SLUG = 'jerome-loubet';
+const DEFAULT_ADJOINT_COMMUNE = '32221';
 
 test.describe('Publication conseillers municipaux et adjoints (#562)', () => {
   test("l'annuaire /elus répond et se pagine sans charger la liste complète", async ({
@@ -90,13 +94,13 @@ test.describe('Publication conseillers municipaux et adjoints (#562)', () => {
 });
 
 test.describe('Adjoints au maire sur la fiche (#562)', () => {
-  const slug = process.env.E2E_MAIRE_ADJOINT_SLUG;
-  const communeCode = process.env.E2E_MAIRE_ADJOINT_COMMUNE;
+  const slug = process.env.E2E_MAIRE_ADJOINT_SLUG ?? DEFAULT_ADJOINT_SLUG;
+  const communeCode =
+    process.env.E2E_MAIRE_ADJOINT_COMMUNE ?? DEFAULT_ADJOINT_COMMUNE;
 
   test("la fiche affiche le mandat de maire et le mandat d'adjoint avec son rang", async ({
     request,
   }) => {
-    test.skip(!slug, 'Définir E2E_MAIRE_ADJOINT_SLUG (élu maire et adjoint)');
     const response = await request.get(`/elus/${slug}`);
     expect(response.status()).toBe(200);
     const html = await response.text();
@@ -108,7 +112,6 @@ test.describe('Adjoints au maire sur la fiche (#562)', () => {
   test("l'embed répond et le badge d'adjoint, s'il est cité, n'est pas un identifiant brut", async ({
     request,
   }) => {
-    test.skip(!slug, 'Définir E2E_MAIRE_ADJOINT_SLUG (élu maire et adjoint)');
     const embed = await request.get(`/elus/${slug}/embed`);
     expect(embed.status()).toBe(200);
     expect(await embed.text()).not.toContain('adjoint_maire');
@@ -119,10 +122,56 @@ test.describe('Adjoints au maire sur la fiche (#562)', () => {
   });
 
   test("l'API commune renvoie le type adjoint_maire", async ({ request }) => {
-    test.skip(!communeCode, 'Définir E2E_MAIRE_ADJOINT_COMMUNE (code INSEE)');
     const response = await request.get(`/api/commune/${communeCode}`);
     expect(response.status()).toBe(200);
     expect(await response.text()).toContain('adjoint_maire');
+  });
+});
+
+interface AnnuaireBody {
+  officials: { mandates: { mandateType: string }[] }[];
+  total: number;
+}
+
+test.describe('Annuaire : résultats des filtres de mandat (#562)', () => {
+  // Vérifie les résultats, pas la seule case : chaque élu renvoyé porte bien le
+  // type demandé (revue #584 : un filtre adjoint ramenait des conseillers).
+  test('?type=adjoint_maire ne renvoie que des élus ayant un mandat d’adjoint', async ({
+    request,
+  }) => {
+    const body = (await (
+      await request.get('/api/annuaire-elus?type=adjoint_maire')
+    ).json()) as AnnuaireBody;
+    expect(body.total).toBeGreaterThan(0);
+    for (const o of body.officials) {
+      expect(o.mandates.some((m) => m.mandateType === 'adjoint_maire')).toBe(
+        true,
+      );
+    }
+  });
+
+  test('?type=conseiller_municipal ne renvoie que des élus ayant ce mandat', async ({
+    request,
+  }) => {
+    const body = (await (
+      await request.get('/api/annuaire-elus?type=conseiller_municipal')
+    ).json()) as AnnuaireBody;
+    expect(body.total).toBeGreaterThan(0);
+    for (const o of body.officials) {
+      expect(
+        o.mandates.some((m) => m.mandateType === 'conseiller_municipal'),
+      ).toBe(true);
+    }
+  });
+
+  test('?type=maire ne renvoie que des maires', async ({ request }) => {
+    const body = (await (
+      await request.get('/api/annuaire-elus?type=maire')
+    ).json()) as AnnuaireBody;
+    expect(body.total).toBeGreaterThan(0);
+    for (const o of body.officials) {
+      expect(o.mandates.some((m) => m.mandateType === 'maire')).toBe(true);
+    }
   });
 });
 
