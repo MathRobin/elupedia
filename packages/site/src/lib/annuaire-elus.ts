@@ -61,6 +61,7 @@ import {
   publicMandateCondition,
 } from '@elupedia/shared';
 import { getDb } from './db.js';
+import { SEARCH_MAX_LENGTH } from './search-constants.js';
 import {
   groupMandatesByOfficial,
   type DirectoryOfficial,
@@ -83,9 +84,6 @@ import {
 
 /** Durée de vie des agrégats (compteurs, groupes, départements) par instance. */
 export const FACET_TTL_MS = 60 * 60 * 1000;
-
-/** Longueur maximale de la recherche (au-delà, tronquée). */
-const SEARCH_MAX_LENGTH = 80;
 
 type Db = ReturnType<typeof getDb>;
 

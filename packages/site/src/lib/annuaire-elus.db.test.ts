@@ -1,7 +1,10 @@
 /**
  * Tests de la pagination de l'annuaire contre une base réelle (#572).
  *
- * Ne tourne que si `ANNUAIRE_TEST_DATABASE_URL` est définie (sinon sautés) :
+ * Ne tourne que si `ANNUAIRE_TEST_DATABASE_URL` est définie. Sans elle, la suite
+ * est sautée et un avertissement est écrit sur la sortie (« sautée : pas de
+ * ANNUAIRE_TEST_DATABASE_URL »). La CI ne la définit pas : ces tests se lancent
+ * à la main, en local, sur la branche Neon de dev :
  * `ANNUAIRE_TEST_DATABASE_URL='<url de la branche de dev>' yarn --cwd packages/site vitest run lib/annuaire-elus.db.test.ts`.
  * Lecture seule ; ne jamais pointer sur la prod.
  *
@@ -30,6 +33,11 @@ const KEYED_TYPES = Object.keys(TYPE_FILTER_KEY)
   .join(', ');
 
 const DB_URL = process.env.ANNUAIRE_TEST_DATABASE_URL;
+if (!DB_URL) {
+  console.warn(
+    "[annuaire-elus.db.test] sautée : ANNUAIRE_TEST_DATABASE_URL absente (voir l'en-tête du fichier).",
+  );
+}
 
 type Db = ReturnType<typeof createDb>;
 
