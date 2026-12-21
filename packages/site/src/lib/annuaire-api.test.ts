@@ -44,4 +44,42 @@ describe('GET /api/annuaire-elus', () => {
     expect(limited.headers.get('Cache-Control')).toBe('no-store');
     expect(await limited.json()).toMatchObject({ error: 'rate_limited' });
   });
+
+  it('sans adresse client (clientAddress indisponible), répond sans erreur de limite', async () => {
+    vi.stubEnv('DATABASE_URL', '');
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const request = new Request('https://www.elupedia.fr/api/annuaire-elus');
+    const context = {
+      url: new URL('https://www.elupedia.fr/api/annuaire-elus'),
+      request,
+      get clientAddress(): string {
+        throw new Error('clientAddress is not available in this adapter');
+      },
+    } as unknown as Parameters<typeof GET>[0];
+    const res = (await GET(context)) as Response;
+    expect(res.status).toBe(500);
+    expect(await res.json()).toEqual({ error: 'annuaire_unavailable' });
+  });
+
+  it('l’en-tête de test d’exclusion est ignoré hors développement', async () => {
+    vi.stubEnv('DATABASE_URL', '');
+    vi.stubEnv('DEV', false);
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const ip = '192.0.2.200';
+    for (let i = 0; i < 60; i++) await GET(ctx('', ip));
+    const headers = {
+      'x-e2e-no-rate-limit': '1',
+      'x-vercel-forwarded-for': ip,
+    };
+    const request = new Request('https://www.elupedia.fr/api/annuaire-elus', {
+      headers,
+    });
+    const res = (await GET({
+      url: new URL('https://www.elupedia.fr/api/annuaire-elus'),
+      request,
+      clientAddress: ip,
+    } as unknown as Parameters<typeof GET>[0])) as Response;
+    // Hors développement (DEV faux) : l’en-tête est ignoré.
+    expect(res.status).toBe(429);
+  });
 });

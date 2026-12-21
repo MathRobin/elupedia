@@ -23,6 +23,7 @@ import { loadAnnuairePayload } from '../../lib/annuaire-elus.js';
 import {
   clientKey,
   createRateLimiter,
+  isDevBypass,
   RATE_LIMIT_PER_MINUTE,
   RATE_LIMIT_WINDOW_MS,
   tooManyRequestsResponse,
@@ -36,10 +37,15 @@ const limiter = createRateLimiter({
   windowMs: RATE_LIMIT_WINDOW_MS,
 });
 
-export const GET: APIRoute = async ({ request, url, clientAddress }) => {
-  const decision = limiter.check(clientKey(request, clientAddress));
-  if (!decision.allowed)
-    return tooManyRequestsResponse(decision.retryAfterSeconds);
+export const GET: APIRoute = async (context) => {
+  const { request, url } = context;
+  if (!isDevBypass(request, import.meta.env.DEV)) {
+    const decision = limiter.check(
+      clientKey(request, () => context.clientAddress),
+    );
+    if (!decision.allowed)
+      return tooManyRequestsResponse(decision.retryAfterSeconds);
+  }
   try {
     const payload = await loadAnnuairePayload(url.searchParams);
     return new Response(JSON.stringify(payload), {
