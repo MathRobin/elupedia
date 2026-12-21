@@ -87,19 +87,22 @@ test.describe('Annuaire des élus à l’échelle (#572)', () => {
 
   test('la recherche par nom est reportée dans l’URL', async ({ page }) => {
     await openAnnuaire(page);
-    await page.getByPlaceholder('Nom, prénom, ville…').first().fill('martin');
-    await expect(page).toHaveURL(/q=martin/);
+    await page.getByPlaceholder('Nom, prénom, ville…').first().fill('dupont');
+    // Délai large : la liste de 530 000 élus répond plus lentement sur dev.
+    await expect(page).toHaveURL(/q=dupont/, { timeout: 15000 });
     await expect(page.locator(CARD).first()).toBeVisible();
   });
 
   test('le filtre « Mandat en cours uniquement » est décochable et le dit en texte', async ({
     page,
   }) => {
-    await openAnnuaire(page);
+    // « dupont » : parmi les premiers résultats, certains mandats sont terminés
+    // (la liste par défaut, triée par nom, n'en contient pas).
+    await openAnnuaire(page, '/elus?q=dupont');
     const actif = page.getByLabel('Mandat en cours uniquement');
     await expect(actif).toBeChecked();
     await actif.uncheck();
-    await expect(page).toHaveURL(/actif=0/);
+    await expect(page).toHaveURL(/actif=0/, { timeout: 15000 });
     await expect(page.getByText('(terminé)').first()).toBeVisible();
   });
 

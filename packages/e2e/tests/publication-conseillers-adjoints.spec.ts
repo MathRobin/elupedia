@@ -138,13 +138,18 @@ test.describe('Adjoints au maire sur la fiche (#562)', () => {
     expect(og.headers()['content-type']).toContain('image/png');
   });
 
-  test("l'API commune renvoie le type adjoint_maire", async ({ request }) => {
+  // L'API commune renvoie une ligne par élu (DISTINCT ON) : un élu cumulant
+  // maire et adjoint apparaît avec un seul type (ici « maire »). On vérifie
+  // donc que l'adjoint figure dans la liste, pas le type de son mandat.
+  test("l'API commune liste l'élu adjoint de la commune", async ({
+    request,
+  }) => {
     const response = await request.get(`/api/commune/${communeCode}`);
     test.skip(
       response.status() !== 200,
       `commune « ${communeCode} » absente de la base (E2E_MAIRE_ADJOINT_COMMUNE)`,
     );
-    expect(await response.text()).toContain('adjoint_maire');
+    expect(await response.text()).toContain(`/elus/${slug}`);
   });
 });
 

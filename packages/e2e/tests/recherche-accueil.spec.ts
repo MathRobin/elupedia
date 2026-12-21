@@ -52,10 +52,13 @@ test.describe("Recherche d'élus de l'accueil", () => {
       name: /résultats de recherche/i,
     });
     await expect(listbox).toBeVisible();
-    await expect(listbox.getByRole('option').first()).toContainText(
-      'Conseiller départemental',
-    );
-    await expect(page.getByText(/1 résultat trouvé/)).toBeVisible();
+    // « lurin » remonte aussi un adjoint et des conseillers municipaux (#562) :
+    // on cherche l'option du conseiller départemental, pas la première.
+    await expect(
+      listbox
+        .getByRole('option')
+        .filter({ hasText: 'Conseiller départemental' }),
+    ).toBeVisible();
     await expect(field).toHaveAttribute('aria-expanded', 'true');
   });
 
@@ -77,7 +80,7 @@ test.describe("Recherche d'élus de l'accueil", () => {
   test('clavier : flèche bas marque l’option, Échap ferme la liste', async ({
     page,
   }) => {
-    const field = await search(page, 'martin');
+    const field = await search(page, 'dupont');
     const listbox = page.getByRole('listbox', {
       name: /résultats de recherche/i,
     });
@@ -96,7 +99,7 @@ test.describe("Recherche d'élus de l'accueil", () => {
   });
 
   test('Entrée ouvre la fiche de l’option active', async ({ page }) => {
-    const field = await search(page, 'martin');
+    const field = await search(page, 'dupont');
     await expect(
       page.getByRole('listbox', { name: /résultats de recherche/i }),
     ).toBeVisible();
