@@ -49,21 +49,15 @@ test.describe('Annuaire des élus à l’échelle (#572)', () => {
     expect(response.status()).toBe(200);
     const html = await response.text();
     expect(html.length).toBeLessThan(2_000_000);
-    expect(html).not.toContain('conseiller_municipal');
-    expect(html).not.toContain('adjoint_maire');
   });
 
-  test("l'API renvoie une page bornée, sans type masqué", async ({
-    request,
-  }) => {
+  test("l'API renvoie une page bornée", async ({ request }) => {
     const response = await request.get('/api/annuaire-elus');
     expect(response.status()).toBe(200);
     const body = await response.json();
     expect(body.officials.length).toBeLessThanOrEqual(30);
     expect(typeof body.total).toBe('number');
     expect(body.counts).toHaveProperty('depute');
-    expect(JSON.stringify(body)).not.toContain('conseiller_municipal');
-    expect(JSON.stringify(body)).not.toContain('adjoint_maire');
   });
 
   test('le paramètre page (ancien) est ignoré sans erreur', async ({

@@ -1,44 +1,40 @@
 /**
- * Garde d'exposition des conseillers municipaux (#573, temporaire) : aucune
- * page publique ne montre le libellé « Conseiller municipal », et la fiche
- * d'un élu dont tous les mandats sont masqués répond 404.
+ * Publication des conseillers municipaux et des adjoints au maire (#562, fin
+ * de la garde #573) : les mandats apparaissent sur l'annuaire, le sitemap et
+ * la fiche, avec leur libellé. Remplace l'ancien test de garde.
  *
- * Données : valables sur une base qui contient le run RNE (#566). Le test
- * de fiche 404 ne tourne que si `E2E_CONSEILLER_SLUG` nomme un élu dont le
- * seul mandat est un conseiller municipal (slug à relever sur la
- * branche de dev). Sans cette variable, le test est sauté.
+ * Données : valables sur une base qui contient le run RNE (#566). Variables
+ * (sans elles, le test concerné est sauté) :
+ * - `E2E_CONSEILLER_SLUG` : slug d'un élu dont le seul mandat est conseiller
+ *   municipal (sa fiche répond 200 et figure dans le sitemap) ;
+ * - `E2E_MAIRE_ADJOINT_SLUG` : slug d'un élu maire ET adjoint, et
+ *   `E2E_MAIRE_ADJOINT_COMMUNE` : son code INSEE. La fiche affiche « N adjoint
+ *   au maire de X » ; l'API commune renvoie le type `adjoint_maire`.
  *
- * Fiche maire + adjoint (#561) : `E2E_MAIRE_ADJOINT_SLUG` (slug d'un élu maire
- * ET adjoint sur la branche de dev) et `E2E_MAIRE_ADJOINT_COMMUNE` (son code
- * INSEE). La fiche, l'embed, l'image OG et l'API commune ne citent ni le mandat
- * d'adjoint ni la valeur `adjoint_maire`.
- *
- * Lancement : `yarn test:e2e` (site en dev sur :4321).
+ * Lancement : `E2E_MAIRE_ADJOINT_SLUG=jerome-loubet E2E_MAIRE_ADJOINT_COMMUNE=32221 yarn test:e2e`
+ * (site en dev sur :4321, base de dev uniquement).
  */
 import { test, expect } from '@playwright/test';
 
-const LABEL = 'Conseiller municipal';
+const ADJOINT_TITLE = /(\d+(er|e) )?adjoint(e)? au maire de /i;
 
-test.describe('Garde conseillers municipaux (#573)', () => {
-  test("l'accueil n'affiche aucun conseiller municipal", async ({ page }) => {
-    await page.goto('/');
-    const html = await page.content();
-    expect(html).not.toContain(LABEL);
-    expect(html).not.toContain('conseiller_municipal');
-    expect(html).not.toContain('adjoint_maire');
+test.describe('Publication conseillers municipaux et adjoints (#562)', () => {
+  test("l'annuaire /elus répond et se pagine sans charger la liste complète", async ({
+    request,
+  }) => {
+    const response = await request.get('/elus');
+    expect(response.status()).toBe(200);
+    const html = await response.text();
+    expect(html.length).toBeLessThan(2_000_000);
   });
 
-  test("l'annuaire /elus n'affiche aucun conseiller municipal ni adjoint (#561)", async ({
-    page,
-  }) => {
-    await page.goto('/elus');
-    await expect(
-      page.getByRole('heading', { level: 1, name: 'Annuaire des élus' }),
-    ).toBeVisible();
-    const html = await page.content();
-    expect(html).not.toContain(LABEL);
-    expect(html).not.toContain('conseiller_municipal');
-    expect(html).not.toContain('adjoint_maire');
+  test("l'API annuaire renvoie une page bornée", async ({ request }) => {
+    const response = await request.get('/api/annuaire-elus');
+    expect(response.status()).toBe(200);
+    const body = await response.json();
+    expect(body.officials.length).toBeLessThanOrEqual(30);
+    expect(typeof body.total).toBe('number');
+    expect(body.counts).toHaveProperty('adjointMaire');
   });
 
   test('le sitemap des élus répond par un index de parties, et la première partie liste des URLs', async ({
@@ -53,7 +49,7 @@ test.describe('Garde conseillers municipaux (#573)', () => {
     expect((await request.get('/sitemap-elus-0.xml')).status()).toBe(404);
   });
 
-  test('le sitemap des élus ne liste pas la fiche d un conseiller municipal seul', async ({
+  test("le sitemap des élus liste la fiche d'un conseiller municipal seul", async ({
     request,
   }) => {
     const slug = process.env.E2E_CONSEILLER_SLUG;
@@ -66,16 +62,20 @@ test.describe('Garde conseillers municipaux (#573)', () => {
       ...index.matchAll(/<loc>([^<]*sitemap-elus-\d+\.xml)<\/loc>/g),
     ].map((m) => m[1]!);
     expect(partLocs.length).toBeGreaterThan(0);
+    let found = false;
     for (const loc of partLocs) {
       const part = await request.get(new URL(loc).pathname);
       expect(part.status(), loc).toBe(200);
       const body = await part.text();
-      expect(body, loc).not.toContain(`/elus/${slug}</loc>`);
-      expect(body, loc).toContain('<urlset');
+      if (body.includes(`/elus/${slug}</loc>`)) {
+        found = true;
+        break;
+      }
     }
+    expect(found, `fiche ${slug} absente du sitemap`).toBe(true);
   });
 
-  test('la fiche d un conseiller municipal seul répond 404', async ({
+  test("la fiche d'un conseiller municipal seul répond 200 avec son libellé", async ({
     request,
   }) => {
     const slug = process.env.E2E_CONSEILLER_SLUG;
@@ -83,19 +83,17 @@ test.describe('Garde conseillers municipaux (#573)', () => {
       !slug,
       'Définir E2E_CONSEILLER_SLUG (élu dont le seul mandat est conseiller municipal)',
     );
-    const response = await request.get(`/elus/${slug}`, { maxRedirects: 0 });
-    expect(response.status()).toBe(404);
+    const response = await request.get(`/elus/${slug}`);
+    expect(response.status()).toBe(200);
+    expect(await response.text()).toContain('Conseiller municipal');
   });
 });
 
-test.describe('Garde adjoints au maire sur une fiche maire (#561)', () => {
-  // Fiche d'un élu qui est maire ET adjoint (même commune) : le mandat de maire
-  // reste visible, le mandat d'adjoint ne doit apparaître sur aucune surface.
-  // Lancement : E2E_MAIRE_ADJOINT_SLUG=<slug> yarn test:e2e (site en dev sur :4321).
+test.describe('Adjoints au maire sur la fiche (#562)', () => {
   const slug = process.env.E2E_MAIRE_ADJOINT_SLUG;
   const communeCode = process.env.E2E_MAIRE_ADJOINT_COMMUNE;
 
-  test("la fiche affiche le mandat de maire et pas le mandat d'adjoint", async ({
+  test("la fiche affiche le mandat de maire et le mandat d'adjoint avec son rang", async ({
     request,
   }) => {
     test.skip(!slug, 'Définir E2E_MAIRE_ADJOINT_SLUG (élu maire et adjoint)');
@@ -103,31 +101,41 @@ test.describe('Garde adjoints au maire sur une fiche maire (#561)', () => {
     expect(response.status()).toBe(200);
     const html = await response.text();
     expect(html).toContain('Maire');
-    expect(html).not.toContain('Adjoint au maire');
-    expect(html).not.toContain('adjoint_maire');
+    expect(html).toMatch(ADJOINT_TITLE);
+    expect(html).not.toContain('>adjoint_maire<');
   });
 
-  test("JSON-LD, embed et image OG ne citent pas le mandat d'adjoint", async ({
+  test("l'embed répond et le badge d'adjoint, s'il est cité, n'est pas un identifiant brut", async ({
     request,
   }) => {
     test.skip(!slug, 'Définir E2E_MAIRE_ADJOINT_SLUG (élu maire et adjoint)');
     const embed = await request.get(`/elus/${slug}/embed`);
     expect(embed.status()).toBe(200);
-    const embedHtml = await embed.text();
-    expect(embedHtml).not.toContain('Adjoint au maire');
-    expect(embedHtml).not.toContain('adjoint_maire');
+    expect(await embed.text()).not.toContain('adjoint_maire');
 
     const og = await request.get(`/api/og/official/${slug}.png`);
     expect(og.status()).toBe(200);
     expect(og.headers()['content-type']).toContain('image/png');
   });
 
-  test("l'API commune ne renvoie pas le type adjoint_maire", async ({
-    request,
-  }) => {
+  test("l'API commune renvoie le type adjoint_maire", async ({ request }) => {
     test.skip(!communeCode, 'Définir E2E_MAIRE_ADJOINT_COMMUNE (code INSEE)');
     const response = await request.get(`/api/commune/${communeCode}`);
     expect(response.status()).toBe(200);
-    expect(await response.text()).not.toContain('adjoint_maire');
+    expect(await response.text()).toContain('adjoint_maire');
+  });
+});
+
+test.describe('Annuaire : filtre Adjoints au maire (#562)', () => {
+  test('le filtre ?type=adjoint_maire est accepté et compté', async ({
+    page,
+  }) => {
+    await page.goto('/elus?type=adjoint_maire');
+    await expect(
+      page.getByRole('heading', { level: 1, name: 'Annuaire des élus' }),
+    ).toBeVisible();
+    await expect(
+      page.getByRole('checkbox', { name: /Adjoints·es au maire/ }),
+    ).toBeChecked();
   });
 });

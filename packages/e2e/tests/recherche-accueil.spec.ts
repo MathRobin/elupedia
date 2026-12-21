@@ -6,10 +6,9 @@
  * Prérequis : site en dev sur :4321 (`yarn dev` dans packages/site) avec la base
  * de dev. Lancer : `yarn workspace @elupedia/e2e exec playwright test recherche-accueil`.
  *
- * Test « conseiller municipal simple » : `test.skip` tant que la garde #573 est
- * en place (les conseillers municipaux sont masqués, donc introuvables). À
- * activer au retrait de la garde (#562) : définir ELUPEDIA_E2E_CM_SIMPLE au nom
- * d'un conseiller municipal sans autre mandat (« NOM Prénom »).
+ * Test « conseiller municipal simple » : activé par ELUPEDIA_E2E_CM_SIMPLE
+ * (#562, garde retirée). Définir cette variable au nom d'un conseiller
+ * municipal sans autre mandat (« NOM Prénom »).
  *
  * Appelants : aucun (exécution manuelle et CI e2e).
  */
