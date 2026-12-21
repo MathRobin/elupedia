@@ -20,8 +20,10 @@
  *   si « Mandat en cours uniquement ») ; le regroupement par type est
  *   `groupMandatesByOfficial` (lib/officials-directory.ts) ;
  * - recherche : sous-chaîne sur « prénom nom », circonscription et département,
- *   sans casse ni diacritiques (`fold`, translate SQL : les caractères
- *   accentués français courants, pas la décomposition Unicode complète).
+ *   sans casse ni diacritiques, avec la normalisation de la recherche
+ *   d'accueil (#571, `normalizedNameSql`). Saisie de moins de 3 caractères :
+ *   filtre ignoré (`effectiveSearch`). Une sous-chaîne n'utilise pas les index
+ *   préfixe de #571 ; la recherche par nom reste un parcours des élus retenus.
  *
  * Écarts assumés avec l'annuaire statique :
  * - `tri=department` : le département de la carte est le plus petit
@@ -51,7 +53,13 @@ import {
   sql,
   type SQL,
 } from 'drizzle-orm';
-import { mandates, officials, publicMandateCondition } from '@elupedia/shared';
+import {
+  mandates,
+  normalizedNameSql,
+  normalizeSearchText,
+  officials,
+  publicMandateCondition,
+} from '@elupedia/shared';
 import { getDb } from './db.js';
 import {
   groupMandatesByOfficial,
@@ -65,6 +73,7 @@ import {
   decodeCursor,
   encodeCursor,
   excludedMandateTypes,
+  effectiveSearch,
   parseAnnuaireParams,
   type AnnuaireCursor,
   type AnnuairePayload,
@@ -76,18 +85,9 @@ import {
 export const FACET_TTL_MS = 60 * 60 * 1000;
 
 /** Longueur maximale de la recherche (au-delà, tronquée). */
-const SEARCH_MAX_LENGTH = 100;
+const SEARCH_MAX_LENGTH = 80;
 
 type Db = ReturnType<typeof getDb>;
-
-/** Caractères accentués courants → lettres de base (même longueur des deux côtés). */
-const FOLD_FROM = 'àâäáãéèêëíìîïóòôöõúùûüÿçñ';
-const FOLD_TO = 'aaaaaeeeeiiiiooooouuuuycn';
-
-/** Minuscules sans diacritiques, côté base : même fonction des deux côtés de la recherche. */
-function fold(value: SQL): SQL {
-  return sql`translate(lower(${value}), ${FOLD_FROM}, ${FOLD_TO})`;
-}
 
 /** Expression SQL de la civilité (accord féminin des libellés), comme la page statique. */
 const CIVILITY_SQL = sql<string>`COALESCE("officials"."full"->'acteur'->'etatCivil'->'ident'->>'civ', "officials"."full"->>'Qualite')`;
@@ -136,10 +136,14 @@ export function mandateMatchSql(filters: Filters): SQL {
     conditions.push(eq(mandates.department, filters.department));
   if (filters.group)
     conditions.push(eq(mandates.politicalGroup, filters.group));
-  const query = filters.search.trim().slice(0, SEARCH_MAX_LENGTH);
+  const query = effectiveSearch(filters.search).slice(0, SEARCH_MAX_LENGTH);
   if (query) {
+    // Même normalisation que l'index de la recherche d'accueil (#571) : `normalizeSearchText`
+    // côté saisie, `normalizedNameSql` côté base (packages/shared/src/search-name.ts).
     const haystack = sql`concat_ws(' ', "officials"."first_name", "officials"."last_name", "mandates"."district", "mandates"."department")`;
-    conditions.push(sql`strpos(${fold(haystack)}, ${fold(sql`${query}`)}) > 0`);
+    conditions.push(
+      sql`strpos(${normalizedNameSql(haystack)}, ${normalizeSearchText(query)}) > 0`,
+    );
   }
   return and(...conditions) as SQL;
 }

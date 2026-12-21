@@ -48,9 +48,9 @@ describe('mandateMatchSql', () => {
       ...DEFAULT_FILTERS,
       search: 'Élise',
     });
-    expect(text).toContain('translate(lower(');
+    expect(text).toContain('translate(replace(lower(');
     expect(text).toContain('strpos(');
-    expect(params).toContain('Élise');
+    expect(params).toContain('elise');
   });
 
   it('ne cherche pas quand la recherche est vide', () => {

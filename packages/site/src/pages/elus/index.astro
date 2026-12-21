@@ -9,10 +9,11 @@
  * la même requête. Le composant OfficialsList reçoit la première page et
  * interroge l'API à chaque changement de filtre ou de page.
  *
- * Cache CDN : `s-maxage=300` (5 min) ; le prérendu n'est plus utilisé ici.
+ * Cache CDN : `s-maxage=300` (5 min) ; `no-store` en cas d'erreur. Le prérendu
+ * n'est plus utilisé ici.
  *
  * Erreur de base : le message s'affiche à la place de la liste, la page reste
- * servie (statut 200, comme avant).
+ * servie (statut 200, comme avant), sans cache.
  *
  * Garde #573 (temporaire) : les mandats de type masqué (conseiller municipal,
  * adjoint de maire) sont exclus par `loadAnnuairePayload`.
@@ -45,9 +46,10 @@ try {
   error = e instanceof Error ? e.message : String(e);
 }
 
+// Une erreur de base n'est jamais mise en cache par le CDN.
 Astro.response.headers.set(
   'Cache-Control',
-  'public, s-maxage=300, stale-while-revalidate=600',
+  error ? 'no-store' : 'public, s-maxage=300, stale-while-revalidate=600',
 );
 
 const breadcrumbJsonLd = {

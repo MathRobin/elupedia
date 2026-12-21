@@ -2,7 +2,7 @@
  * Annuaire des élus (/elus) : regroupement des mandats par élu et libellés
  * des badges de mandat.
  *
- * Appelants : `pages/elus/index.astro` (build : `groupMandatesByOfficial`,
+ * Appelants : `lib/annuaire-elus.ts` (SSR de `/elus` : `groupMandatesByOfficial`,
  * une entrée par `officials.id`) et `components/OfficialsList.tsx` (libellés,
  * couleurs de badge ; silhouette `PortraitSilhouette` sans photo, #542).
  *

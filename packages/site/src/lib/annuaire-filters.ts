@@ -20,6 +20,8 @@
  */
 import type { DirectoryOfficial } from './officials-directory.js';
 
+import { SEARCH_MIN_LENGTH } from './search-constants.js';
+
 /** Cartes par page. */
 export const PAGE_SIZE = 30;
 
@@ -277,4 +279,21 @@ export function countActiveFilters(filters: Filters): number {
     (filters.department ? 1 : 0) +
     (filters.group ? 1 : 0)
   );
+}
+
+/**
+ * Vrai si la recherche est trop courte pour filtrer (saisie vide exclue) :
+ * sous `SEARCH_MIN_LENGTH` caractères, le filtre `q` est ignoré (serveur et
+ * interface), comme la recherche de l'accueil (#571) : limite l'abus de
+ * requêtes à 1 ou 2 lettres.
+ */
+export function isShortSearch(search: string): boolean {
+  const length = search.trim().length;
+  return length > 0 && length < SEARCH_MIN_LENGTH;
+}
+
+/** Recherche effective : vide si trop courte. */
+export function effectiveSearch(search: string): string {
+  const trimmed = search.trim();
+  return trimmed.length >= SEARCH_MIN_LENGTH ? trimmed : '';
 }

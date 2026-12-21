@@ -39,6 +39,8 @@ import {
   type Filters,
 } from '../lib/annuaire-filters.js';
 import PortraitSilhouette from './PortraitSilhouette.js';
+import { SEARCH_MIN_LENGTH } from '../lib/search-constants.js';
+import { isShortSearch } from '../lib/annuaire-filters.js';
 
 /** Délai avant d'interroger l'API après une saisie (ms). */
 const SEARCH_DEBOUNCE_MS = 250;
@@ -133,13 +135,29 @@ function FilterPanel({
         <legend className="text-sm font-semibold text-slate-700 dark:text-slate-300">
           Recherche
         </legend>
+        <label htmlFor="officials-search" className="sr-only">
+          Rechercher un élu par nom, prénom, circonscription ou département
+        </label>
         <input
+          id="officials-search"
           type="search"
           value={filters.search}
           onChange={(e) => onChange({ ...filters, search: e.target.value })}
           placeholder="Nom, prénom, ville…"
+          aria-describedby={
+            isShortSearch(filters.search) ? 'officials-search-hint' : undefined
+          }
           className="mt-2 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-700 shadow-sm focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-200"
         />
+        {isShortSearch(filters.search) && (
+          <p
+            id="officials-search-hint"
+            className="mt-1 text-xs text-slate-500 dark:text-slate-400"
+          >
+            Saisissez au moins {SEARCH_MIN_LENGTH} caractères pour filtrer par
+            nom.
+          </p>
+        )}
       </fieldset>
 
       <fieldset>
@@ -471,6 +489,9 @@ export default function OfficialsList({
   // Curseur de la page affichée, et pile des curseurs des pages précédentes.
   const [cursor, setCursor] = useState<string | null>(initialCursor);
   const [previous, setPrevious] = useState<(string | null)[]>([]);
+  // Position connue seulement depuis le premier élu : un lien direct `?apres=`
+  // ouvre une page dont le rang est inconnu, jusqu'au retour à la première page.
+  const [rangeKnown, setRangeKnown] = useState(initialCursor === null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [drawerOpen, setDrawerOpen] = useState(false);
@@ -480,19 +501,24 @@ export default function OfficialsList({
   // Le premier rendu vient du serveur : pas de requête au montage.
   const mounted = useRef(false);
 
+  // Charge une page. Renvoie `true` si elle est affichée (échec : l'ancienne reste).
   const load = useCallback(
-    async (nextFilters: Filters, nextCursor: string | null) => {
+    async (
+      nextFilters: Filters,
+      nextCursor: string | null,
+    ): Promise<boolean> => {
       const id = ++requestId.current;
       setLoading(true);
       setError(null);
       const query = apiQuery(nextFilters, nextCursor);
+      let shown = false;
       try {
         const res = await fetch(`/api/annuaire-elus?${query}`, {
           headers: { Accept: 'application/json' },
         });
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         const data = (await res.json()) as AnnuairePayload;
-        if (id !== requestId.current) return;
+        if (id !== requestId.current) return false;
         setPayload(data);
         setCursor(nextCursor);
         window.history.replaceState(
@@ -500,6 +526,7 @@ export default function OfficialsList({
           '',
           `${window.location.pathname}${query ? `?${query}` : ''}`,
         );
+        shown = true;
       } catch {
         if (id === requestId.current)
           setError(
@@ -508,6 +535,7 @@ export default function OfficialsList({
       } finally {
         if (id === requestId.current) setLoading(false);
       }
+      return shown;
     },
     [],
   );
@@ -520,6 +548,7 @@ export default function OfficialsList({
     }
     const timer = window.setTimeout(() => {
       setPrevious([]);
+      setRangeKnown(true);
       void load(filters, null);
     }, SEARCH_DEBOUNCE_MS);
     return () => window.clearTimeout(timer);
@@ -550,24 +579,35 @@ export default function OfficialsList({
 
   const resetFilters = () => setFilters(DEFAULT_FILTERS);
 
-  const goNext = () => {
+  // La pile n'avance qu'après un chargement réussi : un échec ne saute pas de page.
+  const goNext = async () => {
     if (!payload.nextCursor) return;
-    setPrevious([...previous, cursor]);
-    void load(filters, payload.nextCursor);
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    const from = cursor;
+    const shown = await load(filters, payload.nextCursor);
+    if (shown) {
+      setPrevious((stack) => [...stack, from]);
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
   };
 
-  const goPrevious = () => {
-    if (previous.length === 0) return;
-    const target = previous[previous.length - 1] ?? null;
-    setPrevious(previous.slice(0, -1));
-    void load(filters, target);
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+  const canPrevious = previous.length > 0 || cursor !== null;
+
+  const goPrevious = async () => {
+    if (!canPrevious) return;
+    const target =
+      previous.length > 0 ? (previous[previous.length - 1] ?? null) : null;
+    const shown = await load(filters, target);
+    if (shown) {
+      setPrevious((stack) => stack.slice(0, -1));
+      if (target === null) setRangeKnown(true);
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
   };
 
   const total = payload.total;
-  const pageStart = previous.length * PAGE_SIZE + 1;
-  const pageEnd = pageStart + payload.officials.length - 1;
+  const pageStart = rangeKnown ? previous.length * PAGE_SIZE + 1 : null;
+  const pageEnd =
+    pageStart === null ? null : pageStart + payload.officials.length - 1;
   const activeCount = countActiveFilters(filters);
   const hasResults = payload.officials.length > 0;
 
@@ -621,9 +661,12 @@ export default function OfficialsList({
             role="status"
             aria-live="polite"
           >
-            {total > PAGE_SIZE && hasResults
+            {total > PAGE_SIZE && hasResults && pageStart !== null
               ? `${pageStart}–${pageEnd} sur ${total.toLocaleString('fr-FR')} élus`
               : `${total.toLocaleString('fr-FR')} élu${total !== 1 ? 's' : ''} trouvé${total !== 1 ? 's' : ''}`}
+            {total > PAGE_SIZE &&
+              pageStart === null &&
+              ' · rang de cette page inconnu (lien direct)'}
             {loading && ' · chargement…'}
           </p>
           <label htmlFor="officials-sort" className="sr-only">
@@ -726,10 +769,10 @@ export default function OfficialsList({
 
               {(previous.length > 0 || payload.nextCursor) && (
                 <Pagination
-                  hasPrevious={previous.length > 0}
+                  hasPrevious={canPrevious}
                   hasNext={payload.nextCursor !== null}
-                  onPrevious={goPrevious}
-                  onNext={goNext}
+                  onPrevious={() => void goPrevious()}
+                  onNext={() => void goNext()}
                 />
               )}
             </>

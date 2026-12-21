@@ -303,7 +303,7 @@ Photos existantes (`mayor-photos`), coordonnées GPS déjà géocodées, `an_uid
 - **Directives `client:*`** : `client:load` pour l'interactif visible immédiatement, `client:idle` pour les tiroirs fermés par défaut, rien pour les SVG/HTML statiques (`JurisdictionMap`, `GlossaryExampleCard`).
 - **Hydratation** : un composant qui lit `window`/l'URL doit faire son premier rendu sans la lire puis se synchroniser dans un effet (modèle : `OfficialsList`).
 - **Événements DOM entre pages Astro et îlots React** : `open-question-detail`, `open-interest-detail`, `open-madada-drawer` (sur `window`, émis par la fiche élu) ; `dept-filter` (sur `document`, émis par `FranceDepartmentMap`, consommé par `scrutins/[id].astro`).
-- **Query strings** : `OfficialsList` (`q,type,actif,photo,dep,groupe,tri,page`), `BallotsList` (`q,type,resultat,du,au,tri`), `ElectionPanorama` (`q` = commune, filtrage serveur).
+- **Query strings** : `OfficialsList` (`q,type,actif,photo,dep,groupe,tri,apres`), `BallotsList` (`q,type,resultat,du,au,tri`), `ElectionPanorama` (`q` = commune, filtrage serveur).
 - **Identifiants d'élections** : `YYYY..._tN` (fichiers OVH) pour municipales/législatives, `<année>-<tour>` pour les sénatoriales ; construits par `/elections/index`, consommés par `/elections/[type]/[id]`.
 - **Commissions** : `committees` est une table d'adhésions sans table d'organes ; le slug de `/commissions/[slug]` est dérivé du nom via `slugifyText` et doit rester identique entre liens et page.
 - **Thème sombre** : classe `.dark` sur `<html>`, clé localStorage `theme`, appliquée par un script inline de `BaseLayout` avant le premier rendu puis par `ThemeToggle`.

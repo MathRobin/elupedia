@@ -109,22 +109,48 @@ test.describe('Annuaire des élus à l’échelle (#572)', () => {
     await expect(page.getByText('(terminé)').first()).toBeVisible();
   });
 
-  test('suivants puis précédents : la liste change et l’URL porte le curseur', async ({
+  test('suivants puis précédents : pages sans doublon ni saut, Précédents revient exactement à la première', async ({
     page,
   }) => {
     await openAnnuaire(page);
-    const first = await page.locator(CARD).first().getAttribute('href');
+    const hrefs = () =>
+      page
+        .locator(CARD)
+        .evaluateAll((els) => els.map((e) => e.getAttribute('href') ?? ''));
+    const first = await hrefs();
+    expect(first.length).toBeGreaterThan(0);
+    const seen = new Set(first);
+    let current = first;
+    for (let i = 0; i < 2; i++) {
+      await page.getByRole('button', { name: 'Suivants' }).click();
+      // La liste change après le chargement (le DOM se met à jour après la réponse).
+      await expect.poll(hrefs).not.toEqual(current);
+      const next = await hrefs();
+      expect(next.length).toBeGreaterThan(0);
+      // Aucune fiche déjà vue : ni doublon, ni recouvrement entre pages.
+      for (const href of next) expect(seen.has(href)).toBe(false);
+      next.forEach((href) => seen.add(href));
+      current = next;
+    }
+    await page.getByRole('button', { name: 'Précédents' }).click();
+    await expect.poll(hrefs).not.toEqual(current);
+    await page.getByRole('button', { name: 'Précédents' }).click();
+    await expect.poll(hrefs).toEqual(first);
+  });
+
+  test('lien direct ?apres= : Précédents revient à la première page, sans rang faux', async ({
+    page,
+  }) => {
+    await openAnnuaire(page);
     await page.getByRole('button', { name: 'Suivants' }).click();
     await expect(page).toHaveURL(/apres=/);
-    await expect(page.locator(CARD).first()).not.toHaveAttribute(
-      'href',
-      first ?? '',
-    );
+    const direct = page.url();
+    await openAnnuaire(page, new URL(direct).pathname + new URL(direct).search);
+    await expect(page.getByText('rang de cette page inconnu')).toBeVisible();
     await page.getByRole('button', { name: 'Précédents' }).click();
-    await expect(page.locator(CARD).first()).toHaveAttribute(
-      'href',
-      first ?? '',
-    );
+    await page.waitForLoadState('networkidle');
+    await expect(page).not.toHaveURL(/apres=/);
+    await expect(page.getByText('rang de cette page inconnu')).toHaveCount(0);
   });
 
   test('le tri par département fonctionne sans erreur', async ({ page }) => {
