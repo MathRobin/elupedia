@@ -59,7 +59,6 @@ export async function resolveRenamedOfficialSlug(
     .where(eq(officials.slug, slug))
     .limit(1);
 
-  // Cible masquée (#573) : pas de redirection vers une fiche qui répond 404.
   const [current] = await db
     .select({ slug: officials.slug })
     .from(officials)

@@ -2,9 +2,8 @@
  * Découpage du sitemap des fiches élus (#570) en parties de 50 000 URLs au
  * plus (limite du protocole sitemaps.org), référencées par un index.
  *
- * Source : table `officials`, fiches publiques ayant un slug. La garde
- * d'exposition retirée en #562 (aucun filtre sur les fiches)
- * est vide depuis #562 : toute fiche avec un slug est listée.
+ * Source : table `officials`, toute fiche ayant un slug (garde d'exposition
+ * retirée en #562 : aucun filtre sur les fiches).
  *
  * Découpage : rangs 1-based dans l'ordre croissant de `id` parmi les fiches
  * publiques. La partie p (0-based) couvre les rangs [p × 50 000 + 1,

@@ -12,8 +12,7 @@
  * Cache : `s-maxage=300` (5 min) côté CDN. Erreur de base : 500 `{ error }`,
  * jamais mis en cache.
  *
- * Garde #573 : `loadAnnuairePayload` (lib/annuaire-elus.ts) passe par
- * Filtre de mandat public : sans effet depuis #562.
+ * Garde #573 retirée en #562 : conseillers municipaux et adjoints publics, sans filtre.
  */
 import type { APIRoute } from 'astro';
 import { loadAnnuairePayload } from '../../lib/annuaire-elus.js';

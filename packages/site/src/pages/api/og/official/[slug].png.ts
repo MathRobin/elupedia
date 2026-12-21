@@ -13,8 +13,7 @@
  *
  * Mandats (#487) : les mandats `erroneous` (information fausse) sont exclus.
  *
- * Garde #573 (temporaire) : les mandats de type masqué (conseiller municipal)
- * sont exclus ; un élu dont tous les mandats sont masqués donne une 404.
+ * Garde #573 retirée en #562 : conseillers municipaux et adjoints publics, sans filtre.
  */
 import type { APIRoute } from 'astro';
 import { getDb } from '../../../../lib/db.js';

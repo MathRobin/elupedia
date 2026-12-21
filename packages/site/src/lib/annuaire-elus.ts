@@ -7,7 +7,7 @@
  * 1. page : au plus 31 élus (`PAGE_SIZE` + 1 pour savoir s'il y a une suite),
  *    triés par nom (ou par département), pagination keyset par curseur, sans
  *    OFFSET ;
- * 2. mandats des seuls élus de la page, avec les mêmes conditions de garde ;
+ * 2. mandats des seuls élus de la page, avec les mêmes conditions de mandat ;
  * 3. total des élus filtrés (un seul scalaire).
  * Les compteurs par type, les groupes et les départements sont agrégés une
  * fois par heure et par instance (`FACET_TTL_MS`), pas à chaque page.
@@ -87,7 +87,7 @@ type Db = ReturnType<typeof getDb>;
 /** Expression SQL de la civilité (accord féminin des libellés), comme la page statique. */
 const CIVILITY_SQL = sql<string>`COALESCE("officials"."full"->'acteur'->'etatCivil'->'ident'->>'civ', "officials"."full"->>'Qualite')`;
 
-/** Condition d'un mandat visible (garde, erreurs, mandat en cours), sans filtre de recherche. */
+/** Condition d'un mandat visible (erreurs, mandat en cours), sans filtre de recherche. */
 function visibleMandateSql(mandatActif: boolean): SQL {
   const conditions: SQL[] = [eq(mandates.erroneous, false)];
   if (mandatActif) conditions.push(isNull(mandates.endDate));

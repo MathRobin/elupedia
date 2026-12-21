@@ -337,7 +337,7 @@ test.
 
 ## Annuaire `/elus` à l'échelle (#572)
 
-Mesures sur la branche Neon de dev (527 876 élus, 778 785 mandats), client côté serveur, p50 / p95, 10 appels par scénario, garde #573 active (72 174 élus avec un mandat en cours visible) :
+Mesures historiques sur la branche Neon de dev, avant le retrait de la garde #573 (#562) : 527 876 élus, 778 785 mandats, client côté serveur, p50 / p95, 10 appels par scénario, garde active (72 174 élus avec un mandat en cours visible) :
 
 - Filtre par défaut : 310 / 410 ms ; recherche par nom (« martin », 1 400 élus) : 640 / 950 ms ; tri par département : 350 / 410 ms ; `type=maire` : 310 / 360 ms ; pagination (10 pages suivantes) : 210 à 310 ms par page.
 - Premier calcul des compteurs et listes (cache d'une heure, par instance) : environ 0,6 s ; le total des élus filtrés et les compteurs sont agrégés à part.
@@ -349,5 +349,5 @@ Mesures sur la branche Neon de dev (527 876 élus, 778 785 mandats), client côt
 - La recherche de l'annuaire utilise la normalisation de la recherche d'accueil (#571, `normalizedNameSql`). Une sous-chaîne ne profite pas des index préfixe : la recherche par nom reste un parcours des élus retenus. Saisie de moins de 3 caractères : filtre ignoré (serveur et interface).
 - Le tri par département prend le plus petit département des mandats visibles, pas le premier mandat par priorité de type.
 - Aucun index sur `officials(last_name, first_name, id)` : le tri par nom trie les élus retenus à chaque page (environ 130 ms sans garde, mesuré par EXPLAIN). Un index serait une migration : à signaler avant ajout.
-- Quand la garde #573 sera retirée (#562), les totaux passeront d'environ 72 000 à environ 530 000 élus. Mesure sans garde (EXPLAIN sur dev) : compte des élus avec un mandat en cours, environ 270 ms ; page par nom, environ 130 ms. La recherche et le tri par département n'ont pas été mesurés sans garde.
+- Depuis le retrait de la garde (#562), les totaux sont ceux de la base entière (environ 530 000 élus) et non plus environ 72 000. Mesure sans garde (EXPLAIN sur dev, avant #562) : compte des élus avec un mandat en cours, environ 270 ms ; page par nom, environ 130 ms. La recherche et le tri par département n'ont pas été mesurés sans garde.
 - Tests de pagination contre la base : `packages/site/src/lib/annuaire-elus.db.test.ts`, sautés sans `ANNUAIRE_TEST_DATABASE_URL` (branche de dev uniquement, lecture seule).

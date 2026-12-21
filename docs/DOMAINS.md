@@ -112,23 +112,23 @@ Cartographie des domaines couverts par Elupedia, avec les tables DB et sources a
 
 - **Adresses** : `/sitemap-index.xml` (index principal, référencé par `robots.txt`) liste `sitemap-static.xml`, les parties `sitemap-elus-N.xml` (N à partir de 1) et `sitemap-scrutins.xml`. `/sitemap-elus.xml` (ancienne adresse) répond par un index des seules parties.
 - **Découpage** : 50 000 URLs au plus par partie, ordre croissant de `officials.id` parmi les fiches publiques. Les bornes viennent d'une seule requête fenêtrée (`row_number`, sans OFFSET), mise en cache 5 min en mémoire ; chaque partie se lit en pages keyset de 5 000 lignes (`lib/sitemap-elus.ts`).
-- **Contenu** : une URL par fiche publique avec slug, filtrée par la garde `publicOfficialCondition` (un conseiller municipal ou adjoint seul n'y figure pas).
+- **Contenu** : une URL par fiche avec slug (aucun filtre depuis #562 ; un conseiller municipal ou un adjoint seul y figure).
 - **Mesures sur dev (lecture seule, SQL, 2026-12-20)** :
-  - Sans garde (527 876 fiches avec slug, simulation du jour où tout sera public) : bornes en 0,7 s, 11 parties.
-  - Avec garde (90 344 fiches publiques) : bornes en 1,9 s à chaud (6,4 s à froid), 2 parties ; partie 1 (50 000 URLs, environ 7,1 Mo) : lecture en 1,0 s ; partie 2 (40 344 URLs, environ 5,7 Mo).
+  - Mesure historique, avant #562, sans garde (527 876 fiches avec slug) : bornes en 0,7 s, 11 parties.
+  - Mesure historique, avec garde (90 344 fiches publiques, avant #562) : bornes en 1,9 s à chaud (6,4 s à froid), 2 parties ; partie 1 (50 000 URLs, environ 7,1 Mo) : lecture en 1,0 s ; partie 2 (40 344 URLs, environ 5,7 Mo).
   - Sans garde, une partie de 50 000 lignes se lit en 40 ms : le coût vient de la garde (sous-requêtes corrélées sur `mandates`, évaluées pour chaque fiche de la table).
   - Pas de temps de génération de bout en bout mesuré : aucune URL dev n'était disponible dans l'agent.
 - **Stabilité** : ordre déterministe ; un changement de l'ensemble public entre deux générations (cache CDN 24 h) peut décaler quelques URLs d'une partie à l'autre.
 - **Limites assumées** :
   - Fenêtre de cache des bornes de 5 min : si la table change entre le calcul des bornes et la lecture d'une partie, cette partie peut dépasser 50 000 URLs ; elle répond alors 500 (non cachée par le CDN) jusqu'au prochain recalcul.
-  - Coût à froid : environ 6,4 s pour les bornes (garde, mesure dev). Après une purge du CDN, plusieurs requêtes simultanées se partagent une seule requête de bornes par instance, mais chaque instance froide paie ce coût. À mesurer sur le déploiement de preview avant la publication des conseillers (#562).
-- **Garde** : retirée en #562 (section ci-dessus).
+  - Coût à froid : environ 6,4 s pour les bornes (mesure dev, avec garde, avant #562). Après une purge du CDN, plusieurs requêtes simultanées se partagent une seule requête de bornes par instance, mais chaque instance froide paie ce coût. À mesurer sur le déploiement de preview avant la publication des conseillers (#562).
+- **Garde** : retirée en #562 (section ci-dessus). Mesure du retrait sur dev (EXPLAIN ANALYZE, bornes sur 527 876 fiches) : 2,06 s.
 
 ## Recherche d'élus de l'accueil (#571)
 
 - Endpoint `GET /api/recherche-elus?q=` (`pages/api/recherche-elus.ts`, logique dans `lib/search-elus.ts`). Réponse `{ status, results, minLength }` : `ok` (résultats classés), `too_short` (moins de 3 lettres), `too_broad` (plus de 1 500 fiches publiques matchent le préfixe : demander de préciser).
 - Normalisation : casse, accents, œ, tirets et apostrophes (`packages/shared/src/search-name.ts`). La même expression SQL sert à deux index d'expression `officials_search_last_first_idx` et `officials_search_first_last_idx` (migration 0057) et à la requête : sans cette identité, PostgreSQL n'utilise pas l'index.
-- Classement : meilleur mandat (parlementaire, maire ou membre du gouvernement d'abord), puis nombre de mandats actifs visibles, puis nom. Les fiches sont filtrées par la garde d'exposition (`publicOfficialCondition`) et par `publicMandateCondition`.
+- Classement : meilleur mandat (parlementaire, maire ou membre du gouvernement d'abord), puis nombre de mandats actifs visibles, puis nom. Aucun filtre de visibilité depuis #562 (garde retirée) ; seuls les mandats erronés sont exclus.
 - Homonymes : mandat principal, département et année de naissance seule (jamais la date complète).
 - Cache CDN 5 min. Pas de prérendu. La page d'accueil ne charge plus aucune liste d'élus.
 - Mesures sur dev : voir le journal du ticket #571.

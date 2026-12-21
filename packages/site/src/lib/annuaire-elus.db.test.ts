@@ -19,18 +19,9 @@ import { createDb } from '@elupedia/shared';
 import { countOfficials, loadOfficialsPage } from './annuaire-elus.js';
 import {
   DEFAULT_FILTERS,
-  TYPE_FILTER_KEY,
   decodeCursor,
   type Filters,
 } from './annuaire-filters.js';
-
-/**
- * Types à case : décochés, ils sont exclus. Un type sans case (charge_de_mission…)
- * passe toujours (règle de l'annuaire statique, conservée).
- */
-const KEYED_TYPES = Object.keys(TYPE_FILTER_KEY)
-  .map((t) => `'${t}'`)
-  .join(', ');
 
 const DB_URL = process.env.ANNUAIRE_TEST_DATABASE_URL;
 if (!DB_URL) {
@@ -52,7 +43,6 @@ async function expectedIds(
     select o.id from officials o
     where exists (select 1 from mandates m
       where m.official_id = o.id and m.erroneous = false
-        and m.type not in ('conseiller_municipal', 'adjoint_maire')
         ${where})
     order by ${orderBy}`),
   );
@@ -94,10 +84,10 @@ const SENATORS: Filters = {
   mandatActif: true,
 };
 
-const SENATOR_WHERE = `and (m.type = 'senateur' or m.type not in (${KEYED_TYPES})) and m.end_date is null`;
+const SENATOR_WHERE = `and m.type = 'senateur' and m.end_date is null`;
 const DEPARTMENT_OF_CARD = `(select coalesce(min(m2.department), '') from mandates m2
   where m2.official_id = o.id and m2.erroneous = false
-    and m2.type not in ('conseiller_municipal', 'adjoint_maire') and m2.end_date is null)`;
+    and m2.end_date is null)`;
 
 /** Une suite de pages complète peut prendre plusieurs secondes sur la base de dev. */
 const SLOW = 180_000;
