@@ -153,7 +153,8 @@ test.describe('Annuaire des élus à l’échelle (#572)', () => {
   test('le tri par département fonctionne sans erreur', async ({ page }) => {
     await openAnnuaire(page);
     await page.locator('#officials-sort').selectOption('department');
-    await expect(page).toHaveURL(/tri=department/);
+    // Délai large : le tri par département agrège les mandats (plusieurs secondes sur dev).
+    await expect(page).toHaveURL(/tri=department/, { timeout: 15000 });
     await expect(page.locator(CARD).first()).toBeVisible();
   });
 

@@ -4,26 +4,35 @@
  * répondent 429 avec `Retry-After`, sans interroger la base. Une saisie normale
  * ne déclenche jamais la limite.
  *
- * Chaque test tire une IP au hasard (en-tête `x-forwarded-for`, lu en premier par
- * lib/rate-limit.ts) : les fenêtres des autres tests du même serveur restent intactes.
+ * Chaque test utilise une clé unique (en-tête `x-vercel-forwarded-for`, lu en
+ * premier par lib/rate-limit.ts) : les fenêtres des autres tests restent intactes.
  *
  * Lancement : `yarn test:e2e` (site en dev sur :4321), ou seul :
  * `yarn workspace @elupedia/e2e exec playwright test limite-debit`.
  */
 import { test, expect } from '@playwright/test';
+import { randomUUID } from 'node:crypto';
 
 const LIMIT = 60;
 
-function randomIp(): string {
-  const octet = () => Math.floor(Math.random() * 250) + 1;
-  return `192.0.2.${octet()}`;
+/**
+ * En-têtes d'une requête de test : une clé unique (UUID, sans collision possible
+ * avec les autres tests), et l'exclusion de test désactivée (`0`) pour que la
+ * limite s'applique. Le réglage global de packages/e2e/playwright.config.ts
+ * exclut les autres requêtes (en développement seulement).
+ */
+function testHeaders(): Record<string, string> {
+  return {
+    'x-vercel-forwarded-for': `e2e-${randomUUID()}`,
+    'x-e2e-no-rate-limit': '0',
+  };
 }
 
 test.describe('Limite de débit des recherches d’élus (#583)', () => {
   test('au-delà de la limite, 429 avec Retry-After et message JSON', async ({
     request,
   }) => {
-    const headers = { 'x-forwarded-for': randomIp() };
+    const headers = testHeaders();
     for (let i = 0; i < LIMIT; i++) {
       const response = await request.get('/api/recherche-elus?q=dupont', {
         headers,
@@ -40,7 +49,7 @@ test.describe('Limite de débit des recherches d’élus (#583)', () => {
   });
 
   test('l’annuaire applique la même limite, par IP', async ({ request }) => {
-    const headers = { 'x-forwarded-for': randomIp() };
+    const headers = testHeaders();
     for (let i = 0; i < LIMIT; i++) {
       const response = await request.get('/api/annuaire-elus', { headers });
       expect(response.status()).toBe(200);
@@ -53,7 +62,7 @@ test.describe('Limite de débit des recherches d’élus (#583)', () => {
   test('une saisie normale (quelques requêtes) n’est jamais limitée', async ({
     request,
   }) => {
-    const headers = { 'x-forwarded-for': randomIp() };
+    const headers = testHeaders();
     for (const q of ['martin', 'dupont', 'durand', 'bernard', 'petit']) {
       const response = await request.get(`/api/recherche-elus?q=${q}`, {
         headers,

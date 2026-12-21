@@ -21,6 +21,9 @@ export default defineConfig({
   },
   use: {
     baseURL,
+    // Limite de débit des recherches (#583) : exclue pour les tests, en
+    // développement seulement (ignorée par le serveur hors développement).
+    extraHTTPHeaders: { 'x-e2e-no-rate-limit': '1' },
     trace: 'on-first-retry',
     viewport: { width: 1280, height: 900 },
   },

@@ -12,19 +12,36 @@ import { test, expect } from '@playwright/test';
 const CARD = 'a[href^="/elus/"]';
 
 test.describe('Annuaire : recherche par préfixe du nom (#583)', () => {
-  test('q=martin : chaque carte commence son nom ou son prénom par « martin »', async ({
-    page,
+  test('q=martin : tous les élus renvoyés ont un nom ou un prénom qui commence par « martin »', async ({
+    request,
   }) => {
+    const response = await request.get('/api/annuaire-elus?q=martin', {
+      headers: { 'x-e2e-no-rate-limit': '1' },
+    });
+    expect(response.status()).toBe(200);
+    const body = (await response.json()) as {
+      officials: { firstName: string; lastName: string }[];
+    };
+    expect(body.officials.length).toBeGreaterThan(0);
+    const norm = (text: string) =>
+      text
+        .toLowerCase()
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .replace(/[-'’]/g, ' ');
+    for (const official of body.officials) {
+      const last = norm(official.lastName);
+      const first = norm(official.firstName);
+      const matches =
+        `${last} ${first}`.startsWith('martin') ||
+        `${first} ${last}`.startsWith('martin');
+      expect(matches, `${official.firstName} ${official.lastName}`).toBe(true);
+    }
+  });
+
+  test('la page /elus?q=martin affiche des cartes', async ({ page }) => {
     await page.goto('/elus?q=martin');
     await page.waitForLoadState('networkidle');
-    await expect(page.locator('#officials-sort')).toBeVisible();
-    const cards = page.locator(CARD);
-    await expect(cards.first()).toBeVisible();
-    const count = await cards.count();
-    expect(count).toBeGreaterThan(0);
-    for (let i = 0; i < count; i++) {
-      const text = (await cards.nth(i).innerText()).toLowerCase();
-      expect(text).toMatch(/martin/);
-    }
+    await expect(page.locator(CARD).first()).toBeVisible();
   });
 });
