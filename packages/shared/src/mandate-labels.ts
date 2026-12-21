@@ -57,7 +57,7 @@ export const MANDATE_TYPE_DESCRIPTIONS: Record<string, string> = {
   charge_de_mission:
     "Mission confiée par le Premier ministre à une personne non membre du Gouvernement (qualité « en mission » de l'open data AN). Validée à la main (#487) ; hors de la liste du Gouvernement.",
   adjoint_maire:
-    "Membre du conseil municipal à qui le maire confie une partie de ses fonctions ; le rang d'adjoint et la date de début viennent du fichier RNE des conseillers municipaux.",
+    "Membre du conseil municipal à qui le maire confie une partie de ses fonctions ; le rang d'adjoint et la date de début viennent des données publiques sur les élus municipaux.",
   conseiller_communautaire:
     "Élu siégeant au conseil de l'intercommunalité (métropole, communauté urbaine, d'agglomération ou de communes) dont dépend sa commune ; désigné lors des élections municipales.",
   conseiller_arrondissement:
