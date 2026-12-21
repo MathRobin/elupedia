@@ -3,7 +3,11 @@
  * élu (#546, lot 3). Aucune base : fonction pure.
  */
 import { describe, it, expect } from 'vitest';
-import { mandateDetailText } from './mandate-display.js';
+import {
+  adjointRankShort,
+  adjointTitle,
+  mandateDetailText,
+} from './mandate-display.js';
 
 describe('mandateDetailText', () => {
   it('garde le format complet : circonscription — département · groupe', () => {
@@ -57,5 +61,39 @@ describe('mandateDetailText', () => {
 
   it('ne modifie pas le texte (les caractères HTML restent du texte)', () => {
     expect(mandateDetailText({ district: '<i>X</i>' })).toBe('<i>X</i>');
+  });
+});
+
+describe('adjointRankShort', () => {
+  it('rang court : 1er puis 2e, 3e…', () => {
+    expect(adjointRankShort(1)).toBe('1er');
+    expect(adjointRankShort(2)).toBe('2e');
+    expect(adjointRankShort(36)).toBe('36e');
+  });
+
+  it('rang absent ou hors bornes : pas de rang', () => {
+    expect(adjointRankShort(null)).toBeNull();
+    expect(adjointRankShort(0)).toBeNull();
+    expect(adjointRankShort(100)).toBeNull();
+    expect(adjointRankShort(1.5)).toBeNull();
+  });
+});
+
+describe('adjointTitle', () => {
+  it('2e adjoint au maire de X', () => {
+    expect(adjointTitle(2, 'Lyon')).toBe('2e adjoint au maire de Lyon');
+  });
+
+  it('féminin : Adjointe au maire', () => {
+    expect(adjointTitle(1, 'Lyon', true)).toBe('1er adjointe au maire de Lyon');
+    expect(adjointTitle(null, 'Lyon', true)).toBe('Adjointe au maire de Lyon');
+  });
+
+  it('sans rang lisible : pas de rang inventé', () => {
+    expect(adjointTitle(null, 'Lyon')).toBe('Adjoint au maire de Lyon');
+  });
+
+  it('sans commune : le libellé seul', () => {
+    expect(adjointTitle(3, '  ')).toBe('3e adjoint au maire');
   });
 });

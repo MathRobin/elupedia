@@ -11,6 +11,9 @@
  *
  * Testé par `lib/mandate-display.test.ts`.
  *
+ * Libellé d'un adjoint (#562) : « 2e adjoint au maire de X » (`adjointTitle`),
+ * rang au format court (1er, 2e, 3e…), féminin « Adjointe au maire ».
+ *
  * Pièges :
  * - Un champ vide ou blanc est ignoré, jamais affiché comme « — » ou « · ».
  * - Le séparateur entre circonscription et département reste « — », celui du
@@ -39,4 +42,32 @@ function present(parts: readonly (string | null | undefined)[]): string[] {
 export function mandateDetailText(fields: MandateDetailFields): string {
   const place = present([fields.district, fields.department]).join(' — ');
   return present([place, fields.politicalGroup]).join(' · ');
+}
+
+/** Rang court d'un adjoint : 1er, 2e, 3e… ; `null` si le rang est absent ou hors 1–99. */
+export function adjointRankShort(
+  rank: number | null | undefined,
+): string | null {
+  if (rank == null || !Number.isInteger(rank) || rank < 1 || rank > 99)
+    return null;
+  return rank === 1 ? '1er' : `${rank}e`;
+}
+
+/**
+ * Libellé d'un mandat d'adjoint : « 2e adjoint au maire de X » (ou « Adjointe »
+ * au féminin). Sans rang lisible : « Adjoint au maire de X », jamais un rang
+ * inventé. Sans commune : le libellé seul.
+ */
+export function adjointTitle(
+  rank: number | null | undefined,
+  commune: string | null | undefined,
+  isFemale = false,
+): string {
+  const noun = isFemale ? 'Adjointe' : 'Adjoint';
+  const short = adjointRankShort(rank);
+  const head = short
+    ? `${short} ${noun.toLowerCase()} au maire`
+    : `${noun} au maire`;
+  const place = commune?.trim();
+  return place ? `${head} de ${place}` : head;
 }
