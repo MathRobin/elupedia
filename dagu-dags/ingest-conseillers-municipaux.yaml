@@ -29,7 +29,7 @@ steps:
     depends:
       - install-dependencies
   # Rebuild Vercel des pages statiques si l'ingestion a changé quelque chose
-  # (garde #573 retirée en #562 : les conseillers et adjoints sont publics).
+  # (garde #573 retirée par #584 : les conseillers et adjoints sont publics).
   - name: rebuild-site
     command: yarn --cwd packages/ingest rebuild:site --report ingest-report-conseillers-municipaux.json
     depends:
