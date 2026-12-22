@@ -6,8 +6,13 @@
  * (`null`) pour un compte supprimé, sans mot de passe, au mot de passe
  * redéfini depuis la connexion ou porteur d'un jeton sans `pwv`.
  */
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi, type Mock } from 'vitest';
 import { compare } from 'bcryptjs';
+
+// `compare` est surchargé (variante callback) : le typage promis du mock est fixé ici.
+const compareMock = compare as unknown as Mock<
+  (data: string, hash: string) => Promise<boolean>
+>;
 
 type AuthorizeCallback = (
   credentials: Record<string, unknown>,
@@ -205,8 +210,8 @@ describe('authorize et hash factice', () => {
 
   it('compare toujours, contre le hash factice, pour un email inconnu', async () => {
     setRows();
-    vi.mocked(compare).mockClear();
-    vi.mocked(compare).mockResolvedValueOnce(false);
+    compareMock.mockClear();
+    compareMock.mockResolvedValueOnce(false);
 
     const result = await authorize()({
       email: 'inconnu@example.test',
@@ -214,8 +219,8 @@ describe('authorize et hash factice', () => {
     });
 
     expect(result).toBeNull();
-    expect(compare).toHaveBeenCalledTimes(1);
-    expect(compare).toHaveBeenCalledWith(
+    expect(compareMock).toHaveBeenCalledTimes(1);
+    expect(compareMock).toHaveBeenCalledWith(
       'mot-de-passe',
       '$2b$12$hash-factice-de-test',
     );
@@ -223,8 +228,8 @@ describe('authorize et hash factice', () => {
 
   it('refuse un compte sans hash même si la comparaison réussit', async () => {
     setRows({ role: 'admin', passwordHash: null });
-    vi.mocked(compare).mockClear();
-    vi.mocked(compare).mockResolvedValueOnce(true);
+    compareMock.mockClear();
+    compareMock.mockResolvedValueOnce(true);
 
     const result = await authorize()({
       email: SIGN_IN_USER.email,
@@ -232,7 +237,7 @@ describe('authorize et hash factice', () => {
     });
 
     expect(result).toBeNull();
-    expect(compare).toHaveBeenCalledWith(
+    expect(compareMock).toHaveBeenCalledWith(
       'mot-de-passe',
       '$2b$12$hash-factice-de-test',
     );
