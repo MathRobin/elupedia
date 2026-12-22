@@ -55,7 +55,10 @@ describe('Auth email/password (#140)', () => {
     expect(auth).toContain('BCRYPT_COST = 12');
     const compareAt = auth.indexOf('await compare(');
     expect(compareAt).toBeGreaterThan(-1);
-    expect(auth.slice(compareAt)).toContain('await getDummyHash()');
+    expect(auth.slice(compareAt)).toContain('await dummyHash');
+    // Calculé au chargement, pas à la première requête.
+    expect(auth).toContain('const dummyHash: Promise<string> = hash(');
+    expect(auth).not.toContain('getDummyHash');
     // Le refus ne dépend jamais du hash factice.
     expect(auth).toContain('if (!user?.passwordHash || !valid) return null;');
     // Même coût que les vrais hash écrits par set-password.

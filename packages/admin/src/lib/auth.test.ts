@@ -7,6 +7,11 @@
  * redéfini depuis la connexion ou porteur d'un jeton sans `pwv`.
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { compare } from 'bcryptjs';
+
+type AuthorizeCallback = (
+  credentials: Record<string, unknown>,
+) => Promise<Record<string, unknown> | null>;
 
 type JwtCallback = (args: {
   token: Record<string, unknown>;
@@ -20,14 +25,20 @@ interface UserRow {
 
 const state = vi.hoisted(() => ({
   jwt: null as unknown,
+  authorize: null as unknown,
+  hashCalls: [] as unknown[][],
   rows: [] as unknown[],
   // Conditions passées à `.where(...)`, dans l'ordre des requêtes.
   wheres: [] as unknown[],
 }));
 
 vi.mock('next-auth', () => ({
-  default: (config: { callbacks: { jwt: unknown } }) => {
+  default: (config: {
+    callbacks: { jwt: unknown };
+    providers: { authorize: unknown }[];
+  }) => {
     state.jwt = config.callbacks.jwt;
+    state.authorize = config.providers[0].authorize;
     return { handlers: {}, signIn: vi.fn(), signOut: vi.fn(), auth: vi.fn() };
   },
 }));
@@ -35,7 +46,15 @@ vi.mock('next-auth/providers/credentials', () => ({
   default: (options: unknown) => options,
 }));
 vi.mock('@auth/drizzle-adapter', () => ({ DrizzleAdapter: () => ({}) }));
-vi.mock('bcryptjs', () => ({ compare: vi.fn() }));
+vi.mock('bcryptjs', () => ({
+  compare: vi.fn(),
+  // Appels de `hash` consignés à part : le module calcule le hash factice au
+  // chargement, avant tout `beforeEach`.
+  hash: vi.fn(async (...args: unknown[]) => {
+    state.hashCalls.push(args);
+    return '$2b$12$hash-factice-de-test';
+  }),
+}));
 vi.mock('drizzle-orm', () => ({
   eq: (column: string, value: unknown) => ({ op: 'eq', column, value }),
   sql: () => ({}),
@@ -172,5 +191,50 @@ describe('callbacks.jwt', () => {
     });
 
     expect(token).toBeNull();
+  });
+});
+
+describe('authorize et hash factice', () => {
+  function authorize(): AuthorizeCallback {
+    return state.authorize as AuthorizeCallback;
+  }
+
+  it('calcule le hash factice au chargement, à coût 12', () => {
+    expect(state.hashCalls).toContainEqual(['mot-de-passe-factice', 12]);
+  });
+
+  it('compare toujours, contre le hash factice, pour un email inconnu', async () => {
+    setRows();
+    vi.mocked(compare).mockClear();
+    vi.mocked(compare).mockResolvedValueOnce(false);
+
+    const result = await authorize()({
+      email: 'inconnu@example.test',
+      password: 'mot-de-passe',
+    });
+
+    expect(result).toBeNull();
+    expect(compare).toHaveBeenCalledTimes(1);
+    expect(compare).toHaveBeenCalledWith(
+      'mot-de-passe',
+      '$2b$12$hash-factice-de-test',
+    );
+  });
+
+  it('refuse un compte sans hash même si la comparaison réussit', async () => {
+    setRows({ role: 'admin', passwordHash: null });
+    vi.mocked(compare).mockClear();
+    vi.mocked(compare).mockResolvedValueOnce(true);
+
+    const result = await authorize()({
+      email: SIGN_IN_USER.email,
+      password: 'mot-de-passe',
+    });
+
+    expect(result).toBeNull();
+    expect(compare).toHaveBeenCalledWith(
+      'mot-de-passe',
+      '$2b$12$hash-factice-de-test',
+    );
   });
 });

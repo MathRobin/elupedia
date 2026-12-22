@@ -12,10 +12,13 @@
  * si le compte a été supprimé, s'il n'a plus de mot de passe ou si son
  * `password_hash` a changé depuis la connexion (jeton `pwv`, empreinte SHA-256
  * du hash bcrypt posée à la connexion). Un jeton émis avant l'ajout de `pwv`
- * est refusé : une reconnexion est demandée une fois. Aucun repli si la lecture
- * de la base échoue : l'erreur remonte, jamais de session accordée sans
- * vérification. Exporte handlers (route /api/auth), auth (proxy.ts et actions
- * serveur), signIn, signOut.
+ * est refusé : une reconnexion est demandée une fois. Si la lecture de la base
+ * échoue dans `jwt`, @auth/core (lib/actions/session.js, bloc catch, version
+ * 0.41.3) journalise l'erreur et efface le cookie de session : c'est fail-closed
+ * (aucune session accordée sans vérification), mais une panne de base déconnecte
+ * tous les admins. L'erreur ne remonte pas jusqu'à `auth()`. Un 500 sur /login
+ * causé par cette lecture n'est pas vérifié à l'exécution. Exporte handlers
+ * (route /api/auth), auth (proxy.ts et actions serveur), signIn, signOut.
  * L'adaptateur Drizzle ne sert qu'aux tables users/accounts/
  * verification_tokens ; aucun fournisseur OAuth n'est configuré.
  */
@@ -38,13 +41,14 @@ const db = createDb();
 // autant qu'un vrai hash de compte, sinon la différence de durée subsiste.
 const BCRYPT_COST = 12;
 
-// Hash factice calculé au premier besoin puis gardé en mémoire (le calcul
-// à ce coût dure ~250 ms) ; aucun hash n'est écrit en dur dans le dépôt.
-let dummyHash: Promise<string> | undefined;
-function getDummyHash(): Promise<string> {
-  dummyHash ??= hash('mot-de-passe-factice', BCRYPT_COST);
-  return dummyHash;
-}
+// Hash factice calculé au chargement du module (~250 ms à ce coût) : la
+// promesse est créée ici, sans `hashSync` qui bloquerait le démarrage, puis
+// attendue par `authorize`. Ainsi la première requête sur un email inconnu ne
+// paie pas le calcul. Aucun hash n'est écrit en dur dans le dépôt. Le rejet
+// est absorbé ici pour éviter un rejet non traité au chargement ; `authorize`
+// attend la même promesse et reçoit alors l'erreur.
+const dummyHash: Promise<string> = hash('mot-de-passe-factice', BCRYPT_COST);
+dummyHash.catch(() => {});
 
 // Empreinte du hash bcrypt stocké dans le jeton : le hash change à chaque
 // redéfinition du mot de passe (sel aléatoire), ce qui invalide les jetons
@@ -90,7 +94,7 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
         // (CWE-208). Le refus final ne dépend pas du hash factice.
         const valid = await compare(
           password,
-          user?.passwordHash || (await getDummyHash()),
+          user?.passwordHash || (await dummyHash),
         );
         if (!user?.passwordHash || !valid) return null;
 
