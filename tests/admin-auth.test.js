@@ -45,10 +45,35 @@ describe('Auth email/password (#140)', () => {
     expect(auth).toContain('passwordHash');
   });
 
+  // Compte absent ou sans hash : aucun retour avant la comparaison bcrypt,
+  // sinon la durée de la réponse révèle les emails qui ont un compte.
+  it('auth.ts compare toujours le mot de passe, contre un hash factice si besoin', () => {
+    const auth = readFileSync(resolve(adminDir, 'src/lib/auth.ts'), 'utf-8');
+    expect(auth).not.toContain('if (rows.length === 0) return null;');
+    expect(auth).not.toContain('if (!user.passwordHash) return null;');
+    expect(auth).toContain('hash(');
+    expect(auth).toContain('BCRYPT_COST = 12');
+    const compareAt = auth.indexOf('await compare(');
+    expect(compareAt).toBeGreaterThan(-1);
+    expect(auth.slice(compareAt)).toContain('await dummyHash');
+    // Calculé au chargement, pas à la première requête.
+    expect(auth).toContain('const dummyHash: Promise<string> = hash(');
+    expect(auth).not.toContain('getDummyHash');
+    // Le refus ne dépend jamais du hash factice.
+    expect(auth).toContain('if (!user?.passwordHash || !valid) return null;');
+    // Même coût que les vrais hash écrits par set-password.
+    const script = readFileSync(
+      resolve(adminDir, 'scripts/set-password.mjs'),
+      'utf-8',
+    );
+    expect(script).toContain('hash(password, 12)');
+  });
+
   it('auth.ts checks user exists in DB', () => {
     const auth = readFileSync(resolve(adminDir, 'src/lib/auth.ts'), 'utf-8');
     expect(auth).toContain('users');
-    expect(auth).toContain('eq(users.email');
+    // Relu par id à chaque lecture de session (callback jwt).
+    expect(auth).toContain('eq(users.id');
   });
 
   it('auth.ts injects role into session via JWT', () => {

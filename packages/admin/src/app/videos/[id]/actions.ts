@@ -6,9 +6,12 @@
  * faits, et lancement des commandes longues (make, script, voix, rendu) en
  * tâches détachées
  * (lib/shorts-jobs.ts). La revue est ouverte aux modérateurs ; publier et
- * regénérer un script (dépense) sont réservés aux admins. Publication et
- * tâches exigent le disque de rendu : bloquées sur l'admin hébergée
- * (lib/runtime.ts), la revue reste possible.
+ * regénérer un script (dépense) sont réservés aux admins. Le `kind` d'une
+ * tâche vient du navigateur : il est validé à l'exécution avant le contrôle de
+ * rôle, qui se lit dans SHORT_JOBS (`adminOnly`), jamais par comparaison
+ * directe à une valeur reçue. Publication et tâches exigent le disque de
+ * rendu : bloquées sur l'admin hébergée (lib/runtime.ts), la revue reste
+ * possible.
  */
 import { eq } from 'drizzle-orm';
 import { createDb, videoShorts } from '@elupedia/shared';
@@ -25,6 +28,7 @@ import type { StoredScript } from '@elupedia/shorts/src/generate-script.js';
 import { auth } from '@/lib/auth';
 import {
   SHORT_JOBS,
+  parseShortJobKind,
   readShortJob,
   readShortJobLog,
   startShortJob,
@@ -236,8 +240,11 @@ export async function launchShortJob(
   id: string,
   kind: ShortJobKind,
 ): Promise<JobView> {
-  await requireRole(kind === 'rescript' ? ['admin'] : ['admin', 'moderator']);
-  await startShortJob(id, kind);
+  const job = parseShortJobKind(kind);
+  await requireRole(
+    SHORT_JOBS[job].adminOnly ? ['admin'] : ['admin', 'moderator'],
+  );
+  await startShortJob(id, job);
   return getShortJob(id);
 }
 

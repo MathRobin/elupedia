@@ -73,6 +73,13 @@ describe('Outils d’administration (actions sur les shorts, ingestions, cohére
     expect(src).toContain("'make'");
     expect(src).toContain("'render'");
     expect(src).not.toMatch(/exec\(|execSync\(/);
+    // Le `kind` vient du navigateur : validé à l'exécution, rôle lu dans la table.
+    expect(src).toContain('parseShortJobKind');
+    expect(src).toContain('adminOnly');
+    const actions = read('src/app/videos/[id]/actions.ts');
+    expect(actions).toContain('parseShortJobKind(kind)');
+    expect(actions).toContain('.adminOnly');
+    expect(actions).not.toMatch(/kind === 'rescript'/);
   });
 
   it('le tableau de bord des ingestions lit les DAG et les rapports locaux', () => {
