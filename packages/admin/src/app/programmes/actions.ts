@@ -6,7 +6,8 @@
  *
  * Droits : admin et moderator (même périmètre que /moderation), vérifiés à
  * chaque appel par `requireEditor`. L'auteur enregistré est l'e-mail de la
- * session.
+ * session. #592 : droit d'écriture des modérateurs décidé et documenté dans
+ * docs/DOMAINS.md (section admin). Figé par actions.test.ts.
  *
  * Traçabilité : chaque création, modification et changement de statut d'une
  * proposition écrit une ligne `proposal_revisions` (action, auteur, snapshot
