@@ -75,6 +75,25 @@ describe('sortByLabel', () => {
     ]);
   });
 
+  it('place la carte « Site web » entre « Sénat » et « TikTok » (#534)', () => {
+    const labels = [
+      'Wikipédia',
+      'Site web',
+      'Sénat',
+      'Site personnel',
+      'TikTok',
+      'Mairie',
+    ].map((label) => ({ label }));
+    expect(sortByLabel(labels).map((c) => c.label)).toEqual([
+      'Mairie',
+      'Sénat',
+      'Site personnel',
+      'Site web',
+      'TikTok',
+      'Wikipédia',
+    ]);
+  });
+
   it('ne modifie pas la liste reçue et accepte une liste vide (fiche sans lien)', () => {
     const input = [{ label: 'Wikipédia' }, { label: 'Facebook' }];
     sortByLabel(input);
@@ -139,5 +158,27 @@ describe('selectCardLinks (#534)', () => {
   it('laisse de côté les plateformes absentes du jeu de cartes (madada)', () => {
     const links = [{ platform: 'madada', url: 'https://madada.fr/commune' }];
     expect(selectCardLinks(links, CARD_PLATFORMS, false)).toEqual([]);
+  });
+});
+
+describe('caractères spéciaux dans une URL (#534, injection HTML)', () => {
+  // Une URL de la base ne doit jamais être interprétée comme du HTML : la page
+  // la rend en texte (échappé par Astro). Ces tests fixent ce que la lib renvoie.
+  const hostile = [
+    'https://exemple.fr/<img src=x onerror=alert(1)>',
+    'https://exemple.fr/?q="x"&y=\'z\'',
+    'https://exemple.fr/a&b<c>',
+  ];
+
+  it('accepte ces URL (schéma http(s)) sans les modifier', () => {
+    for (const u of hostile) expect(isHttpUrl(u)).toBe(true);
+  });
+
+  it('garde les caractères < > " \' & comme texte brut dans l’URL abrégée', () => {
+    expect(shortUrl(hostile[0])).toBe(
+      'exemple.fr/<img src=x onerror=alert(1)>',
+    );
+    expect(shortUrl(hostile[1])).toBe('exemple.fr/?q="x"&y=\'z\'');
+    expect(shortUrl(hostile[2])).toBe('exemple.fr/a&b<c>');
   });
 });

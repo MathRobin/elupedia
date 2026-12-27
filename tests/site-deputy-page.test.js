@@ -379,13 +379,27 @@ describe('Fiche élu — section liens extérieurs (#60)', () => {
     expect(content).not.toMatch(/official_page: 'Fiche officielle'/);
   });
 
+  it('never renders a URL or a label from the database with set:html (#534)', () => {
+    const content = readFileSync(pagePath, 'utf-8');
+    // Une URL de la base passée à set:html est interprétée comme du HTML
+    // (injection). Les sous-titres sont du texte brut ; seules les icônes,
+    // constantes du code, passent par set:html (iconHtml).
+    expect(content).not.toContain('subtitleHtml');
+    expect(content).not.toMatch(/set:html=\{c\.(subtitle|label|href)\b/);
+    expect(content).not.toMatch(
+      /set:html=\{(displayUrl|l\.url|maireOfficialLink\.url)\b/,
+    );
+    expect(content).toContain('{c.subtitle}');
+    expect(content).toContain('<Fragment set:html={c.iconHtml} />');
+  });
+
   it('keeps the mairie card for mayors, with no duplicate official_page (#534)', () => {
     const content = readFileSync(pagePath, 'utf-8');
     expect(content).toContain(
       'const maireOfficialLink = mairieLink(deputyLinks, isMaire);',
     );
     expect(content).toContain("label: 'Mairie'");
-    expect(content).toContain('subtitleHtml: institutionSubtitleHtml');
+    expect(content).toContain('subtitle: institutionSubtitle,');
   });
 
   it('donne un nom accessible précis à chaque carte (#505)', () => {

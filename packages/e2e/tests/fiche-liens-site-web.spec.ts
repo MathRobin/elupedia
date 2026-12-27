@@ -6,8 +6,9 @@
  * Données : la base de dev n'a aucun élu non maire avec un `official_page`
  * http(s) (ces liens viennent de la mairie). Variables (sans elles, le test
  * concerné est sauté) :
- * - `E2E_SITE_WEB_SLUG` : slug d'un élu non maire dont un lien `official_page`
- *   http(s) est publié ;
+ * - `E2E_SITE_WEB_SLUG` : slug d'un élu dont un lien `official_page` http(s)
+ *   est publié et dont la fiche n'a pas de carte « Mairie » (un élu cumulant
+ *   maire et député affiche « Site web ») ;
  * - `E2E_MAIRE_SITE_SLUG` : slug d'un maire dont un lien `official_page`
  *   http(s) est publié.
  *
@@ -33,8 +34,10 @@ test.describe('Fiche élu — lien official_page (#534)', () => {
     await expect(card).toHaveCount(1);
     await expect(card).toHaveAttribute('href', /^https?:\/\//);
     await expect(card).toHaveAttribute('target', '_blank');
+    // Une pastille est un lien nommé « Fiche officielle » ; les cartes
+    // institutionnelles portent ce mot en sous-titre, pas en nom de lien.
     await expect(
-      liens.getByText('Fiche officielle', { exact: true }),
+      liens.getByRole('link', { name: /^Fiche officielle$/ }),
     ).toHaveCount(0);
   });
 

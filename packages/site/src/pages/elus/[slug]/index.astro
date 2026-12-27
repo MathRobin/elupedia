@@ -46,6 +46,10 @@
  *   ordre français avant le rendu. Chaque carte porte un `aria-label`
  *   « <libellé>, lien externe » ; une URL vide ou non http(s) n'en produit
  *   pas (`isHttpUrl`, lib/link-cards.ts). TikTok est en carte depuis #505.
+ *   Sous-titre des cartes : texte brut (`subtitle`) suivi de l'icône de lien
+ *   externe en JSX. Aucune URL ni libellé de la base n'est rendu en
+ *   `set:html` (#534, injection HTML). Seules les icônes, constantes du code,
+ *   passent par `set:html` (`iconHtml`).
  *   `official_page` (#534) : hors maires, carte « Site web » (icône lien,
  *   URL abrégée) ; pour un maire, carte « Mairie » (sous-titre « Fiche
  *   officielle », libellé conservé) et jamais de doublon (`mairieLink`,
@@ -2692,7 +2696,6 @@ for (const sp of deputySponsorships) {
           },
         };
 
-        const externalLinkIcon = '<i class="fa-solid fa-arrow-up-right-from-square ml-1 inline-block h-3 w-3 align-baseline" aria-hidden="true"></i>';
 
         // Carte de la grille : institutions (indigo) et plateformes (couleur de marque)
         // partagent la même structure ; la liste est triée par libellé avant rendu.
@@ -2702,12 +2705,13 @@ for (const sp of deputySponsorships) {
           iconHtml: string;
           iconWrapperClass: string;
           titleHoverClass: string;
-          subtitleHtml: string;
+          // Texte brut : jamais de HTML construit à partir d'une URL ou d'un libellé (#534).
+          subtitle: string;
         };
         const institutionWrapperClass = 'bg-indigo-50 text-indigo-600';
         const institutionTitleHoverClass = 'group-hover:text-indigo-600 dark:group-hover:text-indigo-400';
         const institutionIconHtml = '<i class="fa-solid fa-building-columns h-5 w-5" aria-hidden="true"></i>';
-        const institutionSubtitleHtml = `Fiche officielle${externalLinkIcon}`;
+        const institutionSubtitle = 'Fiche officielle';
         const cardItems: LinkCardItem[] = [];
         if (deputy.anId) {
           cardItems.push({
@@ -2716,7 +2720,7 @@ for (const sp of deputySponsorships) {
             iconHtml: institutionIconHtml,
             iconWrapperClass: institutionWrapperClass,
             titleHoverClass: institutionTitleHoverClass,
-            subtitleHtml: institutionSubtitleHtml,
+            subtitle: institutionSubtitle,
           });
         }
         if (deputy.mandateType === 'senateur' && deputy.photoUrl) {
@@ -2726,7 +2730,7 @@ for (const sp of deputySponsorships) {
             iconHtml: institutionIconHtml,
             iconWrapperClass: institutionWrapperClass,
             titleHoverClass: institutionTitleHoverClass,
-            subtitleHtml: institutionSubtitleHtml,
+            subtitle: institutionSubtitle,
           });
         }
         if (deputy.mandateType === 'eurodepute' && deputy.europarlId) {
@@ -2736,7 +2740,7 @@ for (const sp of deputySponsorships) {
             iconHtml: institutionIconHtml,
             iconWrapperClass: institutionWrapperClass,
             titleHoverClass: institutionTitleHoverClass,
-            subtitleHtml: institutionSubtitleHtml,
+            subtitle: institutionSubtitle,
           });
         }
         if (maireOfficialLink) {
@@ -2746,7 +2750,7 @@ for (const sp of deputySponsorships) {
             iconHtml: institutionIconHtml,
             iconWrapperClass: institutionWrapperClass,
             titleHoverClass: institutionTitleHoverClass,
-            subtitleHtml: institutionSubtitleHtml,
+            subtitle: institutionSubtitle,
           });
         }
         for (const l of cardLinks) {
@@ -2759,7 +2763,7 @@ for (const sp of deputySponsorships) {
             iconHtml: cfg.icon,
             iconWrapperClass: `bg-slate-50 ${cfg.color}`,
             titleHoverClass: cfg.hoverColor,
-            subtitleHtml: `${displayUrl}${externalLinkIcon}`,
+            subtitle: displayUrl,
           });
         }
         const sortedCardItems = sortByLabel(cardItems);
@@ -2783,7 +2787,10 @@ for (const sp of deputySponsorships) {
                       <p class={`text-sm font-semibold text-slate-800 ${c.titleHoverClass} transition-colors dark:text-slate-100`}>
                         {c.label}
                       </p>
-                      <p class="text-xs text-slate-500 truncate dark:text-slate-400" set:html={c.subtitleHtml} />
+                      <p class="text-xs text-slate-500 truncate dark:text-slate-400">
+                        {c.subtitle}
+                        <i class="fa-solid fa-arrow-up-right-from-square ml-1 inline-block h-3 w-3 align-baseline" aria-hidden="true"></i>
+                      </p>
                     </div>
                   </a>
                 ))}
