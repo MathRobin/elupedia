@@ -80,6 +80,7 @@ export function createReviewModelCall(
             `Titre : ${script.title}`,
             `Texte lu, scène par scène (JSON) : ${JSON.stringify(script.scenes)}`,
             `Description : ${description}`,
+            `Prononciations envoyées à la voix (JSON) : ${JSON.stringify(script.pronunciations ?? [])}`,
           ].join('\n\n'),
         },
       ],

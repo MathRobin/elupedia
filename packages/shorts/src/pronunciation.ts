@@ -9,6 +9,7 @@
  */
 import { alignWords } from './audio-align.js';
 import type { WordTiming } from './words.js';
+import { logger } from './logger.js';
 
 export interface Pronunciation {
   written: string;
@@ -105,6 +106,9 @@ export function writtenWords(
   if (spoken.length === 0) return [];
   // Découpage inattendu côté fournisseur : répartition sur toute la prise.
   if (spoken.length !== expected) {
+    logger.warn(
+      `horodatage : ${spoken.length} mots reçus pour ${expected} envoyés, sous-titres estimés`,
+    );
     return alignWords(
       segments.flatMap((s) => s.written).join(' '),
       { start: spoken[0].start, end: spoken[spoken.length - 1].end },
@@ -114,6 +118,7 @@ export function writtenWords(
   let i = 0;
   return segments.flatMap((s) => {
     const said = spoken.slice(i, (i += s.spoken.length));
+    if (said.length === 0) return [];
     if (s.written.join(' ') === s.spoken.join(' ')) return said;
     return alignWords(
       s.written.join(' '),

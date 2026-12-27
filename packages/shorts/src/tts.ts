@@ -4,7 +4,8 @@
  * l'équipe, plus un fichier `.words.json` avec l'horodatage de chaque mot
  * (endpoint « with-timestamps », qui renvoie l'audio et le début/fin de chaque
  * caractère). Sur v3 et v4, un tag de ton précède le texte et est retiré de
- * l'alignement ; le texte reçu est déjà phonétique (pronunciation.ts). L'import des prises (voiceover.ts) reprend ensuite la chaîne
+ * l'alignement ; le texte reçu est déjà phonétique (pronunciation.ts).
+ * L'import des prises (voiceover.ts) reprend ensuite la chaîne
  * habituelle (recadrage, normalisation) et préfère ces horodatages exacts à
  * l'estimation par pauses.
  *
@@ -89,11 +90,13 @@ export function supportsAudioTags(modelId: string): boolean {
 
 /** Retire les tags de l'alignement, pour qu'ils n'arrivent pas aux sous-titres. */
 export function stripTags(a: CharacterAlignment): CharacterAlignment {
+  // Seuls les crochets du tag de tête sont retirés : un « [ » du texte reste.
   let depth = 0;
+  let done = false;
   const keep = a.characters.map((c) => {
-    if (c === '[') depth++;
+    if (c === '[' && !done) depth++;
     const inside = depth > 0;
-    if (c === ']' && depth > 0) depth--;
+    if (c === ']' && depth > 0 && --depth === 0) done = true;
     return !inside;
   });
   return {

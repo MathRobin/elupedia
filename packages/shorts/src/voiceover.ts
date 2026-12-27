@@ -19,7 +19,8 @@ import { spokenText, toSegments, writtenWords } from './pronunciation.js';
  * (recadrée, normalisée, horodatée) dans `video_shorts.voiceover`. Le rendu
  * cale ensuite chaque scène sur son audio. Une prise synthétisée est
  * accompagnée d'un `scene-<id>.words.json` (horodatage exact des mots) que
- * l'import préfère à l'estimation par pauses.
+ * l'import préfère à l'estimation par pauses. Elle porte les mots du texte
+ * écrit, pas ceux de la version phonétique envoyée à la synthèse.
  */
 
 export interface VoiceoverScene {

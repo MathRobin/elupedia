@@ -17,7 +17,8 @@ import { validateScript, type ValidationIssue } from './script-validate.js';
  * `candidate` avec les problèmes dans `notes` pour relecture humaine. Une
  * sortie JSON illisible (tronquée au plafond de tokens) fait échouer le short
  * concerné seulement ; une erreur d'API arrête le lot. Les hashtags du script
- * retenu passent par `hashtags.ts` : forme canonique, marque en dernier.
+ * retenu passent par `hashtags.ts` : forme canonique, marque en dernier. Le
+ * script porte aussi les `pronunciations` de la voix (pronunciation.ts).
  */
 
 export const DEFAULT_MODEL = 'claude-opus-5-5';

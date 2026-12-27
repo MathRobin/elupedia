@@ -28,6 +28,7 @@ export interface ReviewRow {
   updatedAt: Date;
   title: string | null;
   sceneCount: number;
+  pronunciations: string[];
   voiceoverSec: number | null;
   videoKey: string | null;
   thumbnailKey: string | null;
@@ -85,6 +86,9 @@ export async function listShorts(
       updatedAt: r.updatedAt,
       title: stored?.script.title ?? null,
       sceneCount: stored?.script.scenes.length ?? 0,
+      pronunciations: (stored?.script.pronunciations ?? []).map(
+        (p) => `${p.written} → ${p.spoken}`,
+      ),
       voiceoverSec: voiceover
         ? Math.round(
             voiceover.scenes.reduce((s, sc) => s + sc.durationSec, 0) * 10,
@@ -111,6 +115,8 @@ export function formatReviewRow(row: ReviewRow, outputDir: string): string {
     `  vidéo     : ${row.videoKey ? `${outputDir}/${row.videoKey}` : '(pas rendue)'}`,
     `  texte     : ${row.videoKey ? `${outputDir}/${row.id}/description.txt` : '(écrit au rendu)'}`,
   ];
+  if (row.pronunciations.length > 0)
+    lines.push(`  dit       : ${row.pronunciations.join(' ; ')}`);
   if (row.youtubeVideoId) {
     lines.push(
       `  youtube   : https://youtube.com/shorts/${row.youtubeVideoId}`,

@@ -10,6 +10,7 @@ import { termPattern } from './pronunciation.js';
  * Garde-fous mécaniques sur le script généré. Le modèle n'est pas cru sur
  * parole : tout chiffre doit exister dans les faits, le ton doit rester
  * descriptif, la durée doit tenir dans un short.
+ * Contrôle aussi les `pronunciations` (version phonétique).
  */
 
 export const MIN_TOTAL_SEC = 35;
@@ -593,12 +594,13 @@ export function validateScript(
       !found ||
       !p.spoken.trim() ||
       protectedWord.test(p.written) ||
+      protectedWord.test(p.spoken) ||
       /[\d[\]&]/u.test(p.spoken) ||
       SPOKEN_PUNCTUATION_BANNED.test(p.spoken)
     ) {
       issues.push({
         code: 'bad_pronunciation',
-        message: `Prononciation « ${p.written} » → « ${p.spoken} » refusée : terme présent dans la voix en mots entiers, sans chiffre ni résultat du vote ; spoken sans chiffre, crochet ni « & »`,
+        message: `Prononciation « ${p.written} » → « ${p.spoken} » refusée : terme présent dans la voix en mots entiers, sans chiffre ni résultat du vote ; spoken sans chiffre, résultat du vote, crochet ni « & »`,
       });
     }
   }
