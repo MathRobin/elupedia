@@ -26,6 +26,8 @@ const VALID_PAYLOAD = {
   code_insee: '33063',
 };
 
+const BURSAE_PAGE_ORIGIN_EXPECTED = 'https://bursae.fr';
+
 /** Réponse HTTP 200 minimale, suffisante pour `fetchBursaeEmbed`. */
 function okResponse(payload: unknown) {
   return {
@@ -64,6 +66,41 @@ describe('parseOembed', () => {
     expect(embed!.codeInsee).toBe('33063');
     expect(embed!.pageUrl).toBe('https://bursae.fr/collectivite/bordeaux');
     expect(embed!.width).toBe(600);
+  });
+
+  it('keeps a page URL on the Bursae origin', () => {
+    const wwwPayload = {
+      ...VALID_PAYLOAD,
+      html: '<iframe src="https://www.bursae.fr/collectivite/bordeaux" width="600"></iframe>',
+    };
+    expect(parseOembed(wwwPayload)!.pageUrl).toBe(
+      'https://www.bursae.fr/collectivite/bordeaux',
+    );
+  });
+
+  it('falls back to the Bursae page when the iframe points to another origin', () => {
+    const foreign = {
+      ...VALID_PAYLOAD,
+      html: '<iframe src="https://evil.example/pixel" width="600"></iframe>',
+    };
+    expect(parseOembed(foreign)!.pageUrl).toBe(BURSAE_PAGE_ORIGIN_EXPECTED);
+  });
+
+  it('falls back when the page URL has a look-alike host or another scheme', () => {
+    for (const src of [
+      'https://bursae.fr.evil.example/x',
+      'http://bursae.fr/collectivite/bordeaux',
+      'javascript:alert(1)',
+      'not a url',
+    ]) {
+      const payload = {
+        ...VALID_PAYLOAD,
+        html: `<iframe src="${src}" width="600"></iframe>`,
+      };
+      expect(parseOembed(payload)!.pageUrl, src).toBe(
+        BURSAE_PAGE_ORIGIN_EXPECTED,
+      );
+    }
   });
 
   it('rejects a non-rich type', () => {

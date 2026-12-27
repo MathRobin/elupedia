@@ -12,6 +12,8 @@
  * il n'envoie ni l'adresse IP ni aucun en-tête du visiteur (seul `Accept`). Côté
  * navigateur, l'iframe n'est créée qu'après accord du service « bursae »
  * (tarteaucitron, voir layouts/BaseLayout.astro et elus/[slug]/index.astro).
+ * L'URL de page renvoyée par Bursae (iframe, lien) n'est retenue que si son
+ * origine est bursae.fr ou www.bursae.fr (`sanitizePageUrl`).
  */
 
 // Surchargeable pour tester le comportement en cas d'indisponibilité, ou pour
@@ -82,12 +84,33 @@ export function parseOembed(payload: unknown): BursaeEmbed | null {
         ? raw.provider_url
         : BURSAE_PAGE_ORIGIN,
     codeInsee,
-    pageUrl: extractIframeSrc(raw.html) ?? BURSAE_PAGE_ORIGIN,
+    pageUrl: sanitizePageUrl(extractIframeSrc(raw.html)),
   };
 }
 
 function extractIframeSrc(html: string): string | null {
   return html.match(/<iframe[^>]+src="([^"]+)"/)?.[1] ?? null;
+}
+
+/** Origines acceptées pour l'URL de page renvoyée par Bursae (apex ou www). */
+const ALLOWED_PAGE_ORIGINS = new Set([
+  'https://bursae.fr',
+  'https://www.bursae.fr',
+]);
+
+/**
+ * La réponse de Bursae n'est pas une source de confiance pour une URL qui
+ * devient `iframe.src` et `href` : seule une origine Bursae est retenue. Sinon
+ * (absente, malformée, autre domaine), on retombe sur la page Bursae par défaut.
+ */
+export function sanitizePageUrl(candidate: string | null): string {
+  if (!candidate) return BURSAE_PAGE_ORIGIN;
+  try {
+    const url = new URL(candidate);
+    return ALLOWED_PAGE_ORIGINS.has(url.origin) ? url.href : BURSAE_PAGE_ORIGIN;
+  } catch {
+    return BURSAE_PAGE_ORIGIN;
+  }
 }
 
 /**

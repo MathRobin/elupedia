@@ -348,6 +348,7 @@ Seule brique du site alimentée en direct par un service tiers au moment du rend
 
 - **Ce qui est consommé** : l'endpoint oEmbed de Bursae, `https://www.bursae.fr/api/oembed?url=<url>&format=json`. La réponse contient une iframe servie et rendue par Bursae. Aucune donnée budgétaire n'est copiée ni stockée chez nous.
 - **Client** : `packages/site/src/lib/bursae.ts`. Affiché par la section « Finances communales » de `/elus/[slug]`, pour les maires uniquement, et seulement après accord du visiteur (service `bursae`, voir « Consentement cookies »).
+- **URL de page** : `pageUrl` (lien sortant et `src` de l'iframe créée après accord) n'est retenue que si son origine est `https://bursae.fr` ou `https://www.bursae.fr` ; sinon elle retombe sur `https://bursae.fr` (`sanitizePageUrl`, #540).
 - **Clé de correspondance** : le **code INSEE**, via `https://bursae.fr/collectivite/insee/{code}`. Ne jamais revenir au slug de nom : 4 369 communes sur 46 416 partagent leur slug avec une autre, et Bursae répond alors 409. La réponse porte `code_insee`, qui permet de vérifier la collectivité obtenue.
 - **Origine surchargeable** : la variable d'environnement `BURSAE_ORIGIN` remplace l'hôte appelé — utile pour tester une indisponibilité, ou pour couper la dépendance sans redéployer le code.
 

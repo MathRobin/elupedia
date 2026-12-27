@@ -14,8 +14,10 @@
  * refus. Le budget Bursae (fiche de maire) est un second service facultatif,
  * « bursae » : son iframe n'est créée qu'après accord (voir elus/[slug]).
  * Le bandeau déclare les deux services avec un libellé et une description
- * en français. Le préconnect vers www2.assemblee-nationale.fr sert aux photos
- * d'élus (sujet distinct, non traité ici).
+ * en français. Aucun preconnect ni dns-prefetch vers un tiers n'est posé dans
+ * le <head> : une connexion ouverte avant accord transmettrait l'adresse IP du
+ * visiteur. Les images tierces (photos AN, Sénat, PE, Wikimedia) se chargent
+ * donc sans préconnexion, à leur affichage seulement.
  *
  * Props : `title` (suffixé « — Elupedia » sauf sur l'accueil), `description`,
  * `image` (OG, sinon `/api/og/default.png`), `jsonLd` (bloc additionnel
@@ -109,8 +111,6 @@ const websiteJsonLd = {
     <link rel="apple-touch-icon" sizes="180x180" href="/img/favicon-180x180.png" />
     <title>{fullTitle}</title>
     <link rel="canonical" href={canonicalUrl.href} />
-    <link rel="preconnect" href="https://www2.assemblee-nationale.fr" crossorigin />
-    <link rel="dns-prefetch" href="https://www2.assemblee-nationale.fr" />
     <link rel="preload" as="font" type="font/woff2" href={interLatin400} crossorigin />
     <link rel="preload" as="font" type="font/woff2" href={interLatin500} crossorigin />
     <meta name="google-site-verification" content="CSF4EmDM8HnJnmP-8vMaNdusi8hHe1kwzY0UpdkvQCo" />
