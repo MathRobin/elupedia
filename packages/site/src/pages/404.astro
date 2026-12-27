@@ -1,0 +1,64 @@
+---
+/**
+ * Page 404 (route /404), rendue à la demande (SSR, `prerender = false`).
+ *
+ * Statut HTTP 404 posé ici (`Astro.response.status`), pas seulement dans le
+ * corps : c'est lui que Google lit (sinon soft 404). Appelants : la fiche élu
+ * (`elus/[slug]/index.astro`) via `Astro.rewrite('/404')` quand le slug est
+ * inconnu ou que l'élu n'a aucun mandat ; la réécriture garde le statut et le
+ * corps de cette page, l'URL demandée reste celle de la fiche.
+ *
+ * Cache : `public, max-age=0, s-maxage=300`. Le navigateur revalide toujours ;
+ * le CDN garde 5 min seulement, car un élu importé ou corrigé doit pouvoir
+ * sortir du 404 vite. Une fiche (3600 s) ne doit pas être mise en cache plus
+ * longtemps qu'une 404 qui la remplace.
+ *
+ * Accessibilité : titre `h1` explicite, liens en texte (pas de couleur seule),
+ * recherche par `q` vers l'annuaire (`/elus?q=`, lib/annuaire-elus.ts).
+ *
+ * Pièges : ne pas ajouter de donnée lue en base ici (la page doit rester
+ * rendue même si la base est indisponible). Les tests racine
+ * (tests/site-404.test.js) lisent ce fichier : garder le titre et le
+ * formulaire.
+ */
+import BaseLayout from '../layouts/BaseLayout.astro';
+
+export const prerender = false;
+
+Astro.response.status = 404;
+Astro.response.headers.set('Cache-Control', 'public, max-age=0, s-maxage=300');
+---
+
+<BaseLayout title="Page introuvable" description="Cette page n'existe pas ou n'est plus disponible sur Élupedia.">
+  <div class="mx-auto max-w-2xl space-y-6">
+    <h1 class="text-3xl font-semibold tracking-tight text-slate-900 dark:text-slate-100">
+      Page introuvable
+    </h1>
+    <p class="text-slate-700 dark:text-slate-300">
+      La fiche demandée n'existe pas, ou l'élu n'a plus de mandat publié sur Élupedia.
+    </p>
+
+    <form action="/elus" method="get" role="search" class="flex flex-col gap-2 sm:flex-row">
+      <label for="recherche-elu-404" class="sr-only">Rechercher un élu</label>
+      <input
+        id="recherche-elu-404"
+        type="search"
+        name="q"
+        placeholder="Nom ou prénom…"
+        class="min-w-0 flex-1 rounded border border-slate-300 bg-white px-3 py-2 text-slate-900 dark:border-slate-600 dark:bg-slate-900 dark:text-slate-100"
+      />
+      <button
+        type="submit"
+        class="rounded bg-slate-800 px-4 py-2 font-medium text-white hover:bg-slate-700 dark:bg-slate-200 dark:text-slate-900 dark:hover:bg-slate-300"
+      >
+        Rechercher
+      </button>
+    </form>
+
+    <p>
+      <a href="/elus" class="font-medium underline underline-offset-2">Voir l'annuaire des élus</a>
+      ·
+      <a href="/" class="font-medium underline underline-offset-2">Retour à l'accueil</a>
+    </p>
+  </div>
+</BaseLayout>

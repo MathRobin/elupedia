@@ -97,7 +97,8 @@
  * n'affiche aucun mandat et la note est la seule explication. Sans mandat, ni
  * votes ni activité (conditionnés au type de mandat) ; l'image OG et le lien
  * oEmbed sont omis (leurs routes renvoient 404 sans mandat public). Un élu
- * sans aucun mandat erroné ni public garde la redirection vers /elus.
+ * sans aucun mandat erroné ni public reçoit une 404 (#551 : `Astro.rewrite('/404')`,
+ * src/pages/404.astro ; plus de redirection vers /elus, soft 404 pour Google).
  *
  * Décret de mission (#536) : sur la ligne d'un mandat `charge_de_mission` dont
  * la correction `mission_validee` a un `source_url` http(s), un lien « Décret de
@@ -207,12 +208,12 @@ const mandateRows = await db
 // (parlementaire avant local, voir pickPrimaryMandate), sinon le dernier échu.
 // Un député aussi conseiller communautaire reste présenté comme député, avec
 // ses votes et son activité. Un élu sans aucun mandat n'a pas de fiche :
-// retour à l'annuaire.
+// 404 (#551).
 const publicPrimaryMandateRow = pickPrimaryMandate(mandateRows);
 
 // Élu dont tous les mandats sont erronés (#488) : la fiche reste publique,
 // sans mandat affiché. L'élu doit porter au moins un mandat erroné ; sinon
-// (aucun mandat, ou slug inconnu), retour à l'annuaire comme avant.
+// (aucun mandat, ou slug inconnu), 404 (#551).
 const erroneousOnlyOfficial = publicPrimaryMandateRow
   ? null
   : ((
@@ -264,9 +265,11 @@ const primaryMandateRow: (typeof mandateRows)[number] | null =
       }
     : null);
 
-// Élu sans aucun mandat (ni erroné) : retour à l'annuaire.
+// Slug inconnu ou élu sans aucun mandat (ni erroné) : vraie 404 (#551). La
+// réécriture rend src/pages/404.astro, qui pose le statut 404 et son cache.
+// Pas de redirection : Google traitait l'ancienne redirection vers /elus en soft 404.
 if (!primaryMandateRow) {
-  return Astro.redirect('/elus');
+  return Astro.rewrite('/404');
 }
 
 const officialId = primaryMandateRow.id;
