@@ -368,6 +368,17 @@ yarn --cwd packages/ingest ingest:group-directories --dry-run   # calcule les li
 yarn --cwd packages/ingest ingest:group-directories     # écrit les liens en pending (external_links, data_provenance)
 ```
 
+### Contrôle de cohérence : fiches élu sans mandat (#556)
+
+`yarn --cwd packages/ingest check:coherence` (lecture seule, `src/check-coherence.ts`) compte et liste les fiches `officials` sans aucune ligne dans `mandates`. Clé : `official_without_mandate`.
+
+- **Sens** : le site répond 404 à une fiche sans aucune ligne de mandat (#551), et l'exclut des sitemaps (#552). Une fiche de ce type n'est donc jamais servie ; elle est invisible sauf dans l'admin. La règle est un garde-fou : toutes les ingestions créent l'élu avec ses mandats.
+- **Critère** : anti-jointure `not exists (select 1 from mandates m where m.official_id = o.id)`. Aucun filtre sur les dates : un mandat échu ou dont toutes les dates sont erronées est une ligne, donc la fiche n'est pas signalée (même règle que le site).
+- **Sortie** : compte exact (`count(*)` séparé) et liste de 200 fiches au plus, avec slug, id, `updated_at` et source. Pas de nom dans la sortie. `officials` n'a pas de `created_at` ; la date affichée est `updated_at`. La source est déduite des identifiants open data (`an_id`, `senat_id`, `europarl_id`) ; `data_provenance` n'est pas jointe, car ses `source_record_id` ne sont pas l'id de la fiche.
+- **Gravité** : comme les autres contrôles, il n'y a pas de niveau. Toute fiche signalée fait sortir la commande en code 1.
+- **Coût** : une requête de comptage et une de liste, sans chargement en mémoire. Mesure locale sur un Postgres 16 jetable (528 k fiches, environ 780 k mandats) : comptage d'environ 170 ms.
+- **Que faire si elle signale quelque chose** : ne rien supprimer ni rattacher à la main. Identifier l'origine (fiche d'une ingestion interrompue, fusion de doublons, purge de mandats). Le traitement (suppression, fusion, rattachement) relève d'un ticket séparé, validé par Mathieu selon le volume et l'origine.
+
 ### Annuaires de groupes parlementaires (M25)
 
 Config `src/config/group-directories.ts` (ticket #274) : pour chaque groupe, l'URL de la page et les sélecteurs CSS. 8 groupes activés (RN, EPR, SOC, DR, Dem, HOR, LIOT, UDR). LFI-NFP, EcoS, GDR et les non-inscrits n'ont pas de liste de membres exploitable et sont absents.
