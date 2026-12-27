@@ -74,14 +74,15 @@ function createMockDb(
     select: () => ({
       from: (table: unknown) => {
         // Lignes servies dans l'ordre SQL (ORDER BY id), comme la vraie base.
-        const rows =
-          tableName(table) === 'official_aliases'
-            ? (options.aliases ?? [])
-            : [...(selectQueue[selectIndex++] ?? [])].sort((a, b) => {
-                const ia = String((a as { id: unknown }).id);
-                const ib = String((b as { id: unknown }).id);
-                return ia < ib ? -1 : ia > ib ? 1 : 0;
-              });
+        const rows = ['official_aliases', 'official_slug_redirects'].includes(
+          tableName(table),
+        )
+          ? (options.aliases ?? [])
+          : [...(selectQueue[selectIndex++] ?? [])].sort((a, b) => {
+              const ia = String((a as { id: unknown }).id);
+              const ib = String((b as { id: unknown }).id);
+              return ia < ib ? -1 : ia > ib ? 1 : 0;
+            });
         // Chaîne drizzle minimale : where / orderBy / limit renvoient la même
         // requête, awaitable (lecture paginée ou non).
         const query: Record<string, unknown> = {
@@ -945,10 +946,12 @@ function createPagedMockDb(
             resolve: (v: unknown) => unknown,
             reject: (e: unknown) => unknown,
           ) => {
-            const data =
-              name === 'official_aliases'
-                ? []
-                : (tables[name as 'officials' | 'mandates'] ?? []);
+            const data = [
+              'official_aliases',
+              'official_slug_redirects',
+            ].includes(name)
+              ? []
+              : (tables[name as 'officials' | 'mandates'] ?? []);
             const sorted = [...data].sort((a, b) =>
               String(a.id) < String(b.id)
                 ? -1

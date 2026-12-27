@@ -27,10 +27,10 @@
  * alias de l'ancien slug puis mise à jour de `officials.slug`). Idempotent : une
  * fiche corrigée ne porte plus de suffixe.
  *
- * Risque connu, non traité ici : les upserts (`upsert/officials.ts`,
- * `meps.ts`, `mayors.ts`…) ne tiennent pas compte de `official_slug_redirects`
- * pour allouer un slug. Une future homonyme de `base` recevra `base-1`, libre
- * après correction, et l'ancien lien `base-1` mènera à elle. Voir docs/INGEST.md.
+ * Attribution : les upserts (`upsert/slug-pool.ts`) tiennent compte de
+ * `official_slug_redirects` à la création d'une fiche (#608) : un ancien slug
+ * redirigé n'est plus réattribué. Les corrections ci-dessus restent soumises à
+ * la règle 3.
  *
  * Appelants : run-official-slug-suffix.ts (CLI `ingest:official-slugs --suffixes`).
  */

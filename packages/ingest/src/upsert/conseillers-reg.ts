@@ -20,7 +20,12 @@
  * Lecture de `officials` (ou `mandates`) paginée par `selectAllById` (#575) :
  * une requête sans limite dépasse la limite Neon HTTP à ~500 000 lignes.
  * Voir docs/INGEST.md, « Lectures en une requête ».
+
+ *
+ * Attribution du slug à la création : `upsert/slug-pool.ts` (#608), qui tient compte de
+ * `official_slug_redirects`.
  */
+import { loadTakenSlugs, uniqueSlug } from './slug-pool.js';
 import { type NeonHttpDatabase } from 'drizzle-orm/neon-http';
 import { officials, mandates, normalizePersonName } from '@elupedia/shared';
 import { eq, and, isNull, gt } from 'drizzle-orm';
@@ -64,20 +69,6 @@ function officialKey(
   birthDate: string | null,
 ): string {
   return `${normalizePersonName(firstName)}|${normalizePersonName(lastName)}|${birthDate ?? ''}`;
-}
-
-// Suffixe numérique en cas de collision de slug (homonymes). `usedSlugs` est
-// mis à jour pour que deux créations du même run ne se percutent pas.
-function uniqueSlug(usedSlugs: Set<string>, base: string): string {
-  if (!usedSlugs.has(base)) {
-    usedSlugs.add(base);
-    return base;
-  }
-  let suffix = 1;
-  while (usedSlugs.has(`${base}-${suffix}`)) suffix++;
-  const candidate = `${base}-${suffix}`;
-  usedSlugs.add(candidate);
-  return candidate;
 }
 
 // Une "section départementale" du RNE correspond en pratique à un vrai
@@ -136,10 +127,9 @@ export async function upsertConseillersReg(
     return o ? { id: o.id, slug: o.slug } : undefined;
   });
 
-  const usedSlugs = new Set(
-    allOfficials
-      .filter((official) => official.slug)
-      .map((official) => official.slug!),
+  const usedSlugs = await loadTakenSlugs(
+    db,
+    allOfficials.map((o) => o.slug),
   );
 
   // Chaque section départementale élit plusieurs titulaires (scrutin de liste,

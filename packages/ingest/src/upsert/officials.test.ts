@@ -41,6 +41,7 @@ function createMockDb() {
     officials: [],
     mandates: [],
     data_provenance: [],
+    official_slug_redirects: [],
   };
 
   let currentTable = '';
@@ -85,6 +86,17 @@ function createMockDb() {
 }
 
 describe('upsertOfficials', () => {
+  it('never gives a new official a slug redirected to another official (#608)', async () => {
+    const { db, store } = createMockDb();
+    store.official_slug_redirects.push({ oldSlug: 'marie-dupont' });
+    const { upsertOfficials } = await import('./officials.js');
+
+    await upsertOfficials(db as never, [mockDepute]);
+
+    expect(store.officials).toHaveLength(1);
+    expect(store.officials[0].slug).toBe('marie-dupont-1');
+  });
+
   it('inserts a new official and mandate', async () => {
     const { db, store } = createMockDb();
     const { upsertOfficials } = await import('./officials.js');
@@ -243,7 +255,12 @@ describe('upsertOfficials — mandat en cours cross-source (AN + Sénat)', () =>
     const updates: { table: string; set: Record<string, unknown> }[] = [];
     const db = {
       select: () => ({
-        from: () => {
+        from: (table: unknown) => {
+          if (
+            (table as Record<symbol, string>)[Symbol.for('drizzle:Name')] ===
+            'official_slug_redirects'
+          )
+            return Promise.resolve([]);
           const rows = selectQueue[i++] ?? [];
           return Object.assign(Promise.resolve(rows), {
             where: () => makeThenable(rows),
@@ -398,7 +415,12 @@ describe('upsertOfficials — propositions gouvernementales (#475)', () => {
     const updates: { table: string; set: Record<string, unknown> }[] = [];
     const db = {
       select: () => ({
-        from: () => {
+        from: (table: unknown) => {
+          if (
+            (table as Record<symbol, string>)[Symbol.for('drizzle:Name')] ===
+            'official_slug_redirects'
+          )
+            return Promise.resolve([]);
           const rows = selectQueue[i++] ?? [];
           return Object.assign(Promise.resolve(rows), {
             where: () => makeThenable(rows),

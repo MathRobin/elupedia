@@ -27,6 +27,9 @@
  * avec `ingest:senat:restore-an-full` (`upsert/an-full-restore.ts`).
  * Résilience : retry court par sénateur, puis arrêt propre (sans throw)
  * après MAX_CONSECUTIVE_FAILURES échecs.
+ *
+ * Attribution du slug à la création : `upsert/slug-pool.ts` (#608), qui tient compte de
+ * `official_slug_redirects`.
  */
 import { type NeonHttpDatabase } from 'drizzle-orm/neon-http';
 import { officials, mandates } from '@elupedia/shared';
@@ -35,6 +38,7 @@ import type { Senateur } from '../sources/senat.js';
 import { logger } from '../logger.js';
 import { withRetry, describeError } from '../utils/retry.js';
 import { writeProvenance } from './provenance.js';
+import { loadRedirectSlugs, uniqueSlugInDb } from './slug-pool.js';
 
 /** Table logique de provenance du JSON Sénat (clé : matricule). */
 const PROVENANCE_TABLE = 'senateurs';
@@ -104,6 +108,7 @@ async function processSenateurRecord(
   db: NeonHttpDatabase,
   senateur: Senateur,
   summary: { officials: number; mandates: number; merged: number },
+  redirectSlugs: ReadonlySet<string>,
 ): Promise<void> {
   const existing = await db
     .select({
@@ -118,6 +123,10 @@ async function processSenateurRecord(
   let officialId: string;
 
   const slug = slugify(senateur.prenom, senateur.nom);
+  // #608 : un ancien slug redirigé n'est jamais attribué à une nouvelle fiche.
+  // Sans fiche qui le porte, le repli sur slug ci-dessous ne le rattraperait pas.
+  const newSlug = async () =>
+    redirectSlugs.has(slug) ? uniqueSlugInDb(db, slug) : slug;
 
   if (existing.length > 0) {
     officialId = existing[0].id;
@@ -128,7 +137,7 @@ async function processSenateurRecord(
         lastName: senateur.nom,
         birthDate: senateur.date_naissance,
         photoUrl: senateur.photo_url,
-        slug: existing[0].slug ?? slug,
+        slug: existing[0].slug ?? (await newSlug()),
         // Fiche AN+Sénat : `full` reste le JSON AN (#486).
         ...(existing[0].anId ? {} : { full: senateur.full }),
         updatedAt: new Date(),
@@ -178,7 +187,7 @@ async function processSenateurRecord(
             senatId: senateur.matricule,
             birthDate: senateur.date_naissance,
             photoUrl: senateur.photo_url,
-            slug,
+            slug: await newSlug(),
             full: senateur.full,
           })
           .returning();
@@ -308,6 +317,7 @@ export async function upsertSenators(
   senateurs: Senateur[],
 ) {
   const summary = { officials: 0, mandates: 0, merged: 0 };
+  const redirectSlugs = new Set(await loadRedirectSlugs(db));
 
   let consecutiveFailures = 0;
   let stoppedEarly = false;
@@ -317,11 +327,14 @@ export async function upsertSenators(
       // 2 essais absorbent un blip réseau isolé (driver Neon HTTP, pas de
       // connexion persistante) sans attendre le withRetry de runStep, qui
       // rejouerait sinon tout le run depuis le premier sénateur.
-      await withRetry(() => processSenateurRecord(db, senateur, summary), {
-        source: `senateurs ${senateur.matricule}`,
-        maxAttempts: 2,
-        baseDelayMs: 500,
-      });
+      await withRetry(
+        () => processSenateurRecord(db, senateur, summary, redirectSlugs),
+        {
+          source: `senateurs ${senateur.matricule}`,
+          maxAttempts: 2,
+          baseDelayMs: 500,
+        },
+      );
       consecutiveFailures = 0;
     } catch (error) {
       consecutiveFailures++;

@@ -365,7 +365,7 @@ yarn --cwd packages/ingest ingest:official-slugs --apply     # une transaction p
 
 Suffixes orphelins (#553) : fiche « base-N » dont la base est libre. Mode `--suffixes` de la même commande (sans `--suffixes` : lot 2, ci-dessus). Règles : base libre (ni `officials.slug` ni `official_slug_redirects`), base = `officialSlug(prénom, nom)` exactement, un seul candidat pour la base (sinon ambigu, rien n'est écrit).
 
-**Ne pas lancer `--apply` tant que le correctif d'allocation des slugs n'est pas livré** (ticket séparé). Pourquoi : les upserts allouent un slug sans tenir compte de `official_slug_redirects`. Une future homonyme de la base recevrait `base-1`, et l'ancien lien `/elus/base-1` servirait alors la nouvelle fiche (voir `packages/site/src/lib/official-slug-redirect.ts`).
+Attribution des slugs (#608) : toute création de fiche passe par `packages/ingest/src/upsert/slug-pool.ts`, qui considère comme pris les slugs de `officials` et les anciens slugs de `official_slug_redirects`. Un ancien slug redirigé n'est donc plus réattribué (suffixe `-1`, `-2`… à la place). Une lecture de `official_slug_redirects` par run, jamais une requête par fiche. Le test `slug-pool.test.ts` échoue si un upsert redéfinit une attribution locale. La levée de la mention « ne pas lancer `--apply` » de #553 suppose cette livraison ; l'application en prod reste soumise à la validation de Mathieu (procédure ci-dessous).
 
 Suspendre les DAG d'ingestion (Dagu, voir `docs/INGESTION-SCHEDULE.md`) pendant toute l'application : aucune allocation ne doit avoir lieu entre le dry-run et la fin des vérifications.
 

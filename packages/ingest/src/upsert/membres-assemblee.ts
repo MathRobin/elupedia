@@ -18,7 +18,11 @@
  * Lecture de `officials` (ou `mandates`) paginée par `selectAllById` (#575) :
  * une requête sans limite dépasse la limite Neon HTTP à ~500 000 lignes.
  * Voir docs/INGEST.md, « Lectures en une requête ».
+ *
+ * Attribution du slug à la création : `upsert/slug-pool.ts` (#608), qui tient compte de
+ * `official_slug_redirects`.
  */
+import { loadTakenSlugs, uniqueSlug } from './slug-pool.js';
 import { type NeonHttpDatabase } from 'drizzle-orm/neon-http';
 import { officials, mandates, normalizePersonName } from '@elupedia/shared';
 import { eq, and, isNull, gt } from 'drizzle-orm';
@@ -140,22 +144,10 @@ async function resolveOfficials(
     return o ? { id: o.id, slug: o.slug } : undefined;
   });
 
-  const takenSlugs = new Set(
-    allOfficials.filter((o) => o.slug).map((o) => o.slug!),
+  const takenSlugs = await loadTakenSlugs(
+    db,
+    allOfficials.map((o) => o.slug),
   );
-
-  /** Suffixe `-1`, `-2`... si le slug de base est déjà pris (homonymes). */
-  function uniqueSlug(base: string): string {
-    if (!takenSlugs.has(base)) {
-      takenSlugs.add(base);
-      return base;
-    }
-    let suffix = 1;
-    while (takenSlugs.has(`${base}-${suffix}`)) suffix++;
-    const candidate = `${base}-${suffix}`;
-    takenSlugs.add(candidate);
-    return candidate;
-  }
 
   const resolved: Array<{ row: RneMembreAssemblee; officialId: string }> = [];
   let created = 0;
@@ -168,7 +160,10 @@ async function resolveOfficials(
     let official = officialByKey.get(key);
 
     if (!official) {
-      const slug = uniqueSlug(slugify(membre.firstName, membre.lastName));
+      const slug = uniqueSlug(
+        takenSlugs,
+        slugify(membre.firstName, membre.lastName),
+      );
       const [inserted] = await db
         .insert(officials)
         .values({

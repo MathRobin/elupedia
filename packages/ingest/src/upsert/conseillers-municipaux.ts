@@ -79,7 +79,12 @@
  * Lectures : fiches et mandats du type lus par pages keyset
  * (`utils/paged-select.ts`), une requête unique dépassant la limite Neon HTTP
  * de 64 MiB au-delà de ~500 000 lignes.
+
+ *
+ * Attribution du slug à la création : `upsert/slug-pool.ts` (#608), qui tient compte de
+ * `official_slug_redirects`.
  */
+import { loadTakenSlugs, uniqueSlug } from './slug-pool.js';
 import { createHash } from 'node:crypto';
 import { type NeonHttpDatabase } from 'drizzle-orm/neon-http';
 import { officials, mandates, normalizePersonName } from '@elupedia/shared';
@@ -144,20 +149,6 @@ export function officialKey(
   birthDate: string | null,
 ): string {
   return `${normalizePersonName(firstName)}|${normalizePersonName(lastName)}|${birthDate ?? ''}`;
-}
-
-// Suffixe numérique en cas de collision de slug (homonymes). `usedSlugs` est
-// mis à jour pour que deux créations du même run ne se percutent pas.
-function uniqueSlug(usedSlugs: Set<string>, base: string): string {
-  if (!usedSlugs.has(base)) {
-    usedSlugs.add(base);
-    return base;
-  }
-  let suffix = 1;
-  while (usedSlugs.has(`${base}-${suffix}`)) suffix++;
-  const candidate = `${base}-${suffix}`;
-  usedSlugs.add(candidate);
-  return candidate;
 }
 
 function rowKey(row: RneConseillerMunicipal): string {
@@ -457,10 +448,9 @@ export async function upsertConseillersMunicipaux(
     return o ? { id: o.id, slug: o.slug } : undefined;
   });
 
-  const usedSlugs = new Set(
-    allOfficials
-      .filter((official) => official.slug)
-      .map((official) => official.slug!),
+  const usedSlugs = await loadTakenSlugs(
+    db,
+    allOfficials.map((o) => o.slug),
   );
 
   // Mandats du type déjà en base : actifs indexés par (fiche, commune), clos
