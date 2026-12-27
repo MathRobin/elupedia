@@ -20,6 +20,9 @@
  * apparaît une seule fois, rangée dans le groupe de son premier portefeuille
  * (règle de `lib/government.ts`). Sa ligne liste chaque mandat avec son type,
  * son portefeuille s'il est renseigné et sa date de début, sans fusion de dates.
+ * Chaque bloc de mandat est un groupe nommé (`role="group"`, « Mandat 1 sur 2 :
+ * Ministre ») : la frontière entre deux mandats est annoncée, sans rien changer
+ * à l'affichage visuel.
  * Aucune donnée JSON-LD par personne : seul le fil d'Ariane est émis.
  *
  * Pièges :
@@ -264,8 +267,12 @@ const breadcrumbJsonLd = {
                           {nom}
                         </a>
                         <dl class="mt-2 space-y-3 text-sm">
-                          {m.mandates.map((mandat) => (
-                            <div class="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 border-t border-slate-200 pt-3 first:border-t-0 first:pt-0 dark:border-slate-700">
+                          {m.mandates.map((mandat, indexMandat) => (
+                            <div
+                              role="group"
+                              aria-label={`Mandat ${indexMandat + 1} sur ${m.mandates.length} : ${governmentRoleLabel(mandat.type)}`}
+                              class="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 border-t border-slate-200 pt-3 first:border-t-0 first:pt-0 dark:border-slate-700"
+                            >
                               <dt class="text-slate-500 dark:text-slate-400">Type</dt>
                               <dd class="text-slate-800 dark:text-slate-200">{governmentRoleLabel(mandat.type)}</dd>
                               {mandat.district && (

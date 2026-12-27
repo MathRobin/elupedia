@@ -21,7 +21,7 @@ import {
   officialHref,
   officialPhotoUrl,
   portfolioName,
-  sortGovernmentMandates,
+  sortGovernmentPeople,
   type GovernmentMandateRow,
 } from './government';
 
@@ -42,17 +42,36 @@ function row(
   };
 }
 
-describe('sortGovernmentMandates', () => {
+/** Personne minimale pour tester le tri : un mandat par type donné. */
+function person(
+  officialId: string,
+  lastName: string,
+  types: string[],
+  firstName = 'Prénom',
+) {
+  return {
+    officialId,
+    lastName,
+    firstName,
+    mandates: types.map((type) => ({
+      type,
+      district: null,
+      startDate: '2026-05-21',
+    })),
+  };
+}
+
+describe('sortGovernmentPeople', () => {
   it("place le Premier ministre, puis les ministres, puis les secrétaires d'État, puis le nom", () => {
-    const sorted = sortGovernmentMandates([
-      row({ type: 'secretaire_etat', lastName: 'Ardent' }),
-      row({ type: 'ministre', lastName: 'Zola' }),
-      row({ type: 'ministre', lastName: 'Albert' }),
-      row({ type: 'premier_ministre', lastName: 'Martin' }),
-      row({ type: 'secretaire_etat', lastName: 'Bernard' }),
+    const sorted = sortGovernmentPeople([
+      person('a', 'Ardent', ['secretaire_etat']),
+      person('z', 'Zola', ['ministre']),
+      person('b', 'Albert', ['ministre']),
+      person('m', 'Martin', ['premier_ministre']),
+      person('c', 'Bernard', ['secretaire_etat']),
     ]);
 
-    expect(sorted.map((r) => `${r.type}:${r.lastName}`)).toEqual([
+    expect(sorted.map((p) => `${p.mandates[0].type}:${p.lastName}`)).toEqual([
       'premier_ministre:Martin',
       'ministre:Albert',
       'ministre:Zola',
@@ -61,20 +80,33 @@ describe('sortGovernmentMandates', () => {
     ]);
   });
 
+  it("classe une personne selon son meilleur rang (Premier ministre d'abord), même avec un second mandat", () => {
+    const sorted = sortGovernmentPeople([
+      person('a', 'Albert', ['secretaire_etat', 'ministre']),
+      person('b', 'Zola', ['premier_ministre', 'ministre']),
+      person('c', 'Bernard', ['ministre']),
+    ]);
+    expect(sorted.map((p) => p.lastName)).toEqual([
+      'Zola',
+      'Albert',
+      'Bernard',
+    ]);
+  });
+
   it("trie les noms en français (accents) et ne modifie pas la liste d'origine", () => {
     const input = [
-      row({ type: 'ministre', lastName: 'Éloi' }),
-      row({ type: 'ministre', lastName: 'Dupont' }),
-      row({ type: 'ministre', lastName: 'Émile' }),
+      person('1', 'Éloi', ['ministre']),
+      person('2', 'Dupont', ['ministre']),
+      person('3', 'Émile', ['ministre']),
     ];
-    const sorted = sortGovernmentMandates(input);
+    const sorted = sortGovernmentPeople(input);
 
-    expect(sorted.map((r) => r.lastName)).toEqual(['Dupont', 'Éloi', 'Émile']);
-    expect(input.map((r) => r.lastName)).toEqual(['Éloi', 'Dupont', 'Émile']);
+    expect(sorted.map((p) => p.lastName)).toEqual(['Dupont', 'Éloi', 'Émile']);
+    expect(input.map((p) => p.lastName)).toEqual(['Éloi', 'Dupont', 'Émile']);
   });
 
   it('renvoie une liste vide pour une liste vide', () => {
-    expect(sortGovernmentMandates([])).toEqual([]);
+    expect(sortGovernmentPeople([])).toEqual([]);
   });
 });
 
@@ -397,6 +429,30 @@ describe('une ligne par personne (#470)', () => {
     expect(people[0].mandates.map((m) => m.startDate)).toEqual([
       '2026-05-21',
       '2026-06-01',
+    ]);
+  });
+
+  it('deux mandats de même type et même portefeuille à deux dates : une ligne, deux blocs, aucune fusion', () => {
+    // Possible en base : l'index unique porte sur (official_id, type, start_date).
+    const groups = groupGovernmentByPortfolio([
+      mandateOf('jd', {
+        type: 'ministre',
+        district: 'Santé',
+        startDate: '2025-05-21',
+      }),
+      mandateOf('jd', {
+        type: 'ministre',
+        district: 'Santé',
+        startDate: '2026-06-01',
+      }),
+    ]);
+    expect(groups.map((g) => g.label)).toEqual(['Santé']);
+    const person = groups[0].members[0];
+    expect(groups[0].members).toHaveLength(1);
+    expect(person.portfolios).toEqual(['Santé']);
+    expect(person.mandates).toEqual([
+      { type: 'ministre', district: 'Santé', startDate: '2025-05-21' },
+      { type: 'ministre', district: 'Santé', startDate: '2026-06-01' },
     ]);
   });
 

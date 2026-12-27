@@ -112,31 +112,6 @@ export function officialPhotoUrl(
   return row.s3PhotoUrl || row.photoUrl || null;
 }
 
-/**
- * Trie les mandats : Premier ministre, puis ministres, puis secrétaires d'État,
- * puis nom (français), prénom, date de début. Renvoie une nouvelle liste.
- */
-export function sortGovernmentMandates<
-  T extends Pick<
-    GovernmentMandateRow,
-    'type' | 'lastName' | 'firstName' | 'startDate'
-  >,
->(rows: readonly T[]): T[] {
-  const rank = (type: string) =>
-    GOVERNMENT_ROLE_ORDER[type] ?? Number.POSITIVE_INFINITY;
-  return [...rows].sort((a, b) => {
-    // Pas de soustraction : Infinity - Infinity donnerait NaN pour deux types hors liste.
-    const ra = rank(a.type);
-    const rb = rank(b.type);
-    if (ra !== rb) return ra < rb ? -1 : 1;
-    const byLastName = a.lastName.localeCompare(b.lastName, 'fr');
-    if (byLastName !== 0) return byLastName;
-    const byFirstName = a.firstName.localeCompare(b.firstName, 'fr');
-    if (byFirstName !== 0) return byFirstName;
-    return a.startDate.localeCompare(b.startDate);
-  });
-}
-
 /** Nom de portefeuille nettoyé, ou null si vide ou absent. */
 export function portfolioName(district: string | null): string | null {
   const name = district?.trim();

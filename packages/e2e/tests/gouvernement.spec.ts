@@ -155,6 +155,30 @@ test.describe('Page Gouvernement', () => {
     await expect(ligne.locator('dt', { hasText: 'Portefeuille' })).toHaveCount(
       2,
     );
+
+    // Deux blocs nommés ; dans chacun, le libellé de type (premier dd) et le
+    // portefeuille (second dd) sont du texte non vide, et distincts d'un bloc à l'autre.
+    const blocs = ligne.getByRole('group');
+    await expect(blocs).toHaveCount(2);
+    const types = await Promise.all(
+      [0, 1].map((i) => blocs.nth(i).locator('dd').nth(0).innerText()),
+    );
+    const portefeuilles = await Promise.all(
+      [0, 1].map((i) => blocs.nth(i).locator('dd').nth(1).innerText()),
+    );
+    for (const valeur of [...types, ...portefeuilles]) {
+      expect(valeur.trim()).not.toBe('');
+    }
+    expect(types[0].trim()).not.toBe(types[1].trim());
+    expect(portefeuilles[0].trim()).not.toBe(portefeuilles[1].trim());
+
+    // La ligne n'est pas une copie de la ligne voisine.
+    const voisine = ligne.locator('xpath=following-sibling::li[1]');
+    if ((await voisine.count()) > 0) {
+      expect((await ligne.innerText()).trim()).not.toBe(
+        (await voisine.innerText()).trim(),
+      );
+    }
   });
 
   test('est accessible depuis la navigation principale', async ({ page }) => {
