@@ -41,6 +41,7 @@ describe('createElevenLabsProvider', () => {
     const provider = createElevenLabsProvider({
       apiKey: 'k',
       voiceId: 'v 1',
+      modelId: 'eleven_multilingual_v2',
       fetchFn: fetchFn as unknown as typeof fetch,
     });
     const result = await provider.synthesize('Ok');
