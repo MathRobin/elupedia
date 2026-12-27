@@ -3,7 +3,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { type NeonHttpDatabase } from 'drizzle-orm/neon-http';
 import { and, eq, isNotNull, isNull } from 'drizzle-orm';
-import { videoShorts } from '@elupedia/shared';
+import { fetchAllowedPhoto, videoShorts } from '@elupedia/shared';
 import { bundle, type WebpackOverrideFn } from '@remotion/bundler';
 import {
   ensureBrowser,
@@ -82,7 +82,9 @@ export interface RenderOptions {
 /**
  * Télécharge dans le dossier du short la photo des auteurs de textes, pour
  * que le rendu ne dépende pas du réseau. Une photo introuvable est ignorée :
- * la scène s'affiche alors sans portrait.
+ * la scène s'affiche alors sans portrait. Le téléchargement passe par
+ * `fetchAllowedPhoto` : hôte en liste blanche, redirections revalidées,
+ * `image/*` et taille plafonnée (`photo_url` est modifiable depuis l'admin).
  */
 export async function fetchProposerPhotos(
   facts: ShortFacts,
@@ -104,12 +106,12 @@ export async function fetchProposerPhotos(
         // à télécharger
       }
       try {
-        const res = await fetchFn(p.photoUrl, {
-          headers: { 'User-Agent': 'Elupedia/1.0 (shorts)' },
+        const photo = await fetchAllowedPhoto(p.photoUrl, {
+          fetchFn,
+          userAgent: 'Elupedia/1.0 (shorts)',
         });
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
         await mkdir(dir, { recursive: true });
-        await writeFile(file, Buffer.from(await res.arrayBuffer()));
+        await writeFile(file, photo.bytes);
         photos[p.officialId] = rel;
       } catch (error) {
         logger.warn(`photo de ${p.name} indisponible (${error}), ignorée`);

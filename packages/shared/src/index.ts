@@ -22,6 +22,15 @@ export {
 } from './mission-subject.js';
 export { envValue, isUnresolvedEnvPlaceholder } from './env-value.js';
 export { normalizePersonName } from './person-name.js';
+export {
+  PHOTO_HOSTS,
+  PHOTO_MAX_BYTES,
+  isAllowedPhotoUrl,
+  safePhotoUrl,
+  fetchAllowedPhoto,
+  type AllowedPhoto,
+  type FetchAllowedPhotoOptions,
+} from './photo-url.js';
 export { officialAliasKey } from './official-alias-key.js';
 export {
   normalizeExternalLinkUrl,

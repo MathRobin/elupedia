@@ -12,6 +12,11 @@
  * `s3_photo_url` est tout de même (ré)écrite pour rattraper une fiche dont
  * la colonne serait vide. Une photo source qui change n'est donc jamais
  * rafraîchie : il faut supprimer l'objet S3 pour la mettre à jour.
+ *
+ * `photo_url` est modifiable depuis l'admin : le téléchargement passe par
+ * `fetchAllowedPhoto` (`@elupedia/shared`) : hôte en liste blanche,
+ * redirections revalidées, `image/*` obligatoire, taille plafonnée. Une URL
+ * refusée compte comme échec et n'est jamais copiée sur S3.
  */
 import { type NeonHttpDatabase } from 'drizzle-orm/neon-http';
 import {
@@ -19,7 +24,7 @@ import {
   PutObjectCommand,
   HeadObjectCommand,
 } from '@aws-sdk/client-s3';
-import { envValue, officials } from '@elupedia/shared';
+import { envValue, fetchAllowedPhoto, officials } from '@elupedia/shared';
 import { isNotNull, eq } from 'drizzle-orm';
 import { logger } from '../logger.js';
 
@@ -101,22 +106,10 @@ export async function uploadPhotos(db: NeonHttpDatabase) {
       }
 
       try {
-        const response = await fetch(row.photoUrl!, {
-          headers: { 'User-Agent': 'Elupedia/1.0 (photo-sync)' },
-          redirect: 'follow',
-        });
-
-        if (!response.ok) {
-          logger.warn(
-            `  HTTP ${response.status} for ${row.id}: ${row.photoUrl}`,
-          );
-          failed++;
-          continue;
-        }
-
-        const contentType =
-          response.headers.get('content-type') ?? 'image/jpeg';
-        const photo = Buffer.from(await response.arrayBuffer());
+        const { bytes: photo, contentType } = await fetchAllowedPhoto(
+          row.photoUrl!,
+          { userAgent: 'Elupedia/1.0 (photo-sync)' },
+        );
 
         if (photo.length < MIN_PHOTO_BYTES) {
           logger.warn(`  Empty body for ${row.id}`);
