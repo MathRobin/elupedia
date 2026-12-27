@@ -4,58 +4,81 @@ Mémoire du chef de projet Claude Code. Lu au démarrage, mis à jour par `/clot
 
 ## Dernière mise à jour
 
-- Date : 2026-12-21
-- Session : milestone M28 « Adjoints au maire » : ingestion en prod des conseillers municipaux et des adjoints, pagination des lectures Neon (#575), publication des ~437 000 fiches (retrait du garde, #562), sitemap en index (#570), recherche d'accueil à la demande (#571), annuaire `/elus` paginé côté serveur (#572), limite de débit et index de tri (#583), docs de fin de milestone (#564), tests globaux (#565)
+- Date : 2026-12-27
+- Session : série de tickets enchaînés en autonomie (délégation aux agents, relecture par `revue`, fusion par le chef de projet après approbation et CI verte, sur autorisation de Mathieu pour cette série). Huit PR fusionnées : #597 (#551), #598 (#470), #599 (#534), #600 (#555), #603 (#552), #604 (#554), #606 (#556), #607 (outil de #553). Session précédente (2026-12-24) : clôture de M28 et trois tickets d'administration (#590, #588, #592).
 
 ## En cours
 
-- M28 : 12 tickets sur 15 en Done (#559, #560, #561, #562, #563, #564, #570, #571, #572, #573, #575, #583). Restent :
-  - #565 (tests globaux) : lint, format, typecheck, tests unitaires et `vitest` racine verts sur `main` (2 664 + 775 tests). Il manque l'e2e complet, à lancer en local par Mathieu (site en dev sur :4321, base de dev).
-  - #566 (premier run planifié des conseillers municipaux) : reste In Progress jusqu'au 2027-01-15 12:00 UTC, première exécution du DAG `ingest-conseillers-municipaux`.
-  - #586 (RGPD : mentions et procédure de retrait pour les conseillers municipaux et adjoints) : en Backlog, deux décisions à prendre (voir Questions ouvertes).
-- #542 (portraits des membres du gouvernement) : lot 2 livré (silhouette neutre). Le lot 3 attend une autorisation écrite (ticket manuel #544, sans suivi actif).
-- #546 (objet de la mission affiché sur la fiche) : lot 1 livré (colonne `mission_subject`, migration 0055, saisie dans l'admin). Lot 2 : renseigner l'objet des 10 décrets déjà liés (textes à fournir par Mathieu, Légifrance refuse l'accès automatisé). Lot 3 : affichage sur la fiche publique.
-- #504 : lots 1 et 2 mergés ; exécution en prod du script de correction des slugs encore à faire.
-- Deux PR ouvertes hors M28, non suivies par ce chef de projet (voir ci-dessous).
+- #540 (tiers sans consentement), PR #605 ouverte, non fusionnée. Livré dans la PR et approuvé par `revue` : Inter et Font Awesome servis par le site, Vercel Analytics chargé après accord, tests de consentement dans la CI. Lot Bursae écrit mais inachevé (dernier commit de la branche marqué « travail en cours », PR repassée en brouillon) : l'emplacement avec bouton et lien, l'exception écrite pour les images et les tests sont en place d'après l'auteur. Reste à faire : régression visuelle (capture de `donnees-personnelles` à régénérer dans Docker), relance complète de `yarn lint`, `yarn test`, tests racine et build du site, puis relecture par `revue`. Le parcours après accord sur une vraie fiche de maire n'a jamais été constaté (Bursae en erreur 503 depuis le poste de travail). Détail dans le journal du ticket.
+- #553 (slugs à suffixe orphelin) : l'outil est sur `main` (`ingest:official-slugs --suffixes`, `--restore`, garde-fous `--expect` et `--expect-hash`). Le ticket reste ouvert : application en prod gelée tant que #608 n'est pas livré, puis relecture de la liste et application par Mathieu (procédure dans `docs/INGEST.md`). Dry-run sur la base de dev du 2026-12-27 : 1 310 fiches corrigeables, 43 046 dont la base est prise par un homonyme, 52 non tranchées, 2 ambiguës. Ni l'application ni le retour arrière n'ont été exécutés sur une base.
+- #608 (attribution des slugs : tenir compte de `official_slug_redirects`) et #609 (sénatoriales 2026 : rattachement sur nom et prénom sans date de naissance, audit d'abord) : créés le 2026-12-27, en Ready.
+- Suite de la série, non commencée : #608, #609, #595 (investigation des dossiers législatifs AN, sans code d'ingestion), #481 puis #458 (documentation), #462 puis #447 (admin).
+- M28 : restent #565 (tests globaux, e2e complet à lancer), #566 (premier run planifié des conseillers municipaux, In Progress jusqu'au 2027-01-15 12:00 UTC) et #586 (RGPD des conseillers municipaux, deux décisions à prendre).
+- #542 (portraits des membres du gouvernement) : lot 2 livré ; le lot 3 attend une autorisation écrite (ticket manuel #544, sans suivi actif).
+- #546 (objet de la mission) : lot 1 livré ; lot 2 (textes à fournir par Mathieu) et lot 3 (affichage public) à faire.
+- #504 : lots 1 et 2 mergés ; exécution en prod du script de correction des slugs encore à faire (la table `official_slug_redirects` est vide en prod au 2026-12-27). Même précaution que #553 : attendre #608.
+- Projet Vercel de l'admin en pause depuis le 2026-12-22 : `admin.elupedia.fr` répond 503, les déploiements de l'admin sont bloqués et le contrôle « Vercel » échoue sur toutes les PR (sans rapport avec leur contenu). Les changements d'admin fusionnés depuis (#593, #606) ne sont pas en ligne.
 
 ## PR en attente de merge
 
-- #588 : durcissement de l'authentification et des actions serveur de l'admin (ouverte le 2026-12-21, hors session de pilotage : revue et vérification non faites ici, CI verte).
-- #558 : mise à jour des dépendances par Dependabot (23 paquets, ouverte le 2026-12-19, CI verte, mergeabilité non déterminée par GitHub).
+- #605 : #540, travail en cours (voir ci-dessus). Ne pas fusionner avant la fin du lot Bursae et l'approbation de `revue`.
+- #594 : mise à jour des dépendances par Dependabot (24 paquets, ouverte le 2026-12-26), non relue.
 
 ## Décisions
 
 - Source de vérité des tickets : GitHub Project (Backlog, Ready, In Progress, In Review, Done).
 - Une branche et une PR par ticket, pas de push direct sur `main`. Un seul agent écrit à la fois dans le worktree de session (garde-fou) : les tickets s'enchaînent.
 - Ticket Done au merge de la PR quand elle le ferme ; une PR « Refs » laisse le ticket ouvert.
-- Mission parlementaire (« en mission ») : mandat requalifié en `charge_de_mission` (`mission_validee`) sur la foi du décret individuel du JORF, lien conservé dans `mandate_corrections.source_url`. Plus aucune décision `information_fausse` en prod ; cette décision exige désormais un `source_url` (contrainte en base, #513).
+- Série du 2026-12-27 : Mathieu a autorisé le chef de projet à fusionner lui-même une PR une fois approuvée par `revue` et la CI verte (`ci` et « Régression visuelle (Playwright) »). Autorisation donnée pour cette série ; à confirmer pour les sessions suivantes.
+- Fiches élu (#551) : un slug inconnu ou une fiche sans aucune ligne de mandat répond 404 (page « Page introuvable ») ; une fiche dont tous les mandats sont erronés reste servie ; les anciens slugs redirigés répondent 301.
+- Page `/gouvernement` (#470) : une personne à plusieurs mandats gouvernementaux apparaît une fois, avec un bloc par mandat.
+- Cartes de liens (#534) : carte « Site web » pour un élu non maire qui a un site officiel, carte « Mairie » inchangée pour les maires ; les sous-titres de carte sont rendus en texte (plus d'injection HTML possible par une URL).
+- JSON-LD (#555) : construction du `Person` dans un module testé ; sérialisation échappée sur tout le site (`serializeJsonLd`), un test interdit le retour à `JSON.stringify` nu. Le groupe politique est dans `affiliation`, `memberOf` ne porte que les commissions actives, `sameAs` contient la fiche officielle de l'assemblée et exclut le site de la commune. Aucune date ni lieu de naissance.
+- Sitemaps des élus (#552) : trois familles (parlementaires, maires, autres élus locaux), 50 000 URL au plus par fichier, `lastmod` = `officials.updated_at` (ne bouge pas quand seul un mandat est ajouté), fiches sans mandat exclues. Les anciennes URL `sitemap-elus-N.xml` répondent 404, `sitemap-elus.xml` renvoie vers les nouvelles. Mesure en prod à froid : 4 à 13 s par fichier, puis cache CDN de 24 h.
+- Pages `/deputes`, `/senateurs`, `/eurodeputes` (#554) : liste complète en liens, par département (députés, sénateurs) ou par groupe (eurodéputés), ordre alphabétique, groupe écrit en texte. Pagination de `/elus` en liens suivables sans JavaScript, par curseur (pas de `?page=N`) ; sans JavaScript le lien de retour s'appelle « Première page ». Pages 2 et suivantes canoniques sur elles-mêmes, pages filtrées canoniques sur `/elus`. Le test e2e garde un plancher au lieu de 577 députés (voir Questions ouvertes).
+- Cohérence (#556) : règle `official_without_mandate` dans `check:coherence` (lecture seule). 0 cas en prod au 2026-12-27.
+- Consentement (#540, décision de Mathieu du 2026-12-27) : l'iframe Bursae (budget de commune) ne se charge qu'après accord ; les images externes (photos des assemblées et des communes, Wikimedia Commons) sont une exception écrite dans la page « Données personnelles ». Vercel Analytics est conservé derrière le bandeau (décision du 2026-12-18).
+- Slugs (#553) : une correction n'est proposée que si la base est libre (fiches et redirections), correspond au nom et n'a qu'un candidat ; les homonymes ne sont jamais départagés automatiquement. La liste nominative des corrections reste hors dépôt.
+- Mission parlementaire (« en mission ») : mandat requalifié en `charge_de_mission` (`mission_validee`) sur la foi du décret individuel du JORF, lien conservé dans `mandate_corrections.source_url`. Plus aucune décision `information_fausse` en prod ; cette décision exige un `source_url` (contrainte en base, #513).
 - Légifrance et les sites des ministères refusent l'accès automatisé (blocage anti-bot, jamais contourné) : les textes des décrets sont collés à la main par Mathieu.
-- Pages d'information du site : lieu de naissance masqué (JSON-LD compris), consentement via tarteaucitron à compléter (Vercel Analytics à brancher comme service, ticket #540), mention légale de l'éditeur et de l'hébergeur (#533 mergée).
-- Portraits du gouvernement : pas de collecte automatisée sur info.gouv.fr ni sur les sites ministériels sans autorisation écrite (option b) ; silhouette neutre pour tout élu sans photo, sur toutes les surfaces.
+- Portraits du gouvernement : pas de collecte automatisée sur info.gouv.fr ni sur les sites ministériels sans autorisation écrite ; silhouette neutre pour tout élu sans photo.
 - Migrations en deux PR quand le code lit ou écrit la colonne (expand puis code) ; `drizzle.config.ts` pointe sur `schema/index.ts`.
-- M28, ingestion : option A de Mathieu (tous les conseillers municipaux en prod, publication différée). Runs prod du 2026-12-20, vérifiés en lecture seule : 90 344 → 527 876 fiches, 509 480 mandats `conseiller_municipal` (509 472 au premier passage, 8 au second), 116 822 mandats `adjoint_maire` (rang 1 à 36, colonne `mandates.rank`, migration 0056), second passage sans écriture. Règle des doublons d'adjoints : la fonction la plus récente l'emporte ; changement de rang avec date de début postérieure = historisation, sinon mise à jour en place. Pas de `data_provenance` pour les adjoints, comme pour les conseillers.
-- M28, lectures Neon : le driver HTTP plafonne chaque réponse à 64 MiB ; les lectures de `officials` et `mandates` passent par une pagination keyset (`utils/paged-select.ts`, #575). Aucune lecture non paginée sur ces tables.
-- M28, publication : garde d'exposition temporaire retirée par #562 (PR #584, 2026-12-21), ~437 000 fiches de conseillers municipaux et d'adjoints publiques. Licence RNE validée par Mathieu le 2026-12-21 (Licence Ouverte 2.0, base RGPD art. 6.1.e, voir `docs/DATA-LICENSES.md`). Année de naissance seule affichée (« Né en 1968 »), année de décès uniquement dans le JSON-LD. Sitemap des élus en index de 11 parties de 50 000 URL au plus.
-- M28, recherche : recherche d'accueil à la demande (endpoint `/api/recherche-elus`, index de nom, migration 0057, plafond de 1 500 candidats : les noms très courants renvoient « trop de résultats ») ; annuaire `/elus` en SSR paginé par curseur, filtre `q` par préfixe sur le nom (la recherche libre sur circonscription et département est abandonnée, les filtres de département la remplacent) ; index de tri `officials(last_name, first_name, id)` (migration 0058).
-- M28, abus : limite applicative de 60 requêtes par minute et par IP sur les deux endpoints de recherche (par instance, clé `x-vercel-forwarded-for`). La règle de pare-feu Vercel équivalente (60 requêtes par 60 s par IP, action « deny ») est à appliquer par Mathieu, étapes dans `docs/ARCHITECTURE.md`.
-- Dagu : les DAG lisent le checkout principal ; il faut un `git pull --ff-only` après chaque merge qui change un DAG. DAG conseillers municipaux : cron `0 12 15 1,4,7,10 *` UTC, `timeout_sec: 1800` (snake_case obligatoire), étape finale de relance du site.
-- Cache : pages à la demande en CDN (fiches 3 600 s puis 86 400 s de rafraîchissement en arrière-plan, annuaire et APIs 300 s, sitemaps 86 400 s) ; relance du site par `rebuild:site` (Deploy Hook) ; purge immédiate depuis le tableau de bord Vercel, à faire par Mathieu.
-- Branche Neon de dev recopiée depuis la prod le 2026-12-18 ; accès à sa chaîne de connexion uniquement par variable d'environnement, jamais dans un fichier ni un journal.
-- Branches Neon de sauvegarde et de test de M28 à supprimer après accord de Mathieu : `prod-pre-cm-566`, `prod-pre-adj-561`, `dev-pre-cm-566`, `test-566-rerun`, `test-566-reprise`.
+- M28, ingestion : tous les conseillers municipaux en prod (option A). Règle des doublons d'adjoints : la fonction la plus récente l'emporte. Pas de `data_provenance` pour les adjoints ni les conseillers.
+- M28, lectures Neon : le driver HTTP plafonne chaque réponse à 64 MiB ; lectures de `officials` et `mandates` par pagination keyset (`utils/paged-select.ts`).
+- M28, publication : licence RNE validée le 2026-12-21 (Licence Ouverte 2.0, base RGPD art. 6.1.e, voir `docs/DATA-LICENSES.md`). Année de naissance seule affichée, année de décès uniquement dans le JSON-LD.
+- M28, recherche : recherche d'accueil à la demande (plafond de 1 500 candidats), annuaire `/elus` en SSR paginé par curseur, filtre `q` par préfixe sur le nom.
+- M28, abus : limite applicative de 60 requêtes par minute et par IP sur les deux endpoints de recherche ; la règle de pare-feu Vercel équivalente reste à appliquer par Mathieu.
+- Dagu : les DAG lisent le checkout principal ; `git pull --ff-only` après chaque merge qui change un DAG. Aucun DAG n'appelle `check:coherence`.
+- Cache : fiches 3 600 s puis 86 400 s de rafraîchissement en arrière-plan, annuaire et APIs 300 s, sitemaps 86 400 s ; relance du site par `rebuild:site` ; purge immédiate depuis le tableau de bord Vercel, par Mathieu.
+- Déploiement du site : il ne tourne que sur `main`, après fusion (pas d'aperçu par PR). Deux fusions rapprochées annulent le premier déploiement, le second contient les deux.
+- Admin, authentification (#588) : compte relu en base à chaque session ; base injoignable = session fermée.
+- Admin, rôles (#592, option A) : les modérateurs gardent l'écriture sur `/programmes`.
+- Le build Vercel de l'admin vérifie aussi les types des fichiers de test : contrôle local par `yarn tsc -p packages/admin/tsconfig.json --noEmit`.
+- Branche Neon de dev recopiée depuis la prod le 2026-12-27 ; l'ancien état est conservé sous le nom `dev-avant-recopie-2026-12-27`. Accès à la chaîne de connexion uniquement par variable d'environnement, jamais dans un fichier ni un journal.
+- Branches Neon à supprimer après accord de Mathieu : `prod-pre-merge-dati`, `prod-pre-cm-566`, `prod-pre-adj-561`, `dev-pre-cm-566`, `test-566-rerun`, `test-566-reprise`, `dev-avant-recopie-2026-12-27`.
 
 ## Questions ouvertes
 
-- #586 : base légale des fiches de conseillers municipaux (art. 6.1.e ou 6.1.f RGPD, la page `/donnees-personnelles` et `docs/DATA-LICENSES.md` divergent) et avis juridique externe ou non.
-- Règle de pare-feu Vercel de limite de débit : à appliquer par Mathieu (la commande en ligne de commande de la doc est marquée « à vérifier avant usage »).
-- #565 : e2e complet à lancer par Mathieu.
-- Écart non expliqué après le run manuel de `ingest:maires` du 2026-12-21 : 1 fiche et 3 mandats de moins qu'au relevé précédent (527 875 fiches, 778 768 mandats, 509 479 mandats de conseiller municipal). Des DAG ont tourné entre les deux relevés.
-- Cas « trop de résultats » de la recherche d'accueil pour les noms très courants : deux options notées dans #583 (tri par pertinence sur le préfixe exact, ou plafond relevé à 3 000), non traitées.
-- Valeurs de l'éditeur et de l'hébergeur de #533 : à confirmer après déploiement.
+- Projet Vercel de l'admin en pause : question de budget, à trancher par Mathieu. Après réactivation, redéployer `main` et vérifier la connexion.
+- #555 : test des résultats enrichis de Google sur une fiche de député, à faire à la main par Mathieu (noté sur le ticket).
+- #540 : comportement réel de Vercel Analytics en production (chargé seulement après accord) à contrôler après fusion ; l'état de l'iframe Bursae n'a pas pu être constaté pendant la session (service en erreur 503 depuis le poste de travail). L'admin charge encore Font Awesome depuis un CDN tiers.
+- Députés : 565 mandats en cours en prod pour 577 sièges, et 350 sénateurs en cours pour 348 sièges (dont 2 sans groupe politique). Écarts non expliqués, à examiner (données, pas affichage).
+- `check:coherence` signale 660 incohérences sur la base de dev (règles existantes, parrainages notamment) : non examinées.
+- Suite e2e complète contre la base de dev : quelques échecs présents aussi sur `main` (`mandate-types`, `decret-mission`, un test instable de la fiche élu), non analysés ; à traiter avec #565.
+- Tests à délai de 5 s instables quand toute la suite tourne (`packages/ingest` : `zip.test.ts`, parfois `mayors.test.ts` et `paged-select.test.ts`) : ils passent seuls.
+- `/gouvernement` et `/elus` répondent 200 avec un message quand la base ne répond pas (les pages de parlementaires répondent 503) : à aligner.
+- `lastmod` des sitemaps ne reflète pas l'ajout d'un mandat seul.
+- Noms de personnes réelles encore présents dans des tests et des docs antérieurs à cette session (`official-slug-repair.test.ts`, `docs/INGEST.md`, `docs/KNOWN-ISSUES.md`, un commentaire de `upsert/senat-mandats-2026.ts`) : à remplacer par des exemples fictifs.
+- #590 : le schéma de recherche contient `site:https://…` ; si Google ne le comprend pas, retirer `https://`. À vérifier par Mathieu.
+- #588 : une erreur 500 possible sur `/login` pendant une panne de base n'a pas été vérifiée à l'exécution. Les points F3 à F5 de la revue de sécurité ne sont pas couverts.
+- Échec du DAG de régression visuelle du 2026-12-21 à 04:00 UTC : non analysé.
+- #586 : base légale des fiches de conseillers municipaux (art. 6.1.e ou 6.1.f RGPD) et avis juridique externe ou non.
+- Règle de pare-feu Vercel de limite de débit : à appliquer par Mathieu.
+- Cas « trop de résultats » de la recherche d'accueil pour les noms très courants : deux options notées dans #583, non traitées.
 - Dates de deux décrets de mission différentes de celles de la base : à trancher par Mathieu, hors #535.
-- Tickets #523 (pages d'information, valeurs Neon à confirmer) et #457 (page gouvernement, PR mergée) : encore In Review / In Progress alors que leurs PR sont mergées ; à passer en Done si Mathieu confirme.
+- #523 (pages d'information) : encore In Review alors que sa PR est mergée ; à passer en Done si Mathieu confirme.
 - Rattachement des candidats aux législatives par nom + date de naissance (ticket rédigé, non créé).
-- Source des résultats d'élections (#541) et consentement des tiers (#540) : en Backlog, à planifier.
+- Source des résultats d'élections (#541) : en Backlog, à planifier.
 - #537 (contrôle des 36 mandats / JORF) créé sans validation préalable : à garder ou fermer.
-- Attribution Font Awesome (CC BY 4.0) absente de `docs/DATA-LICENSES.md` (site et admin).
 - `docs/ADMIN-VERCEL.md` présente encore comme todolist une mise en place déjà faite.
-- Trailer des commits des agents : certains portent « Claude Haiku 5.5 » au lieu de « Claude Sonnet 5.5 » (cosmétique, non résolu).
+- Trailer des commits des agents : certains portent un nom de modèle différent de celui attendu (cosmétique, non résolu).
