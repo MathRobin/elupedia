@@ -1,0 +1,160 @@
+/** Tests de official-slug-suffix.ts : suffixes orphelins -N (#553). Données fictives. */
+import { describe, it, expect } from 'vitest';
+import type { OfficialSlugRow } from './official-slug-repair.js';
+import {
+  pickPrincipalType,
+  planSuffixRepairs,
+} from './official-slug-suffix.js';
+
+const row = (
+  id: string,
+  firstName: string,
+  lastName: string,
+  slug: string | null,
+): OfficialSlugRow => ({ id, firstName, lastName, slug });
+
+const NONE = new Set<string>();
+
+describe('planSuffixRepairs', () => {
+  it('retire le suffixe quand la base est libre et correspond au nom', () => {
+    const plan = planSuffixRepairs(
+      [row('a', 'Camille', 'Fixture', 'camille-fixture-1')],
+      NONE,
+    );
+    expect(plan.fixes).toEqual([
+      { id: 'a', oldSlug: 'camille-fixture-1', newSlug: 'camille-fixture' },
+    ]);
+    expect(plan.skipped).toEqual([]);
+    expect(plan.withSuffix).toBe(1);
+  });
+
+  it('ne touche pas une fiche suffixée quand la base est portée par une autre fiche', () => {
+    const plan = planSuffixRepairs(
+      [
+        row('a', 'Camille', 'Fixture', 'camille-fixture'),
+        row('b', 'Camille', 'Fixture', 'camille-fixture-1'),
+      ],
+      NONE,
+    );
+    expect(plan.fixes).toEqual([]);
+    expect(plan.skipped).toEqual([
+      expect.objectContaining({ id: 'b', category: 'homonymes' }),
+    ]);
+    expect(plan.alreadyOk).toBe(1);
+  });
+
+  it('écarte une base déjà présente comme ancien slug redirigé', () => {
+    const plan = planSuffixRepairs(
+      [row('a', 'Camille', 'Fixture', 'camille-fixture-1')],
+      new Set(['camille-fixture']),
+    );
+    expect(plan.fixes).toEqual([]);
+    expect(plan.skipped).toEqual([
+      expect.objectContaining({ id: 'a', category: 'dejaRedirige' }),
+    ]);
+  });
+
+  it('écarte un suffixe qui est lui-même un ancien slug redirigé', () => {
+    const plan = planSuffixRepairs(
+      [row('a', 'Camille', 'Fixture', 'camille-fixture-1')],
+      new Set(['camille-fixture-1']),
+    );
+    expect(plan.fixes).toEqual([]);
+    expect(plan.skipped[0].category).toBe('dejaRedirige');
+  });
+
+  it('ne choisit pas entre deux candidats sur une base libre (ambigu)', () => {
+    const plan = planSuffixRepairs(
+      [
+        row('a', 'Camille', 'Fixture', 'camille-fixture-1'),
+        row('b', 'Camille', 'Fixture', 'camille-fixture-2'),
+      ],
+      NONE,
+    );
+    expect(plan.fixes).toEqual([]);
+    expect(plan.skipped.map((s) => s.category)).toEqual(['ambigu', 'ambigu']);
+  });
+
+  it('exige que la base soit le slug attendu du nom (chiffre dans le nom)', () => {
+    const plan = planSuffixRepairs(
+      [row('a', 'Jean', 'Fixture 2', 'jean-fixture-2')],
+      NONE,
+    );
+    expect(plan.fixes).toEqual([]);
+    expect(plan.skipped[0].category).toBe('nonTranche');
+  });
+
+  it('laisse à la correction de translittération les bases qui ne sont pas le slug attendu', () => {
+    const plan = planSuffixRepairs(
+      [row('a', 'Françoise', 'Vinçon', 'frannoise-vinnon-1')],
+      NONE,
+    );
+    expect(plan.fixes).toEqual([]);
+    expect(plan.skipped[0].category).toBe('nonTranche');
+  });
+
+  it('compte les fiches sans suffixe et ne propose rien pour elles', () => {
+    const plan = planSuffixRepairs(
+      [
+        row('a', 'Camille', 'Fixture', 'camille-fixture'),
+        row('b', 'Autre', 'Personne', null),
+      ],
+      NONE,
+    );
+    expect(plan.alreadyOk).toBe(1);
+    expect(plan.withSuffix).toBe(0);
+    expect(plan.fixes).toEqual([]);
+  });
+
+  it('corrige plusieurs bases distinctes dans un même plan, sans cible commune', () => {
+    const plan = planSuffixRepairs(
+      [
+        row('a', 'Camille', 'Fixture', 'camille-fixture-1'),
+        row('b', 'Yanis', 'Exemple', 'yanis-exemple-3'),
+      ],
+      NONE,
+    );
+    expect(plan.fixes.map((f) => f.newSlug).sort()).toEqual([
+      'camille-fixture',
+      'yanis-exemple',
+    ]);
+  });
+
+  it('est idempotent : une fiche corrigée ne produit plus de correction', () => {
+    const first = planSuffixRepairs(
+      [row('a', 'Camille', 'Fixture', 'camille-fixture-1')],
+      NONE,
+    );
+    const second = planSuffixRepairs(
+      [row('a', 'Camille', 'Fixture', first.fixes[0].newSlug)],
+      NONE,
+    );
+    expect(second.fixes).toEqual([]);
+    expect(second.withSuffix).toBe(0);
+  });
+});
+
+describe('pickPrincipalType', () => {
+  it('préfère le mandat en cours, puis le plus récent', () => {
+    expect(
+      pickPrincipalType([
+        { type: 'maire', startDate: '2001-03-01', endDate: '2008-03-01' },
+        { type: 'depute', startDate: '2012-06-20', endDate: null },
+      ]),
+    ).toBe('depute');
+    expect(
+      pickPrincipalType([
+        { type: 'maire', startDate: '2001-03-01', endDate: '2008-03-01' },
+        {
+          type: 'conseiller_municipal',
+          startDate: '2010-03-01',
+          endDate: '2014-03-01',
+        },
+      ]),
+    ).toBe('conseiller_municipal');
+  });
+
+  it('renvoie null sans mandat', () => {
+    expect(pickPrincipalType([])).toBeNull();
+  });
+});

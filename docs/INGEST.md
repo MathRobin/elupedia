@@ -361,6 +361,19 @@ yarn --cwd packages/ingest merge:duplicate-officials --apply --slug brice-hortef
 # DATABASE_URL doit être dans l'environnement : le script ne charge pas le .env racine (prod).
 yarn --cwd packages/ingest ingest:official-slugs --dry-run   # liste corrections et cas à trancher, n'écrit rien
 yarn --cwd packages/ingest ingest:official-slugs --apply     # une transaction par fiche : alias dans official_slug_redirects + officials.slug
+# Suffixes orphelins (#553) : fiche « base-N » dont la base est libre. Mode --suffixes de la même commande (sans --suffixes : lot 2 ci-dessus). Règles : base libre (ni officials.slug ni official_slug_redirects), base = officialSlug(prénom, nom) exactement, un seul candidat pour la base (sinon ambigu, rien n'est écrit). --apply exige --journal (plan écrit avant la première écriture). --list écrit ancien slug, nouveau slug, type de mandat principal en TSV, hors dépôt (liste de personnes).
+yarn --cwd packages/ingest ingest:official-slugs --suffixes --dry-run [--list <fichier>]   # plan et comptes par catégorie, n'écrit rien
+yarn --cwd packages/ingest ingest:official-slugs --suffixes --apply --journal <fichier> [--list <fichier>]   # une transaction par fiche ; prod : lancé par Mathieu seulement
+
+Application en prod des suffixes orphelins (#553), à faire par Mathieu, une étape après l'autre :
+1. Relire la liste du dry-run (--list, hors dépôt) et valider les règles. Sans validation, ne rien écrire.
+2. Sauvegarde : créer une branche Neon de sauvegarde depuis la prod (console Neon) et noter son identifiant.
+3. Dry-run prod, même commande que le dry-run de dev, avec DATABASE_URL de prod exporté dans le seul shell de la commande : yarn --cwd packages/ingest ingest:official-slugs --suffixes --dry-run --list <fichier>. Vérifier que les comptes sont ceux validés.
+4. Application : DATABASE_URL de prod, puis yarn --cwd packages/ingest ingest:official-slugs --suffixes --apply --journal <fichier-journal> --list <fichier>. Le journal contient le plan complet, il sert de référence pour un retour arrière.
+5. Vérification SQL (lecture) : SELECT count(*) FROM official_slug_redirects ; doit avoir augmenté du nombre de corrections écrites. Pour chaque ancien slug du journal, aucune fiche ne le porte plus.
+6. Vérification HTTP : pour un exemple de la liste, /elus/<base> répond 200 et /elus/<base>-N répond 301 vers /elus/<base>.
+7. Mettre à jour les tests e2e qui codent un slug avant correction (packages/e2e/tests : antoine-leaument-2, benoit-bordat-1, jerome-guedj-1 si présents dans la liste), puis retirer l'entrée de docs/KNOWN-ISSUES.md.
+Retour arrière, si nécessaire : pour chaque correction du journal, remettre officials.slug à l'ancien slug de base (UPDATE ... WHERE id = ... AND slug = <nouveau>) et supprimer la ligne d'alias (DELETE FROM official_slug_redirects WHERE old_slug = <ancien>). Ou restaurer la branche de sauvegarde.
 yarn --cwd packages/ingest rebuild:site --report ingest-report-an.json   # appelle le Deploy Hook Vercel si le rapport a des changements
 yarn --cwd packages/ingest debug:group-directories       # valide la config des annuaires de groupes (src/config/group-directories.ts) et liste les sources activées ; lecture seule, sans réseau
 yarn --cwd packages/ingest debug:group-directories:match # télécharge les listes de membres, rapproche avec la base et affiche le taux par groupe ; lecture seule (réseau + SELECT)
