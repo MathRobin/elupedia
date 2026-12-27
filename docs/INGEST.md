@@ -310,10 +310,12 @@ Rattachement (#609) : la source ne donne ni date de naissance ni matricule, donc
 
 ```bash
 DATABASE_URL=<url de dev> yarn --cwd packages/ingest ingest:senat:audit-homonymes            # comptes seuls
-DATABASE_URL=<url de dev> yarn --cwd packages/ingest ingest:senat:audit-homonymes --list > <fichier hors dépôt>
+DATABASE_URL=<url de dev> yarn --cwd packages/ingest ingest:senat:audit-homonymes --list <fichier hors dépôt>
 ```
 
-Lecture seule, aucune écriture. `DATABASE_URL` passée explicitement (le `.env` racine pointe vers la prod, non chargé ici). Compte les clés nom + prénom partagées par plusieurs fiches, les mandats sénateur actifs et les mandats de député clos au 1er octobre 2026 qui touchent ces clés. `--list` écrit une ligne par fiche (id, clé, date de naissance, indicateurs) : des noms, à ne jamais versier au dépôt ni au ticket.
+Lecture seule, aucune écriture en base. `DATABASE_URL` passée explicitement (le `.env` racine pointe vers la prod, non chargé ici) ; sans elle, la commande s'arrête avec une erreur. Compte les clés nom + prénom partagées par plusieurs fiches, les mandats sénateur actifs et les mandats de député clos au 1er octobre 2026 qui touchent ces clés.
+
+`--list <fichier>` écrit dans ce fichier, une ligne par fiche sur clé partagée seulement (les fiches sur une clé unique ne sont pas listées) : identifiant, clé nom + prénom, date de naissance, indicateurs. La sortie standard ne porte que les logs. Le fichier doit être neuf (refus s'il existe) et hors du dépôt (refus si le chemin est sous la racine du dépôt). Ce sont des noms : ne jamais les verser au dépôt ni au ticket.
 
 ### `ingest:press:maires`, `ingest:press:conseillers-dep` — Presse, tous mandats
 

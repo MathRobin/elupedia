@@ -73,6 +73,9 @@ yarn --cwd packages/ingest ingest:senat:candidacies
 # Résultats sénatoriales 2026 (post-scrutin : résultats, nouvelles fiches, mandats — voir docs/DOMAINS.md)
 yarn --cwd packages/ingest ingest:senat:resultats
 
+# Audit des homonymes sénat (#609) : lecture seule, DATABASE_URL de dev passée par l'environnement ; `--list <fichier>` écrit la liste des fiches sur clé partagée hors du dépôt (voir docs/INGEST.md)
+DATABASE_URL=<url de dev> yarn --cwd packages/ingest ingest:senat:audit-homonymes --list <fichier hors dépôt>
+
 # Réparation AN+Sénat (#486) : officials.full restauré depuis la provenance AN ; --dry-run liste, --apply écrit (DATABASE_URL explicite, voir docs/INGEST.md)
 yarn --cwd packages/ingest ingest:senat:restore-an-full --dry-run
 yarn --cwd packages/ingest ingest:senat:restore-an-full --apply
