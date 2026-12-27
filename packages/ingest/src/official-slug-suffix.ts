@@ -34,6 +34,7 @@
  *
  * Appelants : run-official-slug-suffix.ts (CLI `ingest:official-slugs --suffixes`).
  */
+import { createHash } from 'node:crypto';
 import { officialSlug, type OfficialSlugRow } from './official-slug-repair.js';
 
 const SUFFIX_RE = /^(.+)-(\d+)$/;
@@ -170,4 +171,20 @@ export function pickPrincipalType(
     return b.startDate.localeCompare(a.startDate);
   });
   return sorted[0].type;
+}
+
+/**
+ * Empreinte d'un plan : sha256 de la liste triée « ancien TAB nouveau ». Le
+ * dry-run l'affiche ; `--apply --expect-hash` exige qu'elle soit identique au
+ * plan recalculé, donc que la liste appliquée soit celle relue.
+ */
+export function planHash(
+  fixes: readonly { oldSlug: string; newSlug: string }[],
+): string {
+  const lines = [...fixes]
+    .sort((a, b) => a.oldSlug.localeCompare(b.oldSlug))
+    .map((f) => `${f.oldSlug}\t${f.newSlug}`);
+  return createHash('sha256')
+    .update(lines.join('\n') + '\n')
+    .digest('hex');
 }

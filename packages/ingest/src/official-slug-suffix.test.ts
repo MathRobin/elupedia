@@ -3,6 +3,7 @@ import { describe, it, expect } from 'vitest';
 import type { OfficialSlugRow } from './official-slug-repair.js';
 import {
   pickPrincipalType,
+  planHash,
   planSuffixRepairs,
 } from './official-slug-suffix.js';
 
@@ -86,7 +87,7 @@ describe('planSuffixRepairs', () => {
 
   it('laisse à la correction de translittération les bases qui ne sont pas le slug attendu', () => {
     const plan = planSuffixRepairs(
-      [row('a', 'Françoise', 'Vinçon', 'frannoise-vinnon-1')],
+      [row('a', 'Garçonne', 'Imaginaire', 'garconnne-imaginaire-1')],
       NONE,
     );
     expect(plan.fixes).toEqual([]);
@@ -156,5 +157,55 @@ describe('pickPrincipalType', () => {
 
   it('renvoie null sans mandat', () => {
     expect(pickPrincipalType([])).toBeNull();
+  });
+});
+
+describe('planSuffixRepairs — cas limites', () => {
+  it('traite x-1-2 et x-1 : x-1 est une base prise, x-1 retiré seulement si x est libre', () => {
+    const plan = planSuffixRepairs(
+      [
+        row('a', 'Zelda', 'Chaine', 'zelda-chaine-1-2'),
+        row('b', 'Zelda', 'Chaine', 'zelda-chaine-1'),
+      ],
+      NONE,
+    );
+    // « zelda-chaine-1 » a pour base « zelda-chaine » (libre) mais le nom attendu est « zelda-chaine » : corrigé.
+    // « zelda-chaine-1-2 » a pour base « zelda-chaine-1 », portée par la fiche b : homonymes.
+    expect(plan.fixes).toEqual([
+      { id: 'b', oldSlug: 'zelda-chaine-1', newSlug: 'zelda-chaine' },
+    ]);
+    expect(plan.skipped).toEqual([
+      expect.objectContaining({ id: 'a', category: 'homonymes' }),
+    ]);
+  });
+
+  it('x-1-2 seul, base x-1 libre : non tranché (la base ne correspond pas au nom)', () => {
+    const plan = planSuffixRepairs(
+      [row('a', 'Zelda', 'Chaine', 'zelda-chaine-1-2')],
+      NONE,
+    );
+    expect(plan.fixes).toEqual([]);
+    expect(plan.skipped[0].category).toBe('nonTranche');
+  });
+
+  it('nom vide après normalisation : non tranché, jamais de correction', () => {
+    const plan = planSuffixRepairs([row('a', '', '', 'x-1')], NONE);
+    expect(plan.fixes).toEqual([]);
+    expect(plan.skipped[0]).toEqual(
+      expect.objectContaining({ category: 'nonTranche' }),
+    );
+  });
+});
+
+describe('planHash', () => {
+  it("ne dépend pas de l'ordre et change avec le contenu", () => {
+    const a = [
+      { oldSlug: 'b-1', newSlug: 'b' },
+      { oldSlug: 'a-1', newSlug: 'a' },
+    ];
+    const b = [...a].reverse();
+    expect(planHash(a)).toBe(planHash(b));
+    expect(planHash(a)).toMatch(/^[0-9a-f]{64}$/);
+    expect(planHash([{ oldSlug: 'a-1', newSlug: 'a' }])).not.toBe(planHash(a));
   });
 });

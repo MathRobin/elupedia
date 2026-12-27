@@ -361,25 +361,46 @@ yarn --cwd packages/ingest merge:duplicate-officials --apply --slug brice-hortef
 # DATABASE_URL doit être dans l'environnement : le script ne charge pas le .env racine (prod).
 yarn --cwd packages/ingest ingest:official-slugs --dry-run   # liste corrections et cas à trancher, n'écrit rien
 yarn --cwd packages/ingest ingest:official-slugs --apply     # une transaction par fiche : alias dans official_slug_redirects + officials.slug
-# Suffixes orphelins (#553) : fiche « base-N » dont la base est libre. Mode --suffixes de la même commande (sans --suffixes : lot 2 ci-dessus). Règles : base libre (ni officials.slug ni official_slug_redirects), base = officialSlug(prénom, nom) exactement, un seul candidat pour la base (sinon ambigu, rien n'est écrit). --apply exige --journal (plan écrit avant la première écriture). --list écrit ancien slug, nouveau slug, type de mandat principal en TSV, hors dépôt (liste de personnes).
-yarn --cwd packages/ingest ingest:official-slugs --suffixes --dry-run [--list <fichier>]   # plan et comptes par catégorie, n'écrit rien
-yarn --cwd packages/ingest ingest:official-slugs --suffixes --apply --journal <fichier> [--list <fichier>]   # une transaction par fiche ; prod : lancé par Mathieu seulement
+# Suffixes orphelins (#553) : fiche « base-N » dont la base est libre. Mode --suffixes de la même commande (sans --suffixes : lot 2 ci-dessus). Règles : base libre (ni officials.slug ni official_slug_redirects), base = officialSlug(prénom, nom) exactement, un seul candidat pour la base (sinon ambigu, rien n'est écrit).
+# NE PAS LANCER --apply tant que le correctif d'allocation des slugs n'est pas livré (ticket séparé). Pourquoi : les upserts allouent un slug sans tenir compte de official_slug_redirects. Une future homonyme de la base recevrait « base-1 », et l'ancien lien /elus/base-1 mènerait à elle au lieu de la fiche corrigée (voir packages/site/src/lib/official-slug-redirect.ts).
+# Suspendre les DAG d'ingestion (Dagu, docs/INGESTION-SCHEDULE.md) pendant toute l'application : aucune allocation ne doit avoir lieu entre le dry-run et la fin des vérifications.
+yarn --cwd packages/ingest ingest:official-slugs --suffixes --dry-run [--list <liste>]   # plan, comptes par catégorie, empreinte sha256 ; n'écrit rien
+yarn --cwd packages/ingest ingest:official-slugs --suffixes --apply --journal <journal> --expect <n> --expect-hash <sha256> [--list <liste>]   # refus si le plan ne compte pas n corrections ou ne correspond pas à l'empreinte ; le journal ne doit pas exister
+yarn --cwd packages/ingest ingest:official-slugs --restore <journal>   # restauration, dry-run par défaut
+yarn --cwd packages/ingest ingest:official-slugs --restore <journal> --apply   # restauration écrite ; refus, sans rien écrire, si un ancien slug a été repris par une autre fiche
 
-Application en prod des suffixes orphelins (#553), à faire par Mathieu, une étape après l'autre :
-1. Relire la liste du dry-run (--list, hors dépôt) et valider les règles. Sans validation, ne rien écrire.
-2. Sauvegarde : créer une branche Neon de sauvegarde depuis la prod (console Neon) et noter son identifiant.
-3. Dry-run prod, même commande que le dry-run de dev, avec DATABASE_URL de prod exporté dans le seul shell de la commande : yarn --cwd packages/ingest ingest:official-slugs --suffixes --dry-run --list <fichier>. Vérifier que les comptes sont ceux validés.
-4. Application : DATABASE_URL de prod, puis yarn --cwd packages/ingest ingest:official-slugs --suffixes --apply --journal <fichier-journal> --list <fichier>. Le journal contient le plan complet, il sert de référence pour un retour arrière.
-5. Vérification SQL (lecture) : SELECT count(*) FROM official_slug_redirects ; doit avoir augmenté du nombre de corrections écrites. Pour chaque ancien slug du journal, aucune fiche ne le porte plus.
-6. Vérification HTTP : pour un exemple de la liste, /elus/<base> répond 200 et /elus/<base>-N répond 301 vers /elus/<base>.
-7. Mettre à jour les tests e2e qui codent un slug avant correction (packages/e2e/tests : antoine-leaument-2, benoit-bordat-1, jerome-guedj-1 si présents dans la liste), puis retirer l'entrée de docs/KNOWN-ISSUES.md.
-Retour arrière, si nécessaire : pour chaque correction du journal, remettre officials.slug à l'ancien slug de base (UPDATE ... WHERE id = ... AND slug = <nouveau>) et supprimer la ligne d'alias (DELETE FROM official_slug_redirects WHERE old_slug = <ancien>). Ou restaurer la branche de sauvegarde.
 yarn --cwd packages/ingest rebuild:site --report ingest-report-an.json   # appelle le Deploy Hook Vercel si le rapport a des changements
 yarn --cwd packages/ingest debug:group-directories       # valide la config des annuaires de groupes (src/config/group-directories.ts) et liste les sources activées ; lecture seule, sans réseau
 yarn --cwd packages/ingest debug:group-directories:match # télécharge les listes de membres, rapproche avec la base et affiche le taux par groupe ; lecture seule (réseau + SELECT)
 yarn --cwd packages/ingest ingest:group-directories --dry-run   # calcule les liens à écrire sans rien écrire
 yarn --cwd packages/ingest ingest:group-directories     # écrit les liens en pending (external_links, data_provenance)
 ```
+
+Application en prod (#553), par Mathieu, une étape après l'autre. <prod> = DATABASE_URL de prod, passée sur la ligne de commande seulement ; aucun fichier ne doit la contenir.
+
+1. Relire la liste du dry-run de dev (comptes attendus : 1 310 corrigeables, 43 046 base prise, 2 ambigus, 52 non tranchés, 0 déjà redirigé ; empreinte notée). Sans validation, ne rien écrire.
+2. Suspendre les DAG d'ingestion (Dagu).
+3. Sauvegarde : créer une branche Neon de sauvegarde depuis la prod (console Neon), noter son identifiant.
+4. Compter les alias avant : SELECT count(*) FROM official_slug_redirects ; noter N0.
+5. Dry-run prod : DATABASE_URL=<prod> yarn --cwd packages/ingest ingest:official-slugs --suffixes --dry-run --list <liste>. Les comptes et l'empreinte doivent être ceux de l'étape 1 ; sinon, arrêt.
+6. Application : DATABASE_URL=<prod> yarn --cwd packages/ingest ingest:official-slugs --suffixes --apply --journal <journal> --expect <n> --expect-hash <sha256> --list <liste>. Le journal est écrit avant la première correction. Si la commande échoue, elle indique combien de corrections ont été validées ; relancer exige un nouveau dry-run.
+7. Compter les alias après : SELECT count(*) FROM official_slug_redirects ; doit valoir N0 + n. Pour quelques anciens slugs du journal : SELECT id FROM officials WHERE slug = '<ancien slug>' ne doit renvoyer aucune ligne.
+8. Vérification HTTP, sur un exemple du journal (<base> = nouveau slug, <base>-N = ancien). Le cache CDN peut garder une ancienne réponse jusqu'à une heure : vérifier après ce délai si un résultat semble faux.
+   - curl -sI https://www.elupedia.fr/elus/<base> : 200 ;
+   - curl -sI https://www.elupedia.fr/elus/<base>-N : 301, Location vers /elus/<base> ;
+   - curl -sI https://www.elupedia.fr/elus/<base>-N/embed : 301 vers /elus/<base>/embed ;
+   - curl -sI https://www.elupedia.fr/api/og/official/<base>-N.png : 301 vers /api/og/official/<base>.png.
+     Ouvrir aussi la fiche <base> dans un navigateur : la page doit afficher l'élu.
+9. Tests e2e : repérer les slugs suffixés codés en dur avec grep -rnE "/elus/[a-z0-9-]+-[0-9]+" packages/e2e/tests ; mettre à jour ceux qui figurent dans le journal, puis lancer les e2e.
+10. Mettre à jour docs/KNOWN-ISSUES.md (retirer l'entrée « Suffixes orphelins » une fois la prod vérifiée) et les comptes de cette page.
+11. Supprimer le journal et la liste après usage : ils contiennent des noms encodés dans les slugs. rm <journal> <liste>
+12. Relancer les DAG d'ingestion.
+
+Retour arrière, si une vérification échoue :
+
+- dry-run : DATABASE_URL=<prod> yarn --cwd packages/ingest ingest:official-slugs --restore <journal> ; relire la liste ;
+- écriture : DATABASE_URL=<prod> yarn --cwd packages/ingest ingest:official-slugs --restore <journal> --apply. Refus si un ancien slug a été repris (rien n'est écrit) : trancher à la main, ou restaurer la branche de sauvegarde ;
+- vérifier que SELECT count(*) FROM official_slug_redirects revient à N0.
 
 ### Contrôle de cohérence : fiches élu sans mandat (#556)
 
