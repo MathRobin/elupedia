@@ -70,6 +70,19 @@ describe('OG image generation (M20T1)', () => {
     });
   });
 
+  describe('photo source (SSRF)', () => {
+    const route = readFileSync(
+      resolve(siteDir, 'pages/api/og/official/[slug].png.ts'),
+      'utf-8',
+    );
+
+    it("télécharge la photo de repli par fetchAllowedPhoto, sans passer l'URL source à satori", () => {
+      expect(route).toContain('fetchAllowedPhoto');
+      expect(route).toContain('fallbackPhotoDataUri(row.fallbackPhoto)');
+      expect(route).not.toMatch(/row\.photoUrl \?\? row\.fallbackPhoto/);
+    });
+  });
+
   describe('meta tags integration', () => {
     const layout = readFileSync(
       resolve(siteDir, 'layouts/BaseLayout.astro'),

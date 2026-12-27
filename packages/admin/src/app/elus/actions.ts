@@ -4,7 +4,8 @@
  * Fiches élus dans l'admin : recherche par nom, lecture d'une fiche avec ses
  * mandats, et corrections manuelles limitées à des champs que l'ingestion
  * ne réécrit pas systématiquement (date de naissance, date de décès, photo,
- * fin d'un mandat). Chaque correction est tracée dans `data_provenance`
+ * fin d'un mandat). L'URL de photo doit être en https sur un hôte de
+ * `PHOTO_HOSTS` (`@elupedia/shared`), car des scripts la téléchargent. Chaque correction est tracée dans `data_provenance`
  * (source « Admin Elupedia », valeur avant/après, auteur). Réservé aux admins.
  *
  * « Information fausse » sur un mandat gouvernemental en cours (#514) passe par
@@ -24,7 +25,9 @@ import {
   mandates,
   officialAliasKey,
   officialAliases,
+  isAllowedPhotoUrl,
   officials,
+  PHOTO_HOSTS,
 } from '@elupedia/shared';
 import { auth } from '@/lib/auth';
 
@@ -265,7 +268,12 @@ export async function updateOfficialField(
   value: string,
 ): Promise<void> {
   const by = await requireAdmin();
-  const v = value.trim() || null;
+  // `field` vient du client : sans cette liste, une action serveur appelée à
+  // la main pourrait écrire n'importe quelle colonne de `officials`.
+  if (field !== 'birthDate' && field !== 'deathDate' && field !== 'photoUrl') {
+    throw new Error('Champ non modifiable');
+  }
+  let v = value.trim() || null;
   if (
     (field === 'birthDate' || field === 'deathDate') &&
     v !== null &&
@@ -273,9 +281,17 @@ export async function updateOfficialField(
   ) {
     throw new Error('Date attendue au format AAAA-MM-JJ');
   }
-  if (field === 'photoUrl' && v !== null && !/^https?:\/\//.test(v)) {
-    throw new Error('URL http(s) attendue');
+  // L'ingestion, le rendu des shorts et l'image Open Graph téléchargent cette
+  // URL côté serveur : seuls les hôtes de la liste blanche sont acceptés.
+  if (field === 'photoUrl' && v !== null && !isAllowedPhotoUrl(v)) {
+    throw new Error(
+      `URL de photo non autorisée : https uniquement, hôtes ${PHOTO_HOSTS.join(', ')}`,
+    );
   }
+  // On stocke la forme normalisée (`href`) : `<`, `>`, `"` et les espaces y
+  // sont encodés. La fiche publique recopie cette URL dans du JSON-LD
+  // (`set:html`) : une URL brute avec `</script>` y serait une XSS stockée.
+  if (field === 'photoUrl' && v !== null) v = new URL(v).href;
   const [before] = await db
     .select({
       birthDate: officials.birthDate,

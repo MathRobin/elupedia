@@ -13,6 +13,11 @@
  *
  * Mandats (#487) : les mandats `erroneous` (information fausse) sont exclus.
  *
+ * Photo : copie S3 (`s3_photo_url`) en priorité ; à défaut `photo_url` est
+ * téléchargée ici par `fetchAllowedPhoto` (hôte en liste blanche, redirections
+ * revalidées, taille plafonnée, `photo_url` étant modifiable depuis l'admin) puis
+ * transmise à satori en data URI : satori ne reçoit jamais d'URL source.
+ *
  * Garde #573 retirée en #562 : conseillers municipaux et adjoints publics, sans filtre.
  */
 import type { APIRoute } from 'astro';
@@ -23,6 +28,7 @@ import {
   mandates,
   MANDATE_TYPE_LABELS,
   pickPrimaryMandate,
+  fetchAllowedPhoto,
 } from '@elupedia/shared';
 import { and, eq, or } from 'drizzle-orm';
 import { renderOgImage } from '../../../../lib/og.js';
@@ -35,6 +41,21 @@ const UUID_PATTERN =
 
 /** Côté du carré photo / silhouette, en px dans l'image 1200×630. */
 const PHOTO_SIZE = 240;
+
+/** Photo source en data URI, ou null si l'URL est refusée ou indisponible. */
+async function fallbackPhotoDataUri(
+  url: string | null,
+): Promise<string | null> {
+  if (!url) return null;
+  try {
+    const photo = await fetchAllowedPhoto(url, {
+      userAgent: 'Elupedia/1.0 (og-image)',
+    });
+    return `data:${photo.contentType};base64,${Buffer.from(photo.bytes).toString('base64')}`;
+  } catch {
+    return null;
+  }
+}
 
 export const GET: APIRoute = async ({ params }) => {
   const { slug } = params;
@@ -86,8 +107,9 @@ export const GET: APIRoute = async ({ params }) => {
   const mandate = MANDATE_TYPE_LABELS[row.mandateType] ?? row.mandateType;
   const location = [row.district, row.department].filter(Boolean).join(' — ');
   // La copie S3 est préférée : l'URL source (site de l'AN, du Sénat…) peut
-  // être lente ou bloquer satori.
-  const photo = row.photoUrl ?? row.fallbackPhoto;
+  // être lente ou bloquer satori. Le repli (`photo_url`) est téléchargé ici,
+  // avec les garde-fous SSRF, et transmis en data URI.
+  const photo = row.photoUrl ?? (await fallbackPhotoDataUri(row.fallbackPhoto));
 
   const photoOrInitials = photo
     ? h('img', {
