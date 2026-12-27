@@ -1,0 +1,21 @@
+---
+/**
+ * Page /deputes (#554) : parlementaires en mandat de type « depute », en liens
+ * rendus côté serveur, groupés selon PARLEMENTAIRES_PAGES (lib/parlementaires-page.ts).
+ * Rendu à la demande (SSR), cache CDN 1 h ; en erreur de lecture, 503 et `no-store`.
+ * Gabarit partagé : components/ParlementairesPage.astro. Liée depuis l'accueil,
+ * le pied de page et sitemap-static.xml.
+ */
+import ParlementairesPage from '../components/ParlementairesPage.astro';
+import { PARLEMENTAIRES_PAGES, loadParlementairesPage, parlementairesResponse } from '../lib/parlementaires-page.js';
+
+export const prerender = false;
+
+const config = PARLEMENTAIRES_PAGES.depute;
+const data = await loadParlementairesPage(config);
+const reponse = parlementairesResponse(data.loadError);
+Astro.response.status = reponse.status;
+Astro.response.headers.set('Cache-Control', reponse.cacheControl);
+---
+
+<ParlementairesPage config={config} data={data} />

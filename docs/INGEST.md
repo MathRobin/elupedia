@@ -382,7 +382,7 @@ Le même outil sert aux doublons d'autres origines (fiche d'eurodéputé face à
 
 - Relance : `yarn --cwd packages/ingest rebuild:site --report <rapport>.json` déclenche le Deploy Hook Vercel (`VERCEL_DEPLOY_HOOK_URL`). Il n'y a déclenchement que si le rapport signale des changements, et au plus un par 20 minutes (`MIN_INTERVAL_MINUTES`, un build dure environ 5 min) ; sinon l'état est `no_changes` ou `throttled`.
 - Pages statiques : reconstruites par ce build.
-- Pages à la demande (SSR) : expiration seule, aucune purge automatique. Fiche élu, `/gouvernement`, scrutins, commissions : `s-maxage=3600`, `stale-while-revalidate=86400`. `/elus`, `/api/annuaire-elus` et `/api/recherche-elus` : `s-maxage=300`, `stale-while-revalidate=600`. Sitemaps (index, élus, statique, scrutins) : `s-maxage=86400`.
+- Pages à la demande (SSR) : expiration seule, aucune purge automatique. Fiche élu, `/gouvernement`, `/deputes`, `/senateurs`, `/eurodeputes` (#554), scrutins, commissions : `s-maxage=3600`, `stale-while-revalidate=86400`. `/elus`, `/api/annuaire-elus` et `/api/recherche-elus` : `s-maxage=300`, `stale-while-revalidate=600`. Sitemaps (index, élus, statique, scrutins) : `s-maxage=86400`.
 - Purge immédiate du CDN : depuis le tableau de bord Vercel du projet, action manuelle de Mathieu. Le pipeline ne purge rien.
 
 ## Planification

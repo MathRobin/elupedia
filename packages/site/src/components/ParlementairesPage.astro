@@ -1,0 +1,116 @@
+---
+/**
+ * Gabarit commun des pages /deputes, /senateurs et /eurodeputes (#554) :
+ * titre, introduction, sommaire des sections, une section par groupe, chaque
+ * élu en lien `<a href>` rendu côté serveur (aucun script).
+ *
+ * Le groupe (département ou groupe politique) est écrit en texte dans le titre
+ * de section : jamais la couleur seule. Le groupe politique (ou le département,
+ * pour les eurodéputés) est répété en texte sous chaque nom.
+ *
+ * Props : `config` (PARLEMENTAIRES_PAGES, lib/parlementaires-page.ts),
+ * `data` (sortie de loadParlementairesPage).
+ * Appelants : pages `pages/deputes.astro`, `pages/senateurs.astro`,
+ * `pages/eurodeputes.astro`.
+ */
+import BaseLayout from '../layouts/BaseLayout.astro';
+import { parlementaireHref, type Parlementaire } from '../lib/parlementaires.js';
+import type { ParlementairesPageConfig, ParlementairesPageData } from '../lib/parlementaires-page.js';
+
+interface Props {
+  config: ParlementairesPageConfig;
+  data: ParlementairesPageData;
+}
+
+const { config, data } = Astro.props;
+const breadcrumbJsonLd = {
+  '@context': 'https://schema.org',
+  '@type': 'BreadcrumbList',
+  itemListElement: [
+    { '@type': 'ListItem', position: 1, name: 'Accueil', item: 'https://www.elupedia.fr/' },
+    { '@type': 'ListItem', position: 2, name: config.title, item: `https://www.elupedia.fr${config.path}` },
+  ],
+};
+
+/** Ligne secondaire en texte : l'autre regroupement, ou la circonscription. */
+function secondaire(p: Parlementaire): string | null {
+  if (config.groupBy === 'department') return p.politicalGroup ?? null;
+  return p.district ?? p.department ?? null;
+}
+---
+
+<BaseLayout
+  title={config.title}
+  description={config.description}
+  jsonLd={breadcrumbJsonLd}
+>
+  <div class="max-w-4xl">
+    <nav aria-label="Fil d'Ariane" class="text-sm text-slate-500 dark:text-slate-400">
+      <ol class="flex flex-wrap gap-1">
+        <li><a href="/" class="underline hover:text-slate-700 dark:hover:text-slate-200">Accueil</a> /</li>
+        <li aria-current="page">{config.title}</li>
+      </ol>
+    </nav>
+
+    <h1 class="mt-4 text-2xl font-bold tracking-tight dark:text-white">{config.title}</h1>
+    <p class="mt-2 text-sm text-slate-600 dark:text-slate-400">{config.intro}</p>
+    {!data.loadError && data.total > 0 && (
+      <p class="mt-2 text-sm text-slate-500 dark:text-slate-400">
+        {data.total.toLocaleString('fr-FR')} {config.noun} en mandat.
+      </p>
+    )}
+
+    {data.loadError && (
+      <p role="status" class="mt-8 rounded-xl bg-white p-6 text-slate-700 shadow-sm ring-1 ring-slate-900/5 dark:bg-slate-800 dark:text-slate-300 dark:ring-slate-700">
+        Les données ne sont pas disponibles pour le moment. Réessayez plus tard.
+      </p>
+    )}
+
+    {!data.loadError && data.groups.length === 0 && (
+      <p role="status" class="mt-8 rounded-xl bg-white p-6 text-slate-700 shadow-sm ring-1 ring-slate-900/5 dark:bg-slate-800 dark:text-slate-300 dark:ring-slate-700">
+        Aucun élu en mandat n'est enregistré dans la base.
+      </p>
+    )}
+
+    {!data.loadError && data.groups.length > 1 && (
+      <nav aria-label="Sections" class="mt-6">
+        <ul class="flex flex-wrap gap-x-4 gap-y-2 text-sm">
+          {data.groups.map((g, i) => (
+            <li>
+              <a href={`#groupe-${i + 1}`} class="underline text-slate-700 hover:text-indigo-600 dark:text-slate-300 dark:hover:text-indigo-400">{g.label}</a>
+            </li>
+          ))}
+        </ul>
+      </nav>
+    )}
+
+    {!data.loadError && data.groups.length > 0 && (
+      <div class="mt-8 space-y-8">
+        {data.groups.map((group, index) => {
+          const headingId = `groupe-${index + 1}`;
+          return (
+            <section aria-labelledby={headingId}>
+              <h2 id={headingId} class="text-lg font-semibold text-slate-900 dark:text-white">
+                {group.label}
+                <span class="ml-2 text-sm font-normal text-slate-500 dark:text-slate-400">({group.members.length})</span>
+              </h2>
+              <ul class="mt-3 grid gap-2 sm:grid-cols-2">
+                {group.members.map((p) => {
+                  const sub = secondaire(p);
+                  return (
+                    <li>
+                      <a href={parlementaireHref(p)} class="font-medium text-slate-900 underline hover:text-indigo-600 dark:text-white dark:hover:text-indigo-400">
+                        {p.firstName} {p.lastName}
+                      </a>
+                      {sub && <span class="block text-xs text-slate-500 dark:text-slate-400">{sub}</span>}
+                    </li>
+                  );
+                })}
+              </ul>
+            </section>
+          );
+        })}
+      </div>
+    )}
+  </div>
+</BaseLayout>
