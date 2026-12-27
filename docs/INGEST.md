@@ -304,6 +304,17 @@ yarn --cwd packages/ingest ingest:senat:resultats     # post-scrutin : résultat
 
 Chaîne : candidatures (tour 1) → résultats (tour 2 + élus) → ouverture des mandats au 1er octobre et clôture des sortants → `ingest:senat` complète ensuite matricule et date de naissance.
 
+Rattachement (#609) : la source ne donne ni date de naissance ni matricule, donc aucun élu n'est rattaché ou créé sur une clé nom + prénom ambiguë (plusieurs fiches en base, ou plusieurs élus homonymes dans la source). Ces élus sont signalés dans le journal (`Non rattaché`, compteur `élus non rattachés`) et se rattachent à la main. Un sortant homonyme d'un élu ambigu n'est pas clos (`sortants laissés ouverts`).
+
+### `ingest:senat:audit-homonymes` — audit des homonymes sénat (#609)
+
+```bash
+DATABASE_URL=<url de dev> yarn --cwd packages/ingest ingest:senat:audit-homonymes            # comptes seuls
+DATABASE_URL=<url de dev> yarn --cwd packages/ingest ingest:senat:audit-homonymes --list > <fichier hors dépôt>
+```
+
+Lecture seule, aucune écriture. `DATABASE_URL` passée explicitement (le `.env` racine pointe vers la prod, non chargé ici). Compte les clés nom + prénom partagées par plusieurs fiches, les mandats sénateur actifs et les mandats de député clos au 1er octobre 2026 qui touchent ces clés. `--list` écrit une ligne par fiche (id, clé, date de naissance, indicateurs) : des noms, à ne jamais versier au dépôt ni au ticket.
+
 ### `ingest:press:maires`, `ingest:press:conseillers-dep` — Presse, tous mandats
 
 ```bash
