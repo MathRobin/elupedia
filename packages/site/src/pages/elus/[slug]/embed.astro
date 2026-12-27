@@ -18,8 +18,10 @@
  * Garde #573 retirée en #562 : conseillers municipaux et adjoints publics, sans filtre.
  *
  * Tiers (#540) : Font Awesome est auto-hébergé (import de la frontmatter),
- * plus de cdnjs. La photo reste servie depuis sa source (photoUrl / s3PhotoUrl),
- * sujet distinct, non traité ici.
+ * plus de cdnjs. Le favicon est relatif (`/img/…`) : la page est servie depuis
+ * elupedia.fr, donc même URL qu'en absolu, y compris dans un iframe tiers.
+ * La photo reste servie depuis sa source (photoUrl / s3PhotoUrl), sujet
+ * distinct, non traité ici.
  */
 import { getDb } from '../../../lib/db.js';
 import { resolveRenamedOfficialSlug } from '../../../lib/official-slug-redirect.js';
@@ -210,7 +212,7 @@ const startFormatted = new Date(row.startDate).toLocaleDateString('fr-FR', {
   <div class="card">
     <a class="ribbon" href={profileUrl} target="_blank" rel="noopener noreferrer" aria-label="Voir la fiche sur Elupedia">
       <span class="ribbon-band">
-        <img src="https://www.elupedia.fr/img/favicon-48x48.png" alt="" width="20" height="20" />
+        <img src="/img/favicon-48x48.png" alt="" width="20" height="20" />
       </span>
     </a>
     {photo ? (

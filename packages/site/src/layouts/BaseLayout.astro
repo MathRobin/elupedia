@@ -11,8 +11,11 @@
  * (@fortawesome/fontawesome-free 6.7.2) sont auto-hébergés via les imports
  * de la frontmatter. Vercel Analytics est déclaré comme service tarteaucitron
  * « vercelanalytics » : il ne se charge qu'après accord, jamais avant ni après
- * refus. Le préconnect vers www2.assemblee-nationale.fr sert aux photos d'élus
- * (sujet distinct, non traité ici).
+ * refus. Le budget Bursae (fiche de maire) est un second service facultatif,
+ * « bursae » : son iframe n'est créée qu'après accord (voir elus/[slug]).
+ * Le bandeau déclare les deux services avec un libellé et une description
+ * en français. Le préconnect vers www2.assemblee-nationale.fr sert aux photos
+ * d'élus (sujet distinct, non traité ici).
  *
  * Props : `title` (suffixé « — Elupedia » sauf sur l'accueil), `description`,
  * `image` (OG, sinon `/api/og/default.png`), `jsonLd` (bloc additionnel
@@ -233,13 +236,17 @@ const websiteJsonLd = {
       </div>
     </footer>
     {/* Bandeau de consentement cookies (CNIL) : fichiers servis depuis public/tarteaucitron.
-        Seul service facultatif : Vercel Analytics (#540). Les textes sont lus par
-        tarteaucitron.min.js au chargement, d'où leur place avant le script. */}
+        Deux services facultatifs (#540) : Vercel Analytics et le budget Bursae.
+        Les textes sont lus par tarteaucitron.min.js au chargement, d'où leur place avant le script. */}
     <script is:inline>
       window.tarteaucitronCustomText = {
-        alertBigPrivacy: "Élupedia mesure la fréquentation de son site avec Vercel Analytics. Cette mesure ne démarre qu'avec votre accord.",
-        disclaimer: "En autorisant ce service, vous acceptez la mesure d'audience du site par Vercel Analytics. Vous pouvez changer d'avis à tout moment depuis l'icône Cookies en bas à gauche de l'écran.",
-        all: "Préférences de mesure d'audience",
+        alertBigPrivacy: "Élupedia mesure la fréquentation de son site avec Vercel Analytics, et affiche le budget de certaines communes fourni par Bursae (site tiers). Ces services ne démarrent qu'avec votre accord.",
+        disclaimer: "En autorisant ces services, vous acceptez la mesure d'audience du site par Vercel Analytics et l'affichage du budget des communes par Bursae. Vous pouvez changer d'avis à tout moment depuis l'icône Cookies en bas à gauche de l'écran.",
+        all: "Préférences des services facultatifs",
+        // Descriptions lues par le panneau (« desc-<clé du service> ») : fusionnées
+        // par tarteaucitron dans sa langue après chargement, donc posées ici.
+        "desc-vercelanalytics": "Mesure de fréquentation du site, assurée par Vercel Inc. Chargée seulement avec votre accord.",
+        "desc-bursae": "Budget de la commune, fourni par Bursae (site tiers). Au chargement, Bursae reçoit votre adresse IP. Chargé seulement avec votre accord.",
       };
     </script>
     <script is:inline defer src="/tarteaucitron/tarteaucitron.min.js"></script>
@@ -261,8 +268,24 @@ const websiteJsonLd = {
             if (window.elupediaLoadVercelAnalytics) window.elupediaLoadVercelAnalytics();
           },
         };
+        // Budget Bursae (#540) : rien n'est chargé tant que le visiteur n'a pas
+        // accepté. Le bouton de la fiche (ou ce service, accepté dans le
+        // panneau) appelle window.elupediaLoadBursae, défini par la fiche élu.
+        tarteaucitron.services.bursae = {
+          key: 'bursae',
+          type: 'other',
+          name: 'Budget communal (Bursae)',
+          uri: 'https://www.bursae.fr',
+          needConsent: true,
+          cookies: [],
+          js: function() {
+            "use strict";
+            if (window.elupediaLoadBursae) window.elupediaLoadBursae();
+          },
+        };
         tarteaucitron.job = tarteaucitron.job || [];
         tarteaucitron.job.push('vercelanalytics');
+        tarteaucitron.job.push('bursae');
         tarteaucitron.init({
           privacyUrl: '/donnees-personnelles',
           bodyPosition: 'bottom',

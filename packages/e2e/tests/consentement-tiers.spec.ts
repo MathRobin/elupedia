@@ -1,53 +1,68 @@
 /**
- * Tiers et consentement (#540) : aucune requête vers une origine tierce sans
- * choix, mesure d'audience (Vercel Analytics) soumise au bandeau tarteaucitron,
- * et polices / icônes auto-hébergées réellement rendues.
+ * Tiers et consentement (#540) : aucune requête vers un tiers sans accord,
+ * mesure d'audience (Vercel Analytics) et budget Bursae soumis au bandeau
+ * tarteaucitron, polices et icônes auto-hébergées réellement rendues.
  *
- * Liste blanche des origines hors site, nommées ci-dessous. Toute autre origine
- * fait échouer le test, image comprise. Elle couvre seulement les contenus
- * décrits dans `donnees-personnelles.astro` :
- * - photos d'élus servies par le bucket S3 du projet (copie de `s3_photo_url`) ;
- * - photos d'élus restées chez leur source : Assemblée nationale, Sénat ;
- * - illustrations des adresses : Wikimedia Commons (`upload.wikimedia.org`).
- * Bursae (budget des communes) n'est PAS dans la liste : son iframe est
- * testée à part (describe « Bursae »), avec sa décision en attente.
+ * Exception écrite (voir `donnees-personnelles.astro`) : les photos d'élus et
+ * illustrations sont chargées sans accord, depuis les origines listées dans
+ * ALLOWED_IMAGE_ORIGINS. Seules les requêtes de type `image` sont admises vers
+ * ces origines ; toute autre requête tierce fait échouer le test.
+ * - Stockage de photos du projet : hôte `elupedia-media-…s3…amazonaws.com`. Le
+ *   site ne porte pas de constante d'origine (l'URL vient de la base) : le test
+ *   compare donc sur ce motif de nom d'hôte, et non sur un identifiant de compte.
+ * - Assemblée nationale, Sénat, Parlement européen (`mepphoto`, voir
+ *   packages/ingest/src/upsert/meps.ts), Wikimedia Commons.
+ * Non couvert : les sites des communes (origines non énumérables). Les pages
+ * testées ci-dessous n'en affichent pas ; une page qui en afficherait fera
+ * échouer le test, à traiter alors explicitement.
+ *
+ * Bursae (budget communal, site tiers) n'est admis nulle part sans accord.
+ * Le test Bursae ne tourne que si E2E_BURSAE_MAIRE_SLUG est posée (slug d'une
+ * fiche de maire avec budget, ex. `thomas-cazenave-1`) et si Bursae répond :
+ *   E2E_BURSAE_MAIRE_SLUG=thomas-cazenave-1 yarn --cwd packages/e2e test:e2e consentement-tiers
+ * Sans Bursae joignable, le test est sauté et le parcours après accord n'est
+ * pas constaté.
  *
  * Commande de la CI : `npx playwright test visual consentement-tiers --grep @cle`
- * (voir `.github/workflows/ci.yml`). Les tests tagués `@cle` n'ont besoin que
- * de la page d'accueil, des pages du site et de la base de la CI.
- *
- * Test Bursae (décision en attente sur #540, retrait / consentement / exception
- * à trancher par Mathieu) : lancé seulement si la variable d'environnement
- * `E2E_BURSAE_MAIRE_SLUG` est posée, avec le slug d'une fiche de maire dont la
- * commune a un budget Bursae affiché (ex. `thomas-cazenave-1`, Bordeaux) :
- *   E2E_BURSAE_MAIRE_SLUG=thomas-cazenave-1 yarn --cwd packages/e2e test:e2e consentement-tiers
+ * (voir `.github/workflows/ci.yml`). Les tests @cle n'ont besoin d'aucune fiche
+ * précise ; le test Bursae n'est pas tagué.
  */
 import { test, expect, type Page, type Request } from '@playwright/test';
 
 const ELU_PATH = '/elus/francoise-rossignol';
 const BURSAE_MAIRE_SLUG = process.env.E2E_BURSAE_MAIRE_SLUG;
+// Origine exacte de la page Bursae (forme canonique, voir lib/bursae.ts).
+const BURSAE_PAGE_ORIGIN = 'https://bursae.fr';
 
 // Mesure d'audience : `/_vercel/insights/script.js` en production (même
 // origine), `va.vercel-scripts.com` en développement (astro dev).
 const ANALYTICS_URL = /\/_vercel\/insights\/script\.js|va\.vercel-scripts\.com/;
 const PAGES_WITHOUT_CHOICE = ['/', ELU_PATH, '/elus', `${ELU_PATH}/embed`];
 
-// Origines tierces admises, nommées. Ajouter ici exige une raison écrite dans
-// `donnees-personnelles.astro` (la liste des tiers du site).
-const ALLOWED_THIRD_PARTY_ORIGINS = new Set([
-  // Bucket S3 du projet : copie des photos d'élus (`officials.s3_photo_url`).
-  'https://elupedia-media-244924578897-eu-west-3-an.s3.eu-west-3.amazonaws.com',
-  // Photos d'élus restées chez leur source (`officials.photo_url`).
+// Origines d'images admises (exception écrite, voir en-tête).
+const ALLOWED_IMAGE_ORIGINS = new Set([
+  // Assemblée nationale (photos d'élus, `officials.photo_url`).
   'https://www.assemblee-nationale.fr',
   'https://www2.assemblee-nationale.fr',
+  // Sénat (photos d'élus, `officials.photo_url`).
   'https://www.senat.fr',
-  // Illustrations des adresses (Wikimedia Commons).
+  // Parlement européen (photos d'eurodéputés, `mepphoto`).
+  'https://www.europarl.europa.eu',
+  // Wikimedia Commons (illustrations des fiches).
   'https://upload.wikimedia.org',
-  // Domaine propre du projet : favicon en URL absolue de l'intégration
-  // (`embed.astro`, affichée dans un iframe chez des tiers). Ce n'est pas un
-  // tiers, mais ce n'est pas l'origine du site servi pendant le test.
-  'https://www.elupedia.fr',
 ]);
+
+// Stockage de photos du projet : copie de `officials.s3_photo_url`. Motif sur
+// le nom d'hôte (préfixe du bucket + suffixe `.s3.<région>.amazonaws.com`).
+const PROJECT_PHOTO_HOST =
+  /^elupedia-media-.+\.s3\.[a-z0-9-]+\.amazonaws\.com$/;
+
+function isAllowedImageRequest(request: Request): boolean {
+  if (request.resourceType() !== 'image') return false;
+  const url = new URL(request.url());
+  if (ALLOWED_IMAGE_ORIGINS.has(url.origin)) return true;
+  return PROJECT_PHOTO_HOST.test(url.hostname);
+}
 
 function recordRequests(
   page: Page,
@@ -59,11 +74,11 @@ function recordRequests(
     origins: new Set<string>(),
   };
   page.on('request', (request: Request) => {
-    const origin = new URL(request.url()).origin;
+    const url = new URL(request.url());
     if (ANALYTICS_URL.test(request.url())) seen.analytics.push(request.url());
-    if (origin !== siteOrigin) {
-      seen.origins.add(origin);
-      if (!ALLOWED_THIRD_PARTY_ORIGINS.has(origin)) {
+    if (url.origin !== siteOrigin) {
+      seen.origins.add(url.origin);
+      if (!isAllowedImageRequest(request)) {
         seen.foreign.push(`${request.resourceType()} ${request.url()}`);
       }
     }
@@ -73,6 +88,21 @@ function recordRequests(
 
 function siteOriginOf(baseURL: string | undefined): string {
   return new URL(baseURL ?? 'http://localhost:4321').origin;
+}
+
+// Attend que tarteaucitron ait écrit le choix (cookie `tarteaucitron`, format
+// `!<service>=<true|false>`), avant toute navigation.
+async function waitForChoice(
+  page: Page,
+  service: string,
+  value: 'true' | 'false',
+): Promise<void> {
+  await expect
+    .poll(async () => {
+      const cookies = await page.context().cookies();
+      return cookies.find((c) => c.name === 'tarteaucitron')?.value ?? '';
+    })
+    .toContain(`!${service}=${value}`);
 }
 
 test.describe('Sans aucun choix (#540)', () => {
@@ -109,20 +139,6 @@ test.describe('Sans aucun choix (#540)', () => {
 });
 
 test.describe('Parcours de consentement (#540)', () => {
-  // Attend que tarteaucitron ait écrit le choix (cookie `tarteaucitron`), avant
-  // toute navigation : sinon le test pourrait passer ou échouer pour de mauvaises raisons.
-  async function waitForChoice(
-    page: Page,
-    service: 'true' | 'false',
-  ): Promise<void> {
-    await expect
-      .poll(async () => {
-        const cookies = await page.context().cookies();
-        return cookies.find((c) => c.name === 'tarteaucitron')?.value ?? '';
-      })
-      .toContain(`!vercelanalytics=${service}`);
-  }
-
   test(
     "refuser : aucune mesure d'audience, y compris sur les pages suivantes (@cle)",
     { tag: '@cle' },
@@ -133,7 +149,7 @@ test.describe('Parcours de consentement (#540)', () => {
         .getByRole('button', { name: /Tout refuser/ })
         .first()
         .click();
-      await waitForChoice(page, 'false');
+      await waitForChoice(page, 'vercelanalytics', 'false');
 
       const seen = recordRequests(page, siteOriginOf(baseURL));
       await page.goto('/elus');
@@ -155,7 +171,7 @@ test.describe('Parcours de consentement (#540)', () => {
         .getByRole('button', { name: /Tout accepter/ })
         .first()
         .click();
-      await waitForChoice(page, 'true');
+      await waitForChoice(page, 'vercelanalytics', 'true');
 
       const seen = recordRequests(page, siteOriginOf(baseURL));
       await page.goto('/elus');
@@ -186,7 +202,7 @@ test.describe('Parcours de consentement (#540)', () => {
         .getByRole('button', { name: /Tout accepter/ })
         .first()
         .click();
-      await waitForChoice(page, 'true');
+      await waitForChoice(page, 'vercelanalytics', 'true');
 
       // Contrôle positif : avec l'accord, la mesure se charge.
       const before = recordRequests(page, siteOriginOf(baseURL));
@@ -203,13 +219,99 @@ test.describe('Parcours de consentement (#540)', () => {
         .getByRole('button', { name: /Tout refuser/ })
         .first()
         .click();
-      await waitForChoice(page, 'false');
+      await waitForChoice(page, 'vercelanalytics', 'false');
 
       const after = recordRequests(page, siteOriginOf(baseURL));
       await page.goto(ELU_PATH);
       await page.waitForLoadState('networkidle');
 
       expect(after.analytics).toEqual([]);
+    },
+  );
+
+  test(
+    'le panneau liste les deux services en français, et les deux boutons globaux pèsent pareil (@cle)',
+    { tag: '@cle' },
+    async ({ page }) => {
+      await page.goto('/');
+      await page.waitForLoadState('networkidle');
+
+      // Boutons globaux du bandeau (page sans choix) : même poids visuel.
+      const weights = await Promise.all(
+        [/Tout refuser/, /Tout accepter/].map((name) =>
+          page
+            .getByRole('button', { name })
+            .first()
+            .evaluate((el) => {
+              const style = getComputedStyle(el);
+              return {
+                weight: style.fontWeight,
+                size: style.fontSize,
+                background: style.backgroundColor,
+              };
+            }),
+        ),
+      );
+      expect(weights[0]).toEqual(weights[1]);
+
+      await page
+        .getByRole('button', { name: /^Cookies/ })
+        .first()
+        .click();
+
+      // Libellés de service : titres de ligne du panneau (la description est
+      // repliée par défaut, présente dans le DOM).
+      const services = page.locator('#tarteaucitronServices .tarteaucitronH3');
+      await expect(
+        services.filter({ hasText: 'Vercel Analytics' }),
+      ).toHaveCount(1);
+      await expect(
+        services.filter({ hasText: 'Budget communal (Bursae)' }),
+      ).toHaveCount(1);
+      await expect(page.locator('#tarteaucitronServices')).toContainText(
+        'Chargée seulement avec votre accord',
+      );
+      await expect(page.locator('#tarteaucitronServices')).toContainText(
+        'Budget de la commune, fourni par Bursae',
+      );
+    },
+  );
+});
+
+test.describe('Service Bursae dans le bandeau (#540)', () => {
+  // Le bouton « Afficher le budget » de la fiche accorde ce service par
+  // `respond(<élément #bursaeAllowed du panneau>, true)`. Ce test vérifie ce
+  // mécanisme sans fiche ni Bursae : l'élément existe, l'accord est enregistré
+  // et le refus aussi.
+  test(
+    "le service bursae existe dans le panneau et s'accorde ou se refuse (@cle)",
+    { tag: '@cle' },
+    async ({ page, context }) => {
+      await page.goto('/');
+      await page.waitForLoadState('networkidle');
+      await page
+        .getByRole('button', { name: /^Cookies/ })
+        .first()
+        .click();
+
+      await expect(page.locator('#bursaeAllowed')).toHaveCount(1);
+      await page.evaluate(() => {
+        const el = document.getElementById('bursaeAllowed');
+        if (el && window.tarteaucitron)
+          window.tarteaucitron.userInterface.respond(el, true);
+      });
+      await waitForChoice(page, 'bursae', 'true');
+      const cookie = (await context.cookies()).find(
+        (c) => c.name === 'tarteaucitron',
+      );
+      expect(cookie?.value).toContain('!bursae=true');
+
+      await page.evaluate(() => {
+        const el = document.getElementById('bursaeAllowed');
+        if (el && window.tarteaucitron)
+          window.tarteaucitron.userInterface.respond(el, false);
+      });
+      await waitForChoice(page, 'bursae', 'false');
     },
   );
 });
@@ -267,11 +369,11 @@ test.describe('Polices et icônes auto-hébergées (#540)', () => {
   );
 });
 
-// Bursae répond-il ? Sans réponse, la fiche n'affiche pas d'iframe : l'état
-// ne peut pas être constaté, le test est alors sauté (et non réussi à vide).
+// Bursae répond-il ? Sans réponse, la fiche n'affiche ni emplacement ni budget :
+// le test est alors sauté, pas réussi à vide.
 async function bursaeReachable(): Promise<boolean> {
   try {
-    const res = await fetch('https://www.bursae.fr/', {
+    const res = await fetch(`${BURSAE_PAGE_ORIGIN}/`, {
       method: 'HEAD',
       signal: AbortSignal.timeout(10_000),
     });
@@ -281,10 +383,7 @@ async function bursaeReachable(): Promise<boolean> {
   }
 }
 
-test.describe('Bursae : état actuel, décision en attente (#540)', () => {
-  // Décision (retrait, consentement ou exception) à trancher par Mathieu : ce
-  // test constate l'état actuel. Quand la décision sera prise, mettre à jour ce
-  // test avec elle (il ne doit pas rester une tolérance générale).
+test.describe('Budget Bursae derrière le consentement (#540)', () => {
   test.skip(
     !BURSAE_MAIRE_SLUG,
     'définir E2E_BURSAE_MAIRE_SLUG (fiche de maire avec budget Bursae)',
@@ -292,11 +391,11 @@ test.describe('Bursae : état actuel, décision en attente (#540)', () => {
   test.beforeAll(async () => {
     test.skip(
       !(await bursaeReachable()),
-      'Bursae injoignable ou en panne : iframe non constatable',
+      'Bursae injoignable ou en panne : parcours après accord non constatable',
     );
   });
 
-  test("l'iframe Bursae est la seule origine hors images et hors liste", async ({
+  test('sans choix : aucune requête vers Bursae, emplacement avec bouton et lien', async ({
     page,
     baseURL,
   }) => {
@@ -304,14 +403,64 @@ test.describe('Bursae : état actuel, décision en attente (#540)', () => {
     await page.goto(`/elus/${BURSAE_MAIRE_SLUG}`);
     await page.waitForLoadState('networkidle');
 
+    expect(seen.foreign, 'requête vers une origine non admise').toEqual([]);
+    expect(
+      [...seen.origins].filter((o) => o.includes('bursae')),
+      'requête vers Bursae sans accord',
+    ).toEqual([]);
+    await expect(page.locator('iframe[src*="bursae"]')).toHaveCount(0);
+
+    await expect(
+      page.getByRole('button', { name: 'Afficher le budget' }),
+    ).toBeVisible();
+    const link = page.getByRole('link', {
+      name: /Voir la fiche de la commune sur/,
+    });
+    await expect(link).toHaveAttribute(
+      'href',
+      new RegExp(`^${BURSAE_PAGE_ORIGIN}`),
+    );
+    await expect(link).toHaveAttribute('target', '_blank');
+    await expect(link).toHaveAttribute('rel', /noopener/);
+  });
+
+  test("après accord (bouton) : l'iframe est présente, d'origine Bursae exacte", async ({
+    page,
+    baseURL,
+  }) => {
+    await page.goto(`/elus/${BURSAE_MAIRE_SLUG}`);
+    await page.waitForLoadState('networkidle');
+    await page.getByRole('button', { name: 'Afficher le budget' }).click();
+    await waitForChoice(page, 'bursae', 'true');
+
     const iframe = page.locator('iframe[src*="bursae"]');
     await expect(iframe).toHaveCount(1);
-    const src = await iframe.getAttribute('src');
-    expect(new URL(src ?? '').origin).toMatch(/^https:\/\/(www\.)?bursae\.fr$/);
+    const src = (await iframe.getAttribute('src')) ?? '';
+    expect(new URL(src).origin).toBe(BURSAE_PAGE_ORIGIN);
+    expect(await iframe.getAttribute('title')).toBeTruthy();
+    expect(siteOriginOf(baseURL)).not.toBe(BURSAE_PAGE_ORIGIN);
+  });
 
-    // Seule exception hors liste : l'origine Bursae de l'iframe.
-    const bursaeOrigins = [...seen.origins].filter((o) => o.includes('bursae'));
-    expect(bursaeOrigins.length).toBe(1);
-    expect(seen.foreign.filter((u) => !u.includes('bursae'))).toEqual([]);
+  test("après refus global : pas d'iframe, pas de requête vers Bursae", async ({
+    page,
+    baseURL,
+  }) => {
+    await page.goto('/');
+    await page.waitForLoadState('networkidle');
+    await page
+      .getByRole('button', { name: /Tout refuser/ })
+      .first()
+      .click();
+    await waitForChoice(page, 'bursae', 'false');
+
+    const seen = recordRequests(page, siteOriginOf(baseURL));
+    await page.goto(`/elus/${BURSAE_MAIRE_SLUG}`);
+    await page.waitForLoadState('networkidle');
+
+    await expect(page.locator('iframe[src*="bursae"]')).toHaveCount(0);
+    expect([...seen.origins].filter((o) => o.includes('bursae'))).toEqual([]);
+    await expect(
+      page.getByRole('button', { name: 'Afficher le budget' }),
+    ).toBeVisible();
   });
 });

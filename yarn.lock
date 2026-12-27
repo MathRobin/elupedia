@@ -1312,6 +1312,7 @@ __metadata:
     "@vercel/analytics": "npm:^2.0.1"
     astro: "npm:^7.4.14"
     date-fns: "npm:^4.4.0"
+    js-yaml: "npm:^5.6.0"
     qrcode-generator: "npm:^2.0.4"
     react: "npm:^19.3.1"
     react-dom: "npm:^19.3.1"

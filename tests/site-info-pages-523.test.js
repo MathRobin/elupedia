@@ -110,10 +110,36 @@ describe('Données personnelles (#523)', () => {
     expect(content).toContain('Neon, LLC');
   });
 
-  it("cite la mesure d'audience soumise à accord et les tiers restants", () => {
-    expect(content).toContain('Vercel Analytics');
-    expect(content).toContain('Wikimedia Commons');
-    expect(content).toContain('bursae.fr');
+  it("nomme chaque tiers chargé et la règle qui s'applique à lui (#540)", () => {
+    // Texte aplati : les retours à la ligne du source Astro ne comptent pas.
+    const flat = content.replace(/\s+/g, ' ');
+    // Photos et illustrations : sources nommées, chargées sans accord (exception assumée).
+    for (const host of [
+      'assemblee-nationale.fr',
+      'senat.fr',
+      'europarl.europa.eu',
+      'upload.wikimedia.org',
+      'Wikimedia Commons',
+      'Amazon Web Services',
+    ]) {
+      expect(flat, `tiers manquant : ${host}`).toContain(host);
+    }
+    expect(flat).toContain("sans demande d'accord");
+    expect(flat).toContain('choix assumé');
+    // Bursae : après accord, et seulement après accord.
+    expect(flat).toContain('bursae.fr, site tiers');
+    expect(flat).toContain("ne se charge qu'après votre accord");
+    expect(flat).toContain('Afficher le budget');
+    // Vercel Analytics : après accord.
+    expect(flat).toContain(
+      "La mesure d'audience (Vercel Analytics) n'est chargée qu'avec l'accord du visiteur",
+    );
+  });
+
+  it("n'affirme pas que le budget Bursae se charge sans accord (#540)", () => {
+    const flat = content.replace(/\s+/g, ' ');
+    expect(flat).not.toMatch(/Elle se charge à l'ouverture/);
+    expect(flat).not.toMatch(/sans demande d'accord préalable/);
   });
 
   it("n'affirme plus que les polices et icônes viennent de Google ou de cdnjs (#540)", () => {

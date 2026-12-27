@@ -7,6 +7,11 @@
  * c'est la seule clé non ambiguë, plusieurs communes françaises partageant le
  * même nom. Aucune donnée n'est copiée : la réponse contient une iframe servie
  * et rendue par Bursae.
+ *
+ * Confidentialité (#540) : l'appel `fetchBursaeEmbed` part du serveur du site ;
+ * il n'envoie ni l'adresse IP ni aucun en-tête du visiteur (seul `Accept`). Côté
+ * navigateur, l'iframe n'est créée qu'après accord du service « bursae »
+ * (tarteaucitron, voir layouts/BaseLayout.astro et elus/[slug]/index.astro).
  */
 
 // Surchargeable pour tester le comportement en cas d'indisponibilité, ou pour
