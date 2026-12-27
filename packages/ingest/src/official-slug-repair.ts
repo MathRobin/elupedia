@@ -12,7 +12,8 @@
  * diffère de `officialSlug(prénom, nom)`, que la cible est libre, et qu'elle
  * ne figure pas dans CASES_A_TRANCHER. Les autres écarts sont listés « à
  * trancher » et ne sont jamais écrits. Les suffixes orphelins (`-N` sans
- * porteur du slug de base) sont hors périmètre.
+ * porteur du slug de base) relèvent de official-slug-suffix.ts (#553, mode
+ * `--suffixes`) et ne sont pas traités ici.
  *
  * Écriture : pour chaque fiche, un `batch` Neon (transaction HTTP) insère
  * l'ancien slug dans `official_slug_redirects` puis met à jour `officials.slug`.
