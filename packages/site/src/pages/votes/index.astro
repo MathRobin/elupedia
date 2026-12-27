@@ -12,6 +12,7 @@ import BallotsList from '../../components/BallotsList';
 import { getDb } from '../../lib/db.js';
 import { ballots, votes } from '@elupedia/shared';
 import { eq, sql } from 'drizzle-orm';
+import { serializeJsonLd } from '../../lib/json-ld.js';
 
 const db = getDb();
 
@@ -75,7 +76,7 @@ const itemListJsonLd = {
   jsonLd={breadcrumbJsonLd}
 >
   <Fragment slot="head">
-    <script type="application/ld+json" set:html={JSON.stringify(itemListJsonLd)} />
+    <script type="application/ld+json" set:html={serializeJsonLd(itemListJsonLd)} />
   </Fragment>
   <div class="text-center mb-8">
     <h1 class="text-3xl sm:text-4xl font-extrabold tracking-tight text-slate-900 dark:text-white">

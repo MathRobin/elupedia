@@ -18,6 +18,12 @@
  * MaDada, budget Bursae, élections municipales), puis construit les libellés,
  * le JSON-LD Person et la chronologie.
  *
+ * JSON-LD (#555) : le `Person` et le `BreadcrumbList` sont construits par
+ * lib/person-jsonld.ts (fonctions pures, testées), puis sérialisés par
+ * lib/json-ld.ts (`serializeJsonLd`, jamais de `JSON.stringify` nu).
+ * `sameAs` = fiche officielle AN/Sénat/PE puis liens publiés ; `official_page`
+ * exclu. `affiliation` = groupe et partis, `memberOf` = commissions actives.
+ *
  * Garde #573 retirée en #562 : conseillers municipaux et adjoints publics, sans filtre.
  *
  * Pièges :
@@ -144,6 +150,8 @@ import {
 } from '../../../lib/mandate-corrections.js';
 import { adjointTitle, mandateDetailText } from '../../../lib/mandate-display.js';
 import { birthYearLabel, deathYearForJsonLd } from '../../../lib/birth-year.js';
+import { buildPersonJsonLd, buildBreadcrumbJsonLd, sameAsLinks } from '../../../lib/person-jsonld.js';
+import { serializeJsonLd } from '../../../lib/json-ld.js';
 
 export const prerender = false;
 
@@ -934,10 +942,6 @@ const missionSubject = deputy.mandateType === 'charge_de_mission'
   ? missionSubjects.get(deputy.mandateId) ?? null
   : null;
 
-const sameAs = deputyLinks
-  .map((l) => l.url)
-  .filter((u) => u.startsWith('http'));
-
 // Employeur au sens schema.org : l'assemblée, ou la commune pour un maire.
 const worksForName = deputy.mandateType === 'depute'
   ? 'Assemblée nationale'
@@ -1004,103 +1008,6 @@ if (deputy.mandateType === 'adjoint_maire') {
   mandateLabel = adjointTitle(deputy.rank, deputy.district, gender === 'Female');
 }
 
-// --- JSON-LD Person (schema.org) ------------------------------------------
-const memberOfEntries: Record<string, unknown>[] = [];
-if (deputy.politicalGroup) {
-  memberOfEntries.push({
-    '@type': 'Organization',
-    name: deputy.politicalGroup,
-  });
-}
-// Groupes d'études et d'amitié exclus du memberOf : trop nombreux et peu signifiants.
-const jsonLdCommitteeTypes = new Set(['standing_committee', 'special_committee', 'information_mission', 'inquiry_committee', 'delegation']);
-for (const c of deputyCommittees.filter((c) => !c.endDate && jsonLdCommitteeTypes.has(c.type))) {
-  memberOfEntries.push({
-    '@type': 'Organization',
-    name: c.name,
-  });
-}
-
-const hasOccupation: Record<string, unknown>[] = deputyMandates.map((m) => ({
-  '@type': 'Role',
-  roleName: mandateTypeLabels[m.type] ?? m.type,
-  startDate: m.startDate,
-  ...(m.endDate && { endDate: m.endDate }),
-  ...(m.district && {
-    description: m.department ? `${m.district} (${m.department})` : m.district,
-  }),
-}));
-
-const addressEntries: Record<string, unknown>[] = deputyAddresses
-  .filter((a) => a.city)
-  .map((a) => ({
-    '@type': 'PostalAddress',
-    ...(a.street && { streetAddress: a.street }),
-    addressLocality: a.city,
-    ...(a.postalCode && { postalCode: a.postalCode }),
-    addressCountry: 'FR',
-  }));
-
-const affiliationNames = [...new Set(deputyAffiliations.map((a) => a.partyOrGroup))];
-const affiliationEntries: Record<string, unknown>[] = affiliationNames
-  .map((name) => ({
-    '@type': 'Organization',
-    name,
-  }));
-
-// Pas de date de naissance (#563) : la date complète est interdite, l'année
-// seule n'est pas émise (format schema.org « Date » non vérifié pour une année).
-const deathYearJsonLd = deathYearForJsonLd(deputy.deathYear);
-const personJsonLd: Record<string, unknown> = {
-  '@context': 'https://schema.org',
-  '@type': 'Person',
-  '@id': personUrl,
-  name: fullName,
-  givenName: deputy.firstName,
-  familyName: deputy.lastName,
-  ...(honorificPrefix && { honorificPrefix }),
-  ...(gender && { gender }),
-  ...(mandateLabel && { jobTitle: mandateLabel }),
-  description: metaDescription,
-  url: personUrl,
-  mainEntityOfPage: { '@type': 'WebPage', '@id': personUrl },
-  nationality: { '@type': 'Country', name: 'France' },
-  knowsLanguage: 'fr',
-  ...(photo && { image: { '@type': 'ImageObject', url: photo, contentUrl: photo } }),
-  // Année de décès seule (#563, décision du 20/12/2026).
-  ...(deathYearJsonLd && { deathDate: deathYearJsonLd }),
-  ...(sameAs.length > 0 && { sameAs }),
-  ...(worksForName && {
-    worksFor: {
-      '@type': 'GovernmentOrganization',
-      name: isMaire ? `Mairie de ${worksForName}` : worksForName,
-      ...(isMaire && { alternateName: worksForName }),
-    },
-  }),
-  ...(memberOfEntries.length > 0 && {
-    memberOf: memberOfEntries.length === 1 ? memberOfEntries[0] : memberOfEntries,
-  }),
-  ...(affiliationEntries.length > 0 && {
-    affiliation: affiliationEntries.length === 1 ? affiliationEntries[0] : affiliationEntries,
-  }),
-  ...(hasOccupation.length > 0 && {
-    hasOccupation: hasOccupation.length === 1 ? hasOccupation[0] : hasOccupation,
-  }),
-  ...(addressEntries.length > 0 && {
-    address: addressEntries.length === 1 ? addressEntries[0] : addressEntries,
-  }),
-};
-
-const breadcrumbJsonLd = {
-  '@context': 'https://schema.org',
-  '@type': 'BreadcrumbList',
-  itemListElement: [
-    { '@type': 'ListItem', position: 1, name: 'Accueil', item: 'https://www.elupedia.fr/' },
-    { '@type': 'ListItem', position: 2, name: 'Élus', item: 'https://www.elupedia.fr/elus' },
-    { '@type': 'ListItem', position: 3, name: fullName, item: `https://www.elupedia.fr/elus/${deputy.slug ?? deputy.id}` },
-  ],
-};
-
 const positionLabels: Record<string, string> = {
   for: 'Pour',
   against: 'Contre',
@@ -1134,6 +1041,52 @@ const nominativeUrl = deputy.mandateType === 'depute' && deputy.anId
     : deputy.mandateType === 'eurodepute' && deputy.europarlId
       ? `https://www.europarl.europa.eu/meps/fr/${deputy.europarlId}`
       : null;
+
+// --- JSON-LD Person et BreadcrumbList (schema.org, #555) -------------------
+// Générateurs purs dans lib/person-jsonld.ts ; sérialisation par serializeJsonLd
+// dans BaseLayout (prop jsonLd) et dans le fil d'Ariane ci-dessous.
+// Pas de date de naissance (#563) : seule l'année de décès, bornée.
+const deathYearJsonLd = deathYearForJsonLd(deputy.deathYear);
+// Groupes d'études et d'amitié exclus de memberOf : trop nombreux et peu signifiants.
+const jsonLdCommitteeTypes = new Set(['standing_committee', 'special_committee', 'information_mission', 'inquiry_committee', 'delegation']);
+const jsonLdCommitteeNames = deputyCommittees
+  .filter((c) => !c.endDate && jsonLdCommitteeTypes.has(c.type))
+  .map((c) => c.name);
+const personJsonLd = buildPersonJsonLd({
+  url: personUrl,
+  name: fullName,
+  firstName: deputy.firstName,
+  lastName: deputy.lastName,
+  honorificPrefix,
+  gender,
+  // Élu sans mandat public : mandateLabel est vide, donc aucun jobTitle.
+  jobTitle: mandateLabel,
+  description: metaDescription,
+  image: photo,
+  deathYear: deathYearJsonLd,
+  // Fiche officielle AN, Sénat ou PE, puis liens publiés (Wikipédia, réseaux,
+  // site personnel). official_page exclu : site de la commune ou de la structure.
+  sameAs: sameAsLinks(nominativeUrl, deputyLinks),
+  worksFor: worksForName
+    ? { name: isMaire ? `Mairie de ${worksForName}` : worksForName, alternateName: isMaire ? worksForName : null }
+    : null,
+  // Groupe politique puis partis ou groupes d'affiliation, comme sur la fiche.
+  affiliations: [deputy.politicalGroup, ...deputyAffiliations.map((a) => a.partyOrGroup)],
+  memberOf: jsonLdCommitteeNames,
+  hasOccupation: deputyMandates.map((m) => ({
+    roleName: mandateTypeLabels[m.type] ?? m.type,
+    startDate: m.startDate,
+    endDate: m.endDate,
+    description: m.district ? (m.department ? `${m.district} (${m.department})` : m.district) : null,
+  })),
+  addresses: deputyAddresses.map((a) => ({ street: a.street, city: a.city, postalCode: a.postalCode })),
+});
+
+const breadcrumbJsonLd = buildBreadcrumbJsonLd([
+  { name: 'Accueil', url: 'https://www.elupedia.fr/' },
+  { name: 'Élus', url: 'https://www.elupedia.fr/elus' },
+  { name: fullName, url: personUrl },
+]);
 
 const contactSource = deputy.mandateType === 'maire'
   ? { name: 'DILA', url: 'https://api-lannuaire.service-public.fr' }
@@ -1321,7 +1274,7 @@ for (const sp of deputySponsorships) {
     {!noPublicMandate && (
       <link rel="alternate" type="application/json+oembed" href={`https://www.elupedia.fr/api/oembed?url=${encodeURIComponent(personUrl)}&format=json`} title={fullName} />
     )}
-    <script type="application/ld+json" set:html={JSON.stringify(breadcrumbJsonLd)} />
+    {breadcrumbJsonLd && <script type="application/ld+json" set:html={serializeJsonLd(breadcrumbJsonLd)} />}
   </Fragment>
   <div class="max-w-3xl">
     <a href="/elus" class="inline-flex items-center gap-1 text-sm font-medium text-slate-500 hover:text-indigo-600 transition-colors no-underline dark:text-slate-400 dark:hover:text-indigo-400">

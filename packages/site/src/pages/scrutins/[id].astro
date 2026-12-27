@@ -32,6 +32,7 @@ import { DEPARTMENT_CODES } from '../../lib/department-codes.js';
 import DepartmentMapWrapper from '../../components/DepartmentMapWrapper';
 import PortraitSilhouette from '../../components/PortraitSilhouette.tsx';
 import HemicycleChart from '../../components/HemicycleChart';
+import { serializeJsonLd } from '../../lib/json-ld.js';
 
 export const prerender = false;
 
@@ -241,7 +242,7 @@ const sourceUrl = isEuroparl
     <meta property="article:section" content="Scrutin" />
     <meta property="article:tag" content={ballot.type} />
     <link rel="alternate" type="application/json+oembed" href={`https://www.elupedia.fr/api/oembed?url=${encodeURIComponent(`https://www.elupedia.fr/scrutins/${ballot.id}`)}&format=json`} title={ballot.title} />
-    <script type="application/ld+json" set:html={JSON.stringify(breadcrumbJsonLd)} />
+    <script type="application/ld+json" set:html={serializeJsonLd(breadcrumbJsonLd)} />
   </Fragment>
   <div class="max-w-5xl">
     <a href="/votes" class="inline-flex items-center gap-1 text-sm font-medium text-slate-500 hover:text-indigo-600 transition-colors no-underline">
