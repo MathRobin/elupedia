@@ -74,15 +74,19 @@ function createMockDb(
     select: () => ({
       from: (table: unknown) => {
         // Lignes servies dans l'ordre SQL (ORDER BY id), comme la vraie base.
-        const rows = ['official_aliases', 'official_slug_redirects'].includes(
-          tableName(table),
-        )
-          ? (options.aliases ?? [])
-          : [...(selectQueue[selectIndex++] ?? [])].sort((a, b) => {
-              const ia = String((a as { id: unknown }).id);
-              const ib = String((b as { id: unknown }).id);
-              return ia < ib ? -1 : ia > ib ? 1 : 0;
-            });
+        // official_slug_redirects : aucune redirection dans ce mock (sinon
+        // loadRedirectSlugs lirait `oldSlug` sur des lignes d'alias).
+        const name = tableName(table);
+        const rows =
+          name === 'official_slug_redirects'
+            ? []
+            : name === 'official_aliases'
+              ? (options.aliases ?? [])
+              : [...(selectQueue[selectIndex++] ?? [])].sort((a, b) => {
+                  const ia = String((a as { id: unknown }).id);
+                  const ib = String((b as { id: unknown }).id);
+                  return ia < ib ? -1 : ia > ib ? 1 : 0;
+                });
         // Chaîne drizzle minimale : where / orderBy / limit renvoient la même
         // requête, awaitable (lecture paginée ou non).
         const query: Record<string, unknown> = {

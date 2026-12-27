@@ -15,6 +15,13 @@
  * porteur du slug de base) relèvent de official-slug-suffix.ts (#553, mode
  * `--suffixes`) et ne sont pas traités ici.
  *
+ * Cible libre = ni porté par une fiche (`officials.slug`), ni ancien slug
+ * redirigé (`official_slug_redirects.old_slug`, #608). Une cible redirigée n'est
+ * jamais attribuée à une autre fiche : le 301 de l'ancien lien mènerait à la
+ * mauvaise personne. Elle est donc listée « à trancher », même si aucune fiche
+ * ne la porte aujourd'hui. Le runner (run-official-slug-repair.ts) lit les
+ * redirections et les passe à `planSlugRepairs`.
+ *
  * Écriture : pour chaque fiche, un `batch` Neon (transaction HTTP) insère
  * l'ancien slug dans `official_slug_redirects` puis met à jour `officials.slug`.
  * Si la fiche a changé entre la lecture et l'écriture, le `where` ne touche
@@ -102,6 +109,7 @@ export function baseSlug(slug: string): string {
  */
 export function planSlugRepairs(
   rows: readonly OfficialSlugRow[],
+  redirectOldSlugs: ReadonlySet<string>,
 ): SlugRepairPlan {
   const slugOwner = new Map<string, string>();
   for (const row of rows) {
@@ -134,6 +142,10 @@ export function planSlugRepairs(
     const owner = slugOwner.get(expected);
     if (owner && owner !== row.id) {
       decide(`cible déjà portée par la fiche ${owner}`);
+      continue;
+    }
+    if (redirectOldSlugs.has(expected)) {
+      decide('cible déjà utilisée comme ancien slug (official_slug_redirects)');
       continue;
     }
     const claimed = claimedTargets.get(expected);

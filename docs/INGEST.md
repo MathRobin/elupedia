@@ -357,7 +357,7 @@ yarn --cwd packages/ingest check:coherence               # contrôles métier, l
 yarn --cwd packages/ingest merge:duplicate-officials     # dry-run : fiches en doublon (même nom + naissance)
 yarn --cwd packages/ingest merge:duplicate-officials --apply   # fusionne : garde la fiche la plus sourcée, supprime l'autre
 yarn --cwd packages/ingest merge:duplicate-officials --apply --slug brice-hortefeux   # une seule paire (slug d'une des deux fiches)
-# Correction des slugs élus (#504, lot 2). Périmètre : écarts « ç → nn », « ñ », « À », tirets finaux. Exclus et listés « à trancher » : 12 cibles déjà occupées, 2 cas nom/slug, 2 fiches à parenthèse dans last_name. Les suffixes orphelins restent intacts.
+# Correction des slugs élus (#504, lot 2). Périmètre : écarts « ç → nn », « ñ », « À », tirets finaux. Exclus et listés « à trancher » : 12 cibles déjà occupées, 2 cas nom/slug, 2 fiches à parenthèse dans last_name, et toute cible qui est un ancien slug de `official_slug_redirects` (#608, lue par le runner, une requête par run ; jamais réattribuée). Les suffixes orphelins restent intacts.
 # DATABASE_URL doit être dans l'environnement : le script ne charge pas le .env racine (prod).
 yarn --cwd packages/ingest ingest:official-slugs --dry-run   # liste corrections et cas à trancher, n'écrit rien
 yarn --cwd packages/ingest ingest:official-slugs --apply     # une transaction par fiche : alias dans official_slug_redirects + officials.slug
@@ -365,7 +365,7 @@ yarn --cwd packages/ingest ingest:official-slugs --apply     # une transaction p
 
 Suffixes orphelins (#553) : fiche « base-N » dont la base est libre. Mode `--suffixes` de la même commande (sans `--suffixes` : lot 2, ci-dessus). Règles : base libre (ni `officials.slug` ni `official_slug_redirects`), base = `officialSlug(prénom, nom)` exactement, un seul candidat pour la base (sinon ambigu, rien n'est écrit).
 
-Attribution des slugs (#608) : toute création de fiche passe par `packages/ingest/src/upsert/slug-pool.ts`, qui considère comme pris les slugs de `officials` et les anciens slugs de `official_slug_redirects`. Un ancien slug redirigé n'est donc plus réattribué (suffixe `-1`, `-2`… à la place). Une lecture de `official_slug_redirects` par run, jamais une requête par fiche. Le test `slug-pool.test.ts` échoue si un upsert redéfinit une attribution locale. La levée de la mention « ne pas lancer `--apply` » de #553 suppose cette livraison ; l'application en prod reste soumise à la validation de Mathieu (procédure ci-dessous).
+Attribution des slugs (#608) : toute création de fiche passe par `packages/ingest/src/upsert/slug-pool.ts`, qui considère comme pris les slugs de `officials` et les anciens slugs de `official_slug_redirects`. Un ancien slug redirigé n'est donc plus réattribué (suffixe `-1`, `-2`… à la place). Une lecture de `official_slug_redirects` par run, jamais une requête par fiche. Le test `slug-pool.test.ts` échoue si un upsert ou un `run-*.ts` redéfinit `uniqueSlug` ou un ensemble local de slugs (`new Set`). La levée de la mention « ne pas lancer `--apply` » de #553 suppose cette livraison ; l'application en prod reste soumise à la validation de Mathieu (procédure ci-dessous).
 
 Suspendre les DAG d'ingestion (Dagu, voir `docs/INGESTION-SCHEDULE.md`) pendant toute l'application : aucune allocation ne doit avoir lieu entre le dry-run et la fin des vérifications.
 

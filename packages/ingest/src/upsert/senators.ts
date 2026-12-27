@@ -30,6 +30,18 @@
  *
  * Attribution du slug à la création : `upsert/slug-pool.ts` (#608), qui tient compte de
  * `official_slug_redirects`.
+ *
+ * Risques connus (choix retenu : nouvelle fiche avec suffixe libre pour un
+ * ancien slug redirigé ; pas de rattachement via la fiche cible) :
+ * - (a) Si la personne est déjà une fiche AN sans `senat_id` et que
+ *   l'appariement échoue (date de naissance absente ou différente dans la
+ *   source), la fiche suffixée créée est un doublon de cette fiche AN.
+ * - (b) Le repli `bySlug` (violation de la contrainte unique sur `slug`)
+ *   rattache le sénateur à la fiche qui porte déjà le slug calculé, sans
+ *   comparer la date de naissance. Un homonyme peut donc être fusionné, en
+ *   tension avec « les homonymes ne sont jamais départagés automatiquement »
+ *   (#553). Le repli n'est pas modifié ici.
+ * Détail et suivi : docs/KNOWN-ISSUES.md, « Slugs élus mal translittérés (#504) ».
  */
 import { type NeonHttpDatabase } from 'drizzle-orm/neon-http';
 import { officials, mandates } from '@elupedia/shared';

@@ -129,10 +129,14 @@ describe('uniqueSlugInDb (création isolée)', () => {
 describe('garde-fou : aucun upsert ne réintroduit une attribution locale', () => {
   const upsertDir = join(dirname(fileURLToPath(import.meta.url)));
   const srcDir = join(upsertDir, '..');
+  // Périmètre : upserts, run-*.ts (orchestration) et backfill-mayor-history.ts.
   const files = [
     ...readdirSync(upsertDir)
       .filter((f) => f.endsWith('.ts') && !f.endsWith('.test.ts'))
       .map((f) => join(upsertDir, f)),
+    ...readdirSync(srcDir)
+      .filter((f) => /^run-.*\.ts$/.test(f) && !f.endsWith('.test.ts'))
+      .map((f) => join(srcDir, f)),
     join(srcDir, 'backfill-mayor-history.ts'),
   ];
   const sources = files.map((path) => ({
@@ -140,14 +144,23 @@ describe('garde-fou : aucun upsert ne réintroduit une attribution locale', () =
     text: readFileSync(path, 'utf8'),
   }));
 
-  it("aucun fichier d'upsert ne redéfinit uniqueSlug ni ne construit son propre ensemble de slugs", () => {
+  // Définition locale d'un allocateur : `function uniqueSlug(`, `const uniqueSlug =`
+  // (fonction fléchée ou non), `let`/`var` idem.
+  const LOCAL_ALLOCATOR =
+    /\b(function\s+uniqueSlug(InDb)?\s*\(|(const|let|var)\s+uniqueSlug(InDb)?\b)/;
+  // Ensemble local de slugs pris : toute variable dont le nom contient « slug »
+  // et qui est initialisée par `new Set` (takenSlugs, usedSlugs, slugSet,
+  // seenSlugs, existingSlugs, uniqueSlugs…). Le type annoté est accepté. Exclu :
+  // `new Set(await loadRedirectSlugs(…))` / `loadTakenSlugs(…)`, lecture du
+  // module partagé qui ne sert pas à attribuer (ex. senators.ts, repli #608).
+  const LOCAL_SLUG_SET =
+    /\b(const|let|var)\s+\w*slug\w*\s*(:[^=\n]+)?=\s*new Set\b(?!\(\s*await\s+load(Redirect|Taken)Slugs\()/i;
+
+  it("aucun fichier d'upsert ni run ne redéfinit uniqueSlug ni ne construit son propre ensemble de slugs", () => {
     const offenders = sources
       .filter(({ name, text }) => {
         if (name.endsWith('slug-pool.ts')) return false;
-        return (
-          /function\s+uniqueSlug(InDb)?\s*\(/.test(text) ||
-          /(takenSlugs|usedSlugs|slugSet)\s*=\s*new Set\(/.test(text)
-        );
+        return LOCAL_ALLOCATOR.test(text) || LOCAL_SLUG_SET.test(text);
       })
       .map(({ name }) => name);
     expect(offenders).toEqual([]);

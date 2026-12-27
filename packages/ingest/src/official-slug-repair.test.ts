@@ -4,9 +4,13 @@ import {
   applySlugFix,
   baseSlug,
   officialSlug,
-  planSlugRepairs,
+  planSlugRepairs as planSlugRepairsRaw,
   type OfficialSlugRow,
 } from './official-slug-repair.js';
+
+/** Plan avec les anciens slugs redirigés donnés (vide par défaut). */
+const planSlugRepairs = (rows: OfficialSlugRow[], redirects: string[] = []) =>
+  planSlugRepairsRaw(rows, new Set(redirects));
 
 const row = (
   id: string,
@@ -104,6 +108,48 @@ describe('planSlugRepairs', () => {
     expect(plan.fixes.map((f) => f.id)).toEqual(['a']);
     expect(plan.toDecide.map((d) => d.id)).toEqual(['b']);
     expect(plan.toDecide[0].reason).toMatch(/réclamée/);
+  });
+
+  it('met à trancher, sans écrire, une cible qui est un ancien slug redirigé (#608)', () => {
+    // Aucune fiche ne porte « francois-gernigon », mais son ancien permalien
+    // redirige vers une autre fiche : la correction ne doit pas le réattribuer.
+    const plan = planSlugRepairs(
+      [row('a', 'François', 'Gernigon', 'frannois-gernigon-1')],
+      ['francois-gernigon'],
+    );
+    expect(plan.fixes).toEqual([]);
+    expect(plan.toDecide).toEqual([
+      {
+        id: 'a',
+        slug: 'frannois-gernigon-1',
+        expected: 'francois-gernigon',
+        reason:
+          'cible déjà utilisée comme ancien slug (official_slug_redirects)',
+      },
+    ]);
+  });
+
+  it('corrige comme avant une cible libre, redirections présentes par ailleurs', () => {
+    const rows = [
+      row('a', 'François', 'Gernigon', 'frannois-gernigon-1'),
+      row('b', 'Françoise', 'Briand', 'frannoise-briand'),
+    ];
+    const plan = planSlugRepairs(rows, ['jean-dupont', 'ancien-autre']);
+    expect(plan.fixes).toEqual([
+      { id: 'a', oldSlug: 'frannois-gernigon-1', newSlug: 'francois-gernigon' },
+      { id: 'b', oldSlug: 'frannoise-briand', newSlug: 'francoise-briand' },
+    ]);
+    expect(plan.toDecide).toEqual([]);
+  });
+
+  it('ne modifie aucun résultat existant quand la liste de redirections est vide', () => {
+    const rows = [
+      row('a', 'François', 'Gernigon', 'frannois-gernigon-1'),
+      row('b', 'Jean', 'Francois', 'jean-francois'),
+      row('c', 'Jean', 'François', 'jean-frannois'),
+    ];
+    expect(planSlugRepairs(rows)).toEqual(planSlugRepairs(rows, []));
+    expect(planSlugRepairs(rows).toDecide.map((d) => d.id)).toEqual(['c']);
   });
 
   it('ne touche pas les fiches sans slug', () => {
