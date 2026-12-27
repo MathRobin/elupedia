@@ -201,6 +201,14 @@ export default function VideoDetailPage() {
                       ))}
                     </Table.Tbody>
                   </Table>
+                  {script.pronunciations?.length ? (
+                    <Text size="sm" mt="xs">
+                      Prononciations envoyées à la voix :{' '}
+                      {script.pronunciations
+                        .map((p) => `${p.written} → ${p.spoken}`)
+                        .join(' ; ')}
+                    </Text>
+                  ) : null}
                 </Stack>
               )}
             </Paper>

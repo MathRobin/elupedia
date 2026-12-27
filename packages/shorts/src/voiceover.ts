@@ -10,6 +10,7 @@ import { MAX_WORDS_PER_SEC, countWords } from './script-validate.js';
 import { processRecording, type ProcessedRecording } from './audio.js';
 import type { TtsProvider } from './tts.js';
 import type { WordTiming } from './words.js';
+import { spokenText, toSegments, writtenWords } from './pronunciation.js';
 
 /**
  * Voix off d'un short : une prise audio par scène dans `recordings/`, soit
@@ -18,7 +19,8 @@ import type { WordTiming } from './words.js';
  * (recadrée, normalisée, horodatée) dans `video_shorts.voiceover`. Le rendu
  * cale ensuite chaque scène sur son audio. Une prise synthétisée est
  * accompagnée d'un `scene-<id>.words.json` (horodatage exact des mots) que
- * l'import préfère à l'estimation par pauses.
+ * l'import préfère à l'estimation par pauses. Elle porte les mots du texte
+ * écrit, pas ceux de la version phonétique envoyée à la synthèse.
  */
 
 export interface VoiceoverScene {
@@ -89,13 +91,14 @@ export async function generateTakes(
   );
   const done: string[] = [];
   for (const scene of scenes) {
-    const result = await provider.synthesize(scene.voiceover.trim());
+    const segments = toSegments(scene.voiceover, script.pronunciations);
+    const result = await provider.synthesize(spokenText(segments));
     await writeFile(path.join(dir, `scene-${scene.id}.mp3`), result.audio);
     const take: TakeWords = {
       provider: provider.name,
       voiceId: provider.voiceId,
       modelId: provider.modelId,
-      words: result.words,
+      words: writtenWords(segments, result.words),
     };
     await writeFile(takeWordsFile(dir, scene.id), JSON.stringify(take));
     logger.info(

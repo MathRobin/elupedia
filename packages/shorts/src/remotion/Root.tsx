@@ -54,6 +54,7 @@ const defaultProps: ShortProps = {
     ],
     description: '',
     hashtags: [],
+    pronunciations: [],
   },
   voiceover: null,
   broll: [],

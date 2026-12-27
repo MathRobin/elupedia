@@ -11,6 +11,7 @@ import {
   type SheetTarget,
 } from './voiceover.js';
 import { elevenLabsFromEnv } from './tts.js';
+import { spokenText, toSegments } from './pronunciation.js';
 import { writeShortsFailureReport, writeShortsReport } from './report.js';
 
 const { values, positionals } = parseArgs({
@@ -90,7 +91,9 @@ async function main(): Promise<void> {
       const script = target.script.script;
       if (values['dry-run']) {
         const chars = script.scenes.reduce(
-          (n, s) => n + s.voiceover.trim().length,
+          (n, s) =>
+            n +
+            spokenText(toSegments(s.voiceover, script.pronunciations)).length,
           0,
         );
         logger.info(

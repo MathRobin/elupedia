@@ -72,6 +72,11 @@ export const shortScriptSchema = z.object({
     .string()
     .describe('Description YouTube : 2 à 3 phrases factuelles puis la source'),
   hashtags: z.array(z.string()).min(3).max(6),
+  pronunciations: z
+    .array(z.object({ written: z.string(), spoken: z.string() }))
+    .describe(
+      'Termes de la voix qu’une synthèse vocale risque de mal prononcer, avec leur écriture phonétique',
+    ),
 });
 
 export type Scene = z.infer<typeof sceneSchema>;

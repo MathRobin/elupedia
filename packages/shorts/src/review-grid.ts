@@ -31,6 +31,10 @@ export const REVIEW_CONTROLS = [
     code: 'orthographe',
     rule: 'orthographe, accords, accents et ponctuation corrects dans le texte lu et dans la description.',
   },
+  {
+    code: 'prononciation',
+    rule: 'chaque prononciation listée (written → spoken) rend à l’oral le même mot que written : jamais un autre nom, un autre mot ni un mot ajouté. Sans liste, ok.',
+  },
 ] as const;
 
 export type ReviewControlCode = (typeof REVIEW_CONTROLS)[number]['code'];

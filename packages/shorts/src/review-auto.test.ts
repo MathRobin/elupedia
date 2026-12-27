@@ -135,9 +135,14 @@ function row(over: Partial<AutoReviewRow> = {}): AutoReviewRow {
 }
 
 const okVerdict: ReviewVerdict = {
-  controls: ['neutre', 'perimetre', 'termes', 'mots', 'orthographe'].map(
-    (code) => ({ code, ok: true, motif: '' }),
-  ) as ReviewVerdict['controls'],
+  controls: [
+    'neutre',
+    'perimetre',
+    'termes',
+    'mots',
+    'orthographe',
+    'prononciation',
+  ].map((code) => ({ code, ok: true, motif: '' })) as ReviewVerdict['controls'],
 };
 
 function deps(over: Partial<AutoReviewDeps> = {}): {

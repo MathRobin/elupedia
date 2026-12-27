@@ -6,6 +6,7 @@ import {
   elevenLabsFromEnv,
   ELEVENLABS_DEFAULT_MODEL,
   parseSpeed,
+  stripTags,
 } from './tts.js';
 
 describe('charactersToWords', () => {
@@ -40,6 +41,7 @@ describe('createElevenLabsProvider', () => {
     const provider = createElevenLabsProvider({
       apiKey: 'k',
       voiceId: 'v 1',
+      modelId: 'eleven_multilingual_v2',
       fetchFn: fetchFn as unknown as typeof fetch,
     });
     const result = await provider.synthesize('Ok');
@@ -115,5 +117,41 @@ describe('parseSpeed', () => {
     expect(parseSpeed('1.05')).toBe(1.05);
     expect(parseSpeed('2')).toBe(1.2);
     expect(parseSpeed('0.1')).toBe(0.7);
+  });
+});
+
+describe('audio tags', () => {
+  const align = (text: string) => ({
+    characters: text.split(''),
+    character_start_times_seconds: text.split('').map((_, i) => i),
+    character_end_times_seconds: text.split('').map((_, i) => i + 1),
+  });
+  const send = async (modelId: string) => {
+    const fetchFn = vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({ audio_base64: '', alignment: align('Ok') }),
+    });
+    await createElevenLabsProvider({
+      apiKey: 'k',
+      voiceId: 'v',
+      modelId,
+      fetchFn: fetchFn as unknown as typeof fetch,
+    }).synthesize('Ok');
+    return JSON.parse(fetchFn.mock.calls[0][1].body as string);
+  };
+
+  it('prefixes the tone tag and drops speed on v4, not on v2', async () => {
+    const v4 = await send('eleven_v4');
+    expect(v4.text).toMatch(/^\[.*news anchor\] Ok$/);
+    expect(v4.voice_settings.speed).toBeUndefined();
+    const v2 = await send('eleven_multilingual_v2');
+    expect(v2.text).toBe('Ok');
+    expect(v2.voice_settings.speed).toBeDefined();
+  });
+
+  it('removes tags from the alignment', () => {
+    expect(
+      charactersToWords(stripTags(align('[calm tone] Ok'))).map((w) => w.word),
+    ).toEqual(['Ok']);
   });
 });

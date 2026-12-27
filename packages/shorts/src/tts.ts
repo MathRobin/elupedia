@@ -3,13 +3,16 @@
  * MP3 déposée dans `recordings/` exactement comme une prise enregistrée par
  * l'équipe, plus un fichier `.words.json` avec l'horodatage de chaque mot
  * (endpoint « with-timestamps », qui renvoie l'audio et le début/fin de chaque
- * caractère). L'import des prises (voiceover.ts) reprend ensuite la chaîne
+ * caractère). Sur v3 et v4, un tag de ton précède le texte et est retiré de
+ * l'alignement ; le texte reçu est déjà phonétique (pronunciation.ts).
+ * L'import des prises (voiceover.ts) reprend ensuite la chaîne
  * habituelle (recadrage, normalisation) et préfère ces horodatages exacts à
  * l'estimation par pauses.
  *
  * Appelants : `voiceover generate` (main-voiceover.ts), `make` (main-make.ts),
  * étape `voiceover-shorts` du DAG ingest-votes. Variables : ELEVENLABS_API_KEY,
- * ELEVENLABS_VOICE_ID, ELEVENLABS_MODEL_ID et ELEVENLABS_SPEED (optionnelles).
+ * ELEVENLABS_VOICE_ID, ELEVENLABS_MODEL_ID et ELEVENLABS_SPEED (optionnelles ; débit ignoré sur v3
+ * et v4).
  * Sans clé ni voix, `elevenLabsFromEnv` renvoie null et la voix reste à
  * enregistrer à la main. Les variables passent par `envValue`
  * (@elupedia/shared) : un DAG Dagu exporte `${NOM}` tel quel quand la variable
@@ -76,7 +79,36 @@ export interface ElevenLabsOptions {
   fetchFn?: typeof fetch;
 }
 
-export const ELEVENLABS_DEFAULT_MODEL = 'eleven_multilingual_v2';
+export const ELEVENLABS_DEFAULT_MODEL = 'eleven_v4';
+/** Consigne de ton, en tête de chaque prise (modèles à tags seulement). */
+export const ELEVENLABS_TONE_TAG = '[calm, measured, professional news anchor]';
+
+/** Les tags entre crochets ne sont compris que par v3 et v4. */
+export function supportsAudioTags(modelId: string): boolean {
+  return /^eleven_v[34]/.test(modelId);
+}
+
+/** Retire les tags de l'alignement, pour qu'ils n'arrivent pas aux sous-titres. */
+export function stripTags(a: CharacterAlignment): CharacterAlignment {
+  // Seuls les crochets du tag de tête sont retirés : un « [ » du texte reste.
+  let depth = 0;
+  let done = false;
+  const keep = a.characters.map((c) => {
+    if (c === '[' && !done) depth++;
+    const inside = depth > 0;
+    if (c === ']' && depth > 0 && --depth === 0) done = true;
+    return !inside;
+  });
+  return {
+    characters: a.characters.filter((_, i) => keep[i]),
+    character_start_times_seconds: a.character_start_times_seconds.filter(
+      (_, i) => keep[i],
+    ),
+    character_end_times_seconds: a.character_end_times_seconds.filter(
+      (_, i) => keep[i],
+    ),
+  };
+}
 /** Débit par défaut, légèrement ralenti pour un ton posé. */
 export const ELEVENLABS_DEFAULT_SPEED = 0.95;
 const SPEED_MIN = 0.7;
@@ -93,6 +125,7 @@ const ELEVENLABS_BASE_URL = 'https://api.elevenlabs.io/v1';
 export function createElevenLabsProvider(o: ElevenLabsOptions): TtsProvider {
   const modelId = o.modelId ?? ELEVENLABS_DEFAULT_MODEL;
   const fetchFn = o.fetchFn ?? fetch;
+  const tags = supportsAudioTags(modelId);
   return {
     name: 'elevenlabs',
     voiceId: o.voiceId,
@@ -106,16 +139,19 @@ export function createElevenLabsProvider(o: ElevenLabsOptions): TtsProvider {
           'Content-Type': 'application/json',
         },
         body: JSON.stringify({
-          text,
+          text: tags ? `${ELEVENLABS_TONE_TAG} ${text}` : text,
           model_id: modelId,
           language_code: 'fr',
-          voice_settings: {
-            stability: 0.6,
-            similarity_boost: 0.8,
-            style: 0.0,
-            use_speaker_boost: true,
-            speed: o.speed ?? ELEVENLABS_DEFAULT_SPEED,
-          },
+          // v3 et v4 : ni débit ni style.
+          voice_settings: tags
+            ? { stability: 0.5, similarity_boost: 0.8 }
+            : {
+                stability: 0.6,
+                similarity_boost: 0.8,
+                style: 0.0,
+                use_speaker_boost: true,
+                speed: o.speed ?? ELEVENLABS_DEFAULT_SPEED,
+              },
         }),
       });
       if (!res.ok) {
@@ -131,7 +167,7 @@ export function createElevenLabsProvider(o: ElevenLabsOptions): TtsProvider {
       };
       const alignment = data.alignment ?? data.normalized_alignment;
       if (!alignment) throw new Error('ElevenLabs : alignement absent');
-      const words = charactersToWords(alignment);
+      const words = charactersToWords(stripTags(alignment));
       return {
         audio: Buffer.from(data.audio_base64, 'base64'),
         words,

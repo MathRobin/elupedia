@@ -17,7 +17,8 @@ import { validateScript, type ValidationIssue } from './script-validate.js';
  * `candidate` avec les problèmes dans `notes` pour relecture humaine. Une
  * sortie JSON illisible (tronquée au plafond de tokens) fait échouer le short
  * concerné seulement ; une erreur d'API arrête le lot. Les hashtags du script
- * retenu passent par `hashtags.ts` : forme canonique, marque en dernier.
+ * retenu passent par `hashtags.ts` : forme canonique, marque en dernier. Le
+ * script porte aussi les `pronunciations` de la voix (pronunciation.ts).
  */
 
 export const DEFAULT_MODEL = 'claude-opus-5-5';
@@ -56,6 +57,8 @@ Langue : la voix doit sonner comme un présentateur de journal qui lit une dép�
 - Pas de structures d'écriture : ni triades (« clair, net, précis »), ni oppositions « ce n'est pas X, c'est Y », ni anaphores, ni deux-points pour amener une chute, ni listes dans la voix. Une idée par phrase, des phrases de longueur variée, les plus courtes pour les chiffres.
 - Pas de synonymes de variation : un scrutin reste « le scrutin » ou « le texte », pas « ce vote crucial », « cette mesure », « le dispositif ».
 - Les chiffres se disent comme on les lit à l'antenne : « 280 voix pour, 150 contre », pas « un total de 280 voix ».
+
+Prononciation (pronunciations) : la voix off est synthétisée à partir d'une version phonétique du texte, l'écran garde l'orthographe. Liste chaque terme de la voix qu'une synthèse risque de mal lire : noms de personnes et de lieux, sigles, mots étrangers ou latins, homographes. written : le terme exactement tel qu'écrit dans la voix, en mots entiers. spoken : sa prononciation écrite à la française, avec l'orthographe usuelle (« Wauquiez » → « Vokié »), sans alphabet phonétique international, sans chiffre ni crochet. Jamais de chiffres, ni « adopté », « rejeté », « pour », « contre », « abstention » dans written. Liste vide si rien n'est ambigu.
 
 Structure attendue (4 à 6 scènes, environ 60 secondes au total : 45 à 70 secondes en général, jusqu'à 80 si le scrutin l'exige, jamais de remplissage pour atteindre la minute ; 2,6 mots par seconde maximum) :
 1. hook : une phrase d'accroche factuelle (ce qui a été voté, où, quand). Visuel « title ».

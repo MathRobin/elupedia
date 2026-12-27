@@ -4,11 +4,13 @@ import {
   type ShortFacts,
 } from './script-facts.js';
 import type { ShortScript } from './script-schema.js';
+import { termPattern } from './pronunciation.js';
 
 /**
  * Garde-fous mécaniques sur le script généré. Le modèle n'est pas cru sur
  * parole : tout chiffre doit exister dans les faits, le ton doit rester
  * descriptif, la durée doit tenir dans un short.
+ * Contrôle aussi les `pronunciations` (version phonétique).
  */
 
 export const MIN_TOTAL_SEC = 35;
@@ -217,7 +219,8 @@ export interface ValidationIssue {
     | 'spoken_acronym'
     | 'bloc_not_unanimous'
     | 'unknown_chart'
-    | 'missing_source';
+    | 'missing_source'
+    | 'bad_pronunciation';
   message: string;
 }
 
@@ -578,6 +581,28 @@ export function validateScript(
       code: 'missing_source',
       message: 'Le script doit se terminer par une scène « source »',
     });
+  }
+
+  // La version phonétique n'est pas relue à l'écran : elle ne doit toucher ni
+  // aux chiffres ni au résultat.
+  const voice = script.scenes.map((s) => s.voiceover).join('\n');
+  for (const p of script.pronunciations ?? []) {
+    const found = p.written.trim() !== '' && termPattern(p.written).test(voice);
+    const protectedWord =
+      /\d|(?<!\p{L})(adopt|rejet|abstention|pour(?!\p{L})|contre(?!\p{L}))/iu;
+    if (
+      !found ||
+      !p.spoken.trim() ||
+      protectedWord.test(p.written) ||
+      protectedWord.test(p.spoken) ||
+      /[\d[\]&]/u.test(p.spoken) ||
+      SPOKEN_PUNCTUATION_BANNED.test(p.spoken)
+    ) {
+      issues.push({
+        code: 'bad_pronunciation',
+        message: `Prononciation « ${p.written} » → « ${p.spoken} » refusée : terme présent dans la voix en mots entiers, sans chiffre ni résultat du vote ; spoken sans chiffre, résultat du vote, crochet ni « & »`,
+      });
+    }
   }
 
   return issues;
