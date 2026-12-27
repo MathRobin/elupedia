@@ -147,6 +147,7 @@ Cartographie des domaines couverts par Elupedia, avec les tables DB et sources a
   - AN : `an-activite.ts` → `upsert/parliamentary-activity.ts` (ZIP/JSON, ~19 600 questions)
   - Sénat : `senat-activite.ts` → `upsert/senat-parliamentary-activity.ts` (dump SQL questions.zip, ~529 000 questions dont QE, QOSD, QOAD, QG, QC, QOAE). Parse le bloc `COPY tam_questions` + `COPY tam_reponses` du dump PostgreSQL de data.senat.fr.
   - Parlement européen : voir section « Eurodéputés » ci-dessous (M24T5)
+- **Législatures AN passées** : les passes régulières ne lisent que la 17e. Les questions des législatures 14 à 16 (2012-2024, archives figées) s'ingèrent une fois par `ingest:an:questions-history` (`run-an-questions-history.ts`, commande et prérequis dans `docs/INGEST.md`).
 - **Description** : Questions écrites (written_question), questions au gouvernement / orales (oral_question), interpellations européennes (interpellation, M24T5). Amendements et rapports prévus ultérieurement.
 - **Origine** (`source`, varchar, M24T5) — `assemblee_nationale` | `senat` | `europarl` : distingue l'assemblée d'origine, pour qu'un élu ayant cumulé plusieurs mandats parlementaires (successifs le plus souvent) n'ait pas ses questions mélangées sans pouvoir les attribuer à la bonne assemblée. Colonne rétroactivement renseignée pour les ~310 000 lignes AN/Sénat existantes (classification par domaine de `source_url`, sans ambiguïté sur ce jeu de données).
 - **Métadonnées capturées** (M13) :

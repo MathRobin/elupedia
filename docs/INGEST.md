@@ -58,6 +58,16 @@ yarn --cwd packages/ingest ingest:an:votes-history 15 16       # seulement celle
 
 Scrutins, votes nominatifs et positions de groupe de 2012 à 2024 (~1,19 million de votes). Ingestion unique, hors DAG : les archives sont figées. Prérequis : la migration `0047_votes_group_name` appliquée, et les fiches des anciens députés présentes (étape `deputes` de `ingest:an`). Idempotent. Code de sortie 1 si une législature échoue ; les autres sont quand même traitées. Détail et limites dans `docs/DOMAINS.md`, « Votes et scrutins ».
 
+### `ingest:an:questions-history` — questions AN des législatures 14 à 16 (one-shot)
+
+```bash
+yarn --cwd packages/ingest ingest:an:questions-history --dry-run   # télécharge et parse, n'écrit rien, n'ouvre pas la base
+yarn --cwd packages/ingest ingest:an:questions-history             # législatures 14, 15 et 16
+yarn --cwd packages/ingest ingest:an:questions-history 15 16       # seulement celles-ci
+```
+
+Questions écrites et au gouvernement de 2012 à 2024 (`HISTORICAL_QUESTIONS_LEGISLATURES` dans `sources/an-activite.ts`), écrites dans `parliamentary_activity` comme l'étape `parliamentary-activity` de `ingest:an`, qui ne lit que la 17e. Ingestion unique, hors DAG : les archives sont figées, à relancer seulement si l'AN les republie. Une étape `questions-l{N}` par législature, isolée : une législature en échec n'empêche pas les suivantes. Idempotent (une ligne n'est réécrite que si un champ a changé). Prérequis : les fiches des anciens députés présentes (étape `deputes` de `ingest:an`) : un député sans fiche (`officials.an_id`) est ignoré. Pas de rapport de changements. Code de sortie 1 si une législature échoue. Code : `main-an-questions-history.ts` → `run-an-questions-history.ts`. Voir aussi `docs/DOMAINS.md`, « Activité parlementaire ».
+
 ### `ingest:europe:history` — votes PE des législatures passées (one-shot)
 
 ```bash

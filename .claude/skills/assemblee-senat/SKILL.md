@@ -17,7 +17,7 @@ Sources officielles, licence Open Licence 2.0 (Etalab) : attribution obligatoire
 ## Points de vigilance
 
 - Ciblage : `--only` et `--skip` sur `ingest:an` et `ingest:senat`. Lire la liste des étapes dans `INGEST.md` avant de cibler.
-- One-shot hors DAG : `ingest:an:votes-history` (législatures 14 à 16, archives figées ; la 14e est un fichier agrégé unique et les clés du décompte nominatif varient selon les législatures, tester le parseur sur les trois avant d'écrire) et `ingest:an:questions-history` (questions des législatures 14 à 16 ; absent d'`INGEST.md` et d'`AGENTS.md`, la doc est dans l'en-tête de `main-an-questions-history.ts`). Toujours `--dry-run` d'abord.
+- One-shot hors DAG : `ingest:an:votes-history` (législatures 14 à 16, archives figées ; la 14e est un fichier agrégé unique et les clés du décompte nominatif varient selon les législatures, tester le parseur sur les trois avant d'écrire) et `ingest:an:questions-history` (questions des législatures 14 à 16, voir `INGEST.md`). Toujours `--dry-run` d'abord.
 - Propositions gouvernementales (#475) : l'ingestion AN n'écrit jamais une fermeture ou réouverture de mandat gouvernemental dans `mandates`. Elle crée une ligne `mandate_proposals` que l'admin accepte ou refuse. `ingest:an:gov-proposals` n'existe qu'en dry-run.
 - AN + Sénat sur la même fiche : `officials.full` reste le JSON AN, le JSON Sénat va dans `data_provenance` (#486). `ingest:senat:restore-an-full` exige `--dry-run` ou `--apply`, et `DATABASE_URL` explicite : le `.env` de la racine pointe vers la prod.
 - Sénatoriales 2026 : ordre de la chaîne à respecter, candidatures puis résultats puis ouverture des mandats au 1er octobre. `ingest:senat:seats` : `--accept-large-change` seulement au renouvellement sénatorial.
