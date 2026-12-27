@@ -10,7 +10,8 @@
  * preconnect ajouté hors du service « bursae » ou hors de `mountBursae`.
  *
  * Détection : les commentaires sont retirés du source avant analyse, pour que
- * une mention de « preconnect » dans une note ne déclenche pas le test. Les
+ * une mention de « preconnect » dans une note ne déclenche pas le test, et que
+ * l'assertion `no-referrer` ne soit pas satisfaite par un commentaire. Les
  * formes testées sont `rel="…"`, `rel='…'` et `rel={…}` (valeur JSX).
  *
  * Périmètre : `layouts/BaseLayout.astro` (gabarit commun, <head> et
@@ -154,8 +155,9 @@ describe('Fiche élu : budget Bursae derrière le consentement (#540)', () => {
   });
 
   it("n'envoie pas l'URL de la fiche en Referer à bursae.fr (#540)", () => {
-    expect(fiche).toMatch(/iframe\.referrerPolicy = 'no-referrer';/);
-    expect(fiche).not.toMatch(/no-referrer-when-downgrade/);
+    const code = sansCommentaires(fiche);
+    expect(code).toMatch(/iframe\.referrerPolicy = 'no-referrer';/);
+    expect(code).not.toMatch(/no-referrer-when-downgrade/);
   });
 
   it('ouvre le lien vers la fiche Bursae en noopener noreferrer', () => {
