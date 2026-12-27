@@ -185,11 +185,31 @@ export function officialProvenanceLabel(row: {
   return sources.length > 0 ? sources.join(' + ') : 'aucune (RNE ou saisie)';
 }
 
-/** Ligne d'exemple pour la règle « fiche sans mandat » (pas de nom : slug et id). */
+/**
+ * Ligne d'exemple pour la règle « fiche sans mandat » (pas de nom : slug et id).
+ * La date est affichée au jour : `updated_at` change à chaque ré-ingestion.
+ */
 export function formatOfficialWithoutMandate(
   row: OfficialWithoutMandateRow,
 ): string {
-  return `${row.slug ?? '(sans slug)'} (id ${row.id}) : updated_at ${row.updated_at}, source : ${officialProvenanceLabel(row)}`;
+  const day = String(row.updated_at).slice(0, 10);
+  return `${row.slug ?? '(sans slug)'} (id ${row.id}) : mis à jour le ${day}, source : ${officialProvenanceLabel(row)}`;
+}
+
+/**
+ * Miroir en mémoire du prédicat SQL de la règle official_without_mandate :
+ * une fiche est signalée quand aucune ligne de `mandates` ne la référence.
+ * Ne regarde ni les dates ni un drapeau d'erreur : un mandat échu ou
+ * entièrement erroné est une ligne. La requête SQL elle-même n'est pas
+ * exécutée par la suite de tests (pas de pilote Postgres dans l'ingest) ;
+ * check-coherence.test.ts vérifie la sous-requête rendue en entier.
+ */
+export function officialsWithoutMandate<T extends { id: string }>(
+  officials: readonly T[],
+  mandates: readonly { officialId: string }[],
+): T[] {
+  const withMandate = new Set(mandates.map((m) => m.officialId));
+  return officials.filter((official) => !withMandate.has(official.id));
 }
 
 interface DecorationOutsideLifetimeRow {
