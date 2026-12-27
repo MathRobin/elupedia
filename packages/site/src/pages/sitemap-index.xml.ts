@@ -1,9 +1,9 @@
 /**
- * `GET /sitemap-index.xml` : index Sitemaps principal (#570). Liste les pages
- * statiques, chaque partie du sitemap des élus (`sitemap-elus-N.xml`, 50 000
- * URLs au plus) et les scrutins. C'est l'URL déclarée dans `public/robots.txt`.
- * Le nombre de parties vient des bornes (une requête, cache 5 min, garde
- * Cache CDN 24 h.
+ * `GET /sitemap-index.xml` : index Sitemaps principal (#570, #552). Liste les
+ * pages statiques, chaque partie des sitemaps des élus (une famille après
+ * l'autre : `sitemap-elus-<famille>-N.xml`, 50 000 URLs au plus) et les scrutins.
+ * C'est l'URL déclarée dans `public/robots.txt`. Les totaux viennent des bornes
+ * (une requête, cache 5 min, `lib/sitemap-elus.ts`). Cache CDN 24 h.
  */
 import type { APIRoute } from 'astro';
 import {
@@ -17,10 +17,10 @@ import {
 export const prerender = false;
 
 export const GET: APIRoute = async () => {
-  const { total } = await elusBoundaries(elusSource());
+  const { totals } = await elusBoundaries(elusSource());
   const locs = [
     `${SITE}/sitemap-static.xml`,
-    ...elusPartLocs(total),
+    ...elusPartLocs(totals),
     `${SITE}/sitemap-scrutins.xml`,
   ];
   const body = sitemapIndexXml(locs);
