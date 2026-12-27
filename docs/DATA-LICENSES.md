@@ -269,7 +269,15 @@ Inventaire des sources de données utilisées par Elupedia et de leurs condition
   - Attribution obligatoire (CC BY 4.0) : « Font Awesome Free 6.7.2 de Fonticons, Inc. » à mentionner
   - Pas de modification des icônes sous leur nom
 - **URL** : https://fontawesome.com
-- **Utilisation** : feuille de style chargée depuis cdnjs (`cdnjs.cloudflare.com`, version 6.7.2, avec intégrité SRI) sur le site public (`packages/site`, `BaseLayout.astro`) et sur l'admin (`packages/admin`, `app/layout.tsx`)
+- **Utilisation** : sur le site public (`packages/site`), feuille `all.min.css` du paquet npm `@fortawesome/fontawesome-free` 6.7.2 (épinglé), auto-hébergée (#540) ; les polices (`webfonts/`) sont servies par le site. Les fichiers ne sont plus chargés depuis cdnjs. Sur l'admin (`packages/admin`, `app/layout.tsx`), la feuille reste chargée depuis cdnjs avec SRI : à traiter dans le ticket admin.
+- **Attribution sur le site** : page mentions légales, section « Licence des données réutilisées ».
+
+### Inter (police du site)
+
+- **Auteur** : Rasmus Andersson
+- **Licence** : SIL Open Font License 1.1 (OFL-1.1)
+- **Obligations** : conserver la licence OFL-1.1 avec les fichiers de police ; ne pas vendre la police seule
+- **Utilisation** : paquet npm `@fontsource/inter` 5.3.2 (épinglé, OFL-1.1), graisses 400, 500, 600, 700 et 800, servies par le site (`packages/site`, `BaseLayout.astro`) ; aucune requête vers Google Fonts côté visiteur (#540). Les images OG (`lib/og.ts`) restent téléchargées depuis Google Fonts côté serveur : hors visiteur
 
 ### Parlement européen (data.europarl.europa.eu)
 
@@ -301,30 +309,31 @@ Inventaire des sources de données utilisées par Elupedia et de leurs condition
 
 ## Résumé des obligations
 
-| Source                      | Licence                                      | Attribution         | Usage commercial      | Statut                   |
-| --------------------------- | -------------------------------------------- | ------------------- | --------------------- | ------------------------ |
-| Assemblée nationale         | Licence Ouverte 2.0                          | Oui                 | Autorisé              | ✅ active                |
-| HATVP                       | Licence Ouverte 2.0                          | Oui                 | Autorisé              | ✅ active                |
-| Sénat                       | Licence Ouverte 2.0                          | Oui                 | Autorisé              | ✅ active                |
-| Google Actualités           | RSS public                                   | N/A                 | Titres + liens        | ✅ active                |
-| Wikidata/Commons            | CC0 / CC BY-SA                               | Non / Oui           | Autorisé              | ✅ active                |
-| OpenStreetMap               | ODbL / CC BY-SA 2.0                          | Oui                 | Autorisé              | ✅ active                |
-| API Adresse                 | Licence Ouverte 2.0                          | Oui                 | Autorisé              | ✅ active                |
-| CNCCFP                      | Licence Ouverte 2.0                          | Oui                 | Autorisé              | ✅ active                |
-| Conseil constit.            | Domaine Public                               | Non                 | Autorisé              | ✅ active                |
-| INSEE                       | Licence Ouverte 2.0                          | Oui                 | Autorisé              | ✅ active                |
-| data.gouv.fr (résultats AN) | Licence Ouverte 2.0                          | Oui                 | Autorisé              | ✅ active                |
-| Légion d'honneur            | Données publiques                            | Oui                 | Non précisé           | ✅ active                |
-| MaDada.fr                   | Données publiques                            | Oui                 | Non précisé           | ✅ active                |
-| Google Fact Check           | Google APIs ToS                              | N/A                 | Métadonnées only      | ✅ active                |
-| Parlement européen          | CC BY 4.0                                    | Oui                 | Autorisé              | ✅ active                |
-| Annuaires de groupes        | Aucune (pages publiques)                     | Oui (page source)   | Liens + nom seulement | ✅ active (mensuel)      |
-| Font Awesome                | CC BY 4.0 (icônes)                           | Oui                 | Autorisé              | ✅ active                |
-| Places du Sénat (senat.fr)  | Licence Ouverte (Etalab), validée 18/12/2026 | Oui                 | Autorisé              | ✅ active                |
-| Bursae                      | Intégration oEmbed, rien stocké en base      | Oui (provider_name) | N/A                   | ✅ active (site)         |
-| RNE (data.gouv.fr)          | Licence Ouverte 2.0                          | Oui                 | Autorisé              | ✅ active                |
-| Photos élus AN/Sénat        | Non trouvée (aucune licence nommée)          | Non trouvée         | Non trouvé            | ⚠️ à valider par Mathieu |
-| Sites de campagne           | Droit d'auteur                               | Oui (extrait daté)  | Courte citation       | ⏸ investigation M23T1    |
+| Source                      | Licence                                               | Attribution         | Usage commercial      | Statut                   |
+| --------------------------- | ----------------------------------------------------- | ------------------- | --------------------- | ------------------------ |
+| Assemblée nationale         | Licence Ouverte 2.0                                   | Oui                 | Autorisé              | ✅ active                |
+| HATVP                       | Licence Ouverte 2.0                                   | Oui                 | Autorisé              | ✅ active                |
+| Sénat                       | Licence Ouverte 2.0                                   | Oui                 | Autorisé              | ✅ active                |
+| Google Actualités           | RSS public                                            | N/A                 | Titres + liens        | ✅ active                |
+| Wikidata/Commons            | CC0 / CC BY-SA                                        | Non / Oui           | Autorisé              | ✅ active                |
+| OpenStreetMap               | ODbL / CC BY-SA 2.0                                   | Oui                 | Autorisé              | ✅ active                |
+| API Adresse                 | Licence Ouverte 2.0                                   | Oui                 | Autorisé              | ✅ active                |
+| CNCCFP                      | Licence Ouverte 2.0                                   | Oui                 | Autorisé              | ✅ active                |
+| Conseil constit.            | Domaine Public                                        | Non                 | Autorisé              | ✅ active                |
+| INSEE                       | Licence Ouverte 2.0                                   | Oui                 | Autorisé              | ✅ active                |
+| data.gouv.fr (résultats AN) | Licence Ouverte 2.0                                   | Oui                 | Autorisé              | ✅ active                |
+| Légion d'honneur            | Données publiques                                     | Oui                 | Non précisé           | ✅ active                |
+| MaDada.fr                   | Données publiques                                     | Oui                 | Non précisé           | ✅ active                |
+| Google Fact Check           | Google APIs ToS                                       | N/A                 | Métadonnées only      | ✅ active                |
+| Parlement européen          | CC BY 4.0                                             | Oui                 | Autorisé              | ✅ active                |
+| Annuaires de groupes        | Aucune (pages publiques)                              | Oui (page source)   | Liens + nom seulement | ✅ active (mensuel)      |
+| Font Awesome                | CC BY 4.0 (icônes), SIL OFL 1.1 (polices), MIT (code) | Oui                 | Autorisé              | ✅ active (auto-hébergé) |
+| Inter (Fontsource)          | SIL OFL 1.1                                           | Oui                 | Autorisé              | ✅ active (auto-hébergé) |
+| Places du Sénat (senat.fr)  | Licence Ouverte (Etalab), validée 18/12/2026          | Oui                 | Autorisé              | ✅ active                |
+| Bursae                      | Intégration oEmbed, rien stocké en base               | Oui (provider_name) | N/A                   | ✅ active (site)         |
+| RNE (data.gouv.fr)          | Licence Ouverte 2.0                                   | Oui                 | Autorisé              | ✅ active                |
+| Photos élus AN/Sénat        | Non trouvée (aucune licence nommée)                   | Non trouvée         | Non trouvé            | ⚠️ à valider par Mathieu |
+| Sites de campagne           | Droit d'auteur                                        | Oui (extrait daté)  | Courte citation       | ⏸ investigation M23T1    |
 
 ## Licence du code source
 

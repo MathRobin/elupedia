@@ -10,7 +10,7 @@
  *
  * Règle de rédaction : une entrée publique par évolution visible, en langage
  * clair, sans jugement sur un élu et sans annoncer ce qui n'est pas en ligne.
- * Dernière mise à jour : 2026-12-27 (#552). Entrées ajoutées sur décision de
+ * Dernière mise à jour : 2026-12-27 (#540, entrée des tiers ; #552 avant). Entrées ajoutées sur décision de
  * Mathieu, dates tirées de l'historique git (fusions du 08 et du 09/12) :
  * propositions et votes par thème de la présidentielle, votes historiques AN
  * 14-16 et PE 8-9. La revue éditoriale M23T7 reste non close : l'entrée le dit.
@@ -30,6 +30,12 @@ interface ChangelogEntry {
 // Journal maintenu à la main, dans l'ordre d'écriture : le regroupement par
 // date et le tri anti-chronologique sont recalculés plus bas.
 const changelog: ChangelogEntry[] = [
+  {
+    date: '2026-12-27',
+    title: 'Moins de services tiers, mesure d\'audience sur accord',
+    description: "Les polices et les icônes sont désormais servies par Élupedia elle-même : le site ne charge plus Google Fonts ni cdnjs. La mesure d'audience (Vercel Analytics) ne se lance qu'avec votre accord, à régler depuis l'icône Cookies en bas à gauche.",
+    tag: 'infra',
+  },
   {
     date: '2026-12-27',
     title: 'Pages des députés, sénateurs et eurodéputés',

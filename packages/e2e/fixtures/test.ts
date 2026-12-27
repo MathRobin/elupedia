@@ -23,6 +23,18 @@ const BYPASS_HEADER = 'x-e2e-no-rate-limit';
 export const test = base.extend({
   context: async ({ context, baseURL }, use) => {
     const siteOrigin = new URL(baseURL ?? 'http://localhost:4321').origin;
+    // Choix de consentement déjà posé (refus de la mesure d'audience, #540) :
+    // le bandeau tarteaucitron, en mode centré, ne couvre plus la page et
+    // n'intercepte plus les clics des tests de contenu. Les tests du
+    // consentement lui-même (consentement-tiers.spec.ts) n'utilisent pas cette
+    // fixture et partent d'un contexte vierge.
+    await context.addCookies([
+      {
+        name: 'tarteaucitron',
+        value: '!vercelanalytics=false',
+        url: siteOrigin,
+      },
+    ]);
     await context.route(
       (url) => url.origin === siteOrigin && url.pathname.startsWith('/api/'),
       (route) =>

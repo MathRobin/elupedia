@@ -1302,6 +1302,8 @@ __metadata:
     "@astrojs/sitemap": "npm:^3.7.7"
     "@astrojs/vercel": "npm:^12.0.0"
     "@elupedia/shared": "npm:*"
+    "@fontsource/inter": "npm:5.3.2"
+    "@fortawesome/fontawesome-free": "npm:6.7.2"
     "@resvg/resvg-js": "npm:^2.6.2"
     "@tailwindcss/typography": "npm:^0.5.20"
     "@tailwindcss/vite": "npm:^4.3.5"
@@ -2230,6 +2232,20 @@ __metadata:
   version: 0.2.12
   resolution: "@floating-ui/utils@npm:0.2.12"
   checksum: 10c0/bb910b90d56991a62011afaf5f8e0c4b7fb6dab69403f4dd17fbd6eb25560b28d533dff9791f270b4f459852e9006a1077b5d73cbedb5e34d9424afc6a828314
+  languageName: node
+  linkType: hard
+
+"@fontsource/inter@npm:5.3.2":
+  version: 5.3.2
+  resolution: "@fontsource/inter@npm:5.3.2"
+  checksum: 10c0/6d92d80d8ad5f6151b9d1208024488d0a2496755625a9f9df13ddbb9d377232dd5772275d8c889a83b4f5fde686f4630c992c36d046e1cc61f354f754377d76d
+  languageName: node
+  linkType: hard
+
+"@fortawesome/fontawesome-free@npm:6.7.2":
+  version: 6.7.2
+  resolution: "@fortawesome/fontawesome-free@npm:6.7.2"
+  checksum: 10c0/e27fb8b846f0bcf40c904acc210829a640329fc7b7ec4e42a7c43cb53739ed6052d78df90810f555a5c80bc608fee5a5174db3fa6da617f582d6210009a19278
   languageName: node
   linkType: hard
 

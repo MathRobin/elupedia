@@ -114,10 +114,24 @@ describe('Vercel Web Analytics (#82)', () => {
     'packages/site/src/layouts/BaseLayout.astro',
   );
 
-  it('imports and injects @vercel/analytics', () => {
+  it("n'appelle inject() qu'à l'accord du visiteur, jamais au chargement (#540)", () => {
     const content = readFileSync(layoutPath, 'utf-8');
     expect(content).toContain("import { inject } from '@vercel/analytics'");
-    expect(content).toContain('inject()');
+    expect(content).toContain(
+      'window.elupediaLoadVercelAnalytics = () => inject()',
+    );
+    expect(content).not.toMatch(/^\s*inject\(\);/m);
+  });
+
+  it('déclare Vercel Analytics comme service tarteaucitron soumis à consentement (#540)', () => {
+    const content = readFileSync(layoutPath, 'utf-8');
+    expect(content).toContain('tarteaucitron.services.vercelanalytics');
+    expect(content).toContain("tarteaucitron.job.push('vercelanalytics')");
+    expect(content).toContain('needConsent: true');
+    expect(content).toContain("serviceDefaultState: 'wait'");
+    expect(content.indexOf('tarteaucitron.job.push')).toBeLessThan(
+      content.indexOf('tarteaucitron.init({'),
+    );
   });
 
   it('@vercel/analytics is a dependency of @elupedia/site', () => {

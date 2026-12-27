@@ -1,5 +1,18 @@
 import { test, expect, type Page } from '@playwright/test';
 
+// Choix de consentement déjà posé (refus de la mesure d'audience, #540) : le
+// bandeau tarteaucitron ne s'affiche pas, donc il ne peut pas tomber dans une
+// capture selon le temps de chargement. Même principe que la fixture partagée.
+test.beforeEach(async ({ context, baseURL }) => {
+  await context.addCookies([
+    {
+      name: 'tarteaucitron',
+      value: '!vercelanalytics=false',
+      url: new URL(baseURL ?? 'http://localhost:4321').origin,
+    },
+  ]);
+});
+
 // Régression visuelle façon Percy/Chromatic : capture d'écran comparée à une
 // baseline committée dans tests/*-snapshots/. Un écart de pixels au-delà du
 // seuil (voir playwright.config.ts) fait échouer le test — et donc le check

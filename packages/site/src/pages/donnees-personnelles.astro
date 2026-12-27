@@ -10,8 +10,7 @@
  *
  * Revue 2026-12-18 (#523) : ne dit que ce qui est documenté. Volontairement
  * absents, faute de décision de Mathieu : responsable du traitement, durée de
- * conservation, base légale des photos (#482) et du RNE, consentement à Vercel Analytics, Google Fonts
- * et cdnjs. Seule l'année de naissance est lue et affichée sur les fiches
+ * conservation, base légale des photos (#482) et du RNE. Seule l'année de naissance est lue et affichée sur les fiches
  * (#563, « Né en 1968 ») ; la date complète n'est ni lue ni affichée (#436) ;
  * le lieu de naissance n'est plus émis dans le JSON-LD des fiches (#523).
  * Hébergement des données : Neon, LLC (filiale de Databricks, Inc.) ; région
@@ -176,10 +175,22 @@ import BaseLayout from '../layouts/BaseLayout.astro';
     <h2>Visiteurs du site</h2>
 
     <p>
-      Le site est hébergé par Vercel Inc. (États-Unis) et utilise Vercel
-      Analytics pour mesurer son audience. Les polices (Google Fonts) et les
-      icônes (Font Awesome, servies par cdnjs) sont chargées depuis des serveurs
-      tiers, qui reçoivent à cette occasion l'adresse IP du visiteur.
+      Le site est hébergé par Vercel Inc. (États-Unis). Les polices (Inter) et
+      les icônes (Font Awesome) sont servies par Élupedia elle-même : leur
+      affichage n'envoie aucune requête à un tiers et ne transmet pas l'adresse
+      IP du visiteur à ces services.
+    </p>
+
+    <p>
+      Certains contenus restent chargés depuis des sites tiers : les photos et
+      illustrations de certaines fiches (sources officielles des élus, Wikimedia Commons) et, pour les communes qui en disposent, le budget affiché dans une
+      fenêtre intégrée fournie par Bursae (bursae.fr). Ces sites reçoivent alors
+      l'adresse IP du visiteur.
+    </p>
+
+    <p>
+      La mesure d'audience (Vercel Analytics) n'est chargée qu'avec l'accord du
+      visiteur, voir ci-dessous.
     </p>
 
     <h2>Hébergement des données</h2>
@@ -195,9 +206,21 @@ import BaseLayout from '../layouts/BaseLayout.astro';
     <p>
       Élupedia utilise un bandeau de consentement aux cookies (<a href="https://tarteaucitron.io/" target="_blank" rel="noopener noreferrer">tarteaucitron</a>)
       pour gérer les préférences de ses visiteurs. Aucun cookie publicitaire
-      n'est déposé. Les cookies éventuellement utilisés sont strictement
-      nécessaires au fonctionnement du site ou soumis au consentement préalable
-      de l'utilisateur.
+      n'est déposé.
+    </p>
+
+    <p>
+      Le seul service soumis à votre accord est la mesure d'audience assurée par
+      Vercel Analytics. Il ne se charge qu'après que vous avez accepté : rien ne
+      se charge avant votre choix, ni après un refus. Base légale : votre
+      consentement (article 6.1.a du RGPD).
+    </p>
+
+    <p>
+      Votre choix est enregistré dans le cookie <code>tarteaucitron</code>,
+      conservé 365 jours. Vous pouvez le modifier à tout moment grâce à l'icône
+      Cookies, en bas à gauche de l'écran : le retrait de votre accord arrête le
+      chargement de la mesure d'audience dès la page suivante.
     </p>
   </div>
 </BaseLayout>

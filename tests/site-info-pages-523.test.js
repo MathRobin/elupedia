@@ -110,9 +110,17 @@ describe('Données personnelles (#523)', () => {
     expect(content).toContain('Neon, LLC');
   });
 
-  it("cite les tiers qui reçoivent l'adresse IP du visiteur", () => {
+  it("cite la mesure d'audience soumise à accord et les tiers restants", () => {
     expect(content).toContain('Vercel Analytics');
-    expect(content).toContain('Google Fonts');
+    expect(content).toContain('Wikimedia Commons');
+    expect(content).toContain('bursae.fr');
+  });
+
+  it("n'affirme plus que les polices et icônes viennent de Google ou de cdnjs (#540)", () => {
+    expect(content).not.toContain('Google Fonts');
+    expect(content).not.toContain('cdnjs');
+    expect(content).toContain('Inter');
+    expect(content).toContain('Font Awesome');
   });
 });
 
