@@ -10,7 +10,7 @@
  *
  * Règle de rédaction : une entrée publique par évolution visible, en langage
  * clair, sans jugement sur un élu et sans annoncer ce qui n'est pas en ligne.
- * Dernière mise à jour : 2026-12-18 (#523). Entrées ajoutées sur décision de
+ * Dernière mise à jour : 2026-12-27 (#534). Entrées ajoutées sur décision de
  * Mathieu, dates tirées de l'historique git (fusions du 08 et du 09/12) :
  * propositions et votes par thème de la présidentielle, votes historiques AN
  * 14-16 et PE 8-9. La revue éditoriale M23T7 reste non close : l'entrée le dit.
@@ -30,6 +30,12 @@ interface ChangelogEntry {
 // Journal maintenu à la main, dans l'ordre d'écriture : le regroupement par
 // date et le tri anti-chronologique sont recalculés plus bas.
 const changelog: ChangelogEntry[] = [
+  {
+    date: '2026-12-27',
+    title: 'Site web de l’élu en carte',
+    description: "Sur la fiche d'un élu qui n'est pas maire, le lien vers le site officiel de sa commune ou de sa structure s'affiche en carte « Site web », comme les réseaux sociaux et Wikipédia, au lieu d'une pastille « Fiche officielle ». Pour un maire, le lien reste la carte « Mairie ».",
+    tag: 'feature',
+  },
   {
     date: '2026-12-27',
     title: 'Gouvernement : une ligne par personne',
