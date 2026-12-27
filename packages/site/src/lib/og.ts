@@ -8,8 +8,9 @@
  *   `div` doit avoir `display: flex` s'il contient plusieurs enfants).
  * - Les polices sont téléchargées depuis Google Fonts au premier rendu puis
  *   gardées en mémoire : le premier appel d'une instance serverless est lent.
- * - satori charge `hb.wasm` via le système de fichiers : voir `includeFiles`
- *   dans astro.config.ts pour le déploiement Vercel.
+ * - Depuis satori 0.67, le WASM est embarqué dans le paquet : plus de fichier
+ *   à ajouter via `includeFiles` dans astro.config.ts pour le déploiement
+ *   Vercel (l'ancien `hb.wasm` de harfbuzzjs n'existe plus).
  */
 import satori from 'satori';
 import { Resvg } from '@resvg/resvg-js';
