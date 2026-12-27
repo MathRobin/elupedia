@@ -372,3 +372,44 @@ describe('runOfficialSuffixRestore', () => {
     expect(batches).toEqual([]);
   });
 });
+
+describe('runOfficialSuffixRestore — redirection supprimée à la main', () => {
+  it("le slug est remis, la suppression d'alias (déjà absent) ne fait pas échouer la restauration", async () => {
+    const batches: unknown[][] = [];
+    const db = {
+      select: () => ({
+        from: () => ({
+          where: () => Promise.resolve([{ id: ID(1), slug: 'alba-premier' }]),
+        }),
+      }),
+      update: (table: unknown) => ({
+        set: (values: unknown) => ({
+          where: (cond: unknown) => ({
+            kind: 'update',
+            table,
+            values,
+            where: cond,
+          }),
+        }),
+      }),
+      delete: (table: unknown) => ({
+        where: (cond: unknown) => ({ kind: 'delete', table, where: cond }),
+      }),
+      batch: vi.fn(async (ops: unknown[]) => {
+        batches.push(ops);
+      }),
+    };
+    const result = await runOfficialSuffixRestore(db as never, {
+      entries: [
+        { id: ID(1), oldSlug: 'alba-premier-1', newSlug: 'alba-premier' },
+      ],
+      apply: true,
+    });
+    expect(result.restored).toBe(1);
+    expect(batches).toHaveLength(1);
+    expect((batches[0] as { kind: string }[]).map((op) => op.kind)).toEqual([
+      'update',
+      'delete',
+    ]);
+  });
+});

@@ -145,8 +145,10 @@ export function planSuffixRepairs(
     fixes.push({ id: row.id, oldSlug: row.slug!, newSlug: base });
   }
 
-  fixes.sort((a, b) => a.oldSlug.localeCompare(b.oldSlug));
-  skipped.sort((a, b) => a.slug.localeCompare(b.slug));
+  fixes.sort((a, b) =>
+    a.oldSlug < b.oldSlug ? -1 : a.oldSlug > b.oldSlug ? 1 : 0,
+  );
+  skipped.sort((a, b) => (a.slug < b.slug ? -1 : a.slug > b.slug ? 1 : 0));
   return { fixes, skipped, alreadyOk, withSuffix };
 }
 
@@ -173,6 +175,11 @@ export function pickPrincipalType(
   return sorted[0].type;
 }
 
+/** Tri par points de code (indépendant de la locale et de l'environnement). */
+function byCodePoint(a: string, b: string): number {
+  return a < b ? -1 : a > b ? 1 : 0;
+}
+
 /**
  * Empreinte d'un plan : sha256 de la liste triée « ancien TAB nouveau ». Le
  * dry-run l'affiche ; `--apply --expect-hash` exige qu'elle soit identique au
@@ -181,9 +188,9 @@ export function pickPrincipalType(
 export function planHash(
   fixes: readonly { oldSlug: string; newSlug: string }[],
 ): string {
-  const lines = [...fixes]
-    .sort((a, b) => a.oldSlug.localeCompare(b.oldSlug))
-    .map((f) => `${f.oldSlug}\t${f.newSlug}`);
+  const lines = fixes
+    .map((f) => `${f.oldSlug}\t${f.newSlug}`)
+    .sort(byCodePoint);
   return createHash('sha256')
     .update(lines.join('\n') + '\n')
     .digest('hex');

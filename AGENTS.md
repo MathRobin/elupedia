@@ -152,7 +152,9 @@ yarn --cwd packages/ingest ingest:official-slugs --dry-run
 yarn --cwd packages/ingest ingest:official-slugs --apply
 # Suffixes orphelins -N (#553) : option --suffixes ; --apply exige --journal <fichier>, --list <fichier> écrit la liste hors dépôt
 yarn --cwd packages/ingest ingest:official-slugs --suffixes --dry-run
-yarn --cwd packages/ingest ingest:official-slugs --suffixes --apply --journal <fichier>
+yarn --cwd packages/ingest ingest:official-slugs --suffixes --apply --journal <fichier> --expect <n> --expect-hash <sha256>
+yarn --cwd packages/ingest ingest:official-slugs --restore <fichier>
+yarn --cwd packages/ingest ingest:official-slugs --restore <fichier> --apply
 
 # Contrôles de cohérence métier (mandats qui se recoupent, parrainages sans mandat couvrant, etc.), lecture seule
 yarn --cwd packages/ingest check:coherence

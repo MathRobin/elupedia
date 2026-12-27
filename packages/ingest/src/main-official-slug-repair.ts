@@ -9,10 +9,10 @@
  *   ingest:official-slugs --restore J                       restauration, dry-run
  *   ingest:official-slugs --restore J --apply               restauration, écriture
  *
- * `--list` et `--journal` ne sont jamais écrasés (écriture `wx`). Le journal est
- * écrit après les garde-fous et avant la première correction ; si son écriture
- * échoue, rien n'est écrit en base. Le script affiche l'hôte de DATABASE_URL
- * (sans identifiants) avant toute écriture.
+ * `--list` et `--journal` ne sont jamais écrasés (écriture `wx`) : leurs chemins
+ * sont vérifiés absents avant toute écriture. Le journal est écrit après les
+ * garde-fous et avant la première correction. Le script affiche l'hôte de
+ * DATABASE_URL (sans identifiants) avant toute écriture.
  *
  * Lit DATABASE_URL depuis l'environnement uniquement : le script ne charge
  * pas le `.env` racine (qui pointe vers la prod). Hors dev, ne jamais exporter
@@ -20,13 +20,19 @@
  *
  * Codes de sortie : 0 succès ; 1 argument invalide, garde-fou refusé, fichier
  * déjà présent, erreur d'écriture (le message indique combien de corrections
- * ont été validées).
+ * ont été validées, et la cause si elle est connue).
  */
 import { createDb } from '@elupedia/shared';
 import { logger } from './logger.js';
 import { parseOfficialSlugArgs } from './official-slug-args.js';
 import type { SuffixRepairPlan } from './official-slug-suffix.js';
-import { readJournal, writeNewFile } from './official-slug-suffix-files.js';
+import {
+  assertAbsent,
+  formatList,
+  readJournal,
+  writeNewFile,
+  writeOutputFiles,
+} from './official-slug-suffix-files.js';
 import { runOfficialSlugRepair } from './run-official-slug-repair.js';
 import {
   runOfficialSuffixRepair,
@@ -56,18 +62,10 @@ logger.info(
   `Cible : ${host} (${writes ? 'écriture' : 'lecture seule, dry-run'}) [${mode.kind}]`,
 );
 const db = createDb(databaseUrl);
-
-function writeList(
-  listFile: string | null,
-  fixes: { oldSlug: string; newSlug: string; principalType?: string | null }[],
-) {
-  if (!listFile) return;
-  const lines = ['ancien_slug\tnouveau_slug\ttype_mandat_principal'];
-  for (const fix of fixes) {
-    lines.push(`${fix.oldSlug}\t${fix.newSlug}\t${fix.principalType ?? ''}`);
-  }
-  writeNewFile(listFile, `${lines.join('\n')}\n`);
-  logger.info(`Liste écrite : ${listFile} (${fixes.length} lignes)`);
+if (mode.kind === 'suffix') {
+  // Vérifié avant toute lecture ou écriture : un fichier existant n'est jamais écrasé.
+  if (mode.apply && mode.journalFile) assertAbsent(mode.journalFile);
+  if (mode.listFile) assertAbsent(mode.listFile);
 }
 
 function logSuffixSummary(
@@ -144,27 +142,36 @@ async function main(): Promise<void> {
         ? { expect, expectHash }
         : undefined,
     beforeApply: (plan) => {
-      writeNewFile(
-        journalFile!,
-        `${JSON.stringify({ host, createdAt: new Date().toISOString(), ...plan }, null, 2)}\n`,
-      );
+      writeOutputFiles({
+        journalPath: journalFile!,
+        journalContent: `${JSON.stringify({ host, createdAt: new Date().toISOString(), ...plan }, null, 2)}\n`,
+        listPath: listFile,
+        listFixes: plan.fixes,
+      });
       logger.info(`Journal écrit : ${journalFile}`);
-      writeList(listFile, plan.fixes);
+      if (listFile) logger.info(`Liste écrite : ${listFile}`);
     },
   });
   logSuffixSummary({ ...result });
-  if (!mode.apply) writeList(listFile, result.fixes);
+  if (listFile && !mode.apply) {
+    writeNewFile(listFile, formatList(result.fixes));
+    logger.info(`Liste écrite : ${listFile} (${result.fixes.length} lignes)`);
+  }
 }
 
 main()
   .then(() => process.exit(0))
   .catch((error) => {
-    const applied = error instanceof SuffixApplyError ? error.applied : null;
     logger.error(
       `Correction des slugs échouée : ${error instanceof Error ? error.message : String(error)}`,
     );
-    if (applied !== null) {
-      logger.error(`Corrections validées avant l'échec : ${applied}`);
+    if (error instanceof Error && error.cause) {
+      logger.error(
+        `Cause : ${error.cause instanceof Error ? error.cause.message : String(error.cause)}`,
+      );
+    }
+    if (error instanceof SuffixApplyError) {
+      logger.error(`Corrections validées avant l'échec : ${error.applied}`);
     }
     process.exit(1);
   });

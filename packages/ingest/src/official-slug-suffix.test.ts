@@ -209,3 +209,14 @@ describe('planHash', () => {
     expect(planHash([{ oldSlug: 'a-1', newSlug: 'a' }])).not.toBe(planHash(a));
   });
 });
+
+describe('planHash — empreinte figée', () => {
+  it('vaut la valeur calculée hors du code (sha256 de « ancien TAB nouveau » trié par points de code)', () => {
+    expect(
+      planHash([
+        { oldSlug: 'alba-premier-1', newSlug: 'alba-premier' },
+        { oldSlug: 'a-1', newSlug: 'a' },
+      ]),
+    ).toBe('10b337dce19d0bb4a03167b8497f5a154ca4d9795c0264618c90211afa42fbf6');
+  });
+});

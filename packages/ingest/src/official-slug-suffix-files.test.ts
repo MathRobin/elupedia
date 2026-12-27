@@ -1,9 +1,21 @@
 /** Tests de official-slug-suffix-files.ts : écriture exclusive et lecture du journal (#553). */
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { readJournal, writeNewFile } from './official-slug-suffix-files.js';
+import {
+  assertAbsent,
+  formatList,
+  readJournal,
+  writeNewFile,
+  writeOutputFiles,
+} from './official-slug-suffix-files.js';
 
 let dir: string;
 beforeEach(() => {
@@ -63,5 +75,62 @@ describe('readJournal', () => {
     const path = join(dir, 'journal.json');
     writeFileSync(path, '{pas du json');
     expect(() => readJournal(path)).toThrow(/illisible/);
+  });
+});
+
+describe('sorties : liste et journal', () => {
+  it('formatList : en-tête puis une ligne par correction, sans champ manquant', () => {
+    expect(
+      formatList([
+        { oldSlug: 'a-1', newSlug: 'a', principalType: 'maire' },
+        { oldSlug: 'b-2', newSlug: 'b' },
+      ]),
+    ).toBe(
+      'ancien_slug\tnouveau_slug\ttype_mandat_principal\na-1\ta\tmaire\nb-2\tb\t\n',
+    );
+  });
+
+  it('assertAbsent : lève si le fichier existe, rien sinon', () => {
+    const path = join(dir, 'liste.tsv');
+    expect(() => assertAbsent(path)).not.toThrow();
+    writeFileSync(path, 'x');
+    expect(() => assertAbsent(path)).toThrow(/fichier déjà présent/);
+  });
+
+  it('writeOutputFiles : liste déjà présente → aucun journal écrit', () => {
+    const journalPath = join(dir, 'journal.json');
+    const listPath = join(dir, 'liste.tsv');
+    writeFileSync(listPath, 'ancien');
+    expect(() =>
+      writeOutputFiles({
+        journalPath,
+        journalContent: '{}\n',
+        listPath,
+        listFixes: [{ oldSlug: 'a-1', newSlug: 'a' }],
+      }),
+    ).toThrow(/fichier déjà présent/);
+    expect(existsSync(journalPath)).toBe(false);
+    expect(readFileSync(listPath, 'utf8')).toBe('ancien');
+  });
+
+  it('writeOutputFiles : journal puis liste, sans liste', () => {
+    const journalPath = join(dir, 'journal.json');
+    const listPath = join(dir, 'liste.tsv');
+    writeOutputFiles({
+      journalPath,
+      journalContent: '{"ok":true}\n',
+      listPath,
+      listFixes: [{ oldSlug: 'a-1', newSlug: 'a' }],
+    });
+    expect(readFileSync(journalPath, 'utf8')).toBe('{"ok":true}\n');
+    expect(readFileSync(listPath, 'utf8')).toContain('a-1\ta\t');
+    const journal2 = join(dir, 'journal2.json');
+    writeOutputFiles({
+      journalPath: journal2,
+      journalContent: '{}\n',
+      listPath: null,
+      listFixes: [],
+    });
+    expect(existsSync(journal2)).toBe(true);
   });
 });

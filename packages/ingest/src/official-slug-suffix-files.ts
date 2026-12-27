@@ -7,7 +7,7 @@
  *
  * Appelants : main-official-slug-repair.ts (CLI), run-official-slug-suffix.ts.
  */
-import { readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 
 export function writeNewFile(path: string, content: string): void {
   try {
@@ -55,4 +55,50 @@ export function readJournal(path: string): JournalEntry[] {
     }
     return { id: e.id, oldSlug: e.oldSlug, newSlug: e.newSlug };
   });
+}
+
+/** Contenu TSV de la liste des corrections (en-tête + une ligne par fiche). */
+export function formatList(
+  fixes: readonly {
+    oldSlug: string;
+    newSlug: string;
+    principalType?: string | null;
+  }[],
+): string {
+  const lines = ['ancien_slug\tnouveau_slug\ttype_mandat_principal'];
+  for (const fix of fixes) {
+    lines.push(`${fix.oldSlug}\t${fix.newSlug}\t${fix.principalType ?? ''}`);
+  }
+  return `${lines.join('\n')}\n`;
+}
+
+/**
+ * Écrit le journal puis la liste. Les deux chemins sont vérifiés absents AVANT
+ * la moindre écriture : si la liste existe déjà, le journal n'est pas créé.
+ */
+export function writeOutputFiles(outputs: {
+  journalPath: string;
+  journalContent: string;
+  listPath: string | null;
+  listFixes: readonly {
+    oldSlug: string;
+    newSlug: string;
+    principalType?: string | null;
+  }[];
+}): void {
+  assertAbsent(outputs.journalPath);
+  if (outputs.listPath) assertAbsent(outputs.listPath);
+  writeNewFile(outputs.journalPath, outputs.journalContent);
+  if (outputs.listPath) {
+    writeNewFile(outputs.listPath, formatList(outputs.listFixes));
+  }
+}
+
+/** Lève une erreur claire si le fichier existe déjà. */
+export function assertAbsent(path: string): void {
+  if (existsSync(path)) {
+    throw new Error(
+      `fichier déjà présent : ${path}. Il n'est pas écrasé (il peut contenir le journal ou la liste d'un run précédent). Choisir un autre chemin, ou le supprimer après vérification.`,
+    );
+  }
 }

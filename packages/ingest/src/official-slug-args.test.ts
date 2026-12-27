@@ -1,4 +1,7 @@
 /** Tests de official-slug-args.ts : combinaisons d'arguments (#504, #553). */
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { describe, it, expect } from 'vitest';
 import { parseOfficialSlugArgs } from './official-slug-args.js';
 
@@ -172,5 +175,50 @@ describe('parseOfficialSlugArgs', () => {
     expect(() => parseOfficialSlugArgs(['--dry-run', '--dry-run'])).toThrow(
       /répété/,
     );
+  });
+});
+
+/**
+ * Chaque commande `ingest:official-slugs` documentée dans AGENTS.md et
+ * docs/INGEST.md doit être acceptée par le parseur (valeurs fictives pour les
+ * placeholders). Une dérive entre la doc et le code fait échouer ce test.
+ */
+describe('commandes documentées', () => {
+  const root = fileURLToPath(new URL('../../../', import.meta.url));
+  const documented = ['AGENTS.md', 'docs/INGEST.md'].flatMap((file) =>
+    readFileSync(join(root, file), 'utf8')
+      .split('\n')
+      .map((line) => line.trim())
+      .filter((line) =>
+        /^(DATABASE_URL=\S+ )?yarn --cwd packages\/ingest ingest:official-slugs(\s|$)/.test(
+          line,
+        ),
+      )
+      .map((line) =>
+        line.slice(
+          line.indexOf('ingest:official-slugs') +
+            'ingest:official-slugs'.length,
+        ),
+      ),
+  );
+
+  function toArgs(rest: string): string[] {
+    const withoutComment = rest.split(/\s#\s/)[0];
+    const filled = withoutComment
+      .replace(/<([^>]+)>/g, (_match, name: string) => {
+        if (name === 'n') return '3';
+        if (name === 'sha256') return HASH;
+        return 'fictif.json';
+      })
+      .replace(/[[\]]/g, ' ');
+    return filled.split(/\s+/).filter(Boolean);
+  }
+
+  it('trouve des commandes à vérifier', () => {
+    expect(documented.length).toBeGreaterThanOrEqual(8);
+  });
+
+  it.each(documented.map((rest) => [rest.trim()]))('accepte « %s »', (rest) => {
+    expect(() => parseOfficialSlugArgs(toArgs(rest))).not.toThrow();
   });
 });
