@@ -112,8 +112,10 @@ Cartographie des domaines couverts par Elupedia, avec les tables DB et sources a
 
 ## Sitemap des élus (#570)
 
-- **Adresses** : `/sitemap-index.xml` (index principal, référencé par `robots.txt`) liste `sitemap-static.xml`, les parties `sitemap-elus-N.xml` (N à partir de 1) et `sitemap-scrutins.xml`. `/sitemap-elus.xml` (ancienne adresse) répond par un index des seules parties.
-- **Découpage** : 50 000 URLs au plus par partie, ordre croissant de `officials.id` parmi les fiches publiques. Les bornes viennent d'une seule requête fenêtrée (`row_number`, sans OFFSET), mise en cache 5 min en mémoire ; chaque partie se lit en pages keyset de 5 000 lignes (`lib/sitemap-elus.ts`).
+- **Adresses** : `/sitemap-index.xml` (index principal, référencé par `robots.txt`) liste `sitemap-static.xml`, les parties `sitemap-elus-<famille>-N.xml` (N à partir de 1, familles `parlementaires`, `maires`, `autres`) et `sitemap-scrutins.xml`. `/sitemap-elus.xml` (ancienne adresse) répond par un index de toutes les parties des élus. Les anciennes `sitemap-elus-N.xml` (sans famille) ne répondent plus (404, #552).
+- **Familles** (#552) : chaque fiche n'est listée que dans UNE famille, celle de son mandat principal affiché sur la fiche (même ordre que `pickPrimaryMandate`, seuls les mandats publics comptent, un mandat en cours passe avant un mandat échu). `parlementaires` : mandat principal député, sénateur ou eurodéputé ; `maires` : mandat principal maire ; `autres` : tous les autres, dont les fiches dont tous les mandats sont erronés. Un ancien député sans mandat en cours reste `parlementaires` si son dernier mandat terminé est parlementaire.
+- **Découpage** : 50 000 URLs au plus par partie, ordre croissant de `officials.id` dans chaque famille. Les bornes viennent d'une seule requête fenêtrée (`row_number` par famille, sans OFFSET), mise en cache 5 min en mémoire ; chaque partie se lit en pages keyset de 5 000 lignes (`lib/sitemap-elus.ts`). Exposition : fiche avec slug et au moins un mandat (jointure latérale, pas de `exists` corrélé).
+- **Lastmod** : `officials.updated_at`. Ne reflète pas un mandat ajouté ou modifié seul (les insertions de mandats ne touchent pas la fiche).
 - **Contenu** : une URL par fiche avec slug (aucun filtre depuis le retrait par #562 (PR #584) ; un conseiller municipal ou un adjoint seul y figure).
 - **Mesures sur dev (lecture seule, SQL, 2026-12-20)** :
   - Mesure sans garde (527 876 fiches avec slug) : bornes en 0,7 s, 11 parties.

@@ -1,0 +1,13 @@
+/**
+ * `GET /sitemap-elus-autres-N.xml` : partie N (à partir de 1) du sitemap de la
+ * famille `autres` (#552). Au plus 50 000 URLs. N hors de la liste, ou non entier
+ * positif : 404. Famille et règle : `lib/sitemap-elus.ts` (`elusFamilyOf`).
+ * Référencé par `sitemap-index.xml.ts` et `sitemap-elus.xml.ts`. Cache CDN 24 h.
+ */
+import type { APIRoute } from 'astro';
+import { elusPartResponse } from '../lib/sitemap-elus.js';
+
+export const prerender = false;
+
+export const GET: APIRoute = ({ params }) =>
+  elusPartResponse('autres', params.part ?? '');

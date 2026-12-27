@@ -10,7 +10,7 @@
  *
  * Règle de rédaction : une entrée publique par évolution visible, en langage
  * clair, sans jugement sur un élu et sans annoncer ce qui n'est pas en ligne.
- * Dernière mise à jour : 2026-12-27 (#534). Entrées ajoutées sur décision de
+ * Dernière mise à jour : 2026-12-27 (#552). Entrées ajoutées sur décision de
  * Mathieu, dates tirées de l'historique git (fusions du 08 et du 09/12) :
  * propositions et votes par thème de la présidentielle, votes historiques AN
  * 14-16 et PE 8-9. La revue éditoriale M23T7 reste non close : l'entrée le dit.
@@ -33,8 +33,14 @@ const changelog: ChangelogEntry[] = [
   {
     date: '2026-12-27',
     title: 'Données structurées des fiches élus complétées',
-    description: "Les données structurées (JSON-LD) des fiches d'élus indiquent désormais la fiche officielle à l'Assemblée nationale, au Sénat ou au Parlement européen parmi les liens de la personne. Le lien vers le site de la commune ou de la structure n'y figure plus. Le groupe politique est décrit comme affiliation, les commissions comme memberOf. Rien ne change sur la page.",
+    description: "Les données structurées (JSON-LD) des fiches d'élus indiquent désormais la fiche officielle à l'Assemblée nationale, au Sénat ou au Parlement européen parmi les liens de la personne. Le lien vers le site de la commune ou de la structure n'y figure plus. Elles indiquent le groupe politique et les partis de l'élu, ainsi que les commissions dont il est membre. Rien ne change sur la page.",
     tag: 'feature',
+  },
+  {
+    date: '2026-12-27',
+    title: 'Plans du site des élus par famille',
+    description: "Les moteurs de recherche reçoivent les fiches d'élus en trois listes : parlementaires, maires, autres élus. Chaque fiche n'apparaît que dans une liste, celle de son mandat principal. Les fiches sans mandat ne sont plus listées. Rien ne change sur les pages.",
+    tag: 'infra',
   },
   {
     date: '2026-12-27',

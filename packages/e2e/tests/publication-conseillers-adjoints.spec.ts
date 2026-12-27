@@ -1,7 +1,9 @@
 /**
  * Publication des conseillers municipaux et des adjoints au maire (#562, fin
  * de la garde #573) : les mandats apparaissent sur l'annuaire, le sitemap et
- * la fiche, avec leur libellé. Remplace l'ancien test de garde.
+ * la fiche, avec leur libellé. Remplace l'ancien test de garde. Sitemaps par
+ * famille (#552) : adresses `sitemap-elus-<famille>-N.xml`, voir
+ * sitemap-elus-familles.spec.ts.
  *
  * Données : valables sur une base qui contient le run RNE (#566). Variables
  * (sans elles, le test concerné est sauté) :
@@ -47,10 +49,12 @@ test.describe('Publication conseillers municipaux et adjoints (#562)', () => {
     const index = await request.get('/sitemap-elus.xml');
     expect(index.status()).toBe(200);
     expect(await index.text()).toContain('<sitemapindex');
-    const part = await request.get('/sitemap-elus-1.xml');
+    const part = await request.get('/sitemap-elus-autres-1.xml');
     expect(part.status()).toBe(200);
     expect(await part.text()).toContain('<urlset');
-    expect((await request.get('/sitemap-elus-0.xml')).status()).toBe(404);
+    expect((await request.get('/sitemap-elus-autres-0.xml')).status()).toBe(
+      404,
+    );
   });
 
   test("le sitemap des élus liste la fiche d'un conseiller municipal seul", async ({
@@ -63,7 +67,9 @@ test.describe('Publication conseillers municipaux et adjoints (#562)', () => {
     );
     const index = await (await request.get('/sitemap-index.xml')).text();
     const partLocs = [
-      ...index.matchAll(/<loc>([^<]*sitemap-elus-\d+\.xml)<\/loc>/g),
+      ...index.matchAll(
+        /<loc>([^<]*sitemap-elus-(?:parlementaires|maires|autres)-\d+\.xml)<\/loc>/g,
+      ),
     ].map((m) => m[1]!);
     expect(partLocs.length).toBeGreaterThan(0);
     let found = false;
