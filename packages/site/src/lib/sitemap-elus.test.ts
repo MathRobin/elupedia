@@ -15,6 +15,9 @@ import {
   buildElusPartXml,
   elusBoundaries,
   elusBoundariesSql,
+  ElusPartOverflowError,
+  forgetElusBoundaries,
+  xmlEscape,
   elusFamilyOf,
   elusFamilyPartLocs,
   elusPageSql,
@@ -134,6 +137,22 @@ function slugsOf(xml: string): string[] {
   return [...xml.matchAll(LOC_RE)].map((m) => m[1]!);
 }
 
+/** Lignes d'une partie, avec les bornes courantes (une lecture par appel). */
+async function partRows(
+  source: ElusSitemapSource,
+  family: ElusFamily,
+  part: number,
+  batchSize?: number,
+): Promise<ElusSitemapRow[]> {
+  return readElusPart(
+    source,
+    family,
+    part,
+    await elusBoundaries(source),
+    batchSize,
+  );
+}
+
 describe('familles : mandat principal (pickPrimaryMandate) et famille', () => {
   it("un député en cours passe avant un maire en cours (parlementaire d'abord)", () => {
     expect(
@@ -206,6 +225,33 @@ describe('familles : mandat principal (pickPrimaryMandate) et famille', () => {
       elusFamilyOf([
         mandate('maire', '2020-03-15'),
         mandate('ministre', '2025-05-21'),
+      ]),
+    ).toBe('autres');
+  });
+
+  it('un sénateur en cours passe avant un conseiller municipal en cours : parlementaires', () => {
+    expect(
+      elusFamilyOf([
+        mandate('conseiller_municipal', '2014-03-30'),
+        mandate('senateur', '2023-10-01'),
+      ]),
+    ).toBe('parlementaires');
+  });
+
+  it('un eurodéputé en cours passe avant un maire en cours : parlementaires', () => {
+    expect(
+      elusFamilyOf([
+        mandate('maire', '2020-03-15'),
+        mandate('eurodepute', '2024-07-16'),
+      ]),
+    ).toBe('parlementaires');
+  });
+
+  it('un ancien sénateur dont le dernier mandat terminé est un conseil municipal : autres', () => {
+    expect(
+      elusFamilyOf([
+        mandate('senateur', '2011-10-01', '2023-09-30'),
+        mandate('conseiller_municipal', '2020-03-15', '2026-03-01'),
       ]),
     ).toBe('autres');
   });
@@ -308,22 +354,20 @@ describe('parties du sitemap des élus, par famille', () => {
     const { totals } = await elusBoundaries(source);
     for (const family of ELUS_FAMILIES) {
       for (let part = 0; part < elusSitemapPartCount(totals[family]); part++) {
-        const rows = await readElusPart(source, family, part, 4_000);
+        const rows = await partRows(source, family, part, 4_000);
         expect(rows.length).toBeLessThanOrEqual(ELUS_SITEMAP_PART_SIZE);
       }
     }
   });
 
   it('la taille de lot ne change pas le contenu', async () => {
-    expect(await readElusPart(source, 'autres', 1, 1_000)).toEqual(
-      await readElusPart(source, 'autres', 1, 50_000),
+    expect(await partRows(source, 'autres', 1, 1_000)).toEqual(
+      await partRows(source, 'autres', 1, 50_000),
     );
   });
 
   it('une partie au-delà de la liste lève une erreur', async () => {
-    await expect(readElusPart(source, 'maires', 5)).rejects.toThrow(
-      'hors liste',
-    );
+    await expect(partRows(source, 'maires', 5)).rejects.toThrow('hors liste');
   });
 });
 
@@ -335,23 +379,21 @@ describe('bornes d’une famille : exactement 50 000, partie vide, n + 1', () =>
     expect(await source.boundaries()).toMatchObject({
       totals: { maires: 50_000 },
     });
-    expect((await readElusPart(source, 'maires', 0)).length).toBe(50_000);
-    await expect(readElusPart(source, 'maires', 1)).rejects.toThrow(
-      'hors liste',
-    );
+    expect((await partRows(source, 'maires', 0)).length).toBe(50_000);
+    await expect(partRows(source, 'maires', 1)).rejects.toThrow('hors liste');
   });
 
   it('50 001 fiches dans une famille : une partie pleine et une partie d’une fiche', async () => {
     const source = fakeSource(
       fakeOfficials(50_001, () => [mandate('maire', '2020-03-15')]),
     );
-    expect((await readElusPart(source, 'maires', 0)).length).toBe(50_000);
-    expect((await readElusPart(source, 'maires', 1)).length).toBe(1);
+    expect((await partRows(source, 'maires', 0)).length).toBe(50_000);
+    expect((await partRows(source, 'maires', 1)).length).toBe(1);
   });
 
   it('famille vide : une partie vide, index valide', async () => {
     const source = fakeSource([]);
-    expect(await readElusPart(source, 'parlementaires', 0)).toEqual([]);
+    expect(await partRows(source, 'parlementaires', 0)).toEqual([]);
     expect(elusFamilyPartLocs('parlementaires', 0)).toHaveLength(1);
   });
 });
@@ -452,11 +494,9 @@ describe('100 000 fiches dans une famille exactement', () => {
       ]),
     );
     expect(elusSitemapPartCount(100_000)).toBe(2);
-    expect((await readElusPart(source, 'autres', 0)).length).toBe(50_000);
-    expect((await readElusPart(source, 'autres', 1)).length).toBe(50_000);
-    await expect(readElusPart(source, 'autres', 2)).rejects.toThrow(
-      'hors liste',
-    );
+    expect((await partRows(source, 'autres', 0)).length).toBe(50_000);
+    expect((await partRows(source, 'autres', 1)).length).toBe(50_000);
+    await expect(partRows(source, 'autres', 2)).rejects.toThrow('hors liste');
   });
 });
 
@@ -508,5 +548,116 @@ describe('XML', () => {
     expect(elusPartLoc('autres', 0)).toBe(
       'https://www.elupedia.fr/sitemap-elus-autres-1.xml',
     );
+  });
+});
+
+describe('échappement XML et encodage du slug', () => {
+  it('xmlEscape échappe les cinq caractères spéciaux et laisse le reste intact', () => {
+    expect(xmlEscape(`a&b<c>d"e'f`)).toBe('a&amp;b&lt;c&gt;d&quot;e&apos;f');
+    expect(xmlEscape('jean-dupont-2')).toBe('jean-dupont-2');
+  });
+
+  it('un slug normal reste identique dans <loc>', () => {
+    expect(elusUrlEntry('jean-dupont-2', new Date(0))).toContain(
+      '<loc>https://www.elupedia.fr/elus/jean-dupont-2</loc>',
+    );
+  });
+
+  it('un slug avec caractères spéciaux est encodé puis échappé : pas de XML cassé', () => {
+    const entry = elusUrlEntry('a&b<c>', new Date(0));
+    expect(entry).toContain(
+      '<loc>https://www.elupedia.fr/elus/a%26b%3Cc%3E</loc>',
+    );
+    expect(entry).not.toContain('a&b');
+  });
+});
+
+describe('partie qui dépasse 50 000 : rattrapage et erreur', () => {
+  /** Fiches « maires » en nombre donné, avec bornes lues par `boundaries()`. */
+  function staleSource(
+    count: number,
+    boundaries: () => ElusBoundaries,
+  ): ElusSitemapSource & { calls: number } {
+    const rows: ElusSitemapRow[] = Array.from({ length: count }, (_, i) => ({
+      id: `id-${String(i).padStart(6, '0')}`,
+      slug: `maire-${i}`,
+      updatedAt: new Date(0),
+      family: 'maires' as const,
+    }));
+    const source = {
+      calls: 0,
+      async boundaries() {
+        source.calls += 1;
+        return boundaries();
+      },
+      async page(
+        family: ElusFamily,
+        after: string | null,
+        upTo: string | null,
+        limit: number,
+      ) {
+        const out: ElusSitemapRow[] = [];
+        for (const row of rows) {
+          if (row.family !== family) continue;
+          if (after !== null && row.id <= after) continue;
+          if (upTo !== null && row.id > upTo) break;
+          out.push(row);
+          if (out.length === limit) break;
+        }
+        return out;
+      },
+    };
+    return source;
+  }
+
+  const emptyOthers = {
+    parlementaires: [] as string[],
+    autres: [] as string[],
+  };
+
+  it('bornes périmées : la partie est relue une fois après recalcul, XML de 50 000 URL', async () => {
+    // Bornes lues d'abord : une seule partie, sans borne haute (elle prend tout).
+    const stale: ElusBoundaries = {
+      totals: { parlementaires: 0, autres: 0, maires: 1_000 },
+      ids: { ...emptyOthers, maires: [] },
+    };
+    // Bornes recalculées : 50 002 fiches, deux parties.
+    const fresh: ElusBoundaries = {
+      totals: { parlementaires: 0, autres: 0, maires: 50_002 },
+      ids: {
+        ...emptyOthers,
+        maires: ['id-049999', 'id-050001'],
+      },
+    };
+    let call = 0;
+    const source = staleSource(50_002, () => (call++ === 0 ? stale : fresh));
+    const xml = await buildElusPartXml(source, 'maires', 0);
+    expect(slugsOf(xml)).toHaveLength(50_000);
+    expect(source.calls).toBe(2);
+  });
+
+  it('dépassement persistant après recalcul : erreur, jamais de XML trop long', async () => {
+    const bounds: ElusBoundaries = {
+      totals: { parlementaires: 0, autres: 0, maires: 1_000 },
+      ids: { ...emptyOthers, maires: [] },
+    };
+    const source = staleSource(50_002, () => bounds);
+    await expect(buildElusPartXml(source, 'maires', 0)).rejects.toThrow(
+      ElusPartOverflowError,
+    );
+    expect(source.calls).toBe(2);
+  });
+
+  it('forgetElusBoundaries force une nouvelle lecture des bornes', async () => {
+    const source = staleSource(1, () => ({
+      totals: { parlementaires: 0, autres: 0, maires: 1 },
+      ids: { ...emptyOthers, maires: ['id-000000'] },
+    }));
+    await elusBoundaries(source);
+    await elusBoundaries(source);
+    expect(source.calls).toBe(1);
+    forgetElusBoundaries(source);
+    await elusBoundaries(source);
+    expect(source.calls).toBe(2);
   });
 });

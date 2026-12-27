@@ -4,7 +4,8 @@
  * XML de sitemap valide (50 000 URLs au plus, `lastmod` sur chaque URL), la
  * fiche de Paul Midy (`paul-midy-1`, député en cours) figure parmi les
  * parlementaires, un échantillon d'URLs répond 200 (aucune fiche sans mandat
- * n'est listée). L'ancienne adresse `sitemap-elus.xml` répond par un index et
+ * n'est listée), la famille `maires` est de taille réelle (garde contre la
+ * régression du tri des rangs). L'ancienne adresse `sitemap-elus.xml` répond par un index et
  * l'ancienne `sitemap-elus-1.xml` ne répond plus.
  *
  * Données : base de dev (site en dev sur :4321, `yarn test:e2e`). La génération
@@ -18,8 +19,31 @@ const MAX_URLS = 50_000;
 const W3C_DATETIME =
   /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?(Z|[+-]\d{2}:\d{2})$/;
 
+/**
+ * Régression du tri de priorité (rangs castés en entier, #552) : sans le cast,
+ * Postgres trie « 10 » avant « 2 ». Les fiches maire (`maire` 7) et adjoint
+ * ou conseiller ont alors un mandat principal faux, et la famille `maires`
+ * perd la plupart de ses fiches (dev : 10 945 au lieu de 45 775). Seuils
+ * prudents : la famille `maires` doit dépasser MAIRES_MIN_URLS, et le maire
+ * de référence (E2E_MAIRE_SLUG, défaut `jerome-loubet`, maire en cours et
+ * adjoint, son mandat principal est « maire ») doit y figurer.
+ */
+const MAIRES_MIN_URLS = 30_000;
+const MAIRE_SLUG = process.env.E2E_MAIRE_SLUG ?? 'jerome-loubet';
+
 test.describe('Sitemaps des élus par famille (#552)', () => {
   test.setTimeout(120_000);
+
+  test('famille maires : taille et mandat principal réels (garde contre le tri textuel)', async ({
+    request,
+  }) => {
+    const body = await (await request.get('/sitemap-elus-maires-1.xml')).text();
+    const urls = body.match(/<url>/g)?.length ?? 0;
+    expect(urls, 'famille maires trop petite').toBeGreaterThan(MAIRES_MIN_URLS);
+    expect(body).toContain(
+      `<loc>https://www.elupedia.fr/elus/${MAIRE_SLUG}</loc>`,
+    );
+  });
 
   test("l'index liste au moins une partie par famille", async ({ request }) => {
     const response = await request.get('/sitemap-index.xml');

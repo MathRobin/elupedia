@@ -308,13 +308,21 @@ export function elusBoundaries(
   return value;
 }
 
-/** Bornes (exclue, incluse) d'une partie d'une famille. */
-export async function elusPartBounds(
-  source: ElusSitemapSource,
+/**
+ * Oublie les bornes en cache de cette source : la prochaine lecture repart de
+ * la base. Utilisé quand une partie lue dépasse 50 000 fiches (bornes périmées).
+ */
+export function forgetElusBoundaries(source: ElusSitemapSource): void {
+  boundsCache.delete(source);
+}
+
+/** Bornes (exclue, incluse) d'une partie d'une famille, d'après des bornes déjà lues. */
+export function elusPartBoundsFrom(
+  bounds: ElusBoundaries,
   family: ElusFamily,
   part: number,
-): Promise<{ after: string | null; upTo: string | null; total: number }> {
-  const { totals, ids } = await elusBoundaries(source);
+): { after: string | null; upTo: string | null; total: number } {
+  const { totals, ids } = bounds;
   const total = totals[family];
   if (part < 0 || part >= elusSitemapPartCount(total)) {
     throw new Error(`sitemap élus (${family}) : partie ${part + 1} hors liste`);
@@ -329,24 +337,38 @@ export async function elusPartBounds(
   return { after, upTo: ids[family][part] ?? null, total };
 }
 
-/** Lignes d'une partie (0-based) d'une famille, lues par pages keyset. */
+/**
+ * Partie qui dépasse 50 000 URLs : les bornes lues sont périmées (des fiches
+ * sont entrées dans l'intervalle depuis le calcul des bornes).
+ */
+export class ElusPartOverflowError extends Error {
+  constructor() {
+    super('sitemap élus : partie au-delà de 50 000 URLs');
+    this.name = 'ElusPartOverflowError';
+  }
+}
+
+/**
+ * Lignes d'une partie (0-based) d'une famille, lues par pages keyset dans les
+ * bornes `bounds` (une seule lecture des bornes par requête). Dès que la partie
+ * dépasse 50 000 fiches, lève `ElusPartOverflowError` sans lire la suite.
+ */
 export async function readElusPart(
   source: ElusSitemapSource,
   family: ElusFamily,
   part: number,
+  bounds: ElusBoundaries,
   batchSize: number = ELUS_SITEMAP_BATCH_SIZE,
 ): Promise<ElusSitemapRow[]> {
-  const { after, upTo } = await elusPartBounds(source, family, part);
+  const { after, upTo } = elusPartBoundsFrom(bounds, family, part);
   const rows: ElusSitemapRow[] = [];
   let cursor = after;
   for (;;) {
     const page = await source.page(family, cursor, upTo, batchSize);
     rows.push(...page);
+    if (rows.length > ELUS_SITEMAP_PART_SIZE) throw new ElusPartOverflowError();
     if (page.length < batchSize) break;
     cursor = page[page.length - 1]!.id;
-  }
-  if (rows.length > ELUS_SITEMAP_PART_SIZE) {
-    throw new Error('sitemap élus : partie au-delà de 50 000 URLs');
   }
   return rows;
 }
@@ -354,23 +376,64 @@ export async function readElusPart(
 const XML_HEADER = '<?xml version="1.0" encoding="UTF-8"?>';
 const URLSET_NS = 'http://www.sitemaps.org/schemas/sitemap/0.9';
 
-/** Entrée `<url>` d'une fiche élu, avec `lastmod` (W3C Datetime, UTC). */
+/**
+ * Échappe les cinq caractères spéciaux XML d'une valeur de texte (`&`, `<`, `>`,
+ * `"`, `'`). Une valeur sans ces caractères reste identique.
+ */
+export function xmlEscape(value: string): string {
+  return value
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&apos;');
+}
+
+/**
+ * Entrée `<url>` d'une fiche élu, avec `lastmod` (W3C Datetime, UTC). Le slug
+ * est encodé en segment d'URL (un slug normal, en minuscules, chiffres et tirets,
+ * reste identique), puis échappé pour le XML.
+ */
 export function elusUrlEntry(slug: string, updatedAt: Date): string {
+  const loc = xmlEscape(`${SITE}/elus/${encodeURIComponent(slug)}`);
   return `  <url>
-    <loc>${SITE}/elus/${slug}</loc>
+    <loc>${loc}</loc>
     <lastmod>${updatedAt.toISOString()}</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.7</priority>
   </url>`;
 }
 
-/** XML d'une partie d'une famille. Construit entièrement avant retour. */
+/**
+ * XML d'une partie d'une famille. Construit entièrement avant retour. Si la
+ * partie dépasse 50 000 fiches (bornes périmées), le cache des bornes est
+ * oublié et la partie relue une fois ; un second dépassement lève l'erreur
+ * (réponse 500, jamais de XML trop long, jamais mis en cache CDN).
+ */
 export async function buildElusPartXml(
   source: ElusSitemapSource,
   family: ElusFamily,
   part: number,
+  bounds?: ElusBoundaries,
 ): Promise<string> {
-  const rows = await readElusPart(source, family, part);
+  let rows: ElusSitemapRow[];
+  try {
+    rows = await readElusPart(
+      source,
+      family,
+      part,
+      bounds ?? (await elusBoundaries(source)),
+    );
+  } catch (error) {
+    if (!(error instanceof ElusPartOverflowError)) throw error;
+    forgetElusBoundaries(source);
+    rows = await readElusPart(
+      source,
+      family,
+      part,
+      await elusBoundaries(source),
+    );
+  }
   const urls = rows
     .map((row) => elusUrlEntry(row.slug, row.updatedAt))
     .join('\n');
@@ -420,11 +483,11 @@ export async function elusPartResponse(
   }
   const part = Number(raw) - 1;
   const source = elusSource();
-  const { totals } = await elusBoundaries(source);
-  if (part >= elusSitemapPartCount(totals[family])) {
+  const bounds = await elusBoundaries(source);
+  if (part >= elusSitemapPartCount(bounds.totals[family])) {
     return new Response('Not found', { status: 404 });
   }
-  const body = await buildElusPartXml(source, family, part);
+  const body = await buildElusPartXml(source, family, part, bounds);
   return new Response(body, {
     headers: {
       'Content-Type': 'application/xml; charset=utf-8',
