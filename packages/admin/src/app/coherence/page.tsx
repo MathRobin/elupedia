@@ -14,6 +14,7 @@ import {
 } from '@mantine/core';
 import { runCoherence, type CoherenceView } from './actions';
 import { formatDate } from '../videos/status';
+import { coherenceCountLabel } from './view';
 
 export default function CoherencePage() {
   const [view, setView] = useState<CoherenceView | null>(null);
@@ -68,8 +69,7 @@ export default function CoherencePage() {
                       color={r.count > 0 ? 'red' : 'green'}
                       variant="light"
                     >
-                      {r.count}
-                      {r.truncated ? '+' : ''}
+                      {coherenceCountLabel(r)}
                     </Badge>
                     <Text size="sm">{r.description}</Text>
                   </Group>
