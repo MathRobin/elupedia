@@ -445,9 +445,9 @@ describe('fiche élu : note corrective (#488)', () => {
   it('garde la fiche publique quand tous les mandats sont erronés (décision du 16/12/2026)', () => {
     expect(page).toContain('noPublicMandate');
     expect(page).toContain('${mandates.erroneous} = true');
-    // La redirection vers /elus ne vise que les élus sans mandat du tout.
+    // La 404 (#551) ne vise que les élus sans mandat du tout.
     expect(page).toContain('if (!primaryMandateRow) {');
-    expect(page).toContain("return Astro.redirect('/elus');");
+    expect(page).toContain("return Astro.rewrite('/404');");
   });
 
   it('la liste des mandats reste filtrée sur erroneous = false', () => {

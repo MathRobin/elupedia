@@ -31,6 +31,12 @@ interface ChangelogEntry {
 // date et le tri anti-chronologique sont recalculés plus bas.
 const changelog: ChangelogEntry[] = [
   {
+    date: '2026-12-27',
+    title: 'Page 404 pour les fiches introuvables',
+    description: "Une adresse de fiche d'élu inconnue, ou d'un élu sans mandat publié, répond désormais par une vraie page « Page introuvable » avec le code 404, au lieu d'une redirection vers l'annuaire. Cette page propose une recherche d'élu et un lien vers l'annuaire.",
+    tag: 'feature',
+  },
+  {
     date: '2026-12-20',
     title: "Année de naissance affichée",
     description: "La fiche d'un élu indique l'année de naissance (« Né en 1968 », « Née en 1968 »), jamais la date complète. L'année n'est affichée que si elle est plausible, et rien n'est affiché si elle est inconnue. L'année de décès (jamais la date complète) figure dans les données structurées de la fiche.",
