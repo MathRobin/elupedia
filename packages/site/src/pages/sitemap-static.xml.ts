@@ -20,6 +20,7 @@ const STATIC_PAGES = [
     priority: '0.8',
     changefreq: 'weekly',
   },
+  { loc: '/gouvernement', priority: '0.7', changefreq: 'weekly' },
   { loc: '/deputes', priority: '0.7', changefreq: 'weekly' },
   { loc: '/senateurs', priority: '0.7', changefreq: 'weekly' },
   { loc: '/eurodeputes', priority: '0.7', changefreq: 'weekly' },

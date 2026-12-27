@@ -5,6 +5,7 @@ import {
   parlementaireHref,
   type Parlementaire,
 } from './parlementaires.js';
+import { parlementairesResponse } from './parlementaires-page.js';
 
 function p(
   overrides: Partial<Parlementaire> &
@@ -128,6 +129,39 @@ describe('groupParlementaires', () => {
     expect(groupes[0].members).toHaveLength(1);
   });
 
+  it("prend la valeur d'une autre ligne en cours quand la première n'en a pas", () => {
+    const rows = [
+      p({
+        officialId: '1',
+        lastName: 'Dupont',
+        department: null,
+        politicalGroup: null,
+      }),
+      p({
+        officialId: '1',
+        lastName: 'Dupont',
+        department: 'Ain',
+        politicalGroup: 'Groupe A (A)',
+      }),
+    ];
+    const parDepartement = groupParlementaires(rows, 'department');
+    expect(parDepartement.map((g) => g.label)).toEqual(['Ain']);
+    expect(parDepartement[0].members).toHaveLength(1);
+    const parGroupe = groupParlementaires(rows, 'politicalGroup');
+    expect(parGroupe.map((g) => g.label)).toEqual(['Groupe A (A)']);
+  });
+
+  it('range en repli un élu sans valeur sur aucune de ses lignes', () => {
+    const rows = [
+      p({ officialId: '1', lastName: 'Dupont', department: null }),
+      p({ officialId: '1', lastName: 'Dupont', department: '' }),
+    ];
+    const groupes = groupParlementaires(rows, 'department');
+    expect(groupes).toHaveLength(1);
+    expect(groupes[0].isFallback).toBe(true);
+    expect(groupes[0].members).toHaveLength(1);
+  });
+
   it('renvoie une liste vide sans ligne', () => {
     expect(groupParlementaires([], 'department')).toEqual([]);
   });
@@ -141,5 +175,21 @@ describe('parlementaireHref', () => {
     expect(parlementaireHref({ slug: null, officialId: 'u-1' })).toBe(
       '/elus/u-1',
     );
+  });
+});
+
+describe('parlementairesResponse', () => {
+  it('répond 200 et un cache CDN de 1 h quand la lecture réussit', () => {
+    expect(parlementairesResponse(false)).toEqual({
+      status: 200,
+      cacheControl: 'public, s-maxage=3600, stale-while-revalidate=86400',
+    });
+  });
+
+  it("répond 503 sans cache en cas d'erreur de lecture", () => {
+    expect(parlementairesResponse(true)).toEqual({
+      status: 503,
+      cacheControl: 'no-store',
+    });
   });
 });

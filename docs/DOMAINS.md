@@ -742,3 +742,20 @@ Précision : un contrôle visuel sur un échantillon d'environ 40 intitulés AN 
 **Pages (M23T5, M23T6)** : `/elections/presidentielle-2027/[slug]` (propositions et votes par thème, deux colonnes, dates des deux côtés, états vides neutres). Lien depuis la liste présidentielle si le candidat est saisi en base. Pas de drapeau de publication : les pages sont servies dès qu'un candidat existe en base.
 
 **Revue (M23T7)** : checklist dans `docs/M23-revue-editoriale.md`. Non close à ce jour, et les pages ne sont plus conditionnées par cette revue.
+
+## Parlementaires en mandat : /deputes, /senateurs, /eurodeputes (#554)
+
+Trois pages publiques listent les parlementaires en mandat, en liens HTML rendus côté serveur (sans JavaScript). Lecture d'une seule requête par page (`lib/parlementaires-data.ts`), regroupement et tri dans `lib/parlementaires.ts`, gabarit commun `components/ParlementairesPage.astro`.
+
+- **Règle « en mandat »** : `mandates.erroneous = false` et `mandates.end_date IS NULL`, comme l'annuaire `/elus` et `/gouvernement`. Types : `depute`, `senateur`, `eurodepute`.
+- **Regroupement** : `/deputes` et `/senateurs` par département ; `/eurodeputes` par groupe politique (pas de département au Parlement européen). Un élu n'apparaît qu'une fois : son groupe est celui de sa première ligne qui porte la valeur. Sans valeur : groupe de repli « Département non renseigné » / « Groupe non renseigné », en dernier.
+- **Tri** : nom de famille puis prénom, collation française (accents, casse et ponctuation ignorés ; particules gardées en place), UUID en dernier recours pour les homonymes.
+- **Erreur de lecture** : réponse 503 avec `Cache-Control: no-store`. Succès : 200, `s-maxage=3600`.
+- **Sitemap** : les trois pages et `/gouvernement` figurent dans `sitemap-static.xml`.
+- **Effectifs** : 565 députés, 350 sénateurs, 81 eurodéputés sur la base de dev au moment du ticket. L'écart avec 577 députés et 348 sénateurs vient des données (sièges sans élu en base), pas de la requête.
+
+### Canoniques de l'annuaire `/elus`
+
+- Une page sans filtre a pour canonique elle-même, avec son curseur : `/elus?apres=…` pour la page 2 et les suivantes.
+- Une page filtrée (`?type=`, `?q=`, `?dep=`…) a pour canonique `/elus`.
+- La pagination est faite de vrais liens `<a href>` (« Suivants », et « Précédents » ou « Première page » selon la pile), qui fonctionnent sans JavaScript. Sans pile, le lien arrière mène à la première page : la pagination arrière par curseur n'est pas servie côté serveur.

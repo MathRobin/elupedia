@@ -15,8 +15,13 @@
  * zéro à chaque changement de filtre. Un changement de filtre remet la liste à
  * la première page avec un court délai (recherche tapée). Les boutons sont
  * de vrais liens `<a href="/elus?…&apres=…">` (#554) : sans JavaScript, ils
- * ouvrent la page voulue. Sans pile (page chargée directement), « Précédents »
- * ouvre la première page.
+ * ouvrent la page voulue.
+ *
+ * Pas de pagination arrière côté serveur (choix du ticket #554 : un robot suit
+ * « Suivants » de proche en proche). Sans pile (page 2 ouverte directement, ou
+ * sans JavaScript), le lien arrière s'appelle « Première page » et mène à la
+ * première page : son nom le dit. Avec une pile (JavaScript, page 2 ou plus
+ * atteinte par « Suivants »), il s'appelle « Précédents ».
  *
  * Les compteurs « N élus », « Mandat en cours » et les cases portent un texte ;
  * la couleur ne sert qu'à renforcer (daltonisme, voir docs/ARCHITECTURE.md).
@@ -91,14 +96,17 @@ function Pagination({
   hasPrevious,
   hasNext,
   previousHref,
+  previousLabel,
   nextHref,
   onPrevious,
   onNext,
 }: {
   hasPrevious: boolean;
   hasNext: boolean;
-  /** Lien de la page précédente (sans JavaScript : première page si la pile est vide). */
+  /** Lien de la page précédente (sans pile : première page). */
   previousHref: string;
+  /** Nom du lien arrière : « Précédents » avec une pile, « Première page » sans. */
+  previousLabel: string;
   /** Lien de la page suivante, avec la même recherche et les mêmes filtres. */
   nextHref: string;
   onPrevious: () => void;
@@ -131,12 +139,12 @@ function Pagination({
           className={`${linkBase} ${enabled}`}
         >
           <i className="fa-solid fa-chevron-left text-sm" aria-hidden="true" />
-          Précédents
+          {previousLabel}
         </a>
       ) : (
         <span aria-disabled="true" className={`${linkBase} ${disabled}`}>
           <i className="fa-solid fa-chevron-left text-sm" aria-hidden="true" />
-          Précédents
+          {previousLabel}
         </span>
       )}
       {hasNext ? (
@@ -883,6 +891,9 @@ export default function OfficialsList({
                       ? (previous[previous.length - 1] ?? null)
                       : null,
                   )}
+                  previousLabel={
+                    previous.length > 0 ? 'Précédents' : 'Première page'
+                  }
                   nextHref={pageHref(filters, payload.nextCursor)}
                   onPrevious={() => void goPrevious()}
                   onNext={() => void goNext()}

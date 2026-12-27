@@ -144,7 +144,8 @@ test.describe('Annuaire des élus à l’échelle (#572)', () => {
     const direct = page.url();
     await openAnnuaire(page, new URL(direct).pathname + new URL(direct).search);
     await expect(page.getByText('rang de cette page inconnu')).toBeVisible();
-    await page.getByRole('link', { name: 'Précédents' }).click();
+    // Sans pile, le lien arrière dit « Première page » (il mène à la première page).
+    await page.getByRole('link', { name: 'Première page' }).click();
     await page.waitForLoadState('networkidle');
     await expect(page).not.toHaveURL(/apres=/);
     await expect(page.getByText('rang de cette page inconnu')).toHaveCount(0);

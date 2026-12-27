@@ -5,13 +5,17 @@
  *
  * Entrée : une ligne par mandat en cours (`Parlementaire`), déjà filtrée par
  * `lib/parlementaires-data.ts` (type, `erroneous` false, `end_date` NULL).
- * Sortie : des groupes triés, un élu une seule fois (premier mandat retenu).
+ * Sortie : des groupes triés, un élu une seule fois.
  *
- * Tri : nom de famille, puis prénom, en collation française (accents et casse
- * ignorés, tirets et apostrophes traités comme des espaces). Les particules
+ * Tri : nom de famille, puis prénom, en collation française (accents, casse et
+ * ponctuation ignorés : tiret et apostrophe ne comptent pas). Les particules
  * (« de », « Le »…) restent à leur place dans le nom : « de Courson » se classe
  * au « d », comme il est écrit. Les homonymes sont départagés par l'UUID, pour
  * un ordre stable d'une requête à l'autre.
+ *
+ * Un élu a une seule place : si sa première ligne ne porte pas la valeur de
+ * regroupement, la première autre ligne qui la porte l'emporte (mandat en cours
+ * sans département, par exemple).
  *
  * Groupes : par département (`department`) ou par groupe politique
  * (`politicalGroup`). Les groupes sont triés en collation française ; le groupe
@@ -84,28 +88,40 @@ function groupLabel(p: Parlementaire, by: GroupBy): string | null {
 }
 
 /**
- * Regroupe les parlementaires. Un élu présent plusieurs fois (plusieurs lignes
- * de mandat) n'apparaît qu'une fois, dans le groupe de sa première ligne.
+ * Regroupe les parlementaires : un élu, une place. Son groupe est celui de la
+ * première de ses lignes qui porte une valeur pour `by` ; sans valeur sur
+ * aucune ligne, il va dans le groupe de repli.
  */
 export function groupParlementaires(
   rows: readonly Parlementaire[],
   by: GroupBy,
 ): ParlementaireGroup[] {
-  const seen = new Set<string>();
+  const lignesParElu = new Map<string, Parlementaire[]>();
+  for (const row of rows) {
+    const lignes = lignesParElu.get(row.officialId);
+    if (lignes) lignes.push(row);
+    else lignesParElu.set(row.officialId, [row]);
+  }
+
   const byLabel = new Map<string, Parlementaire[]>();
   const fallback: Parlementaire[] = [];
 
-  for (const row of rows) {
-    if (seen.has(row.officialId)) continue;
-    seen.add(row.officialId);
-    const label = groupLabel(row, by);
-    if (label === null) {
-      fallback.push(row);
+  for (const lignes of lignesParElu.values()) {
+    let retenue: { row: Parlementaire; label: string } | null = null;
+    for (const row of lignes) {
+      const label = groupLabel(row, by);
+      if (label !== null) {
+        retenue = { row, label };
+        break;
+      }
+    }
+    if (retenue === null) {
+      fallback.push(lignes[0]);
       continue;
     }
-    const members = byLabel.get(label);
-    if (members) members.push(row);
-    else byLabel.set(label, [row]);
+    const members = byLabel.get(retenue.label);
+    if (members) members.push(retenue.row);
+    else byLabel.set(retenue.label, [retenue.row]);
   }
 
   const groups: ParlementaireGroup[] = [...byLabel.entries()]

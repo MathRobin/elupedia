@@ -3,9 +3,9 @@
  * (#554) : chargement, regroupement, en-tête de cache, texte d'introduction.
  * Les trois pages ne diffèrent que par ce réglage (`PARLEMENTAIRES_PAGES`).
  *
- * Erreur de lecture : `loadError` vrai, la page affiche un message et répond
- * `no-store` (pas de figement de l'incident dans le cache CDN). Une liste vide
- * n'est pas une erreur.
+ * Erreur de lecture : la page affiche un message et répond 503 avec `no-store`
+ * (un robot n'indexe pas une page d'erreur, et l'incident n'est pas figé dans le
+ * cache CDN). Une liste vide n'est pas une erreur : 200.
  *
  * Appelants : pages `pages/deputes.astro`, `pages/senateurs.astro`,
  * `pages/eurodeputes.astro`, via `components/ParlementairesPage.astro`.
@@ -93,9 +93,15 @@ export async function loadParlementairesPage(
   }
 }
 
-/** En-tête Cache-Control : 1 h au CDN, `no-store` en cas d'erreur. */
-export function parlementairesCacheControl(loadError: boolean): string {
+/** Statut et en-tête de cache : 200 et 1 h au CDN, ou 503 et `no-store` en erreur. */
+export function parlementairesResponse(loadError: boolean): {
+  status: number;
+  cacheControl: string;
+} {
   return loadError
-    ? 'no-store'
-    : 'public, s-maxage=3600, stale-while-revalidate=86400';
+    ? { status: 503, cacheControl: 'no-store' }
+    : {
+        status: 200,
+        cacheControl: 'public, s-maxage=3600, stale-while-revalidate=86400',
+      };
 }
