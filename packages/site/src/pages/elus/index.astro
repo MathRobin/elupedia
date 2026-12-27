@@ -18,6 +18,9 @@
  * Garde #573 retirée en #562 : conseillers municipaux et adjoints sont listés
  * par `loadAnnuairePayload` comme les autres mandats.
  *
+ * Canonique (#554) : `/elus?apres=…` pour une page sans filtre, `/elus` pour une
+ * page filtrée. Les liens de pagination sont dans OfficialsList (`<a href>`).
+ *
  * Appelants : aucun lien direct (la page est la route /elus).
  */
 import BaseLayout from '../../layouts/BaseLayout.astro';
@@ -62,6 +65,13 @@ const breadcrumbJsonLd = {
   ],
 };
 
+// Canonique (#554) : une page sans filtre garde son curseur (`?apres=`), chaque
+// page de la liste est donc sa propre canonique. Une page filtrée pointe vers
+// /elus : les combinaisons de filtres ne forment pas des pages à indexer.
+const onlyCursorParam = [...Astro.url.searchParams.keys()].every((k) => k === 'apres');
+const canonicalSearch =
+  initialCursor && onlyCursorParam ? `?apres=${encodeURIComponent(initialCursor)}` : '';
+
 // JSON-LD : première page seulement (taille de page).
 const itemListJsonLd = initial && {
   '@context': 'https://schema.org',
@@ -82,6 +92,7 @@ const itemListJsonLd = initial && {
   title="Annuaire des élus"
   description="Annuaire complet des députés, sénateurs, maires, conseillers départementaux et régionaux français — recherche par nom, département, groupe politique."
   jsonLd={breadcrumbJsonLd}
+  canonicalSearch={canonicalSearch}
 >
   <Fragment slot="head">
     {itemListJsonLd && <script type="application/ld+json" set:html={serializeJsonLd(itemListJsonLd)} />}

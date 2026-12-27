@@ -11,9 +11,12 @@
  * une nouvelle requête ; la page affichée reste en place.
  *
  * Pagination : curseur keyset (`apres`), pas de numéro de page direct. Une
- * pile des curseurs précédents permet « Page précédente » ; la pile repart de
+ * pile des curseurs précédents permet « Précédents » ; la pile repart de
  * zéro à chaque changement de filtre. Un changement de filtre remet la liste à
- * la première page avec un court délai (recherche tapée).
+ * la première page avec un court délai (recherche tapée). Les boutons sont
+ * de vrais liens `<a href="/elus?…&apres=…">` (#554) : sans JavaScript, ils
+ * ouvrent la page voulue. Sans pile (page chargée directement), « Précédents »
+ * ouvre la première page.
  *
  * Les compteurs « N élus », « Mandat en cours » et les cases portent un texte ;
  * la couleur ne sert qu'à renforcer (daltonisme, voir docs/ARCHITECTURE.md).
@@ -24,7 +27,13 @@
  * fichier (`d.photoUrl`, `m.politicalGroup`, `d.id`, `loading="lazy"`…) :
  * les variables `d` (élu) et `m` (mandat) des cartes doivent garder ces noms.
  */
-import { useState, useEffect, useRef, useCallback } from 'react';
+import {
+  useState,
+  useEffect,
+  useRef,
+  useCallback,
+  type MouseEvent,
+} from 'react';
 import { DEPARTMENT_CODES } from '../lib/department-codes.js';
 import { useFocusTrap } from '../lib/use-focus-trap.js';
 import {
@@ -62,47 +71,89 @@ function apiQuery(filters: Filters, cursor: string | null): string {
   return params.toString();
 }
 
-/** Pagination : précédent / suivant (pas de numéros, le curseur ne donne pas de rang). */
+/**
+ * URL d'une page de l'annuaire (chemin + query), pour les liens de pagination.
+ * Garde la recherche et les filtres ; `cursor` null désigne la première page.
+ */
+function pageHref(filters: Filters, cursor: string | null): string {
+  const query = apiQuery(filters, cursor);
+  return query ? `/elus?${query}` : '/elus';
+}
+
+/**
+ * Pagination : précédent / suivant (pas de numéros, le curseur ne donne pas de rang).
+ * Ce sont de vrais liens (`<a href="?…&apres=…">`, #554) : un robot ou un
+ * navigateur sans JavaScript suit la page suivante. Avec JavaScript, un clic
+ * simple charge la page sans recharger ; un clic avec touche modificatrice ou
+ * bouton du milieu garde le comportement du navigateur (nouvel onglet).
+ */
 function Pagination({
   hasPrevious,
   hasNext,
+  previousHref,
+  nextHref,
   onPrevious,
   onNext,
 }: {
   hasPrevious: boolean;
   hasNext: boolean;
+  /** Lien de la page précédente (sans JavaScript : première page si la pile est vide). */
+  previousHref: string;
+  /** Lien de la page suivante, avec la même recherche et les mêmes filtres. */
+  nextHref: string;
   onPrevious: () => void;
   onNext: () => void;
 }) {
-  const buttonBase =
-    'inline-flex items-center justify-center gap-2 h-9 rounded-lg px-3 text-sm font-medium transition-colors';
+  const linkBase =
+    'inline-flex items-center justify-center gap-2 h-9 rounded-lg px-3 text-sm font-medium no-underline transition-colors';
   const enabled =
     'text-slate-700 hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-700';
-  const disabled = 'text-slate-300 pointer-events-none dark:text-slate-600';
+  const disabled = 'text-slate-300 dark:text-slate-600';
+
+  // Clic simple : chargement par l'API ; sinon le lien natif suit son chemin.
+  const intercept =
+    (action: () => void) => (e: MouseEvent<HTMLAnchorElement>) => {
+      if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey)
+        return;
+      e.preventDefault();
+      action();
+    };
 
   return (
     <nav
       className="mt-8 flex items-center justify-center gap-3"
       aria-label="Pagination"
     >
-      <button
-        type="button"
-        onClick={onPrevious}
-        disabled={!hasPrevious}
-        className={`${buttonBase} ${hasPrevious ? enabled : disabled}`}
-      >
-        <i className="fa-solid fa-chevron-left text-sm" aria-hidden="true" />
-        Précédents
-      </button>
-      <button
-        type="button"
-        onClick={onNext}
-        disabled={!hasNext}
-        className={`${buttonBase} ${hasNext ? enabled : disabled}`}
-      >
-        Suivants
-        <i className="fa-solid fa-chevron-right text-sm" aria-hidden="true" />
-      </button>
+      {hasPrevious ? (
+        <a
+          href={previousHref}
+          onClick={intercept(onPrevious)}
+          className={`${linkBase} ${enabled}`}
+        >
+          <i className="fa-solid fa-chevron-left text-sm" aria-hidden="true" />
+          Précédents
+        </a>
+      ) : (
+        <span aria-disabled="true" className={`${linkBase} ${disabled}`}>
+          <i className="fa-solid fa-chevron-left text-sm" aria-hidden="true" />
+          Précédents
+        </span>
+      )}
+      {hasNext ? (
+        <a
+          href={nextHref}
+          onClick={intercept(onNext)}
+          className={`${linkBase} ${enabled}`}
+        >
+          Suivants
+          <i className="fa-solid fa-chevron-right text-sm" aria-hidden="true" />
+        </a>
+      ) : (
+        <span aria-disabled="true" className={`${linkBase} ${disabled}`}>
+          Suivants
+          <i className="fa-solid fa-chevron-right text-sm" aria-hidden="true" />
+        </span>
+      )}
     </nav>
   );
 }
@@ -826,6 +877,13 @@ export default function OfficialsList({
                 <Pagination
                   hasPrevious={canPrevious}
                   hasNext={payload.nextCursor !== null}
+                  previousHref={pageHref(
+                    filters,
+                    previous.length > 0
+                      ? (previous[previous.length - 1] ?? null)
+                      : null,
+                  )}
+                  nextHref={pageHref(filters, payload.nextCursor)}
                   onPrevious={() => void goPrevious()}
                   onNext={() => void goNext()}
                 />

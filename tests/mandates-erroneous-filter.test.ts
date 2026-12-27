@@ -28,6 +28,7 @@ const PUBLIC_MANDATE_READERS = [
   'pages/api/og/official/[slug].png.ts',
   'pages/api/commune/[code].ts',
   'lib/search-elus.ts',
+  'lib/parlementaires-data.ts',
 ];
 
 function read(file: string): string {

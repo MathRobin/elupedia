@@ -1,0 +1,19 @@
+---
+/**
+ * Page /senateurs (#554) : parlementaires en mandat de type « senateur », en liens
+ * rendus côté serveur, groupés selon PARLEMENTAIRES_PAGES (lib/parlementaires-page.ts).
+ * Rendu à la demande (SSR), cache CDN 1 h, `no-store` en cas d'erreur de lecture.
+ * Gabarit partagé : components/ParlementairesPage.astro. Liée depuis l'accueil,
+ * le pied de page et sitemap-static.xml.
+ */
+import ParlementairesPage from '../components/ParlementairesPage.astro';
+import { PARLEMENTAIRES_PAGES, loadParlementairesPage, parlementairesCacheControl } from '../lib/parlementaires-page.js';
+
+export const prerender = false;
+
+const config = PARLEMENTAIRES_PAGES.senateur;
+const data = await loadParlementairesPage(config);
+Astro.response.headers.set('Cache-Control', parlementairesCacheControl(data.loadError));
+---
+
+<ParlementairesPage config={config} data={data} />

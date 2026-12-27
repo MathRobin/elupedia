@@ -32,6 +32,12 @@ interface ChangelogEntry {
 const changelog: ChangelogEntry[] = [
   {
     date: '2026-12-27',
+    title: 'Pages des députés, sénateurs et eurodéputés',
+    description: "Trois nouvelles pages listent les parlementaires en mandat : /deputes (groupés par département), /senateurs (par département) et /eurodeputes (par groupe politique). Chaque nom mène à sa fiche, dans l'ordre alphabétique. Elles sont accessibles depuis l'accueil et le pied de page. La pagination de l'annuaire des élus est aussi composée de vrais liens, qui fonctionnent sans JavaScript.",
+    tag: 'feature',
+  },
+  {
+    date: '2026-12-27',
     title: 'Données structurées des fiches élus complétées',
     description: "Les données structurées (JSON-LD) des fiches d'élus indiquent désormais la fiche officielle à l'Assemblée nationale, au Sénat ou au Parlement européen parmi les liens de la personne. Le lien vers le site de la commune ou de la structure n'y figure plus. Elles indiquent le groupe politique et les partis de l'élu, ainsi que les commissions dont il est membre. Rien ne change sur la page.",
     tag: 'feature',

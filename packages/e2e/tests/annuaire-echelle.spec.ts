@@ -119,7 +119,7 @@ test.describe('Annuaire des élus à l’échelle (#572)', () => {
     const seen = new Set(first);
     let current = first;
     for (let i = 0; i < 2; i++) {
-      await page.getByRole('button', { name: 'Suivants' }).click();
+      await page.getByRole('link', { name: 'Suivants' }).click();
       // La liste change après le chargement (le DOM se met à jour après la réponse).
       await expect.poll(hrefs).not.toEqual(current);
       const next = await hrefs();
@@ -129,9 +129,9 @@ test.describe('Annuaire des élus à l’échelle (#572)', () => {
       next.forEach((href) => seen.add(href));
       current = next;
     }
-    await page.getByRole('button', { name: 'Précédents' }).click();
+    await page.getByRole('link', { name: 'Précédents' }).click();
     await expect.poll(hrefs).not.toEqual(current);
-    await page.getByRole('button', { name: 'Précédents' }).click();
+    await page.getByRole('link', { name: 'Précédents' }).click();
     await expect.poll(hrefs).toEqual(first);
   });
 
@@ -139,12 +139,12 @@ test.describe('Annuaire des élus à l’échelle (#572)', () => {
     page,
   }) => {
     await openAnnuaire(page);
-    await page.getByRole('button', { name: 'Suivants' }).click();
+    await page.getByRole('link', { name: 'Suivants' }).click();
     await expect(page).toHaveURL(/apres=/);
     const direct = page.url();
     await openAnnuaire(page, new URL(direct).pathname + new URL(direct).search);
     await expect(page.getByText('rang de cette page inconnu')).toBeVisible();
-    await page.getByRole('button', { name: 'Précédents' }).click();
+    await page.getByRole('link', { name: 'Précédents' }).click();
     await page.waitForLoadState('networkidle');
     await expect(page).not.toHaveURL(/apres=/);
     await expect(page.getByText('rang de cette page inconnu')).toHaveCount(0);
