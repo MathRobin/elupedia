@@ -12,6 +12,7 @@
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import GlossaryList from '../../components/GlossaryList';
 import { glossaryEntries } from '../../lib/glossary.js';
+import { serializeJsonLd } from '../../lib/json-ld.js';
 
 // Projection minimale passée au composant client (les sections complètes
 // restent côté serveur, elles ne servent que sur la page de détail).
@@ -53,7 +54,7 @@ const definedTermSetJsonLd = {
   jsonLd={breadcrumbJsonLd}
 >
   <Fragment slot="head">
-    <script type="application/ld+json" set:html={JSON.stringify(definedTermSetJsonLd)} />
+    <script type="application/ld+json" set:html={serializeJsonLd(definedTermSetJsonLd)} />
   </Fragment>
 
   <div class="max-w-3xl">

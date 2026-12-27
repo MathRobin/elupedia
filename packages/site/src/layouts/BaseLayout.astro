@@ -9,7 +9,8 @@
  * Props : `title` (suffixé « — Elupedia » sauf sur l'accueil), `description`,
  * `image` (OG, sinon `/api/og/default.png`), `jsonLd` (bloc additionnel
  * propre à la page), `ogType`, `hideShare`. Le slot `head` permet d'ajouter
- * des balises au <head>.
+ * des balises au <head>. Tous les blocs JSON-LD passent par
+ * `serializeJsonLd` (lib/json-ld.ts, #555), jamais par un `JSON.stringify` nu.
  *
  * Le thème sombre est appliqué avant le premier rendu par le script inline
  * du <head>, qui lit la clé localStorage `theme` : il doit rester cohérent
@@ -23,6 +24,7 @@ import '../styles/global.css';
 import ThemeToggle from '../components/ThemeToggle';
 import ShareButton from '../components/ShareButton';
 import {ColorSchemeScript} from "@mantine/core";
+import { serializeJsonLd } from '../lib/json-ld.js';
 
 interface Props {
   title?: string;
@@ -102,8 +104,8 @@ const websiteJsonLd = {
     <link rel="preload" as="style" href="/tarteaucitron/css/tarteaucitron.css" />
     <link rel="stylesheet" href="/tarteaucitron/css/tarteaucitron.css" media="print" onload="this.media='all'" />
     <noscript><link rel="stylesheet" href="/tarteaucitron/css/tarteaucitron.css" /></noscript>
-    <script type="application/ld+json" set:html={JSON.stringify(websiteJsonLd)} />
-    {jsonLd && <script type="application/ld+json" set:html={JSON.stringify(jsonLd)} />}
+    <script type="application/ld+json" set:html={serializeJsonLd(websiteJsonLd)} />
+    {jsonLd && <script type="application/ld+json" set:html={serializeJsonLd(jsonLd)} />}
     <slot name="head" />
     {/* Applique le thème sombre avant le premier rendu (évite le flash) ; même clé que ThemeToggle. */}
     <script is:inline>
