@@ -45,10 +45,13 @@
  *   plateforme forment une seule liste `cardItems`, triée par libellé en
  *   ordre français avant le rendu. Chaque carte porte un `aria-label`
  *   « <libellé>, lien externe » ; une URL vide ou non http(s) n'en produit
- *   pas (`isHttpUrl`, lib/link-cards.ts). TikTok est en carte depuis #505. Restent en pastille,
- *   volontairement : `madada` (aucun lien de ce type n'est écrit dans
- *   `external_links`, la transparence MaDada a sa section dédiée) et
- *   `official_page` hors maires (seule la mairie en écrit, rendue en carte).
+ *   pas (`isHttpUrl`, lib/link-cards.ts). TikTok est en carte depuis #505.
+ *   `official_page` (#534) : hors maires, carte « Site web » (icône lien,
+ *   URL abrégée) ; pour un maire, carte « Mairie » (sous-titre « Fiche
+ *   officielle », libellé conservé) et jamais de doublon (`mairieLink`,
+ *   `selectCardLinks`). Il n'y a plus de pastille `official_page`. Reste en
+ *   pastille, volontairement : `madada` (aucun lien de ce type n'est écrit
+ *   dans `external_links`, la transparence MaDada a sa section dédiée).
  * - Règle d'affichage : aucune section vide ; chaque section est conditionnée
  *   au type de mandat (isParliamentary, isEurodepute, isMaire) et à la
  *   présence de données.
@@ -127,7 +130,7 @@ import MadadaRequestsDrawer from '../../../components/MadadaRequestsDrawer.tsx';
 import JurisdictionMap from '../../../components/JurisdictionMap.tsx';
 import { fetchBursaeEmbed } from '../../../lib/bursae.js';
 import { committeeTypeGlossarySlug } from '../../../lib/glossary.js';
-import { isHttpUrl, shortUrl, sortByLabel } from '../../../lib/link-cards.js';
+import { mairieLink, selectCardLinks, shortUrl, sortByLabel } from '../../../lib/link-cards.js';
 import CampaignAccountCard from '../../../components/CampaignAccountCard.astro';
 import {
   buildMissionDecreeLinks,
@@ -824,7 +827,6 @@ const platformLabels: Record<string, string> = {
   facebook: 'Facebook',
   tiktok: 'TikTok',
   wikipedia_fr: 'Wikipédia',
-  official_page: 'Fiche officielle',
   personal_website: 'Site personnel',
   madada: 'MaDada.fr',
   linkedin: 'LinkedIn',
@@ -2623,11 +2625,11 @@ for (const sp of deputySponsorships) {
       </h2>
 
       {(() => {
-        const cardPlatforms = new Set(['facebook', 'twitter', 'instagram', 'linkedin', 'personal_website', 'wikipedia_fr', 'youtube', 'tiktok']);
-        const maireOfficialLink = isMaire ? deputyLinks.find((l) => l.platform === 'official_page') : null;
+        const cardPlatforms = new Set(['facebook', 'twitter', 'instagram', 'linkedin', 'personal_website', 'wikipedia_fr', 'youtube', 'tiktok', 'official_page']);
+        const maireOfficialLink = mairieLink(deputyLinks, isMaire);
         // Une URL vide ou non http(s) ne produit pas de carte (voir lib/link-cards.ts).
-        const cardLinks = deputyLinks.filter((l) => cardPlatforms.has(l.platform) && isHttpUrl(l.url));
-        const pillLinks = deputyLinks.filter((l) => !cardPlatforms.has(l.platform) && !(maireOfficialLink && l.platform === 'official_page'));
+        const cardLinks = selectCardLinks(deputyLinks, cardPlatforms, isMaire);
+        const pillLinks = deputyLinks.filter((l) => !cardPlatforms.has(l.platform));
         const hasInstitutionCard = !!deputy.anId || (deputy.mandateType === 'senateur' && !!deputy.photoUrl) || (deputy.mandateType === 'eurodepute' && !!deputy.europarlId) || !!maireOfficialLink;
         const hasCards = hasInstitutionCard || cardLinks.length > 0;
         const hasPills = pillLinks.length > 0;
@@ -2681,6 +2683,12 @@ for (const sp of deputySponsorships) {
             color: 'text-slate-900',
             hoverColor: 'group-hover:text-slate-700',
             label: 'TikTok',
+          },
+          official_page: {
+            icon: '<i class="fa-solid fa-link h-5 w-5" aria-hidden="true"></i>',
+            color: 'text-slate-600',
+            hoverColor: 'group-hover:text-slate-800',
+            label: 'Site web',
           },
         };
 

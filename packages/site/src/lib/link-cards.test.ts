@@ -1,10 +1,29 @@
 /**
- * Tests de `link-cards.ts` (#505) : contrôle d'URL des cartes de liens,
- * URL abrégée affichée, et tri par libellé où la carte TikTok trouve sa place
- * parmi les autres plateformes et les institutions.
+ * Tests de `link-cards.ts` (#505, #534) : contrôle d'URL des cartes de liens,
+ * URL abrégée affichée, tri par libellé où la carte TikTok trouve sa place
+ * parmi les autres plateformes et les institutions, et règle `official_page`
+ * (carte « Site web » hors maires, carte « Mairie » pour un maire, sans doublon).
  */
 import { describe, it, expect } from 'vitest';
-import { isHttpUrl, shortUrl, sortByLabel } from './link-cards.js';
+import {
+  isHttpUrl,
+  mairieLink,
+  selectCardLinks,
+  shortUrl,
+  sortByLabel,
+} from './link-cards.js';
+
+const CARD_PLATFORMS = new Set([
+  'facebook',
+  'twitter',
+  'instagram',
+  'linkedin',
+  'personal_website',
+  'wikipedia_fr',
+  'youtube',
+  'tiktok',
+  'official_page',
+]);
 
 describe('isHttpUrl', () => {
   it('accepte http et https', () => {
@@ -61,5 +80,64 @@ describe('sortByLabel', () => {
     sortByLabel(input);
     expect(input[0].label).toBe('Wikipédia');
     expect(sortByLabel([])).toEqual([]);
+  });
+});
+
+describe('mairieLink (#534)', () => {
+  const links = [
+    { platform: 'official_page', url: 'https://www.mairie-exemple.fr/' },
+    { platform: 'official_page', url: 'https://autre.exemple.fr' },
+  ];
+
+  it('renvoie le premier lien official_page http(s) pour un maire', () => {
+    expect(mairieLink(links, true)).toEqual(links[0]);
+  });
+
+  it('ne renvoie rien hors maire, même avec un official_page valide', () => {
+    expect(mairieLink(links, false)).toBeNull();
+  });
+
+  it('ignore un official_page sans URL http(s) et une liste sans official_page', () => {
+    expect(
+      mairieLink([{ platform: 'official_page', url: 'pas une url' }], true),
+    ).toBeNull();
+    expect(
+      mairieLink(
+        [{ platform: 'wikipedia_fr', url: 'https://fr.wikipedia.org/wiki/X' }],
+        true,
+      ),
+    ).toBeNull();
+  });
+});
+
+describe('selectCardLinks (#534)', () => {
+  it('fait d’official_page une carte « Site web » hors maire', () => {
+    const links = [
+      { platform: 'official_page', url: 'https://www.commune-exemple.fr/' },
+    ];
+    expect(selectCardLinks(links, CARD_PLATFORMS, false)).toEqual(links);
+  });
+
+  it('exclut official_page pour un maire (porté par la carte « Mairie »)', () => {
+    const links = [
+      { platform: 'official_page', url: 'https://www.mairie-exemple.fr/' },
+      { platform: 'wikipedia_fr', url: 'https://fr.wikipedia.org/wiki/Elu' },
+    ];
+    expect(
+      selectCardLinks(links, CARD_PLATFORMS, true).map((l) => l.platform),
+    ).toEqual(['wikipedia_fr']);
+  });
+
+  it('ne produit pas de carte pour une URL official_page vide ou non http(s)', () => {
+    const links = [
+      { platform: 'official_page', url: '' },
+      { platform: 'official_page', url: 'javascript:alert(1)' },
+    ];
+    expect(selectCardLinks(links, CARD_PLATFORMS, false)).toEqual([]);
+  });
+
+  it('laisse de côté les plateformes absentes du jeu de cartes (madada)', () => {
+    const links = [{ platform: 'madada', url: 'https://madada.fr/commune' }];
+    expect(selectCardLinks(links, CARD_PLATFORMS, false)).toEqual([]);
   });
 });

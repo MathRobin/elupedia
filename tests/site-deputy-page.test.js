@@ -355,9 +355,37 @@ describe('Fiche élu — section liens extérieurs (#60)', () => {
   it('ne produit pas de carte pour une URL vide ou non http(s) (#505)', () => {
     const content = readFileSync(pagePath, 'utf-8');
     expect(content).toContain("from '../../../lib/link-cards.js'");
+    // Le filtre (plateforme, http(s), exclusion d'official_page pour un maire)
+    // vit dans selectCardLinks, testé à part dans lib/link-cards.test.ts.
     expect(content).toMatch(
-      /cardPlatforms\.has\(l\.platform\) && isHttpUrl\(l\.url\)/,
+      /selectCardLinks\(deputyLinks, cardPlatforms, isMaire\)/,
     );
+  });
+
+  it('shows official_page as a « Site web » card, not a pill (#534)', () => {
+    const content = readFileSync(pagePath, 'utf-8');
+    const set = content.match(
+      /const cardPlatforms = new Set\(\[([^\]]*)\]\)/,
+    )[1];
+    expect(set).toContain("'official_page'");
+    expect(content).toMatch(
+      /official_page: \{\s+icon: '<i class="fa-solid fa-link h-5 w-5"[^>]*><\/i>',\s+color: 'text-slate-600',\s+hoverColor: 'group-hover:text-slate-800',\s+label: 'Site web',\s+\}/,
+    );
+    // Plus aucune pastille pour official_page : les pastilles ne prennent que
+    // les plateformes hors du jeu de cartes.
+    expect(content).toContain(
+      'const pillLinks = deputyLinks.filter((l) => !cardPlatforms.has(l.platform));',
+    );
+    expect(content).not.toMatch(/official_page: 'Fiche officielle'/);
+  });
+
+  it('keeps the mairie card for mayors, with no duplicate official_page (#534)', () => {
+    const content = readFileSync(pagePath, 'utf-8');
+    expect(content).toContain(
+      'const maireOfficialLink = mairieLink(deputyLinks, isMaire);',
+    );
+    expect(content).toContain("label: 'Mairie'");
+    expect(content).toContain('subtitleHtml: institutionSubtitleHtml');
   });
 
   it('donne un nom accessible précis à chaque carte (#505)', () => {
