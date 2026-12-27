@@ -7,6 +7,10 @@
  * - Chaque graisse Inter utilisée par une classe Tailwind (font-medium…) est
  *   bien importée depuis @fontsource/inter : sinon le navigateur synthétise
  *   une graisse à partir d'une autre.
+ * - Chaque couple de style et d'icône (`fa-brands fa-github`, `fa-regular
+ *   fa-clock`…) existe dans les métadonnées du paquet
+ *   (`metadata/icons.yml`) : une icône de marque sans `fa-brands`, ou une
+ *   icône pleine sans `fa-solid`, s'affiche vide.
  * - Plus aucune référence à Google Fonts ni à cdnjs dans le code servi au
  *   visiteur.
  *
@@ -14,6 +18,7 @@
  */
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join, relative, resolve } from 'node:path';
+import { load } from 'js-yaml';
 import { describe, expect, it } from 'vitest';
 
 const SITE_ROOT = resolve(__dirname, '..', '..');
@@ -104,8 +109,77 @@ function iconNames(text: string): Set<string> {
   return names;
 }
 
+// Styles Font Awesome déclarés par icône, lus dans les métadonnées du paquet
+// installé : `styles: [brands]`, `[solid, regular]`…
+function iconStyles(): Map<string, string[]> {
+  const yml = readFileSync(faMetadataPath(), 'utf-8');
+  const data = load(yml) as Record<
+    string,
+    { styles?: string[]; aliases?: { names?: string[] } }
+  >;
+  const map = new Map<string, string[]>();
+  for (const [name, meta] of Object.entries(data)) {
+    const styles = meta.styles ?? [];
+    map.set(name, styles);
+    for (const alias of meta.aliases?.names ?? []) map.set(alias, styles);
+  }
+  return map;
+}
+
+function faMetadataPath(): string {
+  const local = join(
+    SITE_ROOT,
+    'node_modules',
+    '@fortawesome',
+    'fontawesome-free',
+    'metadata',
+    'icons.yml',
+  );
+  try {
+    readFileSync(local);
+    return local;
+  } catch {
+    return resolve(
+      SITE_ROOT,
+      '..',
+      '..',
+      'node_modules',
+      '@fortawesome',
+      'fontawesome-free',
+      'metadata',
+      'icons.yml',
+    );
+  }
+}
+
+// Couples style + icône écrits dans un même attribut class (littéral ou
+// expression Astro/JSX), dans un ordre quelconque.
+function styleIconPairs(text: string): Array<{ style: string; icon: string }> {
+  const pairs: Array<{ style: string; icon: string }> = [];
+  for (const attr of text.matchAll(/class(?:Name)?=["'{`]([^"'`}<>]*)/g)) {
+    const tokens = attr[1].split(/\s+/);
+    const styles = tokens.filter((t) => /^fa-(solid|regular|brands)$/.test(t));
+    const icons = tokens
+      .filter((t) => /^fa-[a-z0-9]+(-[a-z0-9]+)*$/.test(t))
+      .map((t) => t.slice(3))
+      .filter((n) => !NOT_ICON_NAMES.has(n) && !/^\d/.test(n));
+    for (const style of styles) {
+      for (const icon of icons) pairs.push({ style: style.slice(3), icon });
+    }
+  }
+  return pairs;
+}
+
 describe('icônes Font Awesome (#540)', () => {
   const css = faCss();
+
+  it('chaque couple style + icône existe dans les métadonnées du paquet', () => {
+    const styles = iconStyles();
+    const bad = styleIconPairs(sourceText)
+      .filter(({ style, icon }) => !(styles.get(icon) ?? []).includes(style))
+      .map(({ style, icon }) => `fa-${style} fa-${icon}`);
+    expect([...new Set(bad)]).toEqual([]);
+  });
 
   it('la feuille importée est la version 6.7.2', () => {
     expect(css).toContain('Font Awesome Free 6.7.2');

@@ -98,7 +98,9 @@ jobs:
       - name: Run visual regression tests
         id: visual
         working-directory: packages/e2e
-        run: npx playwright test visual --grep @cle
+        # Inclut la suite de consentement (#540) : seuls ses tests @cle, sans
+        # donnée de fiche, tournent ici.
+        run: npx playwright test visual consentement-tiers --grep @cle
 
       - name: Upload Playwright report
         if: always()

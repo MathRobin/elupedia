@@ -15,6 +15,11 @@
  * le lieu de naissance n'est plus émis dans le JSON-LD des fiches (#523).
  * Hébergement des données : Neon, LLC (filiale de Databricks, Inc.) ; région
  * non documentée dans le dépôt, donc non affichée.
+ * Tiers (#540) : photos (copie S3 AWS Paris, sinon AN, Sénat, PE, sites des
+ * communes), illustrations Wikimedia Commons, iframe Bursae sur la fiche de
+ * maire (chargée sans accord), Vercel Analytics seulement après accord. La
+ * section « Visiteurs du site » décrit chacun ; tests/site-info-pages-523.test.js
+ * vérifie les noms.
  */
 import BaseLayout from '../layouts/BaseLayout.astro';
 ---
@@ -182,11 +187,30 @@ import BaseLayout from '../layouts/BaseLayout.astro';
     </p>
 
     <p>
-      Certains contenus restent chargés depuis des sites tiers : les photos et
-      illustrations de certaines fiches (sources officielles des élus, Wikimedia Commons) et, pour les communes qui en disposent, le budget affiché dans une
-      fenêtre intégrée fournie par Bursae (bursae.fr). Ces sites reçoivent alors
-      l'adresse IP du visiteur.
+      Certains contenus sont chargés depuis des sites ou services tiers. Au
+      chargement de la page qui les affiche, le navigateur envoie alors votre
+      adresse IP à l'hébergeur concerné, sans attendre aucun choix de votre part :
     </p>
+
+    <ul>
+      <li>
+        <strong>Photos des élus</strong> : Élupedia affiche une copie de la
+        photo officielle, stockée sur Amazon Web Services (région Paris) lorsque
+        cette copie existe. Sinon, la photo est chargée depuis sa source :
+        assemblee-nationale.fr, senat.fr, europarl.europa.eu ou le site de la
+        commune.
+      </li>
+      <li>
+        <strong>Illustrations</strong> : certaines fiches affichent des images
+        provenant de Wikimedia Commons (upload.wikimedia.org).
+      </li>
+      <li>
+        <strong>Budget des communes</strong> : la fiche d'un maire dont la
+        commune dispose d'un budget publié sur Bursae affiche une fenêtre
+        intégrée fournie par bursae.fr. Elle se charge à l'ouverture de la
+        fiche, sans demande d'accord préalable.
+      </li>
+    </ul>
 
     <p>
       La mesure d'audience (Vercel Analytics) n'est chargée qu'avec l'accord du

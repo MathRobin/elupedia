@@ -271,11 +271,13 @@ Inventaire des sources de données utilisées par Elupedia et de leurs condition
 - **URL** : https://fontawesome.com
 - **Utilisation** : sur le site public (`packages/site`), feuille `all.min.css` du paquet npm `@fortawesome/fontawesome-free` 6.7.2 (épinglé), auto-hébergée (#540) ; les polices (`webfonts/`) sont servies par le site. Les fichiers ne sont plus chargés depuis cdnjs. Sur l'admin (`packages/admin`, `app/layout.tsx`), la feuille reste chargée depuis cdnjs avec SRI : à traiter dans le ticket admin.
 - **Attribution sur le site** : page mentions légales, section « Licence des données réutilisées ».
+- **Textes des licences** : CC BY 4.0 (version française) https://creativecommons.org/licenses/by/4.0/legalcode.fr ; SIL OFL 1.1 https://openfontlicense.org/open-font-license-official-text/ (liens aussi en bas de la section « Licence des données réutilisées » des mentions légales).
 
 ### Inter (police du site)
 
 - **Auteur** : Rasmus Andersson
 - **Licence** : SIL Open Font License 1.1 (OFL-1.1)
+- **Texte de la licence** : https://openfontlicense.org/open-font-license-official-text/
 - **Obligations** : conserver la licence OFL-1.1 avec les fichiers de police ; ne pas vendre la police seule
 - **Utilisation** : paquet npm `@fontsource/inter` 5.3.2 (épinglé, OFL-1.1), graisses 400, 500, 600, 700 et 800, servies par le site (`packages/site`, `BaseLayout.astro`) ; aucune requête vers Google Fonts côté visiteur (#540). Les images OG (`lib/og.ts`) restent téléchargées depuis Google Fonts côté serveur : hors visiteur
 
