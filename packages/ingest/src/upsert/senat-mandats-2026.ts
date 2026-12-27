@@ -13,8 +13,15 @@
  * date de fin officielle qui remplacera MANDATE_START via upsert/officials.ts).
  *
  * Clés de rapprochement :
- * - official : nom + prénom normalisés (pas de date de naissance dans la
- *   source) — approximatif, homonymes confondus ;
+ * - official : nom + prénom normalisés. La source ne publie ni date de
+ *   naissance ni matricule : aucun appariement sur la date n'est possible à
+ *   cette étape. Règle projet (#609) : une clé ambiguë n'est jamais
+ *   départagée. Elle est ambiguë si elle désigne plusieurs fiches en base, ou
+ *   plusieurs élus dans la source. Dans ce cas l'élu n'est pas rattaché, ni
+ *   créé, et il est compté dans `ambiguous` (signalé au journal) ;
+ * - sortants : un mandat sénateur actif du département n'est clos comme
+ *   sortant que si son titulaire ne correspond à aucun élu ambigu de ce
+ *   département (`outgoingHeld`) ;
  * - mandat : le mandat sénateur actif de l'official (un seul par personne).
  *
  * Idempotent : un rejeu ne rouvre rien (mandat déjà à MANDATE_START). Un
@@ -23,6 +30,10 @@
  *
  * Attribution du slug à la création : `upsert/slug-pool.ts` (#608), qui tient compte de
  * `official_slug_redirects`.
+ *
+ * Audit de #609 (journal du ticket) : sans base, seul le refus sur clé
+ * ambiguë est livré. Le nombre de rattachements exposés au risque (clé unique
+ * sans date) se mesure avec `ingest:senat:audit-homonymes`.
  */
 import { loadTakenSlugs, uniqueSlug } from './slug-pool.js';
 import { type NeonHttpDatabase } from 'drizzle-orm/neon-http';
@@ -47,6 +58,11 @@ function normalize(name: string): string {
     .toLowerCase()
     .replace(/[-\s]+/g, ' ')
     .trim();
+}
+
+/** Clé nom + prénom normalisés (sans date de naissance : absente de la source). */
+export function nameKeyOf(lastName: string, firstName: string): string {
+  return `${normalize(lastName)}|${normalize(firstName)}`;
 }
 
 // Les noms de famille sont publiés en capitales par senatoriales2026.senat.fr
@@ -116,6 +132,11 @@ export async function upsertSenatMandats2026(
     mandatesClosed: 0,
     deputeMandatesClosed: 0,
     skipped: 0,
+    /** Élus non rattachés et non créés : clé nom + prénom ambiguë (#609). */
+    ambiguous: 0,
+    /** Mandats sortants laissés ouverts : titulaire homonyme d'un élu ambigu. */
+    outgoingHeld: 0,
+    ambiguousElus: [] as { nom: string; prenom: string; departement: string }[],
   };
 
   const allOfficials = await db
@@ -124,28 +145,37 @@ export async function upsertSenatMandats2026(
       firstName: officials.firstName,
       lastName: officials.lastName,
       slug: officials.slug,
-      anId: officials.anId,
-      senatId: officials.senatId,
     })
     .from(officials);
 
-  // Parmi des homonymes, préférer la fiche qui porte un identifiant source
-  // (matricule Sénat, sinon AN) : sans cela, le mandat 2026 pouvait être
-  // ouvert sur un conseiller municipal homonyme venu du RNE plutôt que sur
-  // le sénateur (cas réels : François Bonneau, Isabelle Briquet).
-  const sourceScore = (official: {
-    anId: string | null;
-    senatId: string | null;
-  }) => (official.senatId ? 2 : 0) + (official.anId ? 1 : 0);
-  const officialByName = new Map<string, { id: string; score: number }>();
+  // Toutes les fiches d'une même clé, et la clé de chaque fiche. Une clé
+  // portée par plusieurs fiches est ambiguë : aucune n'est choisie.
+  const officialsByName = new Map<string, string[]>();
+  const nameKeyById = new Map<string, string>();
   for (const official of allOfficials) {
-    const key = `${normalize(official.lastName)}|${normalize(official.firstName)}`;
-    const score = sourceScore(official);
-    const current = officialByName.get(key);
-    if (!current || score > current.score) {
-      officialByName.set(key, { id: official.id, score });
+    const key = nameKeyOf(official.lastName, official.firstName);
+    nameKeyById.set(official.id, key);
+    officialsByName.set(key, [
+      ...(officialsByName.get(key) ?? []),
+      official.id,
+    ]);
+  }
+
+  // Nombre d'élus par clé dans la source : deux élus homonymes (deux
+  // départements) ne peuvent pas être départagés sans date de naissance.
+  const electedPerKey = new Map<string, number>();
+  for (const dept of departements) {
+    for (const elu of dept.elus) {
+      const key = nameKeyOf(elu.nom, elu.prenom);
+      electedPerKey.set(key, (electedPerKey.get(key) ?? 0) + 1);
     }
   }
+  const isAmbiguous = (key: string) =>
+    (officialsByName.get(key)?.length ?? 0) > 1 ||
+    (electedPerKey.get(key) ?? 0) > 1;
+  // « département|clé » des élus ambigus : leurs éventuels sortants homonymes
+  // ne sont pas clos (voir plus bas).
+  const heldDeptKeys = new Set<string>();
 
   const takenSlugs = await loadTakenSlugs(
     db,
@@ -183,10 +213,27 @@ export async function upsertSenatMandats2026(
     const reelectedOfficialIds = new Set<string>();
 
     for (const elu of dept.elus) {
-      const nameKey = `${normalize(elu.nom)}|${normalize(elu.prenom)}`;
-      let official = officialByName.get(nameKey);
+      const nameKey = nameKeyOf(elu.nom, elu.prenom);
 
-      if (!official) {
+      if (isAmbiguous(nameKey)) {
+        // Refus : ni rattachement, ni création (#609). Signalé au rapport.
+        summary.ambiguous++;
+        summary.ambiguousElus.push({
+          nom: elu.nom,
+          prenom: elu.prenom,
+          departement: dept.departementName,
+        });
+        heldDeptKeys.add(`${deptKey}|${nameKey}`);
+        logger.warn(
+          `  Non rattaché : ${elu.prenom} ${elu.nom} (${dept.departementName}), ` +
+            `clé nom + prénom partagée (fiches en base ou élus de la source) : rattachement manuel`,
+        );
+        continue;
+      }
+
+      let officialId = officialsByName.get(nameKey)?.[0];
+
+      if (!officialId) {
         const slug = uniqueSlug(
           takenSlugs,
           slugifyText(`${elu.prenom} ${titleCaseLastName(elu.nom)}`),
@@ -199,16 +246,17 @@ export async function upsertSenatMandats2026(
             slug,
           })
           .returning({ id: officials.id });
-        official = { id: inserted!.id, score: 0 };
-        officialByName.set(nameKey, official);
+        officialId = inserted!.id;
+        officialsByName.set(nameKey, [officialId]);
+        nameKeyById.set(officialId, nameKey);
         summary.officialsCreated++;
       }
 
-      reelectedOfficialIds.add(official.id);
-      const current = activeByOfficial.get(official.id);
+      reelectedOfficialIds.add(officialId);
+      const current = activeByOfficial.get(officialId);
 
       const mandateValues = {
-        officialId: official.id,
+        officialId,
         type: 'senateur' as const,
         department: dept.departementName,
         startDate: MANDATE_START,
@@ -220,7 +268,7 @@ export async function upsertSenatMandats2026(
             .insert(mandates)
             .values(mandateValues)
             .returning({ id: mandates.id });
-          activeByOfficial.set(official.id, {
+          activeByOfficial.set(officialId, {
             id: inserted!.id,
             department: dept.departementName,
             startDate: MANDATE_START,
@@ -239,7 +287,7 @@ export async function upsertSenatMandats2026(
               id: mandates.id,
             }),
           ]);
-          activeByOfficial.set(official.id, {
+          activeByOfficial.set(officialId, {
             id: inserted!.id,
             department: dept.departementName,
             startDate: MANDATE_START,
@@ -269,7 +317,7 @@ export async function upsertSenatMandats2026(
         .set({ endDate: MANDATE_START, updatedAt: new Date() })
         .where(
           and(
-            eq(mandates.officialId, official.id),
+            eq(mandates.officialId, officialId),
             eq(mandates.type, 'depute'),
             isNull(mandates.endDate),
           ),
@@ -285,6 +333,12 @@ export async function upsertSenatMandats2026(
       (mandate) => !reelectedOfficialIds.has(mandate.officialId),
     );
     for (const mandate of outgoing) {
+      // Titulaire possiblement réélu sous un nom ambigu : on ne le clôt pas.
+      const key = nameKeyById.get(mandate.officialId);
+      if (key && heldDeptKeys.has(`${deptKey}|${key}`)) {
+        summary.outgoingHeld++;
+        continue;
+      }
       await db
         .update(mandates)
         .set({ endDate: MANDATE_START, updatedAt: new Date() })
@@ -297,7 +351,8 @@ export async function upsertSenatMandats2026(
     `Senat mandats 2026: ${summary.officialsCreated} nouvelles fiches, ` +
       `${summary.mandatesOpened} mandats ouverts (dont ${summary.reelected} réélections), ` +
       `${summary.mandatesClosed} mandats sortants clôturés, ` +
-      `${summary.deputeMandatesClosed} mandats de député clos (élus sénateurs), ${summary.skipped} ignorés`,
+      `${summary.deputeMandatesClosed} mandats de député clos (élus sénateurs), ${summary.skipped} ignorés, ` +
+      `${summary.ambiguous} élus non rattachés (clé ambiguë, à vérifier), ${summary.outgoingHeld} sortants laissés ouverts (homonyme ambigu)`,
   );
   return summary;
 }
