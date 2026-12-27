@@ -1,6 +1,7 @@
 /**
- * Tests de lib/government.ts (ordre, regroupement par portefeuille, photo et
- * initiales, date de mise à jour, libellés) sur un jeu factice, et garde-fous
+ * Tests de lib/government.ts (ordre, une ligne par personne et rangement par
+ * premier portefeuille (#470), photo, date de mise à jour, libellés) sur un jeu
+ * factice, et garde-fous
  * sur la page /gouvernement : requête limitée aux mandats en cours, photo et
  * texte alternatif, lien depuis la navigation principale. La base n'est pas
  * disponible dans ces tests : la requête SQL réelle n'est donc vérifiée que
@@ -15,11 +16,12 @@ import {
   governmentRoleLabel,
   groupGovernmentByPortfolio,
   latestUpdatedAt,
+  mergeGovernmentPeople,
   officialFullName,
   officialHref,
   officialPhotoUrl,
   portfolioName,
-  sortGovernmentMandates,
+  sortGovernmentPeople,
   type GovernmentMandateRow,
 } from './government';
 
@@ -40,17 +42,36 @@ function row(
   };
 }
 
-describe('sortGovernmentMandates', () => {
+/** Personne minimale pour tester le tri : un mandat par type donné. */
+function person(
+  officialId: string,
+  lastName: string,
+  types: string[],
+  firstName = 'Prénom',
+) {
+  return {
+    officialId,
+    lastName,
+    firstName,
+    mandates: types.map((type) => ({
+      type,
+      district: null,
+      startDate: '2026-05-21',
+    })),
+  };
+}
+
+describe('sortGovernmentPeople', () => {
   it("place le Premier ministre, puis les ministres, puis les secrétaires d'État, puis le nom", () => {
-    const sorted = sortGovernmentMandates([
-      row({ type: 'secretaire_etat', lastName: 'Ardent' }),
-      row({ type: 'ministre', lastName: 'Zola' }),
-      row({ type: 'ministre', lastName: 'Albert' }),
-      row({ type: 'premier_ministre', lastName: 'Martin' }),
-      row({ type: 'secretaire_etat', lastName: 'Bernard' }),
+    const sorted = sortGovernmentPeople([
+      person('a', 'Ardent', ['secretaire_etat']),
+      person('z', 'Zola', ['ministre']),
+      person('b', 'Albert', ['ministre']),
+      person('m', 'Martin', ['premier_ministre']),
+      person('c', 'Bernard', ['secretaire_etat']),
     ]);
 
-    expect(sorted.map((r) => `${r.type}:${r.lastName}`)).toEqual([
+    expect(sorted.map((p) => `${p.mandates[0].type}:${p.lastName}`)).toEqual([
       'premier_ministre:Martin',
       'ministre:Albert',
       'ministre:Zola',
@@ -59,20 +80,33 @@ describe('sortGovernmentMandates', () => {
     ]);
   });
 
+  it("classe une personne selon son meilleur rang (Premier ministre d'abord), même avec un second mandat", () => {
+    const sorted = sortGovernmentPeople([
+      person('a', 'Albert', ['secretaire_etat', 'ministre']),
+      person('b', 'Zola', ['premier_ministre', 'ministre']),
+      person('c', 'Bernard', ['ministre']),
+    ]);
+    expect(sorted.map((p) => p.lastName)).toEqual([
+      'Zola',
+      'Albert',
+      'Bernard',
+    ]);
+  });
+
   it("trie les noms en français (accents) et ne modifie pas la liste d'origine", () => {
     const input = [
-      row({ type: 'ministre', lastName: 'Éloi' }),
-      row({ type: 'ministre', lastName: 'Dupont' }),
-      row({ type: 'ministre', lastName: 'Émile' }),
+      person('1', 'Éloi', ['ministre']),
+      person('2', 'Dupont', ['ministre']),
+      person('3', 'Émile', ['ministre']),
     ];
-    const sorted = sortGovernmentMandates(input);
+    const sorted = sortGovernmentPeople(input);
 
-    expect(sorted.map((r) => r.lastName)).toEqual(['Dupont', 'Éloi', 'Émile']);
-    expect(input.map((r) => r.lastName)).toEqual(['Éloi', 'Dupont', 'Émile']);
+    expect(sorted.map((p) => p.lastName)).toEqual(['Dupont', 'Éloi', 'Émile']);
+    expect(input.map((p) => p.lastName)).toEqual(['Éloi', 'Dupont', 'Émile']);
   });
 
   it('renvoie une liste vide pour une liste vide', () => {
-    expect(sortGovernmentMandates([])).toEqual([]);
+    expect(sortGovernmentPeople([])).toEqual([]);
   });
 });
 
@@ -141,7 +175,9 @@ describe('groupGovernmentByPortfolio', () => {
     ]);
 
     expect(groups).toHaveLength(1);
-    expect(groups[0].members.map((m) => `${m.type}:${m.lastName}`)).toEqual([
+    expect(
+      groups[0].members.map((m) => `${m.mandates[0].type}:${m.lastName}`),
+    ).toEqual([
       'premier_ministre:Martin',
       'ministre:Albert',
       'ministre:Zola',
@@ -214,7 +250,7 @@ describe('groupGovernmentByPortfolio', () => {
       row({ type: 'premier_ministre', lastName: 'Martin', district: null }),
     ]);
     expect(groups.map((g) => g.label)).toEqual([NO_PORTFOLIO_LABEL, 'Armées']);
-    expect(groups[0].members[0].type).toBe('premier_ministre');
+    expect(groups[0].members[0].mandates[0].type).toBe('premier_ministre');
   });
 
   it('un Premier ministre qui partage un portefeuille avec un ministre place ce groupe en tête (#519)', () => {
@@ -228,7 +264,7 @@ describe('groupGovernmentByPortfolio', () => {
       row({ type: 'ministre', lastName: 'B', district: 'Zoologie' }),
     ]);
     expect(groups.map((g) => g.label)).toEqual(['Zoologie', 'Agriculture']);
-    expect(groups[0].members.map((m) => m.type)).toEqual([
+    expect(groups[0].members.map((m) => m.mandates[0].type)).toEqual([
       'premier_ministre',
       'ministre',
     ]);
@@ -236,6 +272,196 @@ describe('groupGovernmentByPortfolio', () => {
 
   it('renvoie une liste vide pour une liste vide', () => {
     expect(groupGovernmentByPortfolio([])).toEqual([]);
+  });
+});
+
+/** Ligne de mandat pour une même personne (même officialId). */
+function mandateOf(
+  officialId: string,
+  overrides: Partial<GovernmentMandateRow> & Pick<GovernmentMandateRow, 'type'>,
+): GovernmentMandateRow {
+  return row({
+    lastName: 'Dupont',
+    firstName: 'Jean',
+    ...overrides,
+    officialId,
+    slug: 'jean-dupont',
+  });
+}
+
+describe('une ligne par personne (#470)', () => {
+  it('une personne à deux mandats en cours n’apparaît qu’une fois', () => {
+    const groups = groupGovernmentByPortfolio([
+      mandateOf('jd', {
+        type: 'ministre',
+        district: 'Économie',
+        startDate: '2026-05-21',
+      }),
+      mandateOf('jd', {
+        type: 'secretaire_etat',
+        district: 'Armées',
+        startDate: '2026-06-01',
+      }),
+    ]);
+    const members = groups.flatMap((g) => g.members);
+    expect(members).toHaveLength(1);
+    expect(members[0].officialId).toBe('jd');
+  });
+
+  it('la ligne liste tous les types de mandat et tous les portefeuilles, chacun avec sa date', () => {
+    const [group] = groupGovernmentByPortfolio([
+      mandateOf('jd', {
+        type: 'ministre',
+        district: 'Économie',
+        startDate: '2026-05-21',
+      }),
+      mandateOf('jd', {
+        type: 'secretaire_etat',
+        district: 'Armées',
+        startDate: '2026-06-01',
+      }),
+    ]);
+    const person = group.members[0];
+    expect(person.portfolios).toEqual(['Armées', 'Économie']);
+    expect(person.mandates).toEqual([
+      { type: 'ministre', district: 'Économie', startDate: '2026-05-21' },
+      { type: 'secretaire_etat', district: 'Armées', startDate: '2026-06-01' },
+    ]);
+    expect(person.mandates.map((m) => governmentRoleLabel(m.type))).toEqual([
+      'Ministre',
+      "Secrétaire d'État",
+    ]);
+  });
+
+  it('la personne est rangée dans le groupe de son premier portefeuille en ordre alphabétique français', () => {
+    // « Armées » avant « Économie » : la personne est dans le groupe « Armées »,
+    // et pas dans « Économie », même si son mandat à Économie vient en premier.
+    const groups = groupGovernmentByPortfolio([
+      mandateOf('jd', {
+        type: 'ministre',
+        district: 'Économie',
+        startDate: '2026-05-21',
+      }),
+      mandateOf('jd', {
+        type: 'secretaire_etat',
+        district: 'Armées',
+        startDate: '2026-06-01',
+      }),
+      row({ type: 'ministre', lastName: 'Autre', district: 'Économie' }),
+    ]);
+    expect(groups.map((g) => g.label)).toEqual(['Armées', 'Économie']);
+    expect(groups[0].members.map((m) => m.lastName)).toEqual(['Dupont']);
+    expect(groups[1].members.map((m) => m.lastName)).toEqual(['Autre']);
+  });
+
+  it('un mandat sans portefeuille ne compte pas : la personne est rangée sous celui qui est renseigné', () => {
+    // Pas de déduction : le mandat sans portefeuille reste sans portefeuille.
+    const groups = groupGovernmentByPortfolio([
+      mandateOf('jd', {
+        type: 'secretaire_etat',
+        district: null,
+        startDate: '2026-05-21',
+      }),
+      mandateOf('jd', {
+        type: 'ministre',
+        district: 'Économie',
+        startDate: '2026-06-01',
+      }),
+    ]);
+    expect(groups.map((g) => g.label)).toEqual(['Économie']);
+    const person = groups[0].members[0];
+    expect(person.portfolios).toEqual(['Économie']);
+    // Mandats dans l'ordre de rang : le ministre (Économie) avant le secrétaire d'État (sans portefeuille).
+    expect(person.mandates.map((m) => m.district)).toEqual(['Économie', null]);
+  });
+
+  it('une personne sans aucun portefeuille renseigné va dans « non renseigné », en fin de page', () => {
+    const groups = groupGovernmentByPortfolio([
+      mandateOf('jd', {
+        type: 'ministre',
+        district: null,
+        startDate: '2026-05-21',
+      }),
+      mandateOf('jd', {
+        type: 'secretaire_etat',
+        district: '  ',
+        startDate: '2026-06-01',
+      }),
+      row({ type: 'ministre', lastName: 'Armes', district: 'Armées' }),
+    ]);
+    expect(groups.map((g) => g.label)).toEqual(['Armées', NO_PORTFOLIO_LABEL]);
+    expect(groups[1].members[0].portfolios).toEqual([]);
+  });
+
+  it('un Premier ministre et un ministre : son groupe (premier portefeuille) passe en tête (#519)', () => {
+    const groups = groupGovernmentByPortfolio([
+      mandateOf('jd', {
+        type: 'premier_ministre',
+        district: null,
+        startDate: '2026-05-21',
+      }),
+      mandateOf('jd', {
+        type: 'ministre',
+        district: 'Économie',
+        startDate: '2026-06-01',
+      }),
+      row({ type: 'ministre', lastName: 'Armes', district: 'Armées' }),
+    ]);
+    // Le groupe porté par le Premier ministre (Économie) passe en tête, puis Armées.
+    expect(groups.map((g) => g.label)).toEqual(['Économie', 'Armées']);
+    expect(groups[0].members[0].mandates[0].type).toBe('premier_ministre');
+  });
+
+  it('chaque mandat garde sa date : deux dates, aucune fusion ni invention', () => {
+    const people = mergeGovernmentPeople([
+      mandateOf('jd', {
+        type: 'ministre',
+        district: 'Économie',
+        startDate: '2026-05-21',
+      }),
+      mandateOf('jd', {
+        type: 'secretaire_etat',
+        district: 'Armées',
+        startDate: '2026-06-01',
+      }),
+    ]);
+    expect(people).toHaveLength(1);
+    expect(people[0].mandates.map((m) => m.startDate)).toEqual([
+      '2026-05-21',
+      '2026-06-01',
+    ]);
+  });
+
+  it('deux mandats de même type et même portefeuille à deux dates : une ligne, deux blocs, aucune fusion', () => {
+    // Possible en base : l'index unique porte sur (official_id, type, start_date).
+    const groups = groupGovernmentByPortfolio([
+      mandateOf('jd', {
+        type: 'ministre',
+        district: 'Santé',
+        startDate: '2025-05-21',
+      }),
+      mandateOf('jd', {
+        type: 'ministre',
+        district: 'Santé',
+        startDate: '2026-06-01',
+      }),
+    ]);
+    expect(groups.map((g) => g.label)).toEqual(['Santé']);
+    const person = groups[0].members[0];
+    expect(groups[0].members).toHaveLength(1);
+    expect(person.portfolios).toEqual(['Santé']);
+    expect(person.mandates).toEqual([
+      { type: 'ministre', district: 'Santé', startDate: '2025-05-21' },
+      { type: 'ministre', district: 'Santé', startDate: '2026-06-01' },
+    ]);
+  });
+
+  it('deux élus homonymes restent deux lignes', () => {
+    const people = mergeGovernmentPeople([
+      mandateOf('jd-1', { type: 'ministre', district: 'Santé' }),
+      mandateOf('jd-2', { type: 'ministre', district: 'Santé' }),
+    ]);
+    expect(people.map((p) => p.officialId)).toEqual(['jd-1', 'jd-2']);
   });
 });
 

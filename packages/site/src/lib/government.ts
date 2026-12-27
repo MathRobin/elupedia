@@ -12,14 +12,26 @@
  * - Aucune déduction : pas de remplaçant, pas de date inférée. Un portefeuille
  *   absent (`district` null ou vide) n'est pas comblé : il forme le groupe
  *   « Portefeuille non renseigné », placé en fin de page.
+ * - Une ligne par personne (#470) : `mergeGovernmentPeople` regroupe les mandats
+ *   en cours par élu (`officialId`). La ligne liste tous ses mandats (type,
+ *   portefeuille, date de début de chacun, jamais fusionnée) et tous ses
+ *   portefeuilles renseignés. Deux élus homonymes restent deux lignes.
+ * - Rangement d'une personne : dans le groupe de son PREMIER portefeuille, c'est-à-dire
+ *   le premier de ses portefeuilles renseignés en ordre alphabétique français,
+ *   tous mandats confondus. Une personne sans aucun portefeuille renseigné va
+ *   dans « Portefeuille non renseigné ». Un mandat sans portefeuille ne compte
+ *   pas comme portefeuille : il n'est jamais comblé à partir d'un autre mandat.
  * - Les portefeuilles sont triés en ordre alphabétique français (localeCompare
- *   « fr ») ; à l'intérieur d'un portefeuille, l'ordre est celui de
- *   `sortGovernmentMandates` (rang, nom, prénom, date de début).
+ *   « fr ») ; à l'intérieur d'un groupe, l'ordre est celui de
+ *   `sortGovernmentPeople` (meilleur rang de la personne, nom, prénom, id).
  * - Exception (#519) : le groupe qui porte un mandat `premier_ministre` passe en
  *   première position, avant les ministères alphabétiques. Si le Premier ministre
  *   n'a pas de portefeuille renseigné, c'est le groupe « Portefeuille non
- *   renseigné » qui passe en tête (aucune déduction d'un portefeuille). Sans
- *   Premier ministre, l'ordre est inchangé.
+ *   renseigné » qui passe en tête (aucune déduction d'un portefeuille). Avec #470,
+ *   la règle se lit sur la personne : son groupe (premier portefeuille) passe en
+ *   tête. Une personne Premier ministre ET ministre rangée sous le portefeuille
+ *   du ministère est donc en tête de ce groupe-là. Sans Premier ministre, l'ordre
+ *   est inchangé.
  * - Photo : `s3PhotoUrl` d'abord, sinon `photoUrl` (même priorité que
  *   embed.astro). Une chaîne vide compte comme absente, pour ne jamais rendre une
  *   balise img sans source. Sans photo, la page affiche une silhouette neutre
@@ -100,70 +112,173 @@ export function officialPhotoUrl(
   return row.s3PhotoUrl || row.photoUrl || null;
 }
 
-/**
- * Trie les mandats : Premier ministre, puis ministres, puis secrétaires d'État,
- * puis nom (français), prénom, date de début. Renvoie une nouvelle liste.
- */
-export function sortGovernmentMandates<
-  T extends Pick<
-    GovernmentMandateRow,
-    'type' | 'lastName' | 'firstName' | 'startDate'
-  >,
->(rows: readonly T[]): T[] {
-  const rank = (type: string) =>
-    GOVERNMENT_ROLE_ORDER[type] ?? Number.POSITIVE_INFINITY;
-  return [...rows].sort((a, b) => {
-    // Pas de soustraction : Infinity - Infinity donnerait NaN pour deux types hors liste.
-    const ra = rank(a.type);
-    const rb = rank(b.type);
-    if (ra !== rb) return ra < rb ? -1 : 1;
-    const byLastName = a.lastName.localeCompare(b.lastName, 'fr');
-    if (byLastName !== 0) return byLastName;
-    const byFirstName = a.firstName.localeCompare(b.firstName, 'fr');
-    if (byFirstName !== 0) return byFirstName;
-    return a.startDate.localeCompare(b.startDate);
-  });
-}
-
 /** Nom de portefeuille nettoyé, ou null si vide ou absent. */
 export function portfolioName(district: string | null): string | null {
   const name = district?.trim();
   return name ? name : null;
 }
 
+/** Mandat en cours d'une personne, tel qu'il s'affiche sur sa ligne. */
+export interface GovernmentPersonMandate {
+  type: string;
+  /** Portefeuille nettoyé, ou null si non renseigné. */
+  district: string | null;
+  /** Date de début du mandat, « AAAA-MM-JJ ». Propre à ce mandat, jamais fusionnée. */
+  startDate: string;
+}
+
+/** Une personne (une ligne de la page) et tous ses mandats en cours. */
+export interface GovernmentPerson {
+  officialId: string;
+  slug: string | null;
+  firstName: string;
+  lastName: string;
+  photoUrl: string | null;
+  s3PhotoUrl: string | null;
+  /** Mandats en cours, par rang (Premier ministre d'abord), puis date de début. */
+  mandates: GovernmentPersonMandate[];
+  /** Portefeuilles renseignés, sans doublon, en ordre alphabétique français. */
+  portfolios: string[];
+}
+
+/** Meilleur (plus petit) rang d'une personne ; Infinity si aucun type connu. */
+function bestRank(person: Pick<GovernmentPerson, 'mandates'>): number {
+  let best = Number.POSITIVE_INFINITY;
+  for (const mandate of person.mandates) {
+    const rank =
+      GOVERNMENT_ROLE_ORDER[mandate.type] ?? Number.POSITIVE_INFINITY;
+    if (rank < best) best = rank;
+  }
+  return best;
+}
+
 /**
- * Regroupe les membres par portefeuille (`district`). Le groupe du Premier
- * ministre (mandat `premier_ministre`) vient en premier ; les autres
- * portefeuilles sont triés en ordre alphabétique français ; le groupe « non
- * renseigné » vient en dernier, et seulement s'il n'est pas vide (sauf s'il
- * porte le Premier ministre : voir l'en-tête). Chaque groupe garde l'ordre de
- * `sortGovernmentMandates`. Renvoie une nouvelle liste.
+ * Regroupe les mandats en cours par élu : une personne, une ligne. Chaque mandat
+ * garde son type, son portefeuille et sa date de début. Renvoie une nouvelle
+ * liste, triée par `sortGovernmentPeople`.
  */
-export function groupGovernmentByPortfolio<
-  T extends Pick<
+export function mergeGovernmentPeople(
+  rows: readonly Pick<
     GovernmentMandateRow,
-    'district' | 'type' | 'lastName' | 'firstName' | 'startDate'
-  >,
->(rows: readonly T[]): PortfolioGroup<T>[] {
-  const byPortfolio = new Map<string, T[]>();
-  const withoutPortfolio: T[] = [];
+    | 'officialId'
+    | 'slug'
+    | 'firstName'
+    | 'lastName'
+    | 'photoUrl'
+    | 's3PhotoUrl'
+    | 'type'
+    | 'district'
+    | 'startDate'
+  >[],
+): GovernmentPerson[] {
+  const byId = new Map<string, GovernmentPerson>();
   for (const row of rows) {
-    const name = portfolioName(row.district);
+    let person = byId.get(row.officialId);
+    if (!person) {
+      person = {
+        officialId: row.officialId,
+        slug: row.slug,
+        firstName: row.firstName,
+        lastName: row.lastName,
+        photoUrl: row.photoUrl,
+        s3PhotoUrl: row.s3PhotoUrl,
+        mandates: [],
+        portfolios: [],
+      };
+      byId.set(row.officialId, person);
+    }
+    person.mandates.push({
+      type: row.type,
+      district: portfolioName(row.district),
+      startDate: row.startDate,
+    });
+  }
+
+  const people = [...byId.values()].map((person) => {
+    const mandates = [...person.mandates].sort((a, b) => {
+      const ra = GOVERNMENT_ROLE_ORDER[a.type] ?? Number.POSITIVE_INFINITY;
+      const rb = GOVERNMENT_ROLE_ORDER[b.type] ?? Number.POSITIVE_INFINITY;
+      if (ra !== rb) return ra < rb ? -1 : 1;
+      return a.startDate.localeCompare(b.startDate);
+    });
+    const portfolios = [
+      ...new Set(
+        mandates.map((m) => m.district).filter((d): d is string => d !== null),
+      ),
+    ].sort((a, b) => a.localeCompare(b, 'fr'));
+    return { ...person, mandates, portfolios };
+  });
+  return sortGovernmentPeople(people);
+}
+
+/**
+ * Trie les personnes : meilleur rang de leurs mandats (Premier ministre d'abord),
+ * puis nom, prénom, identifiant. Renvoie une nouvelle liste.
+ */
+export function sortGovernmentPeople<
+  T extends Pick<
+    GovernmentPerson,
+    'mandates' | 'lastName' | 'firstName' | 'officialId'
+  >,
+>(people: readonly T[]): T[] {
+  return [...people].sort((a, b) => {
+    const ra = bestRank(a);
+    const rb = bestRank(b);
+    if (ra !== rb) return ra < rb ? -1 : 1;
+    const byLastName = a.lastName.localeCompare(b.lastName, 'fr');
+    if (byLastName !== 0) return byLastName;
+    const byFirstName = a.firstName.localeCompare(b.firstName, 'fr');
+    if (byFirstName !== 0) return byFirstName;
+    return a.officialId < b.officialId
+      ? -1
+      : a.officialId > b.officialId
+        ? 1
+        : 0;
+  });
+}
+
+/**
+ * Regroupe les mandats en cours par personne (`mergeGovernmentPeople`), puis
+ * range chaque personne dans le groupe de son premier portefeuille (voir
+ * l'en-tête). Le groupe qui porte un Premier ministre passe en tête (#519) ; les
+ * autres portefeuilles sont triés en ordre alphabétique français ; le groupe
+ * « non renseigné » vient en dernier, et seulement s'il n'est pas vide (sauf s'il
+ * porte le Premier ministre). Renvoie une nouvelle liste de groupes.
+ */
+export function groupGovernmentByPortfolio(
+  rows: readonly Pick<
+    GovernmentMandateRow,
+    | 'officialId'
+    | 'slug'
+    | 'firstName'
+    | 'lastName'
+    | 'photoUrl'
+    | 's3PhotoUrl'
+    | 'type'
+    | 'district'
+    | 'startDate'
+  >[],
+): PortfolioGroup<GovernmentPerson>[] {
+  const byPortfolio = new Map<string, GovernmentPerson[]>();
+  const withoutPortfolio: GovernmentPerson[] = [];
+  // Personnes déjà triées : chaque groupe reçoit donc ses membres dans l'ordre.
+  for (const person of mergeGovernmentPeople(rows)) {
+    const name = person.portfolios[0] ?? null;
     if (name === null) {
-      withoutPortfolio.push(row);
+      withoutPortfolio.push(person);
       continue;
     }
     const bucket = byPortfolio.get(name);
-    if (bucket) bucket.push(row);
-    else byPortfolio.set(name, [row]);
+    if (bucket) bucket.push(person);
+    else byPortfolio.set(name, [person]);
   }
 
-  const hasPrimeMinister = (members: readonly T[]) =>
-    members.some((m) => m.type === PRIME_MINISTER_TYPE);
-  const toGroup = (name: string): PortfolioGroup<T> => ({
+  const hasPrimeMinister = (members: readonly GovernmentPerson[]) =>
+    members.some((m) => m.mandates.some((x) => x.type === PRIME_MINISTER_TYPE));
+  const toGroup = (name: string): PortfolioGroup<GovernmentPerson> => ({
     portfolio: name,
     label: name,
-    members: sortGovernmentMandates(byPortfolio.get(name) ?? []),
+    members: byPortfolio.get(name) ?? [],
   });
 
   const names = [...byPortfolio.keys()].sort((a, b) =>
@@ -172,16 +287,16 @@ export function groupGovernmentByPortfolio<
   const primeMinisterNames = names.filter((n) =>
     hasPrimeMinister(byPortfolio.get(n) ?? []),
   );
-  const groups: PortfolioGroup<T>[] = [
+  const groups: PortfolioGroup<GovernmentPerson>[] = [
     ...primeMinisterNames,
     ...names.filter((n) => !primeMinisterNames.includes(n)),
   ].map(toGroup);
 
   if (withoutPortfolio.length > 0) {
-    const noPortfolio: PortfolioGroup<T> = {
+    const noPortfolio: PortfolioGroup<GovernmentPerson> = {
       portfolio: null,
       label: NO_PORTFOLIO_LABEL,
-      members: sortGovernmentMandates(withoutPortfolio),
+      members: withoutPortfolio,
     };
     // Le Premier ministre sans portefeuille : son groupe reste en tête.
     if (hasPrimeMinister(withoutPortfolio)) {
