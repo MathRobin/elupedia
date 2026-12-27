@@ -10,7 +10,9 @@
  * pour savoir si la commune a un budget ; cet appel ne transmet ni l'adresse
  * IP ni aucun en-tête du visiteur (seul `Accept: application/json`). Dans le
  * navigateur, rien ne va vers bursae.fr avant l'accord du service « bursae »
- * de tarteaucitron ; l'emplacement réservé porte le bouton et le lien.
+ * de tarteaucitron ; l'emplacement réservé porte le bouton et le lien. L'iframe
+ * part avec `referrerPolicy = 'no-referrer'` : bursae.fr ne reçoit pas l'URL de
+ * la fiche en Referer, seulement l'adresse IP (texte de donnees-personnelles).
  *
  * Photo : `s3_photo_url` puis `photo_url` ; sans photo (ou photo cassée), une
  * silhouette neutre décorative `PortraitSilhouette` (#542, tous les élus).
@@ -3124,7 +3126,8 @@ for (const sp of deputySponsorships) {
     iframe.width = width;
     iframe.height = height;
     iframe.loading = 'lazy';
-    iframe.referrerPolicy = 'no-referrer-when-downgrade';
+    // no-referrer : bursae.fr ne reçoit pas l'URL de la fiche en Referer.
+    iframe.referrerPolicy = 'no-referrer';
     iframe.className = 'block w-full border-0';
     iframe.style.aspectRatio = `${width}/${height}`;
     iframe.style.height = 'auto';
