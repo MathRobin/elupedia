@@ -20,7 +20,11 @@
  * Idempotent : un rejeu ne rouvre rien (mandat déjà à MANDATE_START). Un
  * sortant réélu voit son ancien mandat clos et un nouveau ouvert (historique
  * conservé) ; un sortant absent des élus de son département est clos.
+ *
+ * Attribution du slug à la création : `upsert/slug-pool.ts` (#608), qui tient compte de
+ * `official_slug_redirects`.
  */
+import { loadTakenSlugs, uniqueSlug } from './slug-pool.js';
 import { type NeonHttpDatabase } from 'drizzle-orm/neon-http';
 import { officials, mandates, slugifyText } from '@elupedia/shared';
 import { eq, and, isNull } from 'drizzle-orm';
@@ -143,22 +147,10 @@ export async function upsertSenatMandats2026(
     }
   }
 
-  const takenSlugs = new Set(
-    allOfficials.filter((o) => o.slug).map((o) => o.slug!),
+  const takenSlugs = await loadTakenSlugs(
+    db,
+    allOfficials.map((o) => o.slug),
   );
-  /** Suffixe `-1`, `-2`... si le slug de base est déjà pris (homonymes). */
-  function uniqueSlug(base: string): string {
-    if (!takenSlugs.has(base)) {
-      takenSlugs.add(base);
-      return base;
-    }
-    let suffix = 1;
-    while (takenSlugs.has(`${base}-${suffix}`)) suffix++;
-    const candidate = `${base}-${suffix}`;
-    takenSlugs.add(candidate);
-    return candidate;
-  }
-
   const activeSenateurMandates = await db
     .select({
       id: mandates.id,
@@ -196,6 +188,7 @@ export async function upsertSenatMandats2026(
 
       if (!official) {
         const slug = uniqueSlug(
+          takenSlugs,
           slugifyText(`${elu.prenom} ${titleCaseLastName(elu.nom)}`),
         );
         const [inserted] = await db

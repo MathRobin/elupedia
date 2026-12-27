@@ -32,9 +32,13 @@ function createMockDb(selectQueue: unknown[][]) {
   const updates: { table: string; set: Record<string, unknown> }[] = [];
   const db = {
     select: () => ({
-      from: () => ({
-        where: () => makeThenable(selectQueue[i++] ?? []),
-      }),
+      from: (table: unknown) =>
+        (table as Record<symbol, string>)[Symbol.for('drizzle:Name')] ===
+        'official_slug_redirects'
+          ? Promise.resolve([])
+          : {
+              where: () => makeThenable(selectQueue[i++] ?? []),
+            },
     }),
     insert: (table: unknown) => {
       const name = getTableName(table);
@@ -182,7 +186,10 @@ function getTableName(table: unknown): string {
  * `date_naissance: null` sur les sénateurs de test évite le select
  * supplémentaire de rapprochement AN, pour un comptage prévisible.
  */
-function createResilienceMockDb(failOfficialsSelects = 0) {
+function createResilienceMockDb(
+  failOfficialsSelects = 0,
+  redirectRows: { oldSlug: string }[] = [],
+) {
   const store: Record<string, Record<string, unknown>[]> = {
     officials: [],
     mandates: [],
@@ -206,6 +213,15 @@ function createResilienceMockDb(failOfficialsSelects = 0) {
             };
           }
         }
+        if (name === 'official_slug_redirects')
+          return Object.assign(Promise.resolve(redirectRows), {
+            where: (cond: unknown) => ({
+              limit: () =>
+                Promise.resolve(
+                  redirectRows.filter((r) => containsString(cond, r.oldSlug)),
+                ),
+            }),
+          });
         return { where: () => ({ limit: () => Promise.resolve([]) }) };
       },
     }),
@@ -223,6 +239,16 @@ function createResilienceMockDb(failOfficialsSelects = 0) {
   };
 
   return { db, store, getOfficialsSelectCount: () => officialsSelectCount };
+}
+
+/** Vrai si la valeur `needle` apparaît dans la condition Drizzle `cond` (profondeur bornée). */
+function containsString(node: unknown, needle: string, depth = 0): boolean {
+  if (depth > 6 || node === null || typeof node !== 'object') {
+    return node === needle;
+  }
+  return Object.values(node).some((child) =>
+    containsString(child, needle, depth + 1),
+  );
 }
 
 function makeSenateur(matricule: string): Senateur {
@@ -252,9 +278,13 @@ function createSlugConflictMockDb(selectQueue: unknown[][]) {
   let i = 0;
   const db = {
     select: () => ({
-      from: () => ({
-        where: () => makeThenable(selectQueue[i++] ?? []),
-      }),
+      from: (table: unknown) =>
+        (table as Record<symbol, string>)[Symbol.for('drizzle:Name')] ===
+        'official_slug_redirects'
+          ? Promise.resolve([])
+          : {
+              where: () => makeThenable(selectQueue[i++] ?? []),
+            },
     }),
     insert: () => ({
       values: () => ({
@@ -328,6 +358,19 @@ describe('upsertSenators — repli sur conflit de slug (incident du 04/10/2026)'
 });
 
 describe('upsertSenators — résilience aux blips réseau (incident du 01/10/2026)', () => {
+  it('never gives a new senator a slug redirected to another official (#608)', async () => {
+    // makeSenateur('1A') porte le slug prenom1a-nom1a, ancien permalien redirigé.
+    const { db, store } = createResilienceMockDb(0, [
+      { oldSlug: 'prenom1a-nom1a' },
+    ]);
+
+    const { upsertSenators } = await import('./senators.js');
+    await upsertSenators(db as never, [makeSenateur('1A')]);
+
+    expect(store.officials).toHaveLength(1);
+    expect(store.officials[0].slug).toBe('prenom1a-nom1a-1');
+  });
+
   it('retries an isolated transient failure and still processes the sénateur', async () => {
     const { db, store } = createResilienceMockDb(1); // échoue une seule fois : absorbé par le retry
 

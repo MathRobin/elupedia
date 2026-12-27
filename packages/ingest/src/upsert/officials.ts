@@ -30,7 +30,11 @@
  * Corrections (#487) : les mandats corrigés (`mandate_corrections`) et les lignes
  * source qui leur correspondent sont retirés en amont (`upsert/mandate-corrections.ts`,
  * `loadCorrectionGuards`) : rien n'est recréé, rouvert ni reproposé.
+ *
+ * Attribution du slug à la création : `upsert/slug-pool.ts` (#608), qui tient compte de
+ * `official_slug_redirects`.
  */
+import { loadTakenSlugs, uniqueSlug } from './slug-pool.js';
 import { type NeonHttpDatabase } from 'drizzle-orm/neon-http';
 import {
   officials,
@@ -96,23 +100,11 @@ export async function upsertOfficials(
   let proposalsCreated = 0;
 
   const allSlugs = await db.select({ slug: officials.slug }).from(officials);
-  const takenSlugs = new Set(
-    allSlugs.filter((o) => o.slug).map((o) => o.slug!),
+  const takenSlugs = await loadTakenSlugs(
+    db,
+    allSlugs.map((o) => o.slug),
   );
   const correctionGuards = await loadCorrectionGuards(db);
-
-  /** Suffixe `-1`, `-2`... si le slug de base est déjà pris (homonymes). */
-  function uniqueSlug(base: string): string {
-    if (!takenSlugs.has(base)) {
-      takenSlugs.add(base);
-      return base;
-    }
-    let suffix = 1;
-    while (takenSlugs.has(`${base}-${suffix}`)) suffix++;
-    const candidate = `${base}-${suffix}`;
-    takenSlugs.add(candidate);
-    return candidate;
-  }
 
   for (let i = 0; i < deputes.length; i++) {
     const depute = deputes[i];
@@ -131,7 +123,8 @@ export async function upsertOfficials(
 
       let officialId: string;
 
-      const computeSlug = () => uniqueSlug(slugify(depute.prenom, depute.nom));
+      const computeSlug = () =>
+        uniqueSlug(takenSlugs, slugify(depute.prenom, depute.nom));
 
       if (existing.length > 0) {
         officialId = existing[0].id;

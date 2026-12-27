@@ -56,8 +56,9 @@ function createMockDb(selectQueue: unknown[][]) {
   const db = {
     select: () => ({
       from: (t: unknown) =>
-        (t as Record<symbol, string>)[Symbol.for('drizzle:Name')] ===
-        'official_aliases'
+        ['official_aliases', 'official_slug_redirects'].includes(
+          (t as Record<symbol, string>)[Symbol.for('drizzle:Name')] as string,
+        )
           ? chain([])
           : chain(selectQueue[selectCallIndex++] ?? []),
     }),

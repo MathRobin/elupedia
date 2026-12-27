@@ -37,7 +37,12 @@
  * Lecture de `officials` (ou `mandates`) paginée par `selectAllById` (#575) :
  * une requête sans limite dépasse la limite Neon HTTP à ~500 000 lignes.
  * Voir docs/INGEST.md, « Lectures en une requête ».
+
+ *
+ * Attribution du slug à la création : `upsert/slug-pool.ts` (#608), qui tient compte de
+ * `official_slug_redirects`.
  */
+import { loadTakenSlugs, uniqueSlug } from './slug-pool.js';
 import { type NeonHttpDatabase } from 'drizzle-orm/neon-http';
 import { officials, mandates, normalizePersonName } from '@elupedia/shared';
 import { eq, and, isNull, gt } from 'drizzle-orm';
@@ -87,18 +92,6 @@ export function sortKey(c: RneConseillerEpci): string {
 // donne pas (jamais observé : 0 ligne sans date de mandat au 15/10/2026).
 export function startDateOf(c: RneConseillerEpci): string {
   return c.mandateStartDate || c.functionStartDate;
-}
-
-function uniqueSlug(usedSlugs: Set<string>, base: string): string {
-  if (!usedSlugs.has(base)) {
-    usedSlugs.add(base);
-    return base;
-  }
-  let suffix = 1;
-  while (usedSlugs.has(`${base}-${suffix}`)) suffix++;
-  const candidate = `${base}-${suffix}`;
-  usedSlugs.add(candidate);
-  return candidate;
 }
 
 interface ActiveMandate {
@@ -170,8 +163,9 @@ export async function upsertConseillersEpci(
   applyOfficialAliases(officialByKey, await loadOfficialAliases(db), (id) =>
     knownIds.has(id) ? id : undefined,
   );
-  const usedSlugs = new Set(
-    allOfficials.filter((o) => o.slug).map((o) => o.slug!),
+  const usedSlugs = await loadTakenSlugs(
+    db,
+    allOfficials.map((o) => o.slug),
   );
 
   const activeRows = await db

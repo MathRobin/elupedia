@@ -29,7 +29,12 @@
  * Lecture de `officials` (ou `mandates`) paginée par `official-reads.ts` (`selectAllById`, #575) :
  * une requête sans limite dépasse la limite Neon HTTP à ~500 000 lignes.
  * Voir docs/INGEST.md, « Lectures en une requête ».
+
+ *
+ * Attribution du slug à la création : `upsert/slug-pool.ts` (#608), qui tient compte de
+ * `official_slug_redirects`.
  */
+import { loadTakenSlugs, uniqueSlug } from './upsert/slug-pool.js';
 import { createDb, officials, mandates } from '@elupedia/shared';
 import { logger } from './logger.js';
 import { putIfAbsent } from './utils/paged-select.js';
@@ -323,23 +328,10 @@ async function run() {
 
   // Slugs existants + ceux attribués pendant ce run, pour garantir l'unicité
   // des nouvelles fiches (suffixe -1, -2… en cas de collision).
-  const slugSet = new Set(
-    allOfficials
-      .filter((official) => official.slug)
-      .map((official) => official.slug!),
+  const slugSet = await loadTakenSlugs(
+    db,
+    allOfficials.map((o) => o.slug),
   );
-  function uniqueSlug(base: string): string {
-    if (!slugSet.has(base)) {
-      slugSet.add(base);
-      return base;
-    }
-    let suffix = 1;
-    while (slugSet.has(`${base}-${suffix}`)) suffix++;
-    const slug = `${base}-${suffix}`;
-    slugSet.add(slug);
-    return slug;
-  }
-
   const communeCodes = new Set<string>();
   for (const snapshot of snapshots) {
     for (const code of snapshot.mayors.keys()) communeCodes.add(code);
@@ -393,6 +385,7 @@ async function run() {
       if (!officialId) {
         officialId = crypto.randomUUID();
         const slug = uniqueSlug(
+          slugSet,
           slugify(term.maire.firstName, term.maire.lastName),
         );
         newOfficials.push({

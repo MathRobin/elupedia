@@ -28,6 +28,9 @@
  * en relisant la fiche de l'élu (date de fin publiée par l'API), ce qui
  * maintient le compte des mandats `eurodepute` actifs égal au nombre de
  * sièges français.
+ *
+ * Attribution du slug à la création : `upsert/slug-pool.ts` (#608), qui tient compte de
+ * `official_slug_redirects`.
  */
 import { type NeonHttpDatabase } from 'drizzle-orm/neon-http';
 import { officials, mandates, affiliations } from '@elupedia/shared';
@@ -36,6 +39,7 @@ import type { FrenchMep, MepDetail } from '../sources/parlement-europeen.js';
 import { CURRENT_LEGISLATURE } from '../sources/parlement-europeen.js';
 import { writeProvenance } from './provenance.js';
 import { logger } from '../logger.js';
+import { uniqueSlugInDb } from './slug-pool.js';
 
 const SOURCE_NAME = 'Parlement européen - Open Data API';
 const LEGAL_BASIS = 'Licence CC BY 4.0 - data.europarl.europa.eu';
@@ -53,26 +57,6 @@ function slugify(firstName: string, lastName: string): string {
     .replace(/[^a-z0-9-]/g, '-')
     .replace(/-+/g, '-')
     .replace(/^-|-$/g, '');
-}
-
-/**
- * Ajoute un suffixe `-1`, `-2`... si le slug de base est déjà pris (homonyme
- * non rattaché, ex. deux "Philippe Olivier" nés à des dates différentes).
- * Une requête par candidat : acceptable vu le faible volume (81 eurodéputés).
- */
-async function uniqueSlug(db: NeonHttpDatabase, base: string): Promise<string> {
-  let candidate = base;
-  let suffix = 1;
-  for (;;) {
-    const existing = await db
-      .select({ id: officials.id })
-      .from(officials)
-      .where(eq(officials.slug, candidate))
-      .limit(1);
-    if (existing.length === 0) return candidate;
-    candidate = `${base}-${suffix}`;
-    suffix++;
-  }
 }
 
 /** Normalise un nom pour le matching : minuscules, sans accents, espaces/tirets uniformisés. Ne suffit jamais seul (homonymes) — toujours combiné à la date de naissance. */
@@ -258,7 +242,10 @@ export async function resolveMepOfficial(
         })
         .where(eq(officials.id, officialId));
     } else {
-      const slug = await uniqueSlug(db, slugify(mep.givenName, mep.familyName));
+      const slug = await uniqueSlugInDb(
+        db,
+        slugify(mep.givenName, mep.familyName),
+      );
       const [inserted] = await db
         .insert(officials)
         .values({

@@ -24,6 +24,7 @@ vi.mock('./utils/paged-select.js', async (importOriginal) => {
   };
 });
 
+const { officialSlugRedirects } = await import('@elupedia/shared');
 const { pagedChain } = await import('./utils/paged-chain-fake.js');
 const { planSlugRepairs } = await import('./official-slug-repair.js');
 const { runOfficialSlugRepair } = await import('./run-official-slug-repair.js');
@@ -74,12 +75,15 @@ const ROWS: OfficialSlugRow[] = [
   },
 ];
 
-function fakeDb(rows: OfficialSlugRow[]) {
+function fakeDb(rows: OfficialSlugRow[], redirects: string[] = []) {
   const reads: number[] = [];
   return {
     db: {
       select: () => ({
-        from: () => {
+        from: (table: unknown) => {
+          if (table === officialSlugRedirects) {
+            return Promise.resolve(redirects.map((oldSlug) => ({ oldSlug })));
+          }
           const chain = pagedChain(rows);
           return {
             where: (cond?: unknown) => {
@@ -98,7 +102,7 @@ function fakeDb(rows: OfficialSlugRow[]) {
 
 describe('runOfficialSlugRepair — lecture paginée (#575)', () => {
   it('produit le même plan que sur la liste complète, toutes pages lues', async () => {
-    const expected = planSlugRepairs(ROWS);
+    const expected = planSlugRepairs(ROWS, new Set());
     const { db, reads } = fakeDb(ROWS);
 
     const result = await runOfficialSlugRepair(db as never, { apply: false });
@@ -108,17 +112,54 @@ describe('runOfficialSlugRepair — lecture paginée (#575)', () => {
     expect(reads.length).toBeGreaterThanOrEqual(4);
   });
 
+  it('avec apply, une fiche dont le slug courant est déjà redirigé n est pas écrite (#608)', async () => {
+    // ROWS[0] porte « elodie-arnaud-mal » ; ce slug courant est déjà dans
+    // official_slug_redirects. Seule cette fiche est lue : fakeDb n'a pas de
+    // `insert` ni de `batch`, donc toute écriture lèverait.
+    const { db } = fakeDb([ROWS[0]], ['elodie-arnaud-mal']);
+    const result = await runOfficialSlugRepair(db as never, { apply: true });
+    expect(result.applied).toBe(0);
+    expect(result.fixes).toEqual([]);
+    expect(result.toDecide).toEqual([
+      expect.objectContaining({
+        id: ROWS[0].id,
+        reason: expect.stringMatching(/clé primaire/),
+      }),
+    ]);
+  });
+
+  it('lit official_slug_redirects : une cible redirigée est à trancher, jamais corrigée (#608)', async () => {
+    // « elodie-arnaud » est un ancien permalien : la fiche 1 ne doit pas le reprendre.
+    const { db, reads } = fakeDb(ROWS, ['elodie-arnaud']);
+
+    const result = await runOfficialSlugRepair(db as never, { apply: false });
+
+    expect(result.fixes.map((f) => f.id)).not.toContain(ROWS[0].id);
+    expect(result.toDecide).toEqual([
+      expect.objectContaining({
+        id: ROWS[0].id,
+        expected: 'elodie-arnaud',
+        reason: expect.stringMatching(/official_slug_redirects/),
+      }),
+    ]);
+    expect(result.applied).toBe(0);
+    expect(reads.length).toBeGreaterThanOrEqual(4);
+  });
+
   it('échoue si une page ne reprend pas après le curseur (ordre non strict)', async () => {
     // Faux SELECT qui ignore le curseur : la deuxième page répète la première.
     const db = {
       select: () => ({
-        from: () => ({
-          where: () => ({
-            orderBy: () => ({
-              limit: (n: number) => Promise.resolve(ROWS.slice(0, n)),
-            }),
-          }),
-        }),
+        from: (table: unknown) =>
+          table === officialSlugRedirects
+            ? Promise.resolve([])
+            : {
+                where: () => ({
+                  orderBy: () => ({
+                    limit: (n: number) => Promise.resolve(ROWS.slice(0, n)),
+                  }),
+                }),
+              },
       }),
     };
 

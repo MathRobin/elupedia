@@ -15,12 +15,24 @@
  * porteur du slug de base) relèvent de official-slug-suffix.ts (#553, mode
  * `--suffixes`) et ne sont pas traités ici.
  *
+ * Cible libre = ni porté par une fiche (`officials.slug`), ni ancien slug
+ * redirigé (`official_slug_redirects.old_slug`, #608). Une cible redirigée n'est
+ * jamais attribuée à une autre fiche : le 301 de l'ancien lien mènerait à la
+ * mauvaise personne. Elle est donc listée « à trancher », même si aucune fiche
+ * ne la porte aujourd'hui. Le runner (run-official-slug-repair.ts) lit les
+ * redirections et les passe à `planSlugRepairs`.
+ *
  * Écriture : pour chaque fiche, un `batch` Neon (transaction HTTP) insère
  * l'ancien slug dans `official_slug_redirects` puis met à jour `officials.slug`.
  * Si la fiche a changé entre la lecture et l'écriture, le `where` ne touche
  * aucune ligne mais l'insertion de l'alias reste validée : un alias orphelin est
  * alors possible (sans effet sur le repli, qui exige une fiche existante). La
  * relance est sans effet : une fiche corrigée n'est plus un écart.
+ *
+ * Garde (#608) : une fiche dont le slug courant figure déjà dans
+ * `official_slug_redirects` n'est pas corrigée (l'insertion de l'alias
+ * violerait la clé primaire et arrêterait le run). Elle est listée « à
+ * trancher » avec ce motif.
  *
  * Pièges :
  * - `officialSlug` est une copie de la fonction privée `slugify` de
@@ -102,6 +114,7 @@ export function baseSlug(slug: string): string {
  */
 export function planSlugRepairs(
   rows: readonly OfficialSlugRow[],
+  redirectOldSlugs: ReadonlySet<string>,
 ): SlugRepairPlan {
   const slugOwner = new Map<string, string>();
   for (const row of rows) {
@@ -123,6 +136,15 @@ export function planSlugRepairs(
     const decide = (reason: string) =>
       toDecide.push({ id: row.id, slug: row.slug!, expected, reason });
 
+    // #608 (garde) : le slug courant figure déjà parmi les anciens slugs. La
+    // correction insérerait cet ancien slug une seconde fois (clé primaire de
+    // `official_slug_redirects`) et le run s'arrêterait. Rien n'est planifié.
+    if (redirectOldSlugs.has(row.slug)) {
+      decide(
+        'slug courant déjà présent dans official_slug_redirects (ancien slug redirigé) : la correction violerait la clé primaire',
+      );
+      continue;
+    }
     if (!expected) {
       decide('nom vide après normalisation');
       continue;
@@ -134,6 +156,10 @@ export function planSlugRepairs(
     const owner = slugOwner.get(expected);
     if (owner && owner !== row.id) {
       decide(`cible déjà portée par la fiche ${owner}`);
+      continue;
+    }
+    if (redirectOldSlugs.has(expected)) {
+      decide('cible déjà utilisée comme ancien slug (official_slug_redirects)');
       continue;
     }
     const claimed = claimedTargets.get(expected);
