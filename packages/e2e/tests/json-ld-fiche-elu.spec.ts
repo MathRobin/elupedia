@@ -46,15 +46,20 @@ test.describe('Données structurées de la fiche député (#555)', () => {
     // toute autre date complète serait suspecte.
     const restOfPerson = { ...person, hasOccupation: undefined };
     expect(JSON.stringify(restOfPerson)).not.toMatch(/\d{4}-\d{2}-\d{2}/);
-    // sameAs, quand présent, ne contient que des URL absolues http(s).
-    if (person!.sameAs !== undefined) {
-      const sameAs = Array.isArray(person!.sameAs)
-        ? person!.sameAs
-        : [person!.sameAs];
-      for (const url of sameAs as string[]) {
-        expect(url).toMatch(/^https?:\/\//);
-      }
+    // sameAs : la fiche officielle de l'Assemblée nationale doit figurer (assertion ferme).
+    expect(Array.isArray(person!.sameAs), 'sameAs est un tableau').toBe(true);
+    const sameAs = person!.sameAs as string[];
+    for (const url of sameAs) {
+      expect(url).toMatch(/^https?:\/\//);
     }
+    expect(
+      sameAs.some((url) =>
+        /^https:\/\/www\.assemblee-nationale\.fr\/dyn\/deputes\/[A-Za-z0-9]+$/.test(
+          url,
+        ),
+      ),
+      'une URL de la fiche officielle AN dans sameAs',
+    ).toBe(true);
 
     const breadcrumb = blocks.find((b) => b['@type'] === 'BreadcrumbList');
     expect(breadcrumb, 'un bloc BreadcrumbList').toBeDefined();

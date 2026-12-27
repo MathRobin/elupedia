@@ -19,8 +19,9 @@
  *
  * Choix (ticket #555) : `affiliation` reçoit le groupe politique et les partis
  * (Organization) ; `memberOf` ne reçoit que les commissions et organes actifs.
- * `official_page` n'entre pas dans `sameAs` : c'est le site de la commune ou de
- * la structure, pas la fiche de l'élu.
+ * `official_page` n'entre pas dans `sameAs`, pour toutes les fiches (décision du
+ * chef de projet) : c'est le site de la commune ou de la structure, pas une page
+ * sur la personne.
  *
  * Schema.org : `Person` (jobTitle, affiliation, memberOf, sameAs, image, url,
  * année de décès), `Organization` pour les groupes et commissions,
@@ -155,6 +156,28 @@ export function omitEmpty(value: unknown): unknown {
     return entries.length === 0 ? undefined : Object.fromEntries(entries);
   }
   return value;
+}
+
+/** Lien publié de l'élu : plateforme et URL, tels que lus en base (status = published). */
+export interface PublishedLinkInput {
+  platform: string;
+  url: string | null | undefined;
+}
+
+/**
+ * Liste `sameAs` : fiche officielle (AN, Sénat ou PE) en tête, puis les liens
+ * publiés. `official_page` est écarté. Seules les URL http(s) restent, sans
+ * doublon, dans l'ordre fourni. La requête de la page ne lit que les liens
+ * publiés (status = published) ; ce module ne relit pas la base.
+ */
+export function sameAsLinks(
+  officialUrl: string | null | undefined,
+  links: ReadonlyArray<PublishedLinkInput>,
+): string[] {
+  return uniqueHttpUrls([
+    officialUrl,
+    ...links.filter((l) => l.platform !== 'official_page').map((l) => l.url),
+  ]);
 }
 
 /** Objet `Person` de la fiche élu, champs vides omis. */

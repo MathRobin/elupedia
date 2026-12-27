@@ -150,7 +150,7 @@ import {
 } from '../../../lib/mandate-corrections.js';
 import { adjointTitle, mandateDetailText } from '../../../lib/mandate-display.js';
 import { birthYearLabel, deathYearForJsonLd } from '../../../lib/birth-year.js';
-import { buildPersonJsonLd, buildBreadcrumbJsonLd } from '../../../lib/person-jsonld.js';
+import { buildPersonJsonLd, buildBreadcrumbJsonLd, sameAsLinks } from '../../../lib/person-jsonld.js';
 import { serializeJsonLd } from '../../../lib/json-ld.js';
 
 export const prerender = false;
@@ -1066,10 +1066,7 @@ const personJsonLd = buildPersonJsonLd({
   deathYear: deathYearJsonLd,
   // Fiche officielle AN, Sénat ou PE, puis liens publiés (Wikipédia, réseaux,
   // site personnel). official_page exclu : site de la commune ou de la structure.
-  sameAs: [
-    nominativeUrl,
-    ...deputyLinks.filter((l) => l.platform !== 'official_page').map((l) => l.url),
-  ],
+  sameAs: sameAsLinks(nominativeUrl, deputyLinks),
   worksFor: worksForName
     ? { name: isMaire ? `Mairie de ${worksForName}` : worksForName, alternateName: isMaire ? worksForName : null }
     : null,

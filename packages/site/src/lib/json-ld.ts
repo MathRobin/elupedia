@@ -8,10 +8,11 @@
  * `\uXXXX` : le résultat reste du JSON valide (ces caractères n'apparaissent
  * qu'à l'intérieur de chaînes), et `JSON.parse` retrouve la valeur d'origine.
  *
- * Appelants : BaseLayout.astro (prop `jsonLd` et WebSite), la fiche élu
- * (fil d'Ariane), elus/index, votes/index, gouvernement, glossaire (index et
- * fiche), scrutins/[id]. Garde-fou : tests/site-json-ld-serialization.test.js
- * interdit un `JSON.stringify` nu dans un script ld+json.
+ * Appelants directs : BaseLayout.astro (prop `jsonLd` et WebSite), qui sert aussi
+ * gouvernement.astro (fil d'Ariane passé par la prop `jsonLd`) ; la fiche élu
+ * (fil d'Ariane), elus/index, votes/index, glossaire (index et fiche),
+ * scrutins/[id]. Garde-fou : tests/site-json-ld-serialization.test.js interdit
+ * un `JSON.stringify` nu dans un script ld+json.
  *
  * Piège : ne pas passer le résultat à une autre fonction qui réencode le texte
  * (ex. `encodeURIComponent`), ni le couper.

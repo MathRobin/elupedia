@@ -7,6 +7,7 @@ import {
   buildBreadcrumbJsonLd,
   buildPersonJsonLd,
   omitEmpty,
+  sameAsLinks,
   type PersonJsonLdInput,
 } from './person-jsonld.js';
 
@@ -358,5 +359,57 @@ describe('buildBreadcrumbJsonLd', () => {
     expect(
       buildBreadcrumbJsonLd([{ name: '', url: 'https://www.elupedia.fr/' }]),
     ).toBeNull();
+  });
+});
+
+describe('sameAsLinks', () => {
+  const AN = 'https://www.assemblee-nationale.fr/dyn/deputes/PA793214';
+  const WIKI = 'https://fr.wikipedia.org/wiki/Jean_Dupont';
+
+  it('place la fiche officielle en tête, puis les liens publiés', () => {
+    expect(
+      sameAsLinks(AN, [
+        { platform: 'wikipedia_fr', url: WIKI },
+        { platform: 'twitter', url: 'https://x.com/jean' },
+      ]),
+    ).toEqual([AN, WIKI, 'https://x.com/jean']);
+  });
+
+  it('exclut official_page, quelle que soit la fiche', () => {
+    expect(
+      sameAsLinks(AN, [
+        { platform: 'official_page', url: 'https://www.mairie-exemple.fr/' },
+        { platform: 'personal_website', url: 'https://jean.example.org/' },
+      ]),
+    ).toEqual([AN, 'https://jean.example.org/']);
+  });
+
+  it('ne garde que les URL http(s), sans doublon', () => {
+    expect(
+      sameAsLinks(AN, [
+        { platform: 'wikipedia_fr', url: 'javascript:alert(1)' },
+        { platform: 'wikipedia_fr', url: WIKI },
+        { platform: 'twitter', url: WIKI },
+        { platform: 'youtube', url: '  ' },
+        { platform: 'tiktok', url: null },
+        { platform: 'facebook', url: 'pas une url' },
+      ]),
+    ).toEqual([AN, WIKI]);
+  });
+
+  it('sans fiche officielle (maire) : seulement les liens publiés', () => {
+    expect(
+      sameAsLinks(null, [{ platform: 'wikipedia_fr', url: WIKI }]),
+    ).toEqual([WIKI]);
+  });
+
+  it('aucun lien et aucune fiche : liste vide', () => {
+    expect(sameAsLinks(undefined, [])).toEqual([]);
+  });
+
+  it('la fiche officielle n’est pas répétée si un lien publié la reprend', () => {
+    expect(
+      sameAsLinks(AN, [{ platform: 'personal_website', url: AN }]),
+    ).toEqual([AN]);
   });
 });
