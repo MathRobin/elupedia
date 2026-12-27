@@ -30,6 +30,7 @@ import {
   type AnnuairePayload,
   type Filters,
 } from '../../lib/annuaire-filters.js';
+import { serializeJsonLd } from '../../lib/json-ld.js';
 
 export const prerender = false;
 
@@ -83,7 +84,7 @@ const itemListJsonLd = initial && {
   jsonLd={breadcrumbJsonLd}
 >
   <Fragment slot="head">
-    {itemListJsonLd && <script type="application/ld+json" set:html={JSON.stringify(itemListJsonLd)} />}
+    {itemListJsonLd && <script type="application/ld+json" set:html={serializeJsonLd(itemListJsonLd)} />}
   </Fragment>
   <div class="text-center mb-8">
     <h1 class="text-3xl sm:text-4xl font-extrabold tracking-tight text-slate-900 dark:text-white">

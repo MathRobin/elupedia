@@ -1,6 +1,7 @@
 /**
  * Garde-fou #563 / #436 : aucune date complète de naissance ni de décès ne sort
- * du site, et la fiche élu ne laisse pas fuir la ligne `officials` entière.
+ * du site (le Person JSON-LD est construit dans lib/person-jsonld.ts depuis
+ * #555), et la fiche élu ne laisse pas fuir la ligne `officials` entière.
  *
  * Lit le source du site (packages/site/src). Vérifie :
  * - birth_date / birthDate / death_date n'apparaissent que dans
@@ -20,6 +21,7 @@ import { resolve, join, relative } from 'node:path';
 const root = resolve(import.meta.dirname, '..');
 const siteSrc = resolve(root, 'packages/site/src');
 const fiche = resolve(siteSrc, 'pages/elus/[slug]/index.astro');
+const personJsonLdLib = resolve(siteSrc, 'lib/person-jsonld.ts');
 
 function walk(dir) {
   const out = [];
@@ -37,6 +39,7 @@ function walk(dir) {
 const ALLOWED = [
   /extract\(year from \$\{officials\.(birthDate|deathDate)\}\)/g,
   /deathDate: deathYearJsonLd/g,
+  /deathDate: input\.deathYear/g,
 ];
 const stripAllowed = (src) =>
   ALLOWED.reduce((acc, re) => acc.replace(re, ''), src);
@@ -81,10 +84,12 @@ describe("dates de naissance et de décès réduites à l'année (#563, #436)", 
   });
 
   it('le bloc JSON-LD complet ne contient ni birthDate ni date complète', () => {
-    const page = readFileSync(fiche, 'utf-8');
-    const start = page.indexOf('const personJsonLd');
+    // Le Person est construit dans lib/person-jsonld.ts (#555) : c'est là que
+    // le bloc doit être vérifié.
+    const page = readFileSync(personJsonLdLib, 'utf-8');
+    const start = page.indexOf('export function buildPersonJsonLd');
     expect(start).toBeGreaterThan(-1);
-    const end = page.indexOf('\n};', start);
+    const end = page.indexOf('\n}', start);
     expect(end).toBeGreaterThan(start);
     const block = page.slice(start, end);
     expect(block).not.toMatch(/birthDate/);

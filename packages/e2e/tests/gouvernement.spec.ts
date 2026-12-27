@@ -6,6 +6,13 @@ import { test, expect } from '../fixtures/test.js';
 // trois états possibles : sections, aucun mandat en cours, données indisponibles.
 // Il vérifie aussi les photos (ou silhouette neutre), le lien vers la fiche et le
 // lien depuis la navigation principale.
+//
+// Une ligne par personne (#470) : une personne à deux mandats en cours n'a qu'une
+// ligne, qui liste ses deux types et ses deux portefeuilles. Le test qui le
+// vérifie sur une vraie personne dépend de la base : il est sauté sans
+// `E2E_GOUVERNEMENT_DOUBLE_SLUG`, slug d'une personne à deux mandats gouvernementaux
+// en cours (aucune n'existe sur la base de dev à la date du ticket).
+// Lancement : `E2E_GOUVERNEMENT_DOUBLE_SLUG=<slug> yarn test:e2e` (site en dev sur :4321).
 
 const MEMBRES = 'section[aria-labelledby] li';
 
@@ -105,6 +112,72 @@ test.describe('Page Gouvernement', () => {
     // Liens de source (externes) : les liens vers les fiches élus (/elus/...) sont vérifiés plus haut.
     for (const lien of await note.locator('a[target="_blank"]').all()) {
       await expect(lien).toHaveAttribute('href', /^https?:\/\//);
+    }
+  });
+
+  test('chaque personne n’a qu’une ligne (#470)', async ({ page }) => {
+    await page.goto('/gouvernement');
+    const membres = page.locator(MEMBRES);
+    const nbMembres = await membres.count();
+    if (nbMembres === 0)
+      test.skip(true, 'Aucun mandat gouvernemental en cours en base');
+
+    // Chaque ligne pointe vers une fiche élu distincte.
+    const fiches: string[] = [];
+    for (let i = 0; i < nbMembres; i++) {
+      const href = await membres
+        .nth(i)
+        .locator('a')
+        .first()
+        .getAttribute('href');
+      fiches.push(href ?? '');
+    }
+    expect(new Set(fiches).size).toBe(nbMembres);
+  });
+
+  test('une personne à deux mandats en cours a une seule ligne avec ses deux mandats (#470)', async ({
+    page,
+  }) => {
+    const slug = process.env.E2E_GOUVERNEMENT_DOUBLE_SLUG;
+    test.skip(
+      !slug,
+      "Variable E2E_GOUVERNEMENT_DOUBLE_SLUG absente (slug d'une personne à deux mandats gouvernementaux en cours)",
+    );
+
+    await page.goto('/gouvernement');
+    const lignes = page
+      .locator(MEMBRES)
+      .filter({ has: page.locator(`a[href="/elus/${slug}"]`) });
+    await expect(lignes).toHaveCount(1);
+    const ligne = lignes.first();
+    await expect(ligne.locator('dt', { hasText: 'Type' })).toHaveCount(2);
+    await expect(ligne.locator('dt', { hasText: 'Depuis le' })).toHaveCount(2);
+    await expect(ligne.locator('dt', { hasText: 'Portefeuille' })).toHaveCount(
+      2,
+    );
+
+    // Deux blocs nommés ; dans chacun, le libellé de type (premier dd) et le
+    // portefeuille (second dd) sont du texte non vide, et distincts d'un bloc à l'autre.
+    const blocs = ligne.getByRole('group');
+    await expect(blocs).toHaveCount(2);
+    const types = await Promise.all(
+      [0, 1].map((i) => blocs.nth(i).locator('dd').nth(0).innerText()),
+    );
+    const portefeuilles = await Promise.all(
+      [0, 1].map((i) => blocs.nth(i).locator('dd').nth(1).innerText()),
+    );
+    for (const valeur of [...types, ...portefeuilles]) {
+      expect(valeur.trim()).not.toBe('');
+    }
+    expect(types[0].trim()).not.toBe(types[1].trim());
+    expect(portefeuilles[0].trim()).not.toBe(portefeuilles[1].trim());
+
+    // La ligne n'est pas une copie de la ligne voisine.
+    const voisine = ligne.locator('xpath=following-sibling::li[1]');
+    if ((await voisine.count()) > 0) {
+      expect((await ligne.innerText()).trim()).not.toBe(
+        (await voisine.innerText()).trim(),
+      );
     }
   });
 

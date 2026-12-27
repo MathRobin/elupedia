@@ -9,6 +9,7 @@ import {
   mandates,
   ballots,
   votes,
+  safePhotoUrl,
 } from '@elupedia/shared';
 import { eq, isNull, desc, sql } from 'drizzle-orm';
 
@@ -524,7 +525,8 @@ export async function fetchRandomOfficial(): Promise<OfficialData> {
     .orderBy(sql`random()`)
     .limit(1);
   if (!row) throw new Error('No active official found');
-  return row;
+  // Satori télécharge l'image lui-même : hôte en liste blanche seulement.
+  return { ...row, photoUrl: safePhotoUrl(row.photoUrl) };
 }
 
 export async function fetchRecentVote(): Promise<VoteData> {

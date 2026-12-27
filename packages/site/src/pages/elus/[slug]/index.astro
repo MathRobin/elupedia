@@ -18,6 +18,12 @@
  * MaDada, budget Bursae, élections municipales), puis construit les libellés,
  * le JSON-LD Person et la chronologie.
  *
+ * JSON-LD (#555) : le `Person` et le `BreadcrumbList` sont construits par
+ * lib/person-jsonld.ts (fonctions pures, testées), puis sérialisés par
+ * lib/json-ld.ts (`serializeJsonLd`, jamais de `JSON.stringify` nu).
+ * `sameAs` = fiche officielle AN/Sénat/PE puis liens publiés ; `official_page`
+ * exclu. `affiliation` = groupe et partis, `memberOf` = commissions actives.
+ *
  * Garde #573 retirée en #562 : conseillers municipaux et adjoints publics, sans filtre.
  *
  * Pièges :
@@ -45,10 +51,17 @@
  *   plateforme forment une seule liste `cardItems`, triée par libellé en
  *   ordre français avant le rendu. Chaque carte porte un `aria-label`
  *   « <libellé>, lien externe » ; une URL vide ou non http(s) n'en produit
- *   pas (`isHttpUrl`, lib/link-cards.ts). TikTok est en carte depuis #505. Restent en pastille,
- *   volontairement : `madada` (aucun lien de ce type n'est écrit dans
- *   `external_links`, la transparence MaDada a sa section dédiée) et
- *   `official_page` hors maires (seule la mairie en écrit, rendue en carte).
+ *   pas (`isHttpUrl`, lib/link-cards.ts). TikTok est en carte depuis #505.
+ *   Sous-titre des cartes : texte brut (`subtitle`) suivi de l'icône de lien
+ *   externe en JSX. Aucune URL ni libellé de la base n'est rendu en
+ *   `set:html` (#534, injection HTML). Seules les icônes, constantes du code,
+ *   passent par `set:html` (`iconHtml`).
+ *   `official_page` (#534) : hors maires, carte « Site web » (icône lien,
+ *   URL abrégée) ; pour un maire, carte « Mairie » (sous-titre « Fiche
+ *   officielle », libellé conservé) et jamais de doublon (`mairieLink`,
+ *   `selectCardLinks`). Il n'y a plus de pastille `official_page`. Reste en
+ *   pastille, volontairement : `madada` (aucun lien de ce type n'est écrit
+ *   dans `external_links`, la transparence MaDada a sa section dédiée).
  * - Règle d'affichage : aucune section vide ; chaque section est conditionnée
  *   au type de mandat (isParliamentary, isEurodepute, isMaire) et à la
  *   présence de données.
@@ -97,7 +110,8 @@
  * n'affiche aucun mandat et la note est la seule explication. Sans mandat, ni
  * votes ni activité (conditionnés au type de mandat) ; l'image OG et le lien
  * oEmbed sont omis (leurs routes renvoient 404 sans mandat public). Un élu
- * sans aucun mandat erroné ni public garde la redirection vers /elus.
+ * sans aucun mandat erroné ni public reçoit une 404 (#551 : `Astro.rewrite('/404')`,
+ * src/pages/404.astro ; plus de redirection vers /elus, soft 404 pour Google).
  *
  * Décret de mission (#536) : sur la ligne d'un mandat `charge_de_mission` dont
  * la correction `mission_validee` a un `source_url` http(s), un lien « Décret de
@@ -126,7 +140,7 @@ import MadadaRequestsDrawer from '../../../components/MadadaRequestsDrawer.tsx';
 import JurisdictionMap from '../../../components/JurisdictionMap.tsx';
 import { fetchBursaeEmbed } from '../../../lib/bursae.js';
 import { committeeTypeGlossarySlug } from '../../../lib/glossary.js';
-import { isHttpUrl, shortUrl, sortByLabel } from '../../../lib/link-cards.js';
+import { mairieLink, selectCardLinks, shortUrl, sortByLabel } from '../../../lib/link-cards.js';
 import CampaignAccountCard from '../../../components/CampaignAccountCard.astro';
 import {
   buildMissionDecreeLinks,
@@ -136,6 +150,8 @@ import {
 } from '../../../lib/mandate-corrections.js';
 import { adjointTitle, mandateDetailText } from '../../../lib/mandate-display.js';
 import { birthYearLabel, deathYearForJsonLd } from '../../../lib/birth-year.js';
+import { buildPersonJsonLd, buildBreadcrumbJsonLd, sameAsLinks } from '../../../lib/person-jsonld.js';
+import { serializeJsonLd } from '../../../lib/json-ld.js';
 
 export const prerender = false;
 
@@ -207,12 +223,12 @@ const mandateRows = await db
 // (parlementaire avant local, voir pickPrimaryMandate), sinon le dernier échu.
 // Un député aussi conseiller communautaire reste présenté comme député, avec
 // ses votes et son activité. Un élu sans aucun mandat n'a pas de fiche :
-// retour à l'annuaire.
+// 404 (#551).
 const publicPrimaryMandateRow = pickPrimaryMandate(mandateRows);
 
 // Élu dont tous les mandats sont erronés (#488) : la fiche reste publique,
 // sans mandat affiché. L'élu doit porter au moins un mandat erroné ; sinon
-// (aucun mandat, ou slug inconnu), retour à l'annuaire comme avant.
+// (aucun mandat, ou slug inconnu), 404 (#551).
 const erroneousOnlyOfficial = publicPrimaryMandateRow
   ? null
   : ((
@@ -264,9 +280,11 @@ const primaryMandateRow: (typeof mandateRows)[number] | null =
       }
     : null);
 
-// Élu sans aucun mandat (ni erroné) : retour à l'annuaire.
+// Slug inconnu ou élu sans aucun mandat (ni erroné) : vraie 404 (#551). La
+// réécriture rend src/pages/404.astro, qui pose le statut 404 et son cache.
+// Pas de redirection : Google traitait l'ancienne redirection vers /elus en soft 404.
 if (!primaryMandateRow) {
-  return Astro.redirect('/elus');
+  return Astro.rewrite('/404');
 }
 
 const officialId = primaryMandateRow.id;
@@ -821,7 +839,6 @@ const platformLabels: Record<string, string> = {
   facebook: 'Facebook',
   tiktok: 'TikTok',
   wikipedia_fr: 'Wikipédia',
-  official_page: 'Fiche officielle',
   personal_website: 'Site personnel',
   madada: 'MaDada.fr',
   linkedin: 'LinkedIn',
@@ -925,10 +942,6 @@ const missionSubject = deputy.mandateType === 'charge_de_mission'
   ? missionSubjects.get(deputy.mandateId) ?? null
   : null;
 
-const sameAs = deputyLinks
-  .map((l) => l.url)
-  .filter((u) => u.startsWith('http'));
-
 // Employeur au sens schema.org : l'assemblée, ou la commune pour un maire.
 const worksForName = deputy.mandateType === 'depute'
   ? 'Assemblée nationale'
@@ -995,103 +1008,6 @@ if (deputy.mandateType === 'adjoint_maire') {
   mandateLabel = adjointTitle(deputy.rank, deputy.district, gender === 'Female');
 }
 
-// --- JSON-LD Person (schema.org) ------------------------------------------
-const memberOfEntries: Record<string, unknown>[] = [];
-if (deputy.politicalGroup) {
-  memberOfEntries.push({
-    '@type': 'Organization',
-    name: deputy.politicalGroup,
-  });
-}
-// Groupes d'études et d'amitié exclus du memberOf : trop nombreux et peu signifiants.
-const jsonLdCommitteeTypes = new Set(['standing_committee', 'special_committee', 'information_mission', 'inquiry_committee', 'delegation']);
-for (const c of deputyCommittees.filter((c) => !c.endDate && jsonLdCommitteeTypes.has(c.type))) {
-  memberOfEntries.push({
-    '@type': 'Organization',
-    name: c.name,
-  });
-}
-
-const hasOccupation: Record<string, unknown>[] = deputyMandates.map((m) => ({
-  '@type': 'Role',
-  roleName: mandateTypeLabels[m.type] ?? m.type,
-  startDate: m.startDate,
-  ...(m.endDate && { endDate: m.endDate }),
-  ...(m.district && {
-    description: m.department ? `${m.district} (${m.department})` : m.district,
-  }),
-}));
-
-const addressEntries: Record<string, unknown>[] = deputyAddresses
-  .filter((a) => a.city)
-  .map((a) => ({
-    '@type': 'PostalAddress',
-    ...(a.street && { streetAddress: a.street }),
-    addressLocality: a.city,
-    ...(a.postalCode && { postalCode: a.postalCode }),
-    addressCountry: 'FR',
-  }));
-
-const affiliationNames = [...new Set(deputyAffiliations.map((a) => a.partyOrGroup))];
-const affiliationEntries: Record<string, unknown>[] = affiliationNames
-  .map((name) => ({
-    '@type': 'Organization',
-    name,
-  }));
-
-// Pas de date de naissance (#563) : la date complète est interdite, l'année
-// seule n'est pas émise (format schema.org « Date » non vérifié pour une année).
-const deathYearJsonLd = deathYearForJsonLd(deputy.deathYear);
-const personJsonLd: Record<string, unknown> = {
-  '@context': 'https://schema.org',
-  '@type': 'Person',
-  '@id': personUrl,
-  name: fullName,
-  givenName: deputy.firstName,
-  familyName: deputy.lastName,
-  ...(honorificPrefix && { honorificPrefix }),
-  ...(gender && { gender }),
-  ...(mandateLabel && { jobTitle: mandateLabel }),
-  description: metaDescription,
-  url: personUrl,
-  mainEntityOfPage: { '@type': 'WebPage', '@id': personUrl },
-  nationality: { '@type': 'Country', name: 'France' },
-  knowsLanguage: 'fr',
-  ...(photo && { image: { '@type': 'ImageObject', url: photo, contentUrl: photo } }),
-  // Année de décès seule (#563, décision du 20/12/2026).
-  ...(deathYearJsonLd && { deathDate: deathYearJsonLd }),
-  ...(sameAs.length > 0 && { sameAs }),
-  ...(worksForName && {
-    worksFor: {
-      '@type': 'GovernmentOrganization',
-      name: isMaire ? `Mairie de ${worksForName}` : worksForName,
-      ...(isMaire && { alternateName: worksForName }),
-    },
-  }),
-  ...(memberOfEntries.length > 0 && {
-    memberOf: memberOfEntries.length === 1 ? memberOfEntries[0] : memberOfEntries,
-  }),
-  ...(affiliationEntries.length > 0 && {
-    affiliation: affiliationEntries.length === 1 ? affiliationEntries[0] : affiliationEntries,
-  }),
-  ...(hasOccupation.length > 0 && {
-    hasOccupation: hasOccupation.length === 1 ? hasOccupation[0] : hasOccupation,
-  }),
-  ...(addressEntries.length > 0 && {
-    address: addressEntries.length === 1 ? addressEntries[0] : addressEntries,
-  }),
-};
-
-const breadcrumbJsonLd = {
-  '@context': 'https://schema.org',
-  '@type': 'BreadcrumbList',
-  itemListElement: [
-    { '@type': 'ListItem', position: 1, name: 'Accueil', item: 'https://www.elupedia.fr/' },
-    { '@type': 'ListItem', position: 2, name: 'Élus', item: 'https://www.elupedia.fr/elus' },
-    { '@type': 'ListItem', position: 3, name: fullName, item: `https://www.elupedia.fr/elus/${deputy.slug ?? deputy.id}` },
-  ],
-};
-
 const positionLabels: Record<string, string> = {
   for: 'Pour',
   against: 'Contre',
@@ -1125,6 +1041,52 @@ const nominativeUrl = deputy.mandateType === 'depute' && deputy.anId
     : deputy.mandateType === 'eurodepute' && deputy.europarlId
       ? `https://www.europarl.europa.eu/meps/fr/${deputy.europarlId}`
       : null;
+
+// --- JSON-LD Person et BreadcrumbList (schema.org, #555) -------------------
+// Générateurs purs dans lib/person-jsonld.ts ; sérialisation par serializeJsonLd
+// dans BaseLayout (prop jsonLd) et dans le fil d'Ariane ci-dessous.
+// Pas de date de naissance (#563) : seule l'année de décès, bornée.
+const deathYearJsonLd = deathYearForJsonLd(deputy.deathYear);
+// Groupes d'études et d'amitié exclus de memberOf : trop nombreux et peu signifiants.
+const jsonLdCommitteeTypes = new Set(['standing_committee', 'special_committee', 'information_mission', 'inquiry_committee', 'delegation']);
+const jsonLdCommitteeNames = deputyCommittees
+  .filter((c) => !c.endDate && jsonLdCommitteeTypes.has(c.type))
+  .map((c) => c.name);
+const personJsonLd = buildPersonJsonLd({
+  url: personUrl,
+  name: fullName,
+  firstName: deputy.firstName,
+  lastName: deputy.lastName,
+  honorificPrefix,
+  gender,
+  // Élu sans mandat public : mandateLabel est vide, donc aucun jobTitle.
+  jobTitle: mandateLabel,
+  description: metaDescription,
+  image: photo,
+  deathYear: deathYearJsonLd,
+  // Fiche officielle AN, Sénat ou PE, puis liens publiés (Wikipédia, réseaux,
+  // site personnel). official_page exclu : site de la commune ou de la structure.
+  sameAs: sameAsLinks(nominativeUrl, deputyLinks),
+  worksFor: worksForName
+    ? { name: isMaire ? `Mairie de ${worksForName}` : worksForName, alternateName: isMaire ? worksForName : null }
+    : null,
+  // Groupe politique puis partis ou groupes d'affiliation, comme sur la fiche.
+  affiliations: [deputy.politicalGroup, ...deputyAffiliations.map((a) => a.partyOrGroup)],
+  memberOf: jsonLdCommitteeNames,
+  hasOccupation: deputyMandates.map((m) => ({
+    roleName: mandateTypeLabels[m.type] ?? m.type,
+    startDate: m.startDate,
+    endDate: m.endDate,
+    description: m.district ? (m.department ? `${m.district} (${m.department})` : m.district) : null,
+  })),
+  addresses: deputyAddresses.map((a) => ({ street: a.street, city: a.city, postalCode: a.postalCode })),
+});
+
+const breadcrumbJsonLd = buildBreadcrumbJsonLd([
+  { name: 'Accueil', url: 'https://www.elupedia.fr/' },
+  { name: 'Élus', url: 'https://www.elupedia.fr/elus' },
+  { name: fullName, url: personUrl },
+]);
 
 const contactSource = deputy.mandateType === 'maire'
   ? { name: 'DILA', url: 'https://api-lannuaire.service-public.fr' }
@@ -1312,7 +1274,7 @@ for (const sp of deputySponsorships) {
     {!noPublicMandate && (
       <link rel="alternate" type="application/json+oembed" href={`https://www.elupedia.fr/api/oembed?url=${encodeURIComponent(personUrl)}&format=json`} title={fullName} />
     )}
-    <script type="application/ld+json" set:html={JSON.stringify(breadcrumbJsonLd)} />
+    {breadcrumbJsonLd && <script type="application/ld+json" set:html={serializeJsonLd(breadcrumbJsonLd)} />}
   </Fragment>
   <div class="max-w-3xl">
     <a href="/elus" class="inline-flex items-center gap-1 text-sm font-medium text-slate-500 hover:text-indigo-600 transition-colors no-underline dark:text-slate-400 dark:hover:text-indigo-400">
@@ -2620,11 +2582,11 @@ for (const sp of deputySponsorships) {
       </h2>
 
       {(() => {
-        const cardPlatforms = new Set(['facebook', 'twitter', 'instagram', 'linkedin', 'personal_website', 'wikipedia_fr', 'youtube', 'tiktok']);
-        const maireOfficialLink = isMaire ? deputyLinks.find((l) => l.platform === 'official_page') : null;
+        const cardPlatforms = new Set(['facebook', 'twitter', 'instagram', 'linkedin', 'personal_website', 'wikipedia_fr', 'youtube', 'tiktok', 'official_page']);
+        const maireOfficialLink = mairieLink(deputyLinks, isMaire);
         // Une URL vide ou non http(s) ne produit pas de carte (voir lib/link-cards.ts).
-        const cardLinks = deputyLinks.filter((l) => cardPlatforms.has(l.platform) && isHttpUrl(l.url));
-        const pillLinks = deputyLinks.filter((l) => !cardPlatforms.has(l.platform) && !(maireOfficialLink && l.platform === 'official_page'));
+        const cardLinks = selectCardLinks(deputyLinks, cardPlatforms, isMaire);
+        const pillLinks = deputyLinks.filter((l) => !cardPlatforms.has(l.platform));
         const hasInstitutionCard = !!deputy.anId || (deputy.mandateType === 'senateur' && !!deputy.photoUrl) || (deputy.mandateType === 'eurodepute' && !!deputy.europarlId) || !!maireOfficialLink;
         const hasCards = hasInstitutionCard || cardLinks.length > 0;
         const hasPills = pillLinks.length > 0;
@@ -2679,9 +2641,14 @@ for (const sp of deputySponsorships) {
             hoverColor: 'group-hover:text-slate-700',
             label: 'TikTok',
           },
+          official_page: {
+            icon: '<i class="fa-solid fa-link h-5 w-5" aria-hidden="true"></i>',
+            color: 'text-slate-600',
+            hoverColor: 'group-hover:text-slate-800',
+            label: 'Site web',
+          },
         };
 
-        const externalLinkIcon = '<i class="fa-solid fa-arrow-up-right-from-square ml-1 inline-block h-3 w-3 align-baseline" aria-hidden="true"></i>';
 
         // Carte de la grille : institutions (indigo) et plateformes (couleur de marque)
         // partagent la même structure ; la liste est triée par libellé avant rendu.
@@ -2691,12 +2658,13 @@ for (const sp of deputySponsorships) {
           iconHtml: string;
           iconWrapperClass: string;
           titleHoverClass: string;
-          subtitleHtml: string;
+          // Texte brut : jamais de HTML construit à partir d'une URL ou d'un libellé (#534).
+          subtitle: string;
         };
         const institutionWrapperClass = 'bg-indigo-50 text-indigo-600';
         const institutionTitleHoverClass = 'group-hover:text-indigo-600 dark:group-hover:text-indigo-400';
         const institutionIconHtml = '<i class="fa-solid fa-building-columns h-5 w-5" aria-hidden="true"></i>';
-        const institutionSubtitleHtml = `Fiche officielle${externalLinkIcon}`;
+        const institutionSubtitle = 'Fiche officielle';
         const cardItems: LinkCardItem[] = [];
         if (deputy.anId) {
           cardItems.push({
@@ -2705,7 +2673,7 @@ for (const sp of deputySponsorships) {
             iconHtml: institutionIconHtml,
             iconWrapperClass: institutionWrapperClass,
             titleHoverClass: institutionTitleHoverClass,
-            subtitleHtml: institutionSubtitleHtml,
+            subtitle: institutionSubtitle,
           });
         }
         if (deputy.mandateType === 'senateur' && deputy.photoUrl) {
@@ -2715,7 +2683,7 @@ for (const sp of deputySponsorships) {
             iconHtml: institutionIconHtml,
             iconWrapperClass: institutionWrapperClass,
             titleHoverClass: institutionTitleHoverClass,
-            subtitleHtml: institutionSubtitleHtml,
+            subtitle: institutionSubtitle,
           });
         }
         if (deputy.mandateType === 'eurodepute' && deputy.europarlId) {
@@ -2725,7 +2693,7 @@ for (const sp of deputySponsorships) {
             iconHtml: institutionIconHtml,
             iconWrapperClass: institutionWrapperClass,
             titleHoverClass: institutionTitleHoverClass,
-            subtitleHtml: institutionSubtitleHtml,
+            subtitle: institutionSubtitle,
           });
         }
         if (maireOfficialLink) {
@@ -2735,7 +2703,7 @@ for (const sp of deputySponsorships) {
             iconHtml: institutionIconHtml,
             iconWrapperClass: institutionWrapperClass,
             titleHoverClass: institutionTitleHoverClass,
-            subtitleHtml: institutionSubtitleHtml,
+            subtitle: institutionSubtitle,
           });
         }
         for (const l of cardLinks) {
@@ -2748,7 +2716,7 @@ for (const sp of deputySponsorships) {
             iconHtml: cfg.icon,
             iconWrapperClass: `bg-slate-50 ${cfg.color}`,
             titleHoverClass: cfg.hoverColor,
-            subtitleHtml: `${displayUrl}${externalLinkIcon}`,
+            subtitle: displayUrl,
           });
         }
         const sortedCardItems = sortByLabel(cardItems);
@@ -2772,7 +2740,10 @@ for (const sp of deputySponsorships) {
                       <p class={`text-sm font-semibold text-slate-800 ${c.titleHoverClass} transition-colors dark:text-slate-100`}>
                         {c.label}
                       </p>
-                      <p class="text-xs text-slate-500 truncate dark:text-slate-400" set:html={c.subtitleHtml} />
+                      <p class="text-xs text-slate-500 truncate dark:text-slate-400">
+                        {c.subtitle}
+                        <i class="fa-solid fa-arrow-up-right-from-square ml-1 inline-block h-3 w-3 align-baseline" aria-hidden="true"></i>
+                      </p>
                     </div>
                   </a>
                 ))}

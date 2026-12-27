@@ -307,7 +307,7 @@ Malgré son nom, couvre tous les types de mandat (1500 élus vivants aléatoires
 ### `ingest:photos`, `ingest:hatvp-status`, `ingest:decorations`, `ingest:factchecks`, `ingest:madada`, `ingest:wikipedia`
 
 ```bash
-yarn --cwd packages/ingest ingest:photos        # sauvegarde S3 des photos officielles
+yarn --cwd packages/ingest ingest:photos        # sauvegarde S3 des photos officielles (hôtes en liste blanche `PHOTO_HOSTS`, redirections revalidées, jpeg/png/webp/gif et 5 Mo maximum : voir DOMAINS.md)
 yarn --cwd packages/ingest ingest:hatvp-status  # statut de publication des déclarations HATVP (scraping)
 yarn --cwd packages/ingest ingest:decorations   # Légion d'honneur, ONM, Médaille militaire (base Léonore) ; rattachement sur nom + date de naissance
 yarn --cwd packages/ingest reconcile:decorations   # revérifie les rattachements existants (dry-run ; --apply, --backup, --restore)
