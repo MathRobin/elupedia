@@ -129,6 +129,36 @@ describe('planSlugRepairs', () => {
     ]);
   });
 
+  it('met à trancher, sans planifier, une fiche dont le slug courant est déjà un ancien slug (#608)', () => {
+    // « frannois-gernigon-1 » est déjà dans official_slug_redirects : corriger
+    // insérerait une seconde fois la même clé primaire.
+    const plan = planSlugRepairs(
+      [row('a', 'François', 'Gernigon', 'frannois-gernigon-1')],
+      ['frannois-gernigon-1'],
+    );
+    expect(plan.fixes).toEqual([]);
+    expect(plan.toDecide).toEqual([
+      {
+        id: 'a',
+        slug: 'frannois-gernigon-1',
+        expected: 'francois-gernigon',
+        reason: expect.stringMatching(/clé primaire/),
+      },
+    ]);
+  });
+
+  it('ne change rien aux fiches dont le slug courant n est pas redirigé (garde #608)', () => {
+    // Même fiche, redirection sur une autre clé : la correction reste planifiée.
+    const plan = planSlugRepairs(
+      [row('a', 'François', 'Gernigon', 'frannois-gernigon-1')],
+      ['autre-ancien-slug'],
+    );
+    expect(plan.fixes).toEqual([
+      { id: 'a', oldSlug: 'frannois-gernigon-1', newSlug: 'francois-gernigon' },
+    ]);
+    expect(plan.toDecide).toEqual([]);
+  });
+
   it('corrige comme avant une cible libre, redirections présentes par ailleurs', () => {
     const rows = [
       row('a', 'François', 'Gernigon', 'frannois-gernigon-1'),

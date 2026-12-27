@@ -112,6 +112,22 @@ describe('runOfficialSlugRepair — lecture paginée (#575)', () => {
     expect(reads.length).toBeGreaterThanOrEqual(4);
   });
 
+  it('avec apply, une fiche dont le slug courant est déjà redirigé n est pas écrite (#608)', async () => {
+    // ROWS[0] porte « elodie-arnaud-mal » ; ce slug courant est déjà dans
+    // official_slug_redirects. Seule cette fiche est lue : fakeDb n'a pas de
+    // `insert` ni de `batch`, donc toute écriture lèverait.
+    const { db } = fakeDb([ROWS[0]], ['elodie-arnaud-mal']);
+    const result = await runOfficialSlugRepair(db as never, { apply: true });
+    expect(result.applied).toBe(0);
+    expect(result.fixes).toEqual([]);
+    expect(result.toDecide).toEqual([
+      expect.objectContaining({
+        id: ROWS[0].id,
+        reason: expect.stringMatching(/clé primaire/),
+      }),
+    ]);
+  });
+
   it('lit official_slug_redirects : une cible redirigée est à trancher, jamais corrigée (#608)', async () => {
     // « elodie-arnaud » est un ancien permalien : la fiche 1 ne doit pas le reprendre.
     const { db, reads } = fakeDb(ROWS, ['elodie-arnaud']);

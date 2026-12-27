@@ -29,6 +29,11 @@
  * alors possible (sans effet sur le repli, qui exige une fiche existante). La
  * relance est sans effet : une fiche corrigée n'est plus un écart.
  *
+ * Garde (#608) : une fiche dont le slug courant figure déjà dans
+ * `official_slug_redirects` n'est pas corrigée (l'insertion de l'alias
+ * violerait la clé primaire et arrêterait le run). Elle est listée « à
+ * trancher » avec ce motif.
+ *
  * Pièges :
  * - `officialSlug` est une copie de la fonction privée `slugify` de
  *   `sources/assemblee-nationale.ts` et de `sources/senat.ts`. Les deux doivent
@@ -131,6 +136,15 @@ export function planSlugRepairs(
     const decide = (reason: string) =>
       toDecide.push({ id: row.id, slug: row.slug!, expected, reason });
 
+    // #608 (garde) : le slug courant figure déjà parmi les anciens slugs. La
+    // correction insérerait cet ancien slug une seconde fois (clé primaire de
+    // `official_slug_redirects`) et le run s'arrêterait. Rien n'est planifié.
+    if (redirectOldSlugs.has(row.slug)) {
+      decide(
+        'slug courant déjà présent dans official_slug_redirects (ancien slug redirigé) : la correction violerait la clé primaire',
+      );
+      continue;
+    }
     if (!expected) {
       decide('nom vide après normalisation');
       continue;
