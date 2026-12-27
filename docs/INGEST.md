@@ -58,6 +58,16 @@ yarn --cwd packages/ingest ingest:an:votes-history 15 16       # seulement celle
 
 Scrutins, votes nominatifs et positions de groupe de 2012 à 2024 (~1,19 million de votes). Ingestion unique, hors DAG : les archives sont figées. Prérequis : la migration `0047_votes_group_name` appliquée, et les fiches des anciens députés présentes (étape `deputes` de `ingest:an`). Idempotent. Code de sortie 1 si une législature échoue ; les autres sont quand même traitées. Détail et limites dans `docs/DOMAINS.md`, « Votes et scrutins ».
 
+### `ingest:an:questions-history` — questions AN des législatures 14 à 16 (one-shot)
+
+```bash
+yarn --cwd packages/ingest ingest:an:questions-history --dry-run   # télécharge et parse, n'écrit rien, n'ouvre pas la base
+yarn --cwd packages/ingest ingest:an:questions-history             # législatures 14, 15 et 16
+yarn --cwd packages/ingest ingest:an:questions-history 15 16       # seulement celles-ci
+```
+
+Questions écrites et au gouvernement de 2012 à 2024 (`HISTORICAL_QUESTIONS_LEGISLATURES` dans `sources/an-activite.ts`), écrites dans `parliamentary_activity` comme l'étape `parliamentary-activity` de `ingest:an`, qui ne lit que la 17e. Ingestion unique, hors DAG : les archives sont figées, à relancer seulement si l'AN les republie. Une étape `questions-l{N}` par législature, isolée : une législature en échec n'empêche pas les suivantes. Idempotent (une ligne n'est réécrite que si un champ a changé). Prérequis : les fiches des anciens députés présentes (étape `deputes` de `ingest:an`) : un député sans fiche (`officials.an_id`) est ignoré. Pas de rapport de changements. Code de sortie 1 si une législature échoue. Code : `main-an-questions-history.ts` → `run-an-questions-history.ts`. Voir aussi `docs/DOMAINS.md`, « Activité parlementaire ».
+
 ### `ingest:europe:history` — votes PE des législatures passées (one-shot)
 
 ```bash
@@ -351,12 +361,174 @@ yarn --cwd packages/ingest merge:duplicate-officials --apply --slug brice-hortef
 # DATABASE_URL doit être dans l'environnement : le script ne charge pas le .env racine (prod).
 yarn --cwd packages/ingest ingest:official-slugs --dry-run   # liste corrections et cas à trancher, n'écrit rien
 yarn --cwd packages/ingest ingest:official-slugs --apply     # une transaction par fiche : alias dans official_slug_redirects + officials.slug
+```
+
+Suffixes orphelins (#553) : fiche « base-N » dont la base est libre. Mode `--suffixes` de la même commande (sans `--suffixes` : lot 2, ci-dessus). Règles : base libre (ni `officials.slug` ni `official_slug_redirects`), base = `officialSlug(prénom, nom)` exactement, un seul candidat pour la base (sinon ambigu, rien n'est écrit).
+
+**Ne pas lancer `--apply` tant que le correctif d'allocation des slugs n'est pas livré** (ticket séparé). Pourquoi : les upserts allouent un slug sans tenir compte de `official_slug_redirects`. Une future homonyme de la base recevrait `base-1`, et l'ancien lien `/elus/base-1` servirait alors la nouvelle fiche (voir `packages/site/src/lib/official-slug-redirect.ts`).
+
+Suspendre les DAG d'ingestion (Dagu, voir `docs/INGESTION-SCHEDULE.md`) pendant toute l'application : aucune allocation ne doit avoir lieu entre le dry-run et la fin des vérifications.
+
+Commandes :
+
+Dry-run, lecture seule : plan, comptes par catégorie, empreinte sha256. N'écrit rien. `<liste>` ne doit pas exister.
+
+```bash
+yarn --cwd packages/ingest ingest:official-slugs --suffixes --dry-run --list <liste>
+```
+
+Application : refus, sans rien écrire, si le plan ne compte pas `<n>` corrections ou si son empreinte diffère de `<sha256>`. `<journal>` et `<liste>` ne doivent pas exister ; le journal est écrit avant la première correction.
+
+```bash
+yarn --cwd packages/ingest ingest:official-slugs --suffixes --apply --journal <journal> --expect <n> --expect-hash <sha256> --list <liste>
+```
+
+Restauration, dry-run par défaut : relit le journal et l'état courant, n'écrit rien.
+
+```bash
+yarn --cwd packages/ingest ingest:official-slugs --restore <journal>
+```
+
+Restauration écrite : refus, sans rien écrire, si un ancien slug a été repris par une autre fiche.
+
+```bash
+yarn --cwd packages/ingest ingest:official-slugs --restore <journal> --apply
+```
+
+Application en prod (#553), par Mathieu, dans cet ordre. `<prod>` désigne la `DATABASE_URL` de prod, passée sur la ligne de commande seulement ; aucun fichier ne doit la contenir. Chaque tentative d'application a son propre journal : `journal-553-prod-1.json`, puis `-2`, etc. Un journal n'est jamais réutilisé ni supprimé avant la dernière étape.
+
+1. Relire la liste du dry-run de dev. Comptes attendus sur la copie de dev : 1 310 corrigeables, 43 046 base prise, 2 ambigus, 52 non tranchés, 0 déjà redirigé. Ces chiffres sont une référence seulement : l'empreinte de référence est celle du dry-run **prod** relu par Mathieu à l'étape 5, pas celle du dry-run de dev (elles ne coïncident que si la prod n'a pas bougé depuis la copie). Sans validation, ne rien écrire.
+
+2. Suspendre les DAG d'ingestion (Dagu).
+
+3. Créer une branche Neon de sauvegarde depuis la prod (console Neon) et noter son identifiant.
+
+4. Compter les alias avant l'application. Noter la valeur N0 :
+
+   ```sql
+   SELECT count(*) FROM official_slug_redirects;
+   ```
+
+5. Dry-run prod. Noter le nombre de corrections et l'empreinte : ce sont les valeurs de référence `<n>` et `<sha256>`. Si elles diffèrent de l'étape 1 sans raison connue, arrêter.
+
+   ```bash
+   DATABASE_URL=<prod> yarn --cwd packages/ingest ingest:official-slugs --suffixes --dry-run --list <liste>
+   ```
+
+6. Application, avec `<journal>` = `journal-553-prod-<k>.json` (nouveau numéro à chaque tentative). Le journal est écrit avant la première correction. Si la commande échoue, elle indique combien de corrections ont été validées. Ne pas la relancer telle quelle : les garde-fous ne correspondent plus. Refaire les étapes 5 et 6 avec le nouveau journal ; le journal précédent reste, et sera utilisé par la restauration si besoin.
+
+   ```bash
+   DATABASE_URL=<prod> yarn --cwd packages/ingest ingest:official-slugs --suffixes --apply --journal <journal> --expect <n> --expect-hash <sha256> --list <liste>
+   ```
+
+7. Compter les alias après l'application. La valeur doit être N0 + `<n>`. Pour quelques anciens slugs du journal, aucune ligne ne doit être renvoyée :
+
+   ```sql
+   SELECT count(*) FROM official_slug_redirects;
+   ```
+
+   ```sql
+   SELECT id FROM officials WHERE slug = '<ancien slug>';
+   ```
+
+8. Vérification HTTP sur un exemple du journal (`<base>` = nouveau slug, `<base>-N` = ancien). Le cache CDN peut garder une ancienne réponse jusqu'à une heure : si un résultat semble faux, attendre l'expiration avant de conclure. Quatre requêtes, une par bloc :
+
+   ```bash
+   curl -sI https://www.elupedia.fr/elus/<base>
+   ```
+
+   Attendu : 200.
+
+   ```bash
+   curl -sI https://www.elupedia.fr/elus/<base>-N
+   ```
+
+   Attendu : 301, `Location` vers `/elus/<base>`.
+
+   ```bash
+   curl -sI https://www.elupedia.fr/elus/<base>-N/embed
+   ```
+
+   Attendu : 301 vers `/elus/<base>/embed`.
+
+   ```bash
+   curl -sI https://www.elupedia.fr/api/og/official/<base>-N.png
+   ```
+
+   Attendu : 301 vers `/api/og/official/<base>.png`. Ouvrir aussi la fiche `<base>` dans un navigateur : la page doit afficher l'élu.
+
+9. Tests e2e : repérer les slugs suffixés codés en dur, mettre à jour ceux qui figurent dans le journal, puis lancer les e2e.
+
+   ```bash
+   grep -rnE "/elus/[a-z0-9-]+-[0-9]+" packages/e2e/tests
+   ```
+
+10. Mettre à jour `docs/KNOWN-ISSUES.md` : l'entrée « Suffixes orphelins » est à retirer une fois la prod vérifiée, et les chiffres de cette page sont à réviser.
+
+11. Relancer les DAG d'ingestion.
+
+12. Dernière étape, après la période de vérification (au minimum une heure pour le cache CDN, et les e2e de l'étape 9 passés) : supprimer tous les journaux et la liste. Ils contiennent des noms encodés dans les slugs, et ils restent la référence du retour arrière tant que la vérification n'est pas close.
+
+    ```bash
+    rm <journal-1> <journal-2> <liste>
+    ```
+
+Adapter la liste des journaux au nombre de tentatives.
+
+Retour arrière, si une vérification échoue ou si l'application s'interrompt.
+
+Comportement du code : tous les conflits (ancien slug repris par une autre fiche, fiche dans un état inattendu) sont vérifiés avant toute écriture ; un seul conflit fait refuser l'ensemble, sans rien écrire. L'écriture se fait ensuite fiche par fiche : une panne en cours laisse un état partiel. Relancer la même commande de restauration termine le travail (idempotent : une fiche déjà restaurée ne donne plus que la suppression de son alias, et une redirection déjà supprimée à la main est sans effet).
+
+Les fiches corrigées par deux tentatives successives sont disjointes : chaque journal se restaure séparément, avec sa propre commande.
+
+1. Dry-run de la restauration, pour chaque journal. Relire la liste.
+
+   ```bash
+   DATABASE_URL=<prod> yarn --cwd packages/ingest ingest:official-slugs --restore <journal-1>
+   ```
+
+   ```bash
+   DATABASE_URL=<prod> yarn --cwd packages/ingest ingest:official-slugs --restore <journal-2>
+   ```
+
+2. Écriture, pour chaque journal. Si la commande refuse (ancien slug repris), rien n'a été écrit : trancher à la main, ou restaurer la branche de sauvegarde (étape 3 de l'application).
+
+   ```bash
+   DATABASE_URL=<prod> yarn --cwd packages/ingest ingest:official-slugs --restore <journal-1> --apply
+   ```
+
+   ```bash
+   DATABASE_URL=<prod> yarn --cwd packages/ingest ingest:official-slugs --restore <journal-2> --apply
+   ```
+
+3. Vérifier que le compte d'alias revient à N0 :
+
+   ```sql
+   SELECT count(*) FROM official_slug_redirects;
+   ```
+
+Autres outils de maintenance :
+
+```bash
 yarn --cwd packages/ingest rebuild:site --report ingest-report-an.json   # appelle le Deploy Hook Vercel si le rapport a des changements
 yarn --cwd packages/ingest debug:group-directories       # valide la config des annuaires de groupes (src/config/group-directories.ts) et liste les sources activées ; lecture seule, sans réseau
 yarn --cwd packages/ingest debug:group-directories:match # télécharge les listes de membres, rapproche avec la base et affiche le taux par groupe ; lecture seule (réseau + SELECT)
 yarn --cwd packages/ingest ingest:group-directories --dry-run   # calcule les liens à écrire sans rien écrire
 yarn --cwd packages/ingest ingest:group-directories     # écrit les liens en pending (external_links, data_provenance)
 ```
+
+### Contrôle de cohérence : fiches élu sans mandat (#556)
+
+`yarn --cwd packages/ingest check:coherence` (lecture seule, `src/check-coherence.ts`) compte et liste les fiches `officials` sans aucune ligne dans `mandates`. Clé : `official_without_mandate`.
+
+- **Sens** : le site répond 404 à une fiche sans aucune ligne de mandat (#551), et l'exclut des sitemaps (#552). Une fiche de ce type n'est donc jamais servie ; elle est invisible sauf dans l'admin. La règle est un garde-fou : toutes les ingestions créent l'élu avec ses mandats.
+- **Critère** : anti-jointure `not exists (select 1 from mandates m where m.official_id = o.id)`. Aucun filtre sur les dates : un mandat échu ou dont toutes les dates sont erronées est une ligne, donc la fiche n'est pas signalée (même règle que le site).
+- **Sortie** : compte exact (`count(*)` séparé) et liste de 200 fiches au plus. Chaque ligne donne le slug (dérivé du nom, mais sans nom affiché), l'id, la date `updated_at` au jour et la source. `officials` n'a pas de `created_at` : `updated_at` en tient lieu, et il se décale à chaque ré-ingestion de la fiche. Il ne date donc pas la création.
+- **Source** : déduite des identifiants open data (`an_id`, `senat_id`, `europarl_id`), pas stockée. « aucune (RNE ou saisie) » signifie seulement qu'aucun de ces trois identifiants n'est renseigné. `data_provenance` n'est pas jointe, car ses `source_record_id` ne sont pas l'id de la fiche.
+- **Base lue** : `check:coherence` charge le `.env` de la racine s'il existe (comportement antérieur, inchangé), qui pointe vers la prod. Pour viser une autre base (par exemple la branche de dev), passer `DATABASE_URL` dans l'environnement de la commande : une variable déjà définie n'est pas remplacée par le `.env`. Exemple : `DATABASE_URL='<url de la branche>' yarn --cwd packages/ingest check:coherence`. Ne pas écrire l'URL dans un fichier.
+- **Gravité** : comme les autres contrôles, il n'y a pas de niveau. Toute fiche signalée fait sortir la commande en code 1.
+- **Coût** : une requête de comptage et une de liste, sans chargement en mémoire. Mesure locale sur un Postgres 16 jetable (528 k fiches, environ 780 k mandats) : comptage d'environ 170 ms.
+- **Que faire si elle signale quelque chose** : ne rien supprimer ni rattacher à la main. Identifier l'origine (fiche d'une ingestion interrompue, fusion de doublons, purge de mandats). Le traitement (suppression, fusion, rattachement) relève d'un ticket séparé, validé par Mathieu selon le volume et l'origine.
 
 ### Annuaires de groupes parlementaires (M25)
 

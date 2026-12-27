@@ -57,6 +57,7 @@ yarn workspace @elupedia/e2e exec playwright install chromium   # à faire une f
 
 # Scrutins AN des législatures 14 à 16 (2012-2024), ingestion one-shot hors DAG (voir docs/INGEST.md)
 yarn --cwd packages/ingest ingest:an:votes-history --dry-run   # parse sans écrire ; sans --dry-run : écrit ; législatures en arguments (14 15 16)
+yarn --cwd packages/ingest ingest:an:questions-history --dry-run   # questions AN des législatures 14 à 16 : parse sans écrire ; sans --dry-run : écrit ; législatures en arguments (14 15 16)
 yarn --cwd packages/ingest ingest:europe:history --dry-run   # votes PE des législatures passées : compte sans écrire ; sans --dry-run : écrit ; législatures en arguments (8 9)
 
 # Ingestion presse (Google Actualités) — deux périmètres distincts, voir docs/DOMAINS.md
@@ -149,6 +150,11 @@ yarn --cwd packages/ingest dedupe:committees --dry-run
 # Correction des slugs élus mal translittérés (#504, lot 2) : exactement un flag ; DATABASE_URL doit être dans l'environnement (le .env racine pointe vers la prod, ce script ne le charge pas)
 yarn --cwd packages/ingest ingest:official-slugs --dry-run
 yarn --cwd packages/ingest ingest:official-slugs --apply
+# Suffixes orphelins -N (#553) : option --suffixes ; --apply exige --journal <fichier>, --list <fichier> écrit la liste hors dépôt
+yarn --cwd packages/ingest ingest:official-slugs --suffixes --dry-run
+yarn --cwd packages/ingest ingest:official-slugs --suffixes --apply --journal <fichier> --expect <n> --expect-hash <sha256>
+yarn --cwd packages/ingest ingest:official-slugs --restore <fichier>
+yarn --cwd packages/ingest ingest:official-slugs --restore <fichier> --apply
 
 # Contrôles de cohérence métier (mandats qui se recoupent, parrainages sans mandat couvrant, etc.), lecture seule
 yarn --cwd packages/ingest check:coherence
