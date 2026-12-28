@@ -317,6 +317,21 @@ Lecture seule, aucune écriture en base. `DATABASE_URL` passée explicitement (l
 
 `--list <fichier>` écrit dans ce fichier, une ligne par fiche sur clé partagée seulement (les fiches sur une clé unique ne sont pas listées) : identifiant, clé nom + prénom, date de naissance, indicateurs. La sortie standard ne porte que les logs. Le fichier doit être neuf (refus s'il existe) et hors du dépôt (refus si le chemin est sous la racine du dépôt). Ce sont des noms : ne jamais les verser au dépôt ni au ticket.
 
+### `ingest:senat:repair-homonymes` — réparation des rattachements sénateur ambigus (#617)
+
+```bash
+DATABASE_URL=<url de dev> yarn --cwd packages/ingest ingest:senat:repair-homonymes --list <fichier hors dépôt>                       # dry-run (défaut) : rien n'est écrit
+DATABASE_URL=<url de dev> yarn --cwd packages/ingest ingest:senat:repair-homonymes --apply --backup <fichier hors dépôt> --list <fichier hors dépôt>
+DATABASE_URL=<url de dev> yarn --cwd packages/ingest ingest:senat:repair-homonymes --restore <fichier de sauvegarde>
+```
+
+Répare les rattachements faits avant #609 sur clé nom + prénom. Source : état civil du Sénat (`ODSEN_GENERAL.json`, data.senat.fr, lecture). Deux règles, toutes leurs conditions requises ; un cas qui ne les remplit pas est listé comme « intact » avec sa raison et n'est pas touché :
+
+- **mandat-erroné** : une fiche sans matricule Sénat porte un mandat sénateur ouvert, sa naissance ne correspond à aucun sénateur de la clé, la clé a un seul sénateur actif dans la source, et la fiche de ce sénateur (matricule, naissance concordante, mandat sénateur ouvert) existe. Retire les mandats sénateur ouverts de la fiche erronée.
+- **doublon** : la fiche au matricule a une naissance qui diverge de la source de 7 jours au plus, une seule fiche sans matricule, sans AN ni europarl de la clé porte la naissance exacte de la source, sans mandat sénateur ouvert, et les deux fiches partagent un mandat (même type, même date de début). Fusion de la fiche sans matricule dans celle au matricule (`merge-duplicate-officials.ts`, option `pairs`), puis naissance de la fiche conservée corrigée à la source.
+
+Dry-run par défaut : compte par règle et par raison d'ignorance. `--apply` exige `--backup` : la sauvegarde (état avant chaque mandat et chaque fiche fusionnée, avec ses lignes dépendantes) est écrite d'abord, en fichier neuf hors du dépôt. `--restore` remet cet état (upsert par identifiant, la fiche conservée avant le doublon). Relançable : un run déjà appliqué ne planifie plus rien. Les fusions sont non transactionnelles (driver HTTP Neon). Sauvegarde et liste contiennent des noms et des dates : ne jamais les committer. Application en prod faite par Mathieu après relecture de la liste.
+
 ### `ingest:press:maires`, `ingest:press:conseillers-dep` — Presse, tous mandats
 
 ```bash

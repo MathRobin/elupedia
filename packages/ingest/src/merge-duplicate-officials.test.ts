@@ -138,6 +138,15 @@ describe('finalSlug', () => {
 });
 
 describe('mergeDuplicateOfficials', () => {
+  it('with explicit pairs, merges only those (none here: finder not used)', async () => {
+    const { db } = createMockDb();
+    const summary = await mergeDuplicateOfficials(db as never, {
+      dryRun: true,
+      pairs: [],
+    });
+    expect(summary).toMatchObject({ pairs: 0, skipped: 0, dryRun: true });
+  });
+
   it('in dry-run, reports the plan and issues no write', async () => {
     const { db, statements } = createMockDb();
     const summary = await mergeDuplicateOfficials(db as never, {
