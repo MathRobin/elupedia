@@ -4,6 +4,7 @@
 #   sudo systemctl daemon-reload && sudo systemctl enable --now elupedia-admin
 # Le build est fait par le DAG redeploy-admin (scripts/admin-redeploy.sh) ; au premier
 # démarrage, lancer `yarn --cwd packages/admin build` avant `enable --now`.
+# Le chemin de node (ExecStart) est en dur : à mettre à jour après une montée de version de Node.
 # Le .env de la racine (DATABASE_URL, AUTH_SECRET…) est chargé par scripts/next.mjs.
 # Ajouter AUTH_TRUST_HOST=true et AUTH_URL dans ce .env si l'admin est servi derrière un proxy.
 [Unit]

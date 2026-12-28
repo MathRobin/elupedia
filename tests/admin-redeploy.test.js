@@ -4,9 +4,19 @@
  * cohérents (nom du service, port, commande de redémarrage autorisée). Lit les
  * fichiers du dépôt uniquement : aucun appel réseau, aucun service.
  */
-import { describe, it, expect } from 'vitest';
-import { readFileSync } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
+import { execFileSync, spawn } from 'node:child_process';
+import { tmpdir } from 'node:os';
+import { dirname, join, resolve } from 'node:path';
 import { load } from 'js-yaml';
 
 const root = resolve(import.meta.dirname, '..');
@@ -46,5 +56,198 @@ describe('redeploy-admin', () => {
 
   it("l'état du redéploiement est ignoré par git", () => {
     expect(read('.gitignore')).toContain('.admin-deploy/');
+  });
+});
+
+/**
+ * Logique du script : dépôt git temporaire, `yarn`, `sudo`, `curl` et `sleep`
+ * factices placés en tête du PATH. Chaque appel est journalisé dans calls.log.
+ * Pilotage : FAKE_YARN_FAIL=build (le build échoue), FAKE_CURL_FAIL=1 (le contrôle échoue).
+ */
+describe('scripts/admin-redeploy.sh (logique)', () => {
+  const script = join(root, 'scripts/admin-redeploy.sh');
+  let dir, repo, bin, state;
+
+  const git = (...args) =>
+    execFileSync('git', args, { cwd: repo, encoding: 'utf-8' }).trim();
+  const commit = (file, content) => {
+    mkdirSync(dirname(join(repo, file)), { recursive: true });
+    writeFileSync(join(repo, file), content);
+    git('add', '-A');
+    git('commit', '-qm', `change ${file}`);
+    return git('rev-parse', 'HEAD');
+  };
+  const run = (env = {}) => {
+    try {
+      const out = execFileSync('bash', [script], {
+        cwd: repo,
+        encoding: 'utf-8',
+        stdio: 'pipe',
+        env: {
+          ...process.env,
+          PATH: `${bin}:${process.env.PATH}`,
+          ADMIN_DEPLOY_DIR: state,
+          ADMIN_HEALTH_TRIES: '2',
+          CALLS: join(dir, 'calls.log'),
+          ...env,
+        },
+      });
+      return { code: 0, out };
+    } catch (e) {
+      return { code: e.status, out: `${e.stdout}${e.stderr}` };
+    }
+  };
+  const calls = () =>
+    existsSync(join(dir, 'calls.log'))
+      ? readFileSync(join(dir, 'calls.log'), 'utf-8').trim().split('\n')
+      : [];
+  const resetCalls = () => rmSync(join(dir, 'calls.log'), { force: true });
+  const readState = (f) => {
+    try {
+      return readFileSync(join(state, f), 'utf-8').trim();
+    } catch {
+      return '';
+    }
+  };
+  const fake = (name, body) => {
+    const f = join(bin, name);
+    writeFileSync(f, `#!/usr/bin/env bash\n${body}\n`);
+    chmodSync(f, 0o755);
+  };
+
+  beforeEach(() => {
+    dir = mkdtempSync(join(tmpdir(), 'admin-redeploy-'));
+    repo = join(dir, 'repo');
+    bin = join(dir, 'bin');
+    state = join(dir, 'state');
+    mkdirSync(repo);
+    mkdirSync(bin);
+    git('init', '-q', '-b', 'main');
+    git('config', 'user.email', 't@example.org');
+    git('config', 'user.name', 't');
+    fake(
+      'yarn',
+      `echo "yarn $*" >>"$CALLS"
+if [ "$1" = "--cwd" ] && [ "\${FAKE_YARN_FAIL:-}" = build ]; then rm -rf packages/admin/.next; exit 1; fi
+if [ "$1" = "--cwd" ]; then rm -rf packages/admin/.next; mkdir -p packages/admin/.next; echo new >packages/admin/.next/id; fi`,
+    );
+    fake('sudo', 'echo "sudo $*" >>"$CALLS"');
+    fake('sleep', 'true');
+    fake(
+      'curl',
+      'echo "curl $*" >>"$CALLS"; [ "${FAKE_CURL_FAIL:-}" = 1 ] && exit 22; exit 0',
+    );
+    mkdirSync(join(repo, 'packages/admin/.next'), { recursive: true });
+    writeFileSync(join(repo, 'packages/admin/.next/id'), 'old');
+    writeFileSync(join(repo, '.gitignore'), '.next/\n');
+    commit('packages/admin/a.txt', '1');
+  });
+
+  afterEach(() => rmSync(dir, { recursive: true, force: true }));
+
+  it('premier passage (aucun état) : install, build, restart, contrôle, commit noté', () => {
+    const head = git('rev-parse', 'HEAD');
+    const r = run();
+    expect(r.code, r.out).toBe(0);
+    expect(calls().map((c) => c.split(' ')[0])).toEqual([
+      'yarn',
+      'yarn',
+      'sudo',
+      'curl',
+    ]);
+    expect(calls()).toContain('sudo -n systemctl restart elupedia-admin');
+    expect(calls().some((c) => c.includes('--max-time 5'))).toBe(true);
+    expect(readState('deployed')).toBe(head);
+  });
+
+  it('même commit : rien à faire', () => {
+    expect(run().code).toBe(0);
+    resetCalls();
+    const r = run();
+    expect(r.code).toBe(0);
+    expect(r.out).toContain('à jour');
+    expect(calls()).toEqual([]);
+  });
+
+  it("commit qui ne touche pas l'admin : noté sans rebuild", () => {
+    run();
+    resetCalls();
+    const head = commit('docs/note.md', 'x');
+    const r = run();
+    expect(r.code, r.out).toBe(0);
+    expect(r.out).toContain('pas de rebuild');
+    expect(calls()).toEqual([]);
+    expect(readState('deployed')).toBe(head);
+  });
+
+  it("commit qui touche l'admin : rebuild et restart", () => {
+    run();
+    resetCalls();
+    const head = commit('packages/admin/b.txt', '2');
+    const r = run();
+    expect(r.code, r.out).toBe(0);
+    expect(calls().some((c) => c.startsWith('sudo'))).toBe(true);
+    expect(readState('deployed')).toBe(head);
+  });
+
+  it('build en échec : ancien .next restauré, commit noté, pas de rebuild au passage suivant', () => {
+    const before = git('rev-parse', 'HEAD');
+    const r = run({ FAKE_YARN_FAIL: 'build' });
+    expect(r.code).toBe(1);
+    expect(readFileSync(join(repo, 'packages/admin/.next/id'), 'utf-8')).toBe(
+      'old',
+    );
+    expect(readState('failed')).toBe(before);
+    expect(readState('deployed')).toBe('');
+    // restart sur l'ancienne version, une seule fois
+    expect(calls().filter((c) => c.startsWith('sudo'))).toHaveLength(1);
+    resetCalls();
+    const again = run();
+    expect(again.code).toBe(1);
+    expect(again.out).toContain('a déjà échoué');
+    expect(calls()).toEqual([]);
+  });
+
+  it('contrôle /login en échec : retour à l’ancien .next, restart, commit noté', () => {
+    const before = git('rev-parse', 'HEAD');
+    const r = run({ FAKE_CURL_FAIL: '1' });
+    expect(r.code).toBe(1);
+    expect(readFileSync(join(repo, 'packages/admin/.next/id'), 'utf-8')).toBe(
+      'old',
+    );
+    expect(readState('failed')).toBe(before);
+    expect(readState('deployed')).toBe('');
+    expect(calls().filter((c) => c.startsWith('sudo'))).toHaveLength(2);
+  });
+
+  it('un nouveau commit après un échec relance le build', () => {
+    run({ FAKE_YARN_FAIL: 'build' });
+    resetCalls();
+    const head = commit('packages/admin/c.txt', '3');
+    const r = run();
+    expect(r.code, r.out).toBe(0);
+    expect(readState('deployed')).toBe(head);
+    expect(readState('failed')).toBe('');
+  });
+
+  it('verrou : un second passage simultané sort sans rien faire', () => {
+    mkdirSync(state, { recursive: true });
+    const holder = spawn('bash', [
+      '-c',
+      `exec 8>"${join(state, 'lock')}"; flock 8; sleep 5`,
+    ]);
+    try {
+      // laisse au processus le temps de prendre le verrou
+      execFileSync('bash', [
+        '-c',
+        `for i in $(seq 1 50); do flock -n "${join(state, 'lock')}" true 2>/dev/null || exit 0; sleep 0.1; done; exit 1`,
+      ]);
+      const r = run();
+      expect(r.code, r.out).toBe(0);
+      expect(r.out).toContain('autre passage');
+      expect(calls()).toEqual([]);
+    } finally {
+      holder.kill();
+    }
   });
 });

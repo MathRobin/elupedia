@@ -26,7 +26,7 @@ catchup_window: '' # sinon tout cron manqué dans les 6 h est rejoué au redéma
 ```
 
 Puis `sudo systemctl restart dagu`, et vérifier avec `DAGU_HOME=/var/lib/dagu dagu ls`
-(les 29 DAGs du dépôt doivent apparaître). **Ce redémarrage ne concerne que la configuration**
+(tous les DAGs du dépôt doivent apparaître). **Ce redémarrage ne concerne que la configuration**
 (`config.yaml`, `base.yaml`) : l'ajout d'un DAG n'en demande pas, le scheduler relit
 `dags_dir` de lui-même — vérifié le 04/12/2026 avec `collect-shorts-stats.yaml`, arrivé
 dans le dossier par l'étape git-pull d'un autre DAG quatre heures après le démarrage du
@@ -80,21 +80,28 @@ puis `scripts/admin-redeploy.sh` : le script compare `HEAD` au dernier commit d�
 `shorts`, `ingest`, `dagu-dags`, `yarn.lock` ou `package.json` (mêmes chemins que
 l'`ignoreCommand` de `packages/admin/vercel.json`), il note le commit et s'arrête. Sinon :
 `yarn install --immutable`, build, `sudo -n systemctl restart elupedia-admin`, contrôle de
-`/login` (60 s). Un build en échec garde l'ancienne version en ligne, note le commit dans
-`.admin-deploy/failed` (pas de rebuild en boucle) et laisse le DAG en échec jusqu'au
-prochain commit sur `main`. Pendant le build, `.next` est réécrit sous l'ancienne version :
-quelques erreurs sont possibles pendant environ une minute.
+`/login` (jusqu'à 60 s). Avant le build, `packages/admin/.next` est sauvegardé (sans son cache) :
+Next le vide au début d'un build. Si le build, le redémarrage ou le contrôle échouent, le
+commit est noté dans `.admin-deploy/failed` (pas de rebuild en boucle), l'ancien `.next` est
+restauré, le service est redémarré sur l'ancienne version et le DAG reste en échec jusqu'au
+prochain commit sur `main`. Un verrou (`flock`) évite deux passages simultanés si un build
+dure plus de 5 min. Pendant le build, l'ancienne version sert encore les requêtes sur un
+`.next` en cours de réécriture : quelques erreurs sont possibles pendant environ une minute.
 
 Mise en place (une fois, à faire par Mathieu : `sudo` requis) :
 
 ```bash
 yarn --cwd packages/admin build   # premier build, avant d'activer le service
+# vérifier d'abord le chemin de node (ExecStart) : `which node`
 sudo cp scripts/systemd/elupedia-admin.service /etc/systemd/system/
 sudo install -m 0440 scripts/systemd/elupedia-admin.sudoers /etc/sudoers.d/elupedia-admin
 sudo visudo -c
 sudo systemctl daemon-reload && sudo systemctl enable --now elupedia-admin
 ```
 
+Le chemin de `node` est en dur dans l'unité (nvm, version précise) : le mettre à jour dans
+`/etc/systemd/system/elupedia-admin.service` après chaque montée de version de Node, puis
+`sudo systemctl daemon-reload && sudo systemctl restart elupedia-admin`.
 Le port 3001 doit être libre : arrêter avant tout `next dev` ou autre `next start`. Le `.env`
 de la racine fournit `DATABASE_URL` (prod) et `AUTH_SECRET` ; derrière un proxy, ajouter
 `AUTH_TRUST_HOST=true` et `AUTH_URL`. Suivi : `journalctl -u elupedia-admin -f`,
