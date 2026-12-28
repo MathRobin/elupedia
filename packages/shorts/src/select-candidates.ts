@@ -1,5 +1,15 @@
 import { type NeonHttpDatabase } from 'drizzle-orm/neon-http';
-import { and, eq, gte, inArray, lt, ne, sql, type SQL } from 'drizzle-orm';
+import {
+  and,
+  eq,
+  gte,
+  inArray,
+  lt,
+  ne,
+  notInArray,
+  sql,
+  type SQL,
+} from 'drizzle-orm';
 import {
   ballots,
   votes,
@@ -63,22 +73,21 @@ import { logger } from './logger.js';
  * seuil.
  *
  * Un palier dégradé exige en plus un scrutin encore d'actualité, mais la
- * limite dépend du score : DEGRADED_AGE_LADDER (voir `maxAgeHours`). Exception
- * (ticket #624) : un scrutin à NO_AGE_LIMIT_SCORE points (40) et plus reste
- * candidat quelle que soit sa date, y compris hors de la fenêtre `days` —
- * sans cette exception, les vacances parlementaires laissaient une semaine
- * entière sans vidéo, le dernier scrutin marquant étant déjà hors limite. Le
- * palier « sans limite d'âge » et l'âge du scrutin sont consignés dans
- * `score_details.selection` (`ageRule`, `ageDays`). Les scrutins sous 40 gardent
- * la règle ci-dessus. Un
- * amendement à 20 points ne se raconte que deux jours, un scrutin à 48 points
- * tient cinq jours. L'ancienne limite unique de 36 h, pensée quand un repli
+ * limite dépend du score : DEGRADED_AGE_LADDER (voir `maxAgeHours`). Un
+ * amendement à 20 points ne se raconte que deux jours, un scrutin à 30 points
+ * trois jours. L'ancienne limite unique de 36 h, pensée quand un repli
  * « thème » prenait la journée à défaut, laissait des semaines entières sans
  * vidéo dès que l'Assemblée ne votait plus pendant deux jours : constaté le
  * 23 et le 24/11/2026, où un article de loi à 48 points attendait, libre et
- * inutilisé (anomalie corrigée le 24/11/2026). Le seuil nominal n'est
- * toujours pas concerné : un vote marquant reste racontable sur toute la
- * fenêtre `days`.
+ * inutilisé (anomalie corrigée le 24/11/2026).
+ *
+ * Exception à 40 points (ticket #624, 28/12/2026) : un scrutin à
+ * NO_AGE_LIMIT_SCORE points et plus reste candidat quelle que soit sa date, y
+ * compris hors de la fenêtre `days`. Sans elle, les vacances parlementaires
+ * laissaient une semaine sans vidéo, le dernier scrutin marquant (18/12/2026)
+ * étant déjà hors limite. Le palier « sans limite d'âge » (voir `AgeRule`) et
+ * l'âge du scrutin sont consignés dans `score_details.selection`. Au seuil
+ * nominal, la fenêtre `days` reste la règle pour les scrutins sous 40 points.
  */
 
 /** Effectif de référence quand la source ne donne pas la taille de l'assemblée. */
@@ -131,19 +140,25 @@ export const MAX_DEGRADED_AGE_HOURS = 36;
 export const NO_AGE_LIMIT_SCORE = 40;
 
 /**
- * Âge maximal accepté hors du seuil nominal, selon le score du scrutin : plus
- * il est noté, plus il reste racontable longtemps. Lu du plus exigeant au plus
- * permissif, le premier palier dont `minTotal` est atteint gagne. Au-delà de
- * NO_AGE_LIMIT_SCORE (40 points), l'âge ne limite plus rien (ticket #624) : le
- * palier 40 ne sert qu'à la lecture de `maxAgeHours`.
+ * Âge maximal accepté hors du seuil nominal, pour les scrutins sous
+ * NO_AGE_LIMIT_SCORE (40 points) : plus il est noté, plus il reste racontable
+ * longtemps. Lu du plus exigeant au plus permissif, le premier palier dont
+ * `minTotal` est atteint gagne. Les scrutins à 40 points et plus n'ont pas de
+ * limite (voir `isWithinAgeLimit`).
  */
 export const DEGRADED_AGE_LADDER: { minTotal: number; hours: number }[] = [
-  { minTotal: 40, hours: 120 },
   { minTotal: 30, hours: 72 },
   { minTotal: 0, hours: MAX_DEGRADED_AGE_HOURS },
 ];
 
-/** Âge maximal, en heures, pour un scrutin de ce score hors seuil nominal. */
+/**
+ * Limite d'âge qui s'appliquait aux scrutins à 40 points et plus avant le
+ * ticket #624. Elle ne limite plus rien ; elle sert seulement à `selectionTrace`
+ * pour dire si l'exception à 40 points a été nécessaire.
+ */
+export const AGE_HOURS_BEFORE_NO_LIMIT = 120;
+
+/** Âge maximal, en heures, pour un scrutin sous 40 points hors seuil nominal. */
 export function maxAgeHours(total: number): number {
   return (
     DEGRADED_AGE_LADDER.find((p) => total >= p.minTotal)?.hours ??
@@ -506,7 +521,13 @@ export interface SelectionTrace {
 /** Trace de sélection d'un scrutin retenu (voir `SelectionTrace`). */
 export function selectionTrace(
   ranked: Pick<RankedBallot, 'ballot' | 'details'>,
-  options: { requested: number; applied: number; now: Date },
+  options: {
+    requested: number;
+    applied: number;
+    now: Date;
+    /** Début de la fenêtre `days` (`YYYY-MM-DD`). */
+    since?: string;
+  },
 ): SelectionTrace {
   const { ballot, details } = ranked;
   const degraded = options.applied < options.requested;
@@ -514,12 +535,15 @@ export function selectionTrace(
   const ageDays = Math.round(
     (Date.parse(today) - Date.parse(ballot.date)) / 86_400_000,
   );
-  // Hors de la limite de son palier : l'exception à 40 points est alors ce qui
-  // le fait passer.
-  const beyondAgeLimit =
-    ballot.date < freshnessFloorDate(options.now, maxAgeHours(details.total));
+  // Le scrutin serait-il passé sans l'exception à 40 points ? Au seuil nominal,
+  // il faut être dans la fenêtre ; en palier dégradé, être dans la limite
+  // d'avant le ticket #624. Sinon, l'exception est ce qui le fait passer.
+  const inWindow = options.since === undefined || ballot.date >= options.since;
+  const passesWithoutException = degraded
+    ? ballot.date >= freshnessFloorDate(options.now, AGE_HOURS_BEFORE_NO_LIMIT)
+    : inWindow;
   const ageRule: AgeRule =
-    details.total >= NO_AGE_LIMIT_SCORE && beyondAgeLimit
+    details.total >= NO_AGE_LIMIT_SCORE && !passesWithoutException
       ? "sans limite d'âge"
       : degraded
         ? 'palier dégradé'
@@ -631,7 +655,16 @@ export async function loadBallotsBefore(
 ): Promise<BallotForScoring[]> {
   return loadBallots(
     db,
-    and(lt(ballots.date, since), ne(ballots.type, 'europarl'))!,
+    and(
+      lt(ballots.date, since),
+      ne(ballots.type, 'europarl'),
+      notInArray(
+        ballots.id,
+        db
+          .select({ ballotId: videoShortBallots.ballotId })
+          .from(videoShortBallots),
+      ),
+    )!,
   );
 }
 
@@ -745,24 +778,24 @@ export function chooseCandidates(
     since?: string;
   },
 ): { chosen: RankedBallot[]; applied: number } {
-  const available = dedupeByParentText(ranked.filter((r) => !r.alreadyUsed));
+  const candidates = ranked.filter((r) => !r.alreadyUsed);
   const now = options.now ?? new Date();
   const ladder = thresholdLadder(options.minScore, options.minScoreFloor);
   for (const [index, threshold] of ladder.entries()) {
+    // Éligibilité d'abord, dédoublonnage ensuite : un scrutin écarté par l'âge
+    // ne doit pas évincer un autre scrutin du même texte, plus récent et jugé
+    // éligible.
     // Seuil nominal : la fenêtre `days` s'applique, sauf exception à 40 points.
     // Palier dégradé : le scrutin doit encore être d'actualité, et la limite
     // se desserre avec son score (DEGRADED_AGE_LADDER).
-    const pool =
+    const aged = candidates.filter((r) =>
       index === 0
-        ? available.filter(
-            (r) =>
-              options.since === undefined ||
-              r.ballot.date >= options.since ||
-              r.details.total >= NO_AGE_LIMIT_SCORE,
-          )
-        : available.filter((r) =>
-            isWithinAgeLimit(r.ballot.date, r.details.total, now),
-          );
+        ? options.since === undefined ||
+          r.ballot.date >= options.since ||
+          r.details.total >= NO_AGE_LIMIT_SCORE
+        : isWithinAgeLimit(r.ballot.date, r.details.total, now),
+    );
+    const pool = dedupeByParentText(aged);
     const eligible = pool.filter((r) => r.details.total >= threshold);
     if (eligible.length === 0) continue;
     return {
@@ -816,8 +849,10 @@ export async function selectShortCandidates(
   ) {
     logger.warn(
       `aucun scrutin à ${options.minScore} points, et aucun assez récent pour son score sous le seuil (${DEGRADED_AGE_LADDER.map(
-        (p) => `${p.hours} h à partir de ${p.minTotal}`,
-      ).join(', ')}) : rien retenu`,
+        (p) => `${p.hours} h à partir de ${p.minTotal} points`,
+      ).join(
+        ', ',
+      )} ; sans limite à partir de ${NO_AGE_LIMIT_SCORE} points) : rien retenu`,
     );
   }
 
@@ -840,6 +875,7 @@ export async function selectShortCandidates(
             requested: options.minScore,
             applied,
             now,
+            since,
           }),
         },
       })
