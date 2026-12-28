@@ -878,7 +878,7 @@ export async function selectShortCandidates(
     );
   } else if (chosen.length === 0) {
     logger.warn(
-      `rien retenu : aucun scrutin récent assez récent pour son score sous le seuil (${DEGRADED_AGE_LADDER.map(
+      `rien retenu : aucun scrutin récent ne passe la limite d'âge de son score sous le seuil (${DEGRADED_AGE_LADDER.map(
         (p) => `${p.hours} h à partir de ${p.minTotal}`,
       ).join(
         ', ',
