@@ -22,6 +22,8 @@
 # interceptable) : la sauvegarde reste alors en place et le passage suivant restaure l'ancien
 # .next avant toute autre chose, puis redémarre le service. Trois tentatives interrompues sur
 # le même commit (compteur `.admin-deploy/attempts`) le font noter en `failed`.
+# L'archive est écrite dans un fichier temporaire puis renommée (jamais d'archive partielle),
+# et extraite à part avant de remplacer .next : une sauvegarde illisible laisse .next en place.
 # Si une restauration échoue, le script le dit et ne redémarre rien : `.next` est à
 # reconstruire à la main, la sauvegarde reste dans `.admin-deploy/next-prev.tar`.
 # Un verrou (flock) empêche deux passages simultanés : un build plus long que le cron
@@ -61,17 +63,33 @@ if ! flock -n 8; then
 fi
 
 backup="$state/next-prev.tar"
+rm -f "$backup.tmp"
+
+# Remet la sauvegarde en place. L'archive est extraite à part et vérifiée avant de toucher au
+# .next courant : une archive illisible laisse donc .next intact (code 1, archive conservée).
+restore_next() {
+  local tmp="$state/restore-tmp"
+  rm -rf "$tmp"
+  mkdir -p "$tmp"
+  if tar -C "$tmp" -xf "$backup" && [ -d "$tmp/.next" ] \
+    && rm -rf packages/admin/.next && mv "$tmp/.next" packages/admin/.next; then
+    rm -rf "$tmp"
+    return 0
+  fi
+  rm -rf "$tmp"
+  return 1
+}
 
 # Sauvegarde laissée par un passage tué sans trap (timeout du DAG, SIGKILL) ou par une
 # restauration échouée : le .next courant est peut-être partiel, la sauvegarde est le dernier
 # état sain. On la remet en place avant tout, puis on relance le service dessus.
 if [ -f "$backup" ]; then
   echo "redeploy-admin : un passage précédent a été interrompu, restauration de l'ancien .next"
-  if rm -rf packages/admin/.next && tar -C packages/admin -xf "$backup"; then
+  if restore_next; then
     rm -f "$backup"
     sudo -n systemctl restart "$service" 8>&- || echo "redeploy-admin : redémarrage impossible, à faire à la main" >&2
   else
-    echo "redeploy-admin : restauration de .next impossible (sauvegarde : $backup), à reconstruire à la main" >&2
+    echo "redeploy-admin : restauration de .next impossible (sauvegarde illisible : $backup), .next laissé en place" >&2
     exit 1
   fi
 fi
@@ -121,8 +139,15 @@ echo "$head $n" >"$attempts"
 
 have_backup=0
 if [ -d packages/admin/.next ]; then
-  tar -C packages/admin --exclude=.next/cache -cf "$backup" .next
-  have_backup=1
+  # Archive écrite à côté puis renommée : une écriture interrompue (disque plein) ne laisse
+  # jamais une archive partielle que le passage suivant prendrait pour une sauvegarde.
+  if tar -C packages/admin --exclude=.next/cache -cf "$backup.tmp" .next && mv "$backup.tmp" "$backup"; then
+    have_backup=1
+  else
+    rm -f "$backup.tmp"
+    echo "redeploy-admin : sauvegarde de .next impossible (disque plein ?), pas de build de $short" >&2
+    exit 1
+  fi
 fi
 
 # Restaure l'ancien .next et relance le service sur l'ancienne version, tant que le
@@ -133,12 +158,12 @@ restore() {
   [ "$finished" = 1 ] && return 0
   finished=1
   [ "$have_backup" = 1 ] || return 0
-  if rm -rf packages/admin/.next && tar -C packages/admin -xf "$backup"; then
+  if restore_next; then
     rm -f "$backup"
     echo "redeploy-admin : ancien .next restauré, redémarrage de $service sur l'ancienne version" >&2
     sudo -n systemctl restart "$service" 8>&- || echo "redeploy-admin : redémarrage impossible, à faire à la main" >&2
   else
-    echo "redeploy-admin : restauration de .next impossible (sauvegarde : $backup), à reconstruire à la main" >&2
+    echo "redeploy-admin : restauration de .next impossible (sauvegarde : $backup), .next laissé en place, à reconstruire à la main" >&2
   fi
 }
 trap restore EXIT

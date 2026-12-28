@@ -354,7 +354,24 @@ if [ "$1" = "--cwd" ]; then rm -rf packages/admin/.next; mkdir -p packages/admin
     expect(r.code).toBe(1);
     expect(r.out).toContain('restauration de .next impossible');
     expect(readState('next-prev.tar')).toBe('pas une archive');
+    expect(nextId()).toBe('old');
     expect(calls()).toEqual([]);
+  });
+
+  it('sauvegarde impossible (tar en échec) : aucun build, aucune archive partielle, .next intact', () => {
+    fake('tar', 'exit 1');
+    const r = run();
+    expect(r.code).toBe(1);
+    expect(r.out).toContain('sauvegarde de .next impossible');
+    expect(existsSync(join(state, 'next-prev.tar'))).toBe(false);
+    expect(existsSync(join(state, 'next-prev.tar.tmp'))).toBe(false);
+    expect(nextId()).toBe('old');
+    expect(calls()).toEqual([]);
+    // le passage suivant, tar rétabli, ne trouve aucune « sauvegarde » à restaurer
+    rmSync(join(bin, 'tar'));
+    const again = run();
+    expect(again.code, again.out).toBe(0);
+    expect(again.out).not.toContain('interrompu');
   });
 
   it('échec : la sauvegarde est supprimée après restauration', () => {

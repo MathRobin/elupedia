@@ -94,8 +94,14 @@ son cache, dans `.admin-deploy/next-prev.tar`) : Next le vide au début d'un bui
   avant toute autre chose et relance le service. Au bout de trois tentatives interrompues sur le
   même commit (`.admin-deploy/attempts`), le commit est noté en échec : pas de build de
   20 min à chaque cycle.
-- **Sauvegarde illisible** : le script sort en erreur sans la supprimer et sans redémarrer ;
-  `.next` est à reconstruire à la main (`yarn --cwd packages/admin build`, puis redémarrage).
+- **Sauvegarde illisible** : l'archive est extraite à part avant de toucher à `.next`, qui reste
+  donc en place ; le script sort en erreur sans supprimer l'archive ni redémarrer, et le DAG
+  reste en échec toutes les 5 min tant que l'archive est là. À la main : supprimer
+  `.admin-deploy/next-prev.tar`, puis `yarn --cwd packages/admin build` et
+  `sudo systemctl restart elupedia-admin` (l'archive doit partir avant : sinon le passage suivant
+  la prendrait pour une sauvegarde et écraserait le `.next` reconstruit).
+- **Sauvegarde impossible** (disque plein) : l'archive est écrite dans un fichier temporaire puis
+  renommée ; en cas d'échec, aucun build n'est lancé et `.next` reste intact.
 - **Premier déploiement** (aucun `.next`) : rien à sauvegarder ; un build interrompu laisse un
   `.next` partiel et rien n'est redémarré.
 
