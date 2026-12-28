@@ -42,7 +42,11 @@
  * qui valide les propositions.
  *
  * Option `pairs` : paires choisies par l'appelant (réparation #617,
- * run-senat-repair-homonymes.ts) au lieu de la détection AN / Sénat.
+ * run-senat-repair-homonymes.ts) au lieu de la détection AN / Sénat. Avec
+ * `pairs`, une interruption après une fusion n'est pas reprise automatiquement
+ * (la paire déjà fusionnée n'est plus détectable) : marche à suivre
+ * `--restore` depuis la sauvegarde, puis `--apply`. Sans `pairs`, la
+ * relance reste l'usage existant.
  *
  * Lancé par main-merge-duplicate-officials.ts (`yarn --cwd packages/ingest
  * merge:duplicate-officials [--apply]`). Sans `--apply`, rien n'est écrit :
