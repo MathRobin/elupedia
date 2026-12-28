@@ -184,6 +184,29 @@ describe('mergeDuplicateOfficials', () => {
     expect(deletesOf(['dup-1']).length).toBe(0);
   });
 
+  it('réaffecte une redirection préexistante du doublon vers la fiche conservée', async () => {
+    const statements: { text: string }[] = [];
+    const db = {
+      execute: vi.fn(async (query: Parameters<PgDialect['sqlToQuery']>[0]) => {
+        const text = dialect.sqlToQuery(query).sql.toLowerCase();
+        statements.push({ text });
+        if (
+          text.includes('from ranked kept') &&
+          text.includes('join ranked dup')
+        )
+          return { rows: [cadicPair] };
+        if (text.includes('from mandate_proposals p'))
+          return { rows: [{ n: 0 }] };
+        if (text.includes('count(*) filter'))
+          return { rows: [{ dropped: 0, moved: 1 }] };
+        return { rows: [] };
+      }),
+    };
+    await mergeDuplicateOfficials(db as never, { dryRun: false });
+    const RE = /update\s+"?official_slug_redirects/;
+    expect(statements.some((s) => RE.test(s.text))).toBe(true);
+  });
+
   it('option pairs vide : aucune fusion, même si le détecteur trouverait une paire', async () => {
     const { db, statements } = createMockDb();
     const summary = await mergeDuplicateOfficials(db as never, {

@@ -337,10 +337,40 @@ export async function runSenatRepairHomonymes(
   if (listFile) assertAbsent(listFile);
 
   const store = options.store ?? createRepairStore();
-  const { plan, officialById, officialsRead } = await planFromStore(
-    store,
-    options.fetchFn,
-  );
+  const {
+    plan: rawPlan,
+    officialById,
+    officialsRead,
+  } = await planFromStore(store, options.fetchFn);
+
+  // Prédiction exacte : la fusion simulée dit quelles paires seraient ignorées.
+  // Elles sortent du plan, dans le dry-run comme dans l'apply, pour que les
+  // comptes soient les mêmes des deux côtés.
+  const plan: RepairPlan = {
+    ...rawPlan,
+    merges: [],
+    skipped: [...rawPlan.skipped],
+  };
+  const predictedSkips: MergeSkip[] = [];
+  if (rawPlan.merges.length > 0) {
+    const dry = await store.mergePairs(
+      pairsFor(rawPlan.merges, officialById),
+      true,
+    );
+    predictedSkips.push(...dry.skippedPairs);
+    const ignored = new Map(dry.skippedPairs.map((s) => [s.dupId, s.reason]));
+    for (const m of rawPlan.merges) {
+      const reason = ignored.get(m.dupId);
+      if (reason === undefined) plan.merges.push(m);
+      else
+        plan.skipped.push({
+          rule: 'doublon',
+          officialId: m.keptId,
+          reason: `paire ignorée par la fusion : ${reason}`,
+        });
+    }
+  }
+
   const skipped = countSkips(plan);
   const deleted = plan.mandateDeletions.reduce(
     (n, d) => n + d.mandateIds.length,
@@ -366,30 +396,29 @@ export async function runSenatRepairHomonymes(
     redirects: redirectCount,
     orphans: plan.orphans.length,
     skipped,
-    skippedMerges: [],
+    skippedMerges: [...predictedSkips],
   };
 
-  if (!options.apply) {
-    if (plan.merges.length > 0) {
-      const summary = await store.mergePairs(
-        pairsFor(plan.merges, officialById),
-        true,
-      );
-      report.skippedMerges = summary.skippedPairs;
-    }
-  }
-
-  const backup = options.apply ? await buildBackup(plan, store) : null;
   if (options.apply) {
+    const backup = await buildBackup(plan, store);
     writeNewFile(backupFile!, `${JSON.stringify(backup, null, 2)}\n`);
     logger.info(`Sauvegarde écrite hors dépôt : ${backupFile}`);
     const applied = await applyRepairPlan(plan, officialById, store);
-    report.skippedMerges = applied.skippedMerges;
-    report.redirects = applied.redirectsCreated;
-    report.merges = applied.mergesDone;
     logger.info(
       `Réparation appliquée : ${applied.mergesDone} fusion(s), ${applied.redirectsCreated} redirection(s) créée(s).`,
     );
+    if (
+      applied.mergesDone !== plan.merges.length ||
+      applied.redirectsCreated !== redirectCount ||
+      applied.skippedMerges.length > 0
+    ) {
+      logger.warn(
+        `Écart dry-run / apply : prévu ${plan.merges.length} fusion(s) et ${redirectCount} redirection(s), fait ${applied.mergesDone} et ${applied.redirectsCreated}, ${applied.skippedMerges.length} paire(s) ignorée(s) à l'apply. Relire la liste.`,
+      );
+    }
+    report.merges = applied.mergesDone;
+    report.redirects = applied.redirectsCreated;
+    report.skippedMerges = [...predictedSkips, ...applied.skippedMerges];
   }
 
   if (listFile) {
@@ -406,10 +435,6 @@ export async function runSenatRepairHomonymes(
       ...plan.orphans.map(
         (o) =>
           `orpheline\t${o.officialId}\t${o.slug ?? '-'}\taucun mandat restant, rien modifié`,
-      ),
-      ...report.skippedMerges.map(
-        (s) =>
-          `doublon\t${s.dupId}\t-\tpaire ignorée par la fusion : ${s.reason}`,
       ),
       ...plan.skipped.map(
         (s) => `${s.rule}\t${s.officialId}\t-\tintact : ${s.reason}`,

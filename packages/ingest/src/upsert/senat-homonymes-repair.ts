@@ -36,7 +36,7 @@
  * - Un matricule présent dans la source mais absent des fiches : ignoré.
  */
 import { nameKeyOf } from './senat-mandats-2026.js';
-import { finalSlug } from '../merge-duplicate-officials.js';
+import { finalSlug, type DuplicatePair } from '../merge-duplicate-officials.js';
 
 /** Écart maximal (jours) entre la naissance de la fiche au matricule et la source pour la règle « doublon ». */
 export const MAX_DRIFT_DAYS = 7;
@@ -269,7 +269,19 @@ export function planSenatHomonymRepair(
         skip('mandat référencé (corrections ou propositions)');
         continue;
       }
-      const final = finalSlug({ keptSlug: g.slug, dupSlug: h.slug } as never);
+      const pair: DuplicatePair = {
+        name: '',
+        birthDate: s.birthDate,
+        keptId: g.id,
+        keptSlug: g.slug,
+        keptAnId: g.anId,
+        keptEuroparlId: g.europarlId,
+        dupId: h.id,
+        dupSlug: h.slug,
+        dupAnId: h.anId,
+        dupEuroparlId: h.europarlId,
+      };
+      const final = finalSlug(pair);
       if (final !== null && existingRedirects.has(final)) {
         skip('slug final déjà redirigé (chaîne de redirections refusée)');
         continue;

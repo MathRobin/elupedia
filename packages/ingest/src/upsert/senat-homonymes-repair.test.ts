@@ -425,3 +425,30 @@ describe('planSenatHomonymRepair, règle « doublon »', () => {
     expect(plan.orphans).toEqual([]);
   });
 });
+
+describe('planSenatHomonymRepair, redirections préexistantes', () => {
+  const cd = (id: string, officialId: string) => ({
+    id,
+    officialId,
+    type: 'conseiller_departemental',
+    startDate: '2021-07-01',
+    endDate: null,
+  });
+
+  it("n'ajoute pas une redirection qui existe déjà vers la fiche conservée", () => {
+    const officials = [
+      off('G', '1964-06-14', { senatId: 'M2', slug: 'g' }),
+      off('H', '1964-06-13', { slug: 'h' }),
+    ];
+    const mandates = [cd('g', 'G'), cd('h', 'H')];
+    const plan = planSenatHomonymRepair(
+      officials,
+      mandates,
+      [senator('M2', '1964-06-13')],
+      new Set(),
+      new Map([['h', 'G']]),
+    );
+    expect(plan.merges).toHaveLength(1);
+    expect(plan.merges[0].redirects).toEqual([]);
+  });
+});
