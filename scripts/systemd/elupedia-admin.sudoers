@@ -1,0 +1,4 @@
+# Autorise le DAG Dagu (utilisateur mathkr) à redémarrer le service admin, rien d'autre.
+#   sudo install -m 0440 scripts/systemd/elupedia-admin.sudoers /etc/sudoers.d/elupedia-admin
+#   sudo visudo -c
+mathkr ALL=(root) NOPASSWD: /usr/bin/systemctl restart elupedia-admin

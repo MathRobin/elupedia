@@ -1,0 +1,24 @@
+# Admin Elupedia en daemon local (next start, build de production).
+# Installation : voir docs/INGESTION-SCHEDULE.md, « Admin en daemon ».
+#   sudo cp scripts/systemd/elupedia-admin.service /etc/systemd/system/
+#   sudo systemctl daemon-reload && sudo systemctl enable --now elupedia-admin
+# Le build est fait par le DAG redeploy-admin (scripts/admin-redeploy.sh) ; au premier
+# démarrage, lancer `yarn --cwd packages/admin build` avant `enable --now`.
+# Le .env de la racine (DATABASE_URL, AUTH_SECRET…) est chargé par scripts/next.mjs.
+# Ajouter AUTH_TRUST_HOST=true et AUTH_URL dans ce .env si l'admin est servi derrière un proxy.
+[Unit]
+Description=Elupedia admin (next start)
+After=network.target
+
+[Service]
+Type=simple
+User=mathkr
+Group=mathkr
+WorkingDirectory=/usr/airporting/elupedia/packages/admin
+Environment=NODE_ENV=production
+ExecStart=/home/mathkr/.nvm/versions/node/v24.15.0/bin/node scripts/next.mjs start --port 3001
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

@@ -70,6 +70,37 @@ volontairement ; `packages/admin/next.config.ts` n'est pas modifié. Restauratio
 Convention des fichiers : `name` est le slug du fichier (Dagu 2 n'accepte que
 `[A-Za-z0-9._-]`), le libellé lisible est dans `description` (affiché par l'admin).
 
+## Admin en daemon (redéploiement à chaque évolution de main)
+
+L'admin tourne en service systemd `elupedia-admin` (`next start`, build de production,
+port 3001) depuis le checkout de Dagu `/usr/airporting/elupedia`. Le DAG
+`dagu-dags/redeploy-admin.yaml` (cron `*/5 * * * *`) enchaîne `git-pull`, `corepack enable`
+puis `scripts/admin-redeploy.sh` : le script compare `HEAD` au dernier commit déployé
+(`.admin-deploy/deployed`, ignoré par git). Sans changement sous `packages/admin`, `shared`,
+`shorts`, `ingest`, `dagu-dags`, `yarn.lock` ou `package.json` (mêmes chemins que
+l'`ignoreCommand` de `packages/admin/vercel.json`), il note le commit et s'arrête. Sinon :
+`yarn install --immutable`, build, `sudo -n systemctl restart elupedia-admin`, contrôle de
+`/login` (60 s). Un build en échec garde l'ancienne version en ligne, note le commit dans
+`.admin-deploy/failed` (pas de rebuild en boucle) et laisse le DAG en échec jusqu'au
+prochain commit sur `main`. Pendant le build, `.next` est réécrit sous l'ancienne version :
+quelques erreurs sont possibles pendant environ une minute.
+
+Mise en place (une fois, à faire par Mathieu : `sudo` requis) :
+
+```bash
+yarn --cwd packages/admin build   # premier build, avant d'activer le service
+sudo cp scripts/systemd/elupedia-admin.service /etc/systemd/system/
+sudo install -m 0440 scripts/systemd/elupedia-admin.sudoers /etc/sudoers.d/elupedia-admin
+sudo visudo -c
+sudo systemctl daemon-reload && sudo systemctl enable --now elupedia-admin
+```
+
+Le port 3001 doit être libre : arrêter avant tout `next dev` ou autre `next start`. Le `.env`
+de la racine fournit `DATABASE_URL` (prod) et `AUTH_SECRET` ; derrière un proxy, ajouter
+`AUTH_TRUST_HOST=true` et `AUTH_URL`. Suivi : `journalctl -u elupedia-admin -f`,
+`dagu status redeploy-admin`. Le serveur de dev (`yarn --cwd packages/admin dev`) reste
+interdit dans ce checkout (voir la règle plus haut) : seul `next start` y tourne.
+
 ## Principes
 
 - **Une seule base Postgres (Neon), un seul compute** (2 CU max, auto-suspend 5 min) :
