@@ -16,9 +16,14 @@
 # build : sans cela, le service servirait une version cassée), le service est redémarré
 # sur l'ancienne version et le script sort en code 1. Un commit en échec n'est pas
 # rebuildé à chaque passage (le DAG reste en échec, donc visible) tant que main n'avance pas.
-# Interruption (timeout Dagu, INT, TERM) : même restauration (trap EXIT), sans noter `failed`,
-# le passage suivant retente. Si la restauration elle-même échoue, le script le dit et ne
-# redémarre rien : `.next` est à reconstruire à la main.
+# Interruption par INT ou TERM reçu par le script : même restauration (trap EXIT),
+# sans noter `failed`, le passage suivant retente. Un timeout du DAG tue le script sans trap
+# (constaté avec Dagu 2.18.1 : le groupe de processus est tué d'emblée, sans TERM
+# interceptable) : la sauvegarde reste alors en place et le passage suivant restaure l'ancien
+# .next avant toute autre chose, puis redémarre le service. Trois tentatives interrompues sur
+# le même commit (compteur `.admin-deploy/attempts`) le font noter en `failed`.
+# Si une restauration échoue, le script le dit et ne redémarre rien : `.next` est à
+# reconstruire à la main, la sauvegarde reste dans `.admin-deploy/next-prev.tar`.
 # Un verrou (flock) empêche deux passages simultanés : un build plus long que le cron
 # de 5 min ne déclenche pas un second build.
 #
@@ -30,7 +35,9 @@
 # scripts/systemd/elupedia-admin.service installée, et règle sudoers
 # scripts/systemd/elupedia-admin.sudoers pour que `sudo -n systemctl restart` passe.
 # Pièges : pendant le build, .next est réécrit sous l'ancienne version, qui sert encore
-# les requêtes : quelques erreurs sont possibles pendant la minute du build.
+# les requêtes : quelques erreurs sont possibles pendant la minute du build. Sans .next au
+# départ (premier déploiement), il n'y a rien à sauvegarder : un build interrompu laisse un
+# .next partiel et rien n'est redémarré.
 # Le chemin de node dans l'unité systemd est en dur : à mettre à jour après une montée de version.
 set -euo pipefail
 
@@ -51,6 +58,22 @@ exec 8>"$state/lock"
 if ! flock -n 8; then
   echo "redeploy-admin : un autre passage est en cours, rien à faire"
   exit 0
+fi
+
+backup="$state/next-prev.tar"
+
+# Sauvegarde laissée par un passage tué sans trap (timeout du DAG, SIGKILL) ou par une
+# restauration échouée : le .next courant est peut-être partiel, la sauvegarde est le dernier
+# état sain. On la remet en place avant tout, puis on relance le service dessus.
+if [ -f "$backup" ]; then
+  echo "redeploy-admin : un passage précédent a été interrompu, restauration de l'ancien .next"
+  if rm -rf packages/admin/.next && tar -C packages/admin -xf "$backup"; then
+    rm -f "$backup"
+    sudo -n systemctl restart "$service" 8>&- || echo "redeploy-admin : redémarrage impossible, à faire à la main" >&2
+  else
+    echo "redeploy-admin : restauration de .next impossible (sauvegarde : $backup), à reconstruire à la main" >&2
+    exit 1
+  fi
 fi
 
 head="$(git rev-parse HEAD)"
@@ -80,8 +103,22 @@ if [ -n "$deployed" ] && git cat-file -e "$deployed^{commit}" 2>/dev/null \
   exit 0
 fi
 
-backup="$state/next-prev.tar"
-rm -f "$backup"
+# Compteur de tentatives par commit : un build qui n'aboutit jamais (interrompu à chaque fois,
+# par exemple par le timeout du DAG) ne doit pas relancer un build et un restart toutes les
+# 20 min sans fin.
+attempts="$state/attempts"
+prev_sha=""
+prev_n=0
+if [ -f "$attempts" ]; then read -r prev_sha prev_n <"$attempts" || true; fi
+n=1
+[ "$prev_sha" = "$head" ] && n=$((prev_n + 1))
+if [ "$n" -gt 3 ]; then
+  echo "$head" >"$state/failed"
+  echo "redeploy-admin : 3 tentatives de $short interrompues, abandon jusqu'au prochain commit sur main." >&2
+  exit 1
+fi
+echo "$head $n" >"$attempts"
+
 have_backup=0
 if [ -d packages/admin/.next ]; then
   tar -C packages/admin --exclude=.next/cache -cf "$backup" .next
@@ -125,9 +162,12 @@ sudo -n systemctl restart "$service" 8>&- || fail "redémarrage de $service impo
 # Le service doit répondre sur /login (page publique).
 for _ in $(seq 1 "$tries"); do
   if curl -fsS --max-time 5 -o /dev/null "$url/login" 2>/dev/null; then
-    echo "$head" >"$state/deployed"
-    rm -f "$state/failed" "$backup"
+    # Ordre voulu : `finished` d'abord (un TERM ici ne doit plus restaurer), puis la sauvegarde
+    # (une sauvegarde laissée à côté d'un .next neuf serait « restaurée » au passage suivant),
+    # puis le commit noté (s'il manque, le passage suivant rebuild, sans risque).
     finished=1
+    rm -f "$state/failed" "$state/attempts" "$backup"
+    echo "$head" >"$state/deployed"
     echo "redeploy-admin : $short en ligne ($service)"
     exit 0
   fi

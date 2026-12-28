@@ -80,13 +80,27 @@ puis `scripts/admin-redeploy.sh` : le script compare `HEAD` au dernier commit d�
 `shorts`, `ingest`, `dagu-dags`, `yarn.lock` ou `package.json` (mêmes chemins que
 l'`ignoreCommand` de `packages/admin/vercel.json`), il note le commit et s'arrête. Sinon :
 `yarn install --immutable`, build, `sudo -n systemctl restart elupedia-admin`, contrôle de
-`/login` (30 essais espacés de 2 s). Avant le build, `packages/admin/.next` est sauvegardé (sans son cache) :
-Next le vide au début d'un build. Si le build, le redémarrage ou le contrôle échouent, le
-commit est noté dans `.admin-deploy/failed` (pas de rebuild en boucle), l'ancien `.next` est
-restauré, le service est redémarré sur l'ancienne version et le DAG reste en échec jusqu'au
-prochain commit sur `main`. Une interruption (timeout du DAG, arrêt) restaure aussi l'ancien
-`.next`, sans noter d'échec : le passage suivant retente. Un verrou (`flock`) évite deux passages simultanés si un build
-dure plus de 5 min. Pendant le build, l'ancienne version sert encore les requêtes sur un
+`/login` (30 essais espacés de 2 s). Avant le build, `packages/admin/.next` est sauvegardé (sans
+son cache, dans `.admin-deploy/next-prev.tar`) : Next le vide au début d'un build.
+
+- **Échec** du build, du redémarrage ou du contrôle : le commit est noté dans
+  `.admin-deploy/failed` (pas de rebuild en boucle), l'ancien `.next` est restauré, le service
+  est redémarré sur l'ancienne version et le DAG reste en échec jusqu'au prochain commit sur `main`.
+- **INT ou TERM reçu par le script** (arrêt de la machine, signal envoyé au seul script) : même restauration, sans noter d'échec ; le passage suivant
+  retente.
+- **Timeout du DAG** (`timeout_sec: 1200`) : Dagu 2.18.1 tue le groupe de processus d'emblée, sans
+  signal que le script puisse intercepter (constaté sur un DAG d'essai) : aucune restauration sur
+  le moment, et `.next` peut rester partiel jusqu'au passage suivant, qui restaure la sauvegarde
+  avant toute autre chose et relance le service. Au bout de trois tentatives interrompues sur le
+  même commit (`.admin-deploy/attempts`), le commit est noté en échec : pas de build de
+  20 min à chaque cycle.
+- **Sauvegarde illisible** : le script sort en erreur sans la supprimer et sans redémarrer ;
+  `.next` est à reconstruire à la main (`yarn --cwd packages/admin build`, puis redémarrage).
+- **Premier déploiement** (aucun `.next`) : rien à sauvegarder ; un build interrompu laisse un
+  `.next` partiel et rien n'est redémarré.
+
+Un verrou (`flock`) évite deux passages simultanés si un passage dure plus de 5 min ; il n'est
+pas hérité par `yarn`. Pendant le build, l'ancienne version sert encore les requêtes sur un
 `.next` en cours de réécriture : quelques erreurs sont possibles pendant environ une minute.
 
 Mise en place (une fois, à faire par Mathieu : `sudo` requis) :

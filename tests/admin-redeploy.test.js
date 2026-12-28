@@ -133,8 +133,8 @@ describe('scripts/admin-redeploy.sh (logique)', () => {
     fake(
       'yarn',
       `echo "yarn $*" >>"$CALLS"
-if [ "\${FAKE_YARN_BG:-}" = 1 ]; then ( /bin/sleep 3 & ); fi
-if [ "$1" = "--cwd" ] && [ "\${FAKE_YARN_HANG:-}" = 1 ]; then rm -rf packages/admin/.next; mkdir -p packages/admin/.next; echo partial >packages/admin/.next/id; exec /bin/sleep 30; fi
+if [ "\${FAKE_YARN_BG:-}" = 1 ]; then ( /bin/sleep 3 >/dev/null 2>&1 & ); fi
+if [ "$1" = "--cwd" ] && [ "\${FAKE_YARN_HANG:-}" = 1 ]; then rm -rf packages/admin/.next; mkdir -p packages/admin/.next; echo partial >packages/admin/.next/id; echo x >"$CALLS.hang"; exec /bin/sleep 30; fi
 if [ "$1" = "--cwd" ] && [ "\${FAKE_YARN_FAIL:-}" = build ]; then rm -rf packages/admin/.next; exit 1; fi
 if [ "$1" = "--cwd" ]; then rm -rf packages/admin/.next; mkdir -p packages/admin/.next; echo new >packages/admin/.next/id; fi`,
     );
@@ -262,11 +262,16 @@ if [ "$1" = "--cwd" ]; then rm -rf packages/admin/.next; mkdir -p packages/admin
   it('le verrou n’est pas hérité par yarn : un enfant resté en arrière-plan ne bloque pas', () => {
     const r = run({ FAKE_YARN_BG: '1' });
     expect(r.code, r.out).toBe(0);
-    // yarn a laissé un `sleep 3` : le verrou doit pourtant être libre
+    // yarn a laissé un `sleep 3` vivant (sortie redirigée : run() n'attend pas) ;
+    // le verrou doit pourtant être libre tout de suite.
     execFileSync('flock', ['-n', join(state, 'lock'), 'true']);
   });
 
-  it('interruption (TERM) pendant le build : ancien .next restauré, restart, aucun échec noté', async () => {
+  // Lance le script sur un build qui ne finit pas, attend que .next soit écrasé, puis
+  // envoie `signal` au groupe de processus (Dagu tue le groupe). Renvoie le code de sortie.
+  const runInterrupted = async (signal) => {
+    const hung = join(dir, 'calls.log.hang');
+    rmSync(hung, { force: true });
     const child = spawn('bash', [script], {
       cwd: repo,
       detached: true,
@@ -280,26 +285,76 @@ if [ "$1" = "--cwd" ]; then rm -rf packages/admin/.next; mkdir -p packages/admin
         FAKE_YARN_HANG: '1',
       },
     });
-    const exited = new Promise((res) => child.on('exit', (code) => res(code)));
-    const idFile = join(repo, 'packages/admin/.next/id');
-    const deadline = Date.now() + 10000;
-    // attend que le build factice ait écrasé .next
-    while (
-      Date.now() < deadline &&
-      !(
-        existsSync(idFile) && readFileSync(idFile, 'utf-8').trim() === 'partial'
-      )
-    ) {
-      await sleep(50);
+    const exited = new Promise((res) =>
+      child.on('exit', (code, sig) => res({ code, sig })),
+    );
+    try {
+      // attend que le build factice ait écrasé .next (marqueur écrit par le faux yarn)
+      const deadline = Date.now() + 3000;
+      while (Date.now() < deadline && !existsSync(hung)) await sleep(50);
+      process.kill(-child.pid, signal);
+      return await exited;
+    } finally {
+      try {
+        process.kill(-child.pid, 'SIGKILL');
+      } catch {
+        // groupe déjà terminé
+      }
     }
-    process.kill(-child.pid, 'SIGTERM');
-    const code = await exited;
+  };
+  const nextId = () =>
+    readFileSync(join(repo, 'packages/admin/.next/id'), 'utf-8').trim();
+
+  it('interruption (TERM) pendant le build : ancien .next restauré, restart, aucun échec noté', async () => {
+    const { code } = await runInterrupted('SIGTERM');
     expect(code).toBe(143);
-    expect(readFileSync(idFile, 'utf-8').trim()).toBe('old');
+    expect(nextId()).toBe('old');
     expect(readState('failed')).toBe('');
     expect(readState('deployed')).toBe('');
     expect(calls().filter((c) => c.startsWith('sudo'))).toHaveLength(1);
     expect(existsSync(join(state, 'next-prev.tar'))).toBe(false);
+  });
+
+  it('timeout (SIGKILL, sans trap) : le passage suivant restaure la sauvegarde et relance', async () => {
+    const { sig } = await runInterrupted('SIGKILL');
+    expect(sig).toBe('SIGKILL');
+    // .next est partiel, la sauvegarde est restée
+    expect(nextId()).toBe('partial');
+    expect(existsSync(join(state, 'next-prev.tar'))).toBe(true);
+    resetCalls();
+    // le commit est déjà noté déployé : seul le rattrapage doit agir
+    writeFileSync(join(state, 'deployed'), git('rev-parse', 'HEAD'));
+    const r = run();
+    expect(r.code, r.out).toBe(0);
+    expect(r.out).toContain('interrompu');
+    expect(nextId()).toBe('old');
+    expect(existsSync(join(state, 'next-prev.tar'))).toBe(false);
+    expect(calls().filter((c) => c.startsWith('sudo'))).toHaveLength(1);
+  });
+
+  it('trois tentatives interrompues sur le même commit : commit noté en échec, plus de build', async () => {
+    const head = git('rev-parse', 'HEAD');
+    for (let i = 0; i < 3; i++) {
+      const { sig } = await runInterrupted('SIGKILL');
+      expect(sig, `tentative ${i + 1}`).toBe('SIGKILL');
+    }
+    resetCalls();
+    const r = run();
+    expect(r.code).toBe(1);
+    expect(r.out).toContain('3 tentatives');
+    expect(readState('failed')).toBe(head);
+    expect(nextId()).toBe('old');
+    expect(calls().some((c) => c.startsWith('yarn'))).toBe(false);
+  });
+
+  it('sauvegarde illisible : sortie en erreur sans écraser la sauvegarde ni redémarrer', () => {
+    mkdirSync(state, { recursive: true });
+    writeFileSync(join(state, 'next-prev.tar'), 'pas une archive');
+    const r = run();
+    expect(r.code).toBe(1);
+    expect(r.out).toContain('restauration de .next impossible');
+    expect(readState('next-prev.tar')).toBe('pas une archive');
+    expect(calls()).toEqual([]);
   });
 
   it('échec : la sauvegarde est supprimée après restauration', () => {
