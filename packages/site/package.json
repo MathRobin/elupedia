@@ -14,6 +14,8 @@
     "@astrojs/sitemap": "^3.7.8",
     "@astrojs/vercel": "^12.0.3",
     "@elupedia/shared": "*",
+    "@fontsource/inter": "5.3.2",
+    "@fortawesome/fontawesome-free": "6.7.2",
     "@resvg/resvg-js": "^2.6.2",
     "@tailwindcss/typography": "^0.5.20",
     "@vercel/analytics": "^2.0.1",
@@ -29,6 +31,7 @@
     "@tailwindcss/vite": "^4.3.5",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
+    "js-yaml": "^5.6.0",
     "tailwindcss": "^4.3.5",
     "vitest": "^5.1.2"
   }

@@ -6,6 +6,19 @@
  * doivent garder les mêmes liens) et bascule de thème, bouton « Partager », pied de page, bandeau cookies tarteaucitron
  * et Vercel Analytics.
  *
+ * Tiers (#540) : aucune ressource externe chargée côté visiteur par ce
+ * gabarit. Inter (@fontsource/inter) et Font Awesome
+ * (@fortawesome/fontawesome-free 6.7.2) sont auto-hébergés via les imports
+ * de la frontmatter. Vercel Analytics est déclaré comme service tarteaucitron
+ * « vercelanalytics » : il ne se charge qu'après accord, jamais avant ni après
+ * refus. Le budget Bursae (fiche de maire) est un second service facultatif,
+ * « bursae » : son iframe n'est créée qu'après accord (voir elus/[slug]).
+ * Le bandeau déclare les deux services avec un libellé et une description
+ * en français. Aucun preconnect ni dns-prefetch vers un tiers n'est posé dans
+ * le <head> : une connexion ouverte avant accord transmettrait l'adresse IP du
+ * visiteur. Les images tierces (photos AN, Sénat, PE, Wikimedia) se chargent
+ * donc sans préconnexion, à leur affichage seulement.
+ *
  * Props : `title` (suffixé « — Elupedia » sauf sur l'accueil), `description`,
  * `image` (OG, sinon `/api/og/default.png`), `jsonLd` (bloc additionnel
  * propre à la page), `ogType`, `hideShare`, `canonicalSearch` (query de la
@@ -27,6 +40,18 @@ import ThemeToggle from '../components/ThemeToggle';
 import ShareButton from '../components/ShareButton';
 import {ColorSchemeScript} from "@mantine/core";
 import { serializeJsonLd } from '../lib/json-ld.js';
+// Polices et icônes auto-hébergées (#540) : paquets npm épinglés, servis par
+// le site (même origine), aucun appel à Google Fonts ni à cdnjs.
+import '@fontsource/inter/400.css';
+import '@fontsource/inter/500.css';
+import '@fontsource/inter/600.css';
+import '@fontsource/inter/700.css';
+import '@fontsource/inter/800.css';
+import '@fortawesome/fontawesome-free/css/all.min.css';
+// Seules les graisses critiques (corps de texte 400, navigation 500) sont
+// préchargées, en latin ; les autres sous-ensembles se chargent à la demande.
+import interLatin400 from '@fontsource/inter/files/inter-latin-400-normal.woff2?url';
+import interLatin500 from '@fontsource/inter/files/inter-latin-500-normal.woff2?url';
 
 interface Props {
   title?: string;
@@ -86,13 +111,8 @@ const websiteJsonLd = {
     <link rel="apple-touch-icon" sizes="180x180" href="/img/favicon-180x180.png" />
     <title>{fullTitle}</title>
     <link rel="canonical" href={canonicalUrl.href} />
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link rel="preconnect" href="https://www2.assemblee-nationale.fr" crossorigin />
-    <link rel="dns-prefetch" href="https://www2.assemblee-nationale.fr" />
-    <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" />
-    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" media="print" onload="this.media='all'" />
-    <noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" /></noscript>
+    <link rel="preload" as="font" type="font/woff2" href={interLatin400} crossorigin />
+    <link rel="preload" as="font" type="font/woff2" href={interLatin500} crossorigin />
     <meta name="google-site-verification" content="CSF4EmDM8HnJnmP-8vMaNdusi8hHe1kwzY0UpdkvQCo" />
     <meta property="og:type" content={ogType} />
     <meta property="og:title" content={fullTitle} />
@@ -105,7 +125,6 @@ const websiteJsonLd = {
     <meta name="twitter:title" content={fullTitle} />
     <meta name="twitter:description" content={description} />
     <meta name="twitter:image" content={ogImage} />
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.7.2/css/all.min.css" integrity="sha512-Evv84Mr4kqVGRNSgIGL/F/aIDqQb7xQ2vcrdIwxfjThSH8CSR7PBEakCr51Ck+w+/U6swU2Im1vVX0SVk9ABhg==" crossorigin="anonymous" referrerpolicy="no-referrer" />
     <link rel="preload" as="style" href="/tarteaucitron/css/tarteaucitron.css" />
     <link rel="stylesheet" href="/tarteaucitron/css/tarteaucitron.css" media="print" onload="this.media='all'" />
     <noscript><link rel="stylesheet" href="/tarteaucitron/css/tarteaucitron.css" /></noscript>
@@ -216,10 +235,57 @@ const websiteJsonLd = {
         </p>
       </div>
     </footer>
-    {/* Bandeau de consentement cookies (CNIL) : fichiers servis depuis public/tarteaucitron. */}
+    {/* Bandeau de consentement cookies (CNIL) : fichiers servis depuis public/tarteaucitron.
+        Deux services facultatifs (#540) : Vercel Analytics et le budget Bursae.
+        Les textes sont lus par tarteaucitron.min.js au chargement, d'où leur place avant le script. */}
+    <script is:inline>
+      window.tarteaucitronCustomText = {
+        alertBigPrivacy: "Élupedia mesure la fréquentation de son site avec Vercel Analytics, et affiche le budget de certaines communes fourni par Bursae (site tiers). Ces services ne démarrent qu'avec votre accord.",
+        disclaimer: "En autorisant ces services, vous acceptez la mesure d'audience du site par Vercel Analytics et l'affichage du budget des communes par Bursae. Vous pouvez changer d'avis à tout moment depuis l'icône Cookies en bas à gauche de l'écran.",
+        all: "Préférences des services facultatifs",
+        // Descriptions lues par le panneau (« desc-<clé du service> ») : fusionnées
+        // par tarteaucitron dans sa langue après chargement, donc posées ici.
+        "desc-vercelanalytics": "Mesure de fréquentation du site, assurée par Vercel Inc. Chargée seulement avec votre accord.",
+        "desc-bursae": "Budget de la commune, fourni par Bursae (site tiers). Au chargement, Bursae reçoit votre adresse IP. Chargé seulement avec votre accord.",
+      };
+    </script>
     <script is:inline defer src="/tarteaucitron/tarteaucitron.min.js"></script>
     <script is:inline>
       window.addEventListener('DOMContentLoaded', function() {
+        // Service déclaré avant init : tarteaucitron ne le prend en compte qu'à
+        // l'initialisation. Rien ne se charge tant que le visiteur n'a pas accepté
+        // (serviceDefaultState 'wait' ; needConsent). Le chargement réel est
+        // fait par le module chargé plus bas (window.elupediaLoadVercelAnalytics).
+        tarteaucitron.services.vercelanalytics = {
+          key: 'vercelanalytics',
+          type: 'analytic',
+          name: 'Vercel Analytics',
+          uri: 'https://vercel.com/docs/analytics/privacy-policy',
+          needConsent: true,
+          cookies: [],
+          js: function() {
+            "use strict";
+            if (window.elupediaLoadVercelAnalytics) window.elupediaLoadVercelAnalytics();
+          },
+        };
+        // Budget Bursae (#540) : rien n'est chargé tant que le visiteur n'a pas
+        // accepté. Le bouton de la fiche (ou ce service, accepté dans le
+        // panneau) appelle window.elupediaLoadBursae, défini par la fiche élu.
+        tarteaucitron.services.bursae = {
+          key: 'bursae',
+          type: 'other',
+          name: 'Budget communal (Bursae)',
+          uri: 'https://www.bursae.fr',
+          needConsent: true,
+          cookies: [],
+          js: function() {
+            "use strict";
+            if (window.elupediaLoadBursae) window.elupediaLoadBursae();
+          },
+        };
+        tarteaucitron.job = tarteaucitron.job || [];
+        tarteaucitron.job.push('vercelanalytics');
+        tarteaucitron.job.push('bursae');
         tarteaucitron.init({
           privacyUrl: '/donnees-personnelles',
           bodyPosition: 'bottom',
@@ -251,7 +317,14 @@ const websiteJsonLd = {
     </script>
     <script>
       import { inject } from '@vercel/analytics';
-      inject();
+      // Appelée par le service tarteaucitron « vercelanalytics » uniquement
+      // après accord du visiteur. Aucun appel direct ici (#540).
+      declare global {
+        interface Window {
+          elupediaLoadVercelAnalytics?: () => void;
+        }
+      }
+      window.elupediaLoadVercelAnalytics = () => inject();
     </script>
   </body>
 </html>

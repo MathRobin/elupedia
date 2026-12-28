@@ -16,12 +16,21 @@
  * Mandats (#487) : les mandats `erroneous` (information fausse) sont exclus.
  *
  * Garde #573 retirée en #562 : conseillers municipaux et adjoints publics, sans filtre.
+ *
+ * Tiers (#540) : Font Awesome est auto-hébergé (import de la frontmatter),
+ * plus de cdnjs. Le favicon est relatif (`/img/…`) : la page est servie depuis
+ * elupedia.fr, donc même URL qu'en absolu, y compris dans un iframe tiers.
+ * La photo reste servie depuis sa source (photoUrl / s3PhotoUrl), sujet
+ * distinct, non traité ici.
  */
 import { getDb } from '../../../lib/db.js';
 import { resolveRenamedOfficialSlug } from '../../../lib/official-slug-redirect.js';
 import { officials, mandates, mandateTypeLabel, pickPrimaryMandate, } from '@elupedia/shared'
 import { and, eq, or, desc } from 'drizzle-orm';
 import PortraitSilhouette from '../../../components/PortraitSilhouette.tsx';
+// Font Awesome auto-hébergé (#540) : même version que le site (6.7.2), servie
+// par l'origine du site au lieu de cdnjs.
+import '@fortawesome/fontawesome-free/css/all.min.css';
 
 export const prerender = false;
 
@@ -89,7 +98,6 @@ const startFormatted = new Date(row.startDate).toLocaleDateString('fr-FR', {
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>{fullName} — {mandateLabel}</title>
-  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.7.2/css/all.min.css" integrity="sha512-Evv84Mr4kqVGRNSgIGL/F/aIDqQb7xQ2vcrdIwxfjThSH8CSR7PBEakCr51Ck+w+/U6swU2Im1vVX0SVk9ABhg==" crossorigin="anonymous" referrerpolicy="no-referrer" />
   <style>
     * { margin: 0; padding: 0; box-sizing: border-box; }
     body {
@@ -204,7 +212,7 @@ const startFormatted = new Date(row.startDate).toLocaleDateString('fr-FR', {
   <div class="card">
     <a class="ribbon" href={profileUrl} target="_blank" rel="noopener noreferrer" aria-label="Voir la fiche sur Elupedia">
       <span class="ribbon-band">
-        <img src="https://www.elupedia.fr/img/favicon-48x48.png" alt="" width="20" height="20" />
+        <img src="/img/favicon-48x48.png" alt="" width="20" height="20" />
       </span>
     </a>
     {photo ? (

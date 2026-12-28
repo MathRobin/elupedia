@@ -10,12 +10,16 @@
  *
  * Revue 2026-12-18 (#523) : ne dit que ce qui est documenté. Volontairement
  * absents, faute de décision de Mathieu : responsable du traitement, durée de
- * conservation, base légale des photos (#482) et du RNE, consentement à Vercel Analytics, Google Fonts
- * et cdnjs. Seule l'année de naissance est lue et affichée sur les fiches
+ * conservation, base légale des photos (#482) et du RNE. Seule l'année de naissance est lue et affichée sur les fiches
  * (#563, « Né en 1968 ») ; la date complète n'est ni lue ni affichée (#436) ;
  * le lieu de naissance n'est plus émis dans le JSON-LD des fiches (#523).
  * Hébergement des données : Neon, LLC (filiale de Databricks, Inc.) ; région
  * non documentée dans le dépôt, donc non affichée.
+ * Tiers (#540) : photos et illustrations chargées sans accord (exception
+ * assumée : stockage du projet, AN, Sénat, PE, sites des communes, Wikimedia
+ * Commons) ; budget Bursae et Vercel Analytics seulement après accord. La
+ * section « Visiteurs du site » décrit chacun ; tests/site-info-pages-523.test.js
+ * vérifie les noms et les mentions d'accord.
  */
 import BaseLayout from '../layouts/BaseLayout.astro';
 ---
@@ -176,10 +180,46 @@ import BaseLayout from '../layouts/BaseLayout.astro';
     <h2>Visiteurs du site</h2>
 
     <p>
-      Le site est hébergé par Vercel Inc. (États-Unis) et utilise Vercel
-      Analytics pour mesurer son audience. Les polices (Google Fonts) et les
-      icônes (Font Awesome, servies par cdnjs) sont chargées depuis des serveurs
-      tiers, qui reçoivent à cette occasion l'adresse IP du visiteur.
+      Le site est hébergé par Vercel Inc. (États-Unis). Les polices (Inter) et
+      les icônes (Font Awesome) sont servies par Élupedia elle-même : leur
+      affichage n'envoie aucune requête à un tiers et ne transmet pas l'adresse
+      IP du visiteur à ces services.
+    </p>
+
+    <p>
+      Les photos d'élus et les illustrations sont chargées sans demande d'accord
+      depuis les sites suivants : le stockage de photos du projet (Amazon Web
+      Services, région Paris), assemblee-nationale.fr, senat.fr,
+      europarl.europa.eu, les sites des communes et upload.wikimedia.org
+      (Wikimedia Commons). Ce chargement transmet l'adresse IP du visiteur à ces
+      sites. C'est un choix assumé : ces images ne sont pas soumises au bandeau
+      de consentement.
+    </p>
+
+    <ul>
+      <li>
+        <strong>Photos des élus</strong> : Élupedia affiche une copie de la
+        photo officielle, stockée sur Amazon Web Services lorsque cette copie
+        existe. Sinon, la photo est chargée depuis sa source.
+      </li>
+      <li>
+        <strong>Illustrations</strong> : certaines fiches affichent des images
+        provenant de Wikimedia Commons.
+      </li>
+    </ul>
+
+    <p>
+      Le budget d'une commune, fourni par Bursae (bursae.fr, site tiers), ne se
+      charge qu'après votre accord. Tant que vous n'avez pas accepté, la fiche du
+      maire affiche seulement un emplacement avec un bouton « Afficher le budget »
+      et un lien vers la fiche Bursae, ouvert dans un nouvel onglet. Après votre
+      accord, la fenêtre se charge et bursae.fr reçoit votre adresse IP. Refuser
+      ou retirer votre accord empêche ce chargement aux pages suivantes.
+    </p>
+
+    <p>
+      La mesure d'audience (Vercel Analytics) n'est chargée qu'avec l'accord du
+      visiteur, voir ci-dessous.
     </p>
 
     <h2>Hébergement des données</h2>
@@ -195,9 +235,23 @@ import BaseLayout from '../layouts/BaseLayout.astro';
     <p>
       Élupedia utilise un bandeau de consentement aux cookies (<a href="https://tarteaucitron.io/" target="_blank" rel="noopener noreferrer">tarteaucitron</a>)
       pour gérer les préférences de ses visiteurs. Aucun cookie publicitaire
-      n'est déposé. Les cookies éventuellement utilisés sont strictement
-      nécessaires au fonctionnement du site ou soumis au consentement préalable
-      de l'utilisateur.
+      n'est déposé.
+    </p>
+
+    <p>
+      Deux services sont soumis à votre accord : la mesure d'audience assurée
+      par Vercel Analytics, et le budget des communes fourni par Bursae. Chacun
+      ne se charge qu'après que vous avez accepté : rien ne se charge avant
+      votre choix, ni après un refus. Base légale : votre consentement (article
+      6.1.a du RGPD).
+    </p>
+
+    <p>
+      Votre choix est enregistré dans le cookie <code>tarteaucitron</code>,
+      conservé 365 jours. Vous pouvez le modifier à tout moment grâce à l'icône
+      Cookies, en bas à gauche de l'écran : le retrait de votre accord arrête le
+      chargement de la mesure d'audience et du budget Bursae dès la page
+      suivante.
     </p>
   </div>
 </BaseLayout>

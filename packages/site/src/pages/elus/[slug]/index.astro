@@ -6,6 +6,14 @@
  * `mandates.rank`, `adjointTitle`) dans l'en-tête, la liste des mandats et la
  * chronologie.
  *
+ * Budget Bursae (#540) : le serveur interroge Bursae (`fetchBursaeEmbed`)
+ * pour savoir si la commune a un budget ; cet appel ne transmet ni l'adresse
+ * IP ni aucun en-tête du visiteur (seul `Accept: application/json`). Dans le
+ * navigateur, rien ne va vers bursae.fr avant l'accord du service « bursae »
+ * de tarteaucitron ; l'emplacement réservé porte le bouton et le lien. L'iframe
+ * part avec `referrerPolicy = 'no-referrer'` : bursae.fr ne reçoit pas l'URL de
+ * la fiche en Referer, seulement l'adresse IP (texte de donnees-personnelles).
+ *
  * Photo : `s3_photo_url` puis `photo_url` ; sans photo (ou photo cassée), une
  * silhouette neutre décorative `PortraitSilhouette` (#542, tous les élus).
  *
@@ -1737,22 +1745,33 @@ for (const sp of deputySponsorships) {
           Budget de la commune{maireMandate?.district ? ` de ${maireMandate.district}` : ''}, publié par <a href={bursaeEmbed.providerUrl} target="_blank" rel="noopener noreferrer" class="text-indigo-600 hover:underline dark:text-indigo-400">{bursaeEmbed.providerName}</a> à partir des comptes de la <abbr title="Direction générale des finances publiques" class="no-underline">DGFiP</abbr>.
         </p>
 
-        <div class="mt-4 overflow-hidden rounded-xl ring-1 ring-slate-200 dark:ring-slate-700">
-          <iframe
-            src={bursaeEmbed.pageUrl}
-            title={bursaeEmbed.title}
-            width={bursaeEmbed.width}
-            height={bursaeEmbed.height}
-            loading="lazy"
-            referrerpolicy="no-referrer-when-downgrade"
-            class="block w-full border-0"
-            style={`aspect-ratio:${bursaeEmbed.width}/${bursaeEmbed.height};height:auto`}
-          ></iframe>
+        {/* Budget Bursae (#540) : aucune iframe ni requête vers bursae.fr avant accord.
+            Le bouton passe par le service « bursae » de tarteaucitron ; c'est ce service
+            qui appelle window.elupediaLoadBursae (script ci-dessous) pour créer l'iframe. */}
+        <div
+          data-bursae-budget
+          data-bursae-src={bursaeEmbed.pageUrl}
+          data-bursae-title={bursaeEmbed.title}
+          data-bursae-width={bursaeEmbed.width}
+          data-bursae-height={bursaeEmbed.height}
+          class="mt-4 flex flex-col items-start justify-center gap-3 overflow-hidden rounded-xl bg-slate-50 p-5 ring-1 ring-slate-200 dark:bg-slate-900 dark:ring-slate-700"
+          style={`min-height:${bursaeEmbed.height}px`}
+        >
+          <p class="text-sm text-slate-700 dark:text-slate-300">
+            Le budget détaillé de la commune est affiché par Bursae, un site tiers, dans une fenêtre intégrée à cette page.
+          </p>
+          <p class="text-sm text-slate-700 dark:text-slate-300">
+            Au chargement de cette fenêtre, bursae.fr reçoit votre adresse IP. Rien n'est chargé avant votre accord.
+          </p>
+          <button
+            type="button"
+            data-bursae-consent
+            class="inline-flex items-center rounded-lg bg-indigo-600 px-4 py-2 text-sm font-medium text-white hover:bg-indigo-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-2"
+          >
+            Afficher le budget
+          </button>
         </div>
 
-        <p class="mt-3 text-xs text-slate-500 dark:text-slate-400">
-          Les comptes publics sont publiés avec un décalage de 12 à 18 mois : l'exercice présenté n'est pas l'exercice en cours. L'exercice exact figure sur la fiche Bursae.
-        </p>
         <a
           href={bursaeEmbed.pageUrl}
           target="_blank"
@@ -1760,8 +1779,12 @@ for (const sp of deputySponsorships) {
           class="mt-3 inline-flex items-center gap-1.5 text-sm font-medium text-indigo-600 hover:text-indigo-800 transition-colors no-underline dark:text-indigo-400"
         >
           <i class="fa-solid fa-arrow-up-right-from-square h-3.5 w-3.5" aria-hidden="true"></i>
-          Voir la fiche complète sur {bursaeEmbed.providerName}
+          Voir la fiche de la commune sur {bursaeEmbed.providerName} (nouvel onglet)
         </a>
+
+        <p class="mt-3 text-xs text-slate-500 dark:text-slate-400">
+          Les comptes publics sont publiés avec un décalage de 12 à 18 mois : l'exercice présenté n'est pas l'exercice en cours. L'exercice exact figure sur la fiche Bursae.
+        </p>
       </div>
 
       <p class="mt-3 text-xs italic text-slate-400 dark:text-slate-500">
@@ -3073,3 +3096,62 @@ for (const sp of deputySponsorships) {
 
   </script>
 </BaseLayout>
+
+<script>
+  // Budget Bursae (#540). L'iframe n'existe qu'après accord du visiteur, donné
+  // au service « bursae » de tarteaucitron (déclaré dans BaseLayout). Aucune
+  // requête vers bursae.fr avant cet accord. Le bouton n'ouvre jamais l'iframe
+  // directement : il demande l'accord au même service, pour que le choix soit
+  // enregistré et respecté aux pages suivantes.
+  interface TarteaucitronUi {
+    userInterface: {
+      respond: (element: Element, value: boolean) => void;
+      openPanel: () => void;
+    };
+  }
+  declare global {
+    interface Window {
+      elupediaLoadBursae?: () => void;
+      tarteaucitron?: TarteaucitronUi;
+    }
+  }
+
+  function mountBursae(container: HTMLElement): void {
+    if (container.dataset.bursaeMounted === '1') return;
+    const width = container.dataset.bursaeWidth ?? '';
+    const height = container.dataset.bursaeHeight ?? '';
+    const iframe = document.createElement('iframe');
+    iframe.src = container.dataset.bursaeSrc ?? '';
+    iframe.title = container.dataset.bursaeTitle ?? '';
+    iframe.width = width;
+    iframe.height = height;
+    iframe.loading = 'lazy';
+    // no-referrer : bursae.fr ne reçoit pas l'URL de la fiche en Referer.
+    iframe.referrerPolicy = 'no-referrer';
+    iframe.className = 'block w-full border-0';
+    iframe.style.aspectRatio = `${width}/${height}`;
+    iframe.style.height = 'auto';
+    container.dataset.bursaeMounted = '1';
+    container.replaceChildren(iframe);
+  }
+
+  // Appelée par le service tarteaucitron « bursae » après accord (et au chargement
+  // si l'accord existe déjà).
+  window.elupediaLoadBursae = () => {
+    document.querySelectorAll<HTMLElement>('[data-bursae-budget]').forEach(mountBursae);
+  };
+
+  document.querySelectorAll<HTMLButtonElement>('[data-bursae-consent]').forEach((button) => {
+    button.addEventListener('click', () => {
+      const tarteaucitron = window.tarteaucitron;
+      if (!tarteaucitron) return;
+      // Le bouton de service du panneau porte l'identifiant « <clé>Allowed ».
+      const serviceButton = document.getElementById('bursaeAllowed');
+      if (serviceButton) {
+        tarteaucitron.userInterface.respond(serviceButton, true);
+      } else {
+        tarteaucitron.userInterface.openPanel();
+      }
+    });
+  });
+</script>
