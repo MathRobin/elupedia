@@ -16,7 +16,8 @@
 # build : sans cela, le service servirait une version cassée), le service est redémarré
 # sur l'ancienne version et le script sort en code 1. Un commit en échec n'est pas
 # rebuildé à chaque passage (le DAG reste en échec, donc visible) tant que main n'avance pas.
-# Interruption par INT ou TERM reçu par le script : même restauration (trap EXIT),
+# Interruption par INT ou TERM reçu par le script (même par lui seul, le build tourne en
+# arrière-plan et le trap n'attend pas sa fin) : le build est tué, même restauration (trap EXIT),
 # sans noter `failed`, le passage suivant retente. Un timeout du DAG tue le script sans trap
 # (constaté avec Dagu 2.18.1 : le groupe de processus est tué d'emblée, sans TERM
 # interceptable) : la sauvegarde reste alors en place et le passage suivant restaure l'ancien
@@ -83,7 +84,17 @@ restore_next() {
 # Sauvegarde laissée par un passage tué sans trap (timeout du DAG, SIGKILL) ou par une
 # restauration échouée : le .next courant est peut-être partiel, la sauvegarde est le dernier
 # état sain. On la remet en place avant tout, puis on relance le service dessus.
-if [ -f "$backup" ]; then
+stale=0
+if [ -f "$backup" ] && [ -f "$state/attempts" ] && [ -f "$state/deployed" ]; then
+  read -r att_sha _ <"$state/attempts" || att_sha=""
+  [ -n "$att_sha" ] && [ "$att_sha" = "$(cat "$state/deployed")" ] && stale=1
+fi
+if [ "$stale" = 1 ]; then
+  # Passage tué entre la note `deployed` et la suppression de la sauvegarde : le déploiement
+  # était terminé, la sauvegarde est périmée et ne doit surtout pas écraser le .next neuf.
+  echo "redeploy-admin : déploiement déjà terminé, sauvegarde périmée supprimée"
+  rm -f "$backup" "$state/attempts" "$state/failed"
+elif [ -f "$backup" ]; then
   echo "redeploy-admin : un passage précédent a été interrompu, restauration de l'ancien .next"
   if restore_next; then
     rm -f "$backup"
@@ -154,9 +165,20 @@ fi
 # déploiement n'est pas terminé (échec, INT, TERM, timeout) : trap EXIT, code de sortie conservé.
 # `if` plutôt que `&&` : un échec de restauration ne doit pas couper le message (set -e).
 finished=0
+build_pid=""
+# Tue un processus et tous ses descendants (le build tourne en arrière-plan dans le même groupe).
+killtree() {
+  local child
+  for child in $(pgrep -P "$1" 2>/dev/null || true); do killtree "$child"; done
+  kill -KILL "$1" 2>/dev/null || true
+}
 restore() {
   [ "$finished" = 1 ] && return 0
   finished=1
+  if [ -n "$build_pid" ]; then
+    killtree "$build_pid"
+    wait "$build_pid" 2>/dev/null || true
+  fi
   [ "$have_backup" = 1 ] || return 0
   if restore_next; then
     rm -f "$backup"
@@ -180,19 +202,27 @@ fail() {
 # `8>&-` : le verrou ne doit pas être hérité par yarn et ses enfants (un enfant qui survivrait
 # au script garderait le verrou et bloquerait tous les passages suivants).
 echo "redeploy-admin : build de $short (déployé : ${deployed:0:7})"
-{ yarn install --immutable && yarn --cwd packages/admin build; } 8>&- || fail "build en échec"
+# Le build tourne en arrière-plan et le script l'attend avec `wait` : un TERM ou un INT reçu par
+# le seul script déclenche le trap tout de suite (au premier plan, bash le différerait jusqu'à
+# la fin du build) ; `restore` tue alors le build avant de remettre l'ancien .next.
+{ yarn install --immutable && yarn --cwd packages/admin build; } 8>&- &
+build_pid=$!
+wait "$build_pid" || fail "build en échec"
+build_pid=""
 
 sudo -n systemctl restart "$service" 8>&- || fail "redémarrage de $service impossible"
 
 # Le service doit répondre sur /login (page publique).
 for _ in $(seq 1 "$tries"); do
   if curl -fsS --max-time 5 -o /dev/null "$url/login" 2>/dev/null; then
-    # Ordre voulu : `finished` d'abord (un TERM ici ne doit plus restaurer), puis la sauvegarde
-    # (une sauvegarde laissée à côté d'un .next neuf serait « restaurée » au passage suivant),
-    # puis le commit noté (s'il manque, le passage suivant rebuild, sans risque).
+    # Ordre voulu : `finished` d'abord (un TERM ici ne doit plus restaurer), puis le commit noté,
+    # puis la sauvegarde. Un passage tué entre les deux laisse une sauvegarde périmée à côté d'un
+    # .next neuf : le démarrage suivant la reconnaît (`attempts` = `deployed`) et la supprime.
+    # Tué avant la note, le passage suivant restaure l'ancien .next puis rebuild, sans risque.
     finished=1
-    rm -f "$state/failed" "$state/attempts" "$backup"
     echo "$head" >"$state/deployed"
+    rm -f "$backup"
+    rm -f "$state/failed" "$state/attempts"
     echo "redeploy-admin : $short en ligne ($service)"
     exit 0
   fi

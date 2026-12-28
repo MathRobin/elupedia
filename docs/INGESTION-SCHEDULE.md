@@ -86,14 +86,17 @@ son cache, dans `.admin-deploy/next-prev.tar`) : Next le vide au début d'un bui
 - **Échec** du build, du redémarrage ou du contrôle : le commit est noté dans
   `.admin-deploy/failed` (pas de rebuild en boucle), l'ancien `.next` est restauré, le service
   est redémarré sur l'ancienne version et le DAG reste en échec jusqu'au prochain commit sur `main`.
-- **INT ou TERM reçu par le script** (arrêt de la machine, signal envoyé au seul script) : même restauration, sans noter d'échec ; le passage suivant
-  retente.
+- **INT ou TERM reçu par le script** (arrêt de la machine, signal envoyé au seul script) : le build, qui tourne en arrière-plan, est tué aussitôt, puis même
+  restauration, sans noter d'échec ; le passage suivant retente.
 - **Timeout du DAG** (`timeout_sec: 1200`) : Dagu 2.18.1 tue le groupe de processus d'emblée, sans
   signal que le script puisse intercepter (constaté sur un DAG d'essai) : aucune restauration sur
   le moment, et `.next` peut rester partiel jusqu'au passage suivant, qui restaure la sauvegarde
   avant toute autre chose et relance le service. Au bout de trois tentatives interrompues sur le
   même commit (`.admin-deploy/attempts`), le commit est noté en échec : pas de build de
   20 min à chaque cycle.
+- **Passage tué juste après la note du commit** (avant la suppression de la sauvegarde) : le
+  démarrage suivant reconnaît la sauvegarde périmée (`attempts` = `deployed`) et la supprime sans
+  toucher au `.next` neuf.
 - **Sauvegarde illisible** : l'archive est extraite à part avant de toucher à `.next`, qui reste
   donc en place ; le script sort en erreur sans supprimer l'archive ni redémarrer, et le DAG
   reste en échec toutes les 5 min tant que l'archive est là. À la main : supprimer

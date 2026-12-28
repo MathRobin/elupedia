@@ -269,7 +269,7 @@ if [ "$1" = "--cwd" ]; then rm -rf packages/admin/.next; mkdir -p packages/admin
 
   // Lance le script sur un build qui ne finit pas, attend que .next soit écrasé, puis
   // envoie `signal` au groupe de processus (Dagu tue le groupe). Renvoie le code de sortie.
-  const runInterrupted = async (signal) => {
+  const runInterrupted = async (signal, { scriptOnly = false } = {}) => {
     const hung = join(dir, 'calls.log.hang');
     rmSync(hung, { force: true });
     const child = spawn('bash', [script], {
@@ -292,8 +292,15 @@ if [ "$1" = "--cwd" ]; then rm -rf packages/admin/.next; mkdir -p packages/admin
       // attend que le build factice ait écrasé .next (marqueur écrit par le faux yarn)
       const deadline = Date.now() + 3000;
       while (Date.now() < deadline && !existsSync(hung)) await sleep(50);
-      process.kill(-child.pid, signal);
-      return await exited;
+      process.kill(scriptOnly ? child.pid : -child.pid, signal);
+      const res = await exited;
+      let alive = true;
+      try {
+        process.kill(-child.pid, 0);
+      } catch {
+        alive = false;
+      }
+      return { ...res, alive };
     } finally {
       try {
         process.kill(-child.pid, 'SIGKILL');
@@ -315,6 +322,17 @@ if [ "$1" = "--cwd" ]; then rm -rf packages/admin/.next; mkdir -p packages/admin
     expect(existsSync(join(state, 'next-prev.tar'))).toBe(false);
   });
 
+  it('TERM reçu par le seul script : le build est tué tout de suite, ancien .next restauré', async () => {
+    const { code, alive } = await runInterrupted('SIGTERM', {
+      scriptOnly: true,
+    });
+    expect(code).toBe(143);
+    expect(alive).toBe(false);
+    expect(nextId()).toBe('old');
+    expect(readState('failed')).toBe('');
+    expect(existsSync(join(state, 'next-prev.tar'))).toBe(false);
+  });
+
   it('timeout (SIGKILL, sans trap) : le passage suivant restaure la sauvegarde et relance', async () => {
     const { sig } = await runInterrupted('SIGKILL');
     expect(sig).toBe('SIGKILL');
@@ -322,14 +340,30 @@ if [ "$1" = "--cwd" ]; then rm -rf packages/admin/.next; mkdir -p packages/admin
     expect(nextId()).toBe('partial');
     expect(existsSync(join(state, 'next-prev.tar'))).toBe(true);
     resetCalls();
-    // le commit est déjà noté déployé : seul le rattrapage doit agir
-    writeFileSync(join(state, 'deployed'), git('rev-parse', 'HEAD'));
     const r = run();
     expect(r.code, r.out).toBe(0);
     expect(r.out).toContain('interrompu');
-    expect(nextId()).toBe('old');
+    // restauration (restart sur l'ancien .next), puis nouvelle tentative qui aboutit
+    expect(nextId()).toBe('new');
     expect(existsSync(join(state, 'next-prev.tar'))).toBe(false);
-    expect(calls().filter((c) => c.startsWith('sudo'))).toHaveLength(1);
+    expect(calls().filter((c) => c.startsWith('sudo'))).toHaveLength(2);
+    expect(readState('deployed')).toBe(git('rev-parse', 'HEAD'));
+  });
+
+  it('sauvegarde périmée (passage tué après la note deployed) : supprimée sans toucher au .next neuf', () => {
+    const head = git('rev-parse', 'HEAD');
+    expect(run().code).toBe(0);
+    resetCalls();
+    writeFileSync(join(state, 'next-prev.tar'), 'pas une archive');
+    writeFileSync(join(state, 'attempts'), `${head} 1\n`);
+    expect(nextId()).toBe('new');
+    const r = run();
+    expect(r.code, r.out).toBe(0);
+    expect(r.out).toContain('sauvegarde périmée');
+    expect(nextId()).toBe('new');
+    expect(existsSync(join(state, 'next-prev.tar'))).toBe(false);
+    expect(existsSync(join(state, 'attempts'))).toBe(false);
+    expect(calls()).toEqual([]);
   });
 
   it('trois tentatives interrompues sur le même commit : commit noté en échec, plus de build', async () => {
