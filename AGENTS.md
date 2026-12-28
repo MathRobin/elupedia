@@ -75,6 +75,10 @@ yarn --cwd packages/ingest ingest:senat:resultats
 
 # Audit des homonymes sénat (#609) : lecture seule, DATABASE_URL de dev passée par l'environnement ; `--list <fichier>` écrit la liste des fiches sur clé partagée hors du dépôt (voir docs/INGEST.md)
 DATABASE_URL=<url de dev> yarn --cwd packages/ingest ingest:senat:audit-homonymes --list <fichier hors dépôt>
+# Réparation des rattachements sénateur ambigus (#617) : dry-run par défaut, --apply exige --backup (hors dépôt), --restore <fichier> ; DATABASE_URL explicite (voir docs/INGEST.md)
+DATABASE_URL=<url de dev> yarn --cwd packages/ingest ingest:senat:repair-homonymes --list <fichier hors dépôt>
+DATABASE_URL=<url de dev> yarn --cwd packages/ingest ingest:senat:repair-homonymes --apply --backup <fichier hors dépôt> --list <fichier hors dépôt>
+DATABASE_URL=<url de dev> yarn --cwd packages/ingest ingest:senat:repair-homonymes --restore <fichier de sauvegarde>
 
 # Réparation AN+Sénat (#486) : officials.full restauré depuis la provenance AN ; --dry-run liste, --apply écrit (DATABASE_URL explicite, voir docs/INGEST.md)
 yarn --cwd packages/ingest ingest:senat:restore-an-full --dry-run

@@ -41,6 +41,13 @@
  * sans cascade bloquerait la suppression, et la décision appartient à la personne
  * qui valide les propositions.
  *
+ * Option `pairs` : paires choisies par l'appelant (réparation #617,
+ * run-senat-repair-homonymes.ts) au lieu de la détection AN / Sénat. Avec
+ * `pairs`, une interruption après une fusion n'est pas reprise automatiquement
+ * (la paire déjà fusionnée n'est plus détectable) : marche à suivre
+ * `--restore` depuis la sauvegarde, puis `--apply`. Sans `pairs`, la
+ * relance reste l'usage existant.
+ *
  * Lancé par main-merge-duplicate-officials.ts (`yarn --cwd packages/ingest
  * merge:duplicate-officials [--apply]`). Sans `--apply`, rien n'est écrit :
  * le script affiche, paire par paire, ce qui serait déplacé et supprimé.
@@ -136,6 +143,8 @@ export interface MergeSummary {
   moved: number;
   dropped: number;
   dryRun: boolean;
+  /** Paires ignorées, avec la raison (conflit d'identifiants, proposition bloquante). */
+  skippedPairs: { keptId: string; dupId: string; reason: string }[];
 }
 
 /** Lettres accentuées courantes et leur équivalent ASCII, pour `translate`. */
@@ -485,9 +494,11 @@ export function finalSlug(pair: DuplicatePair): string | null {
  */
 export async function mergeDuplicateOfficials(
   db: NeonHttpDatabase,
-  options: { dryRun: boolean; slug?: string },
+  options: { dryRun: boolean; slug?: string; pairs?: DuplicatePair[] },
 ): Promise<MergeSummary> {
-  const allPairs = await findDuplicateOfficialPairs(db);
+  // `pairs` : paires déjà choisies par l'appelant (réparation #617), fusionnées
+  // telles quelles ; les contrôles de conflit et de propositions restent actifs.
+  const allPairs = options.pairs ?? (await findDuplicateOfficialPairs(db));
   const pairs = options.slug
     ? allPairs.filter(
         (pair) =>
@@ -505,6 +516,7 @@ export async function mergeDuplicateOfficials(
     moved: 0,
     dropped: 0,
     dryRun: options.dryRun,
+    skippedPairs: [],
   };
   logger.info(
     `${pairs.length} paire(s) de fiches en doublon ${options.dryRun ? '(dry-run, rien ne sera écrit)' : ''}`,
@@ -526,6 +538,11 @@ export async function mergeDuplicateOfficials(
         `  ${pair.name} (${pair.birthDate}) : deux ${column} différents (${kept} / ${dup}), paire ignorée — à vérifier à la main`,
       );
       summary.skipped++;
+      summary.skippedPairs.push({
+        keptId: pair.keptId,
+        dupId: pair.dupId,
+        reason: `deux ${column} différents`,
+      });
       continue;
     }
 
@@ -535,6 +552,11 @@ export async function mergeDuplicateOfficials(
         `  ${pair.name} (${pair.birthDate}) : ${blocking} proposition(s) gouvernementale(s) sur un mandat en doublon, paire ignorée — à traiter à la main (mandate_proposals)`,
       );
       summary.skipped++;
+      summary.skippedPairs.push({
+        keptId: pair.keptId,
+        dupId: pair.dupId,
+        reason: `${blocking} proposition(s) gouvernementale(s) sur un mandat en doublon`,
+      });
       continue;
     }
 
