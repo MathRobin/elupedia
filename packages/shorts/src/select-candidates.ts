@@ -9,6 +9,7 @@ import {
   notInArray,
   sql,
   type SQL,
+  type SQLWrapper,
 } from 'drizzle-orm';
 import {
   ballots,
@@ -87,7 +88,8 @@ import { logger } from './logger.js';
  * NO_AGE_LIMIT_SCORE (40) points et plus, sans limite de date, ne sort que
  * s'il n'y a rien de récent. D'abord la sélection ci-dessus sur `days` ; si
  * elle ne retient rien, le mieux noté parmi les scrutins à 40 points et plus,
- * un seul short, dont le texte parent n'a jamais eu de short (`chooseArchive`).
+ * un seul short, dont le texte parent n'a jamais eu de short (`chooseArchive`),
+ * et seulement dans la législature en cours (`CURRENT_LEGISLATURE_START`).
  * Ce short porte `ageRule` « sans limite d'âge » dans `score_details.selection`.
  * Les vacances parlementaires laissaient sinon une semaine sans vidéo.
  */
@@ -133,6 +135,16 @@ export const SCORE_LADDER_STEP = 10;
 
 /** Âge maximal, en heures, d'un scrutin retenu par un palier dégradé. */
 export const MAX_DEGRADED_AGE_HOURS = 36;
+
+/**
+ * Début de la 17e législature de l'AN (ouverte le 18/07/2024). Le repli hors
+ * fenêtre ne remonte pas au-delà, pour l'AN comme pour le Sénat (décision du
+ * 28/12/2026). À CHANGER à chaque nouvelle législature, dissolution comprise.
+ * La législature en cours est `CURRENT_LEGISLATURE` dans
+ * packages/ingest/src/sources/an-scrutins.ts ; elle n'est pas importée ici,
+ * `shorts` ne dépendant pas d'`ingest`.
+ */
+export const CURRENT_LEGISLATURE_START = '2024-07-18';
 
 /**
  * Score à partir duquel un scrutin peut sortir en repli hors fenêtre, sans
@@ -633,17 +645,30 @@ export async function loadBallotsBefore(
 ): Promise<BallotForScoring[]> {
   return loadBallots(
     db,
-    and(
-      lt(ballots.date, since),
-      ne(ballots.type, 'europarl'),
-      notInArray(
-        ballots.id,
-        db
-          .select({ ballotId: videoShortBallots.ballotId })
-          .from(videoShortBallots),
-      ),
-    )!,
+    olderBallotsScope(
+      since,
+      db
+        .select({ ballotId: videoShortBallots.ballotId })
+        .from(videoShortBallots),
+    ),
   );
+}
+
+/**
+ * Condition SQL des scrutins du repli hors fenêtre : datés avant `since`, dans
+ * la législature en cours (CURRENT_LEGISLATURE_START), hors europarl et hors
+ * scrutins déjà liés à un short (`usedBallotIds`, sous-requête).
+ */
+export function olderBallotsScope(
+  since: string,
+  usedBallotIds: SQLWrapper,
+): SQL {
+  return and(
+    lt(ballots.date, since),
+    gte(ballots.date, CURRENT_LEGISLATURE_START),
+    ne(ballots.type, 'europarl'),
+    notInArray(ballots.id, usedBallotIds),
+  )!;
 }
 
 /**
@@ -864,7 +889,7 @@ export async function selectShortCandidates(
       loadOlder: async () => {
         const older = await loadBallotsBefore(db, since);
         logger.info(
-          `aucun scrutin récent retenu : ${older.length} scrutins plus anciens examinés pour le repli à ${NO_AGE_LIMIT_SCORE} points`,
+          `aucun scrutin récent retenu : ${older.length} scrutins plus anciens examinés pour le repli à ${NO_AGE_LIMIT_SCORE} points (depuis le ${CURRENT_LEGISLATURE_START}, législature en cours)`,
         );
         olderRanked = rankBallots(older, used, usedTexts);
         return olderRanked;

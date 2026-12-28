@@ -1,4 +1,6 @@
 import { describe, it, expect, vi } from 'vitest';
+import { sql } from 'drizzle-orm';
+import { PgDialect } from 'drizzle-orm/pg-core';
 import {
   type BallotForScoring,
   chamberOf,
@@ -17,6 +19,8 @@ import {
   selectionTrace,
   selectWithFallback,
   chooseArchive,
+  CURRENT_LEGISLATURE_START,
+  olderBallotsScope,
   recentUsedTexts,
   thresholdLadder,
 } from './select-candidates.js';
@@ -1010,5 +1014,19 @@ describe('recentUsedTexts', () => {
     ]);
     const recent = recentUsedTexts(used, new Date('2026-12-28T16:10:00Z'));
     expect([...recent.keys()]).toEqual(['texte:recent']);
+  });
+});
+
+describe('olderBallotsScope', () => {
+  // Le repli ne remonte pas avant la législature en cours (décision du 28/12/2026).
+  it('bounds the older ballots to the current legislature', () => {
+    const q = new PgDialect().sqlToQuery(
+      olderBallotsScope('2026-12-21', sql`select 1`),
+    );
+    expect(q.params).toContain(CURRENT_LEGISLATURE_START);
+    expect(q.params).toContain('2026-12-21');
+    expect(CURRENT_LEGISLATURE_START).toBe('2024-07-18');
+    expect(q.sql).toContain('>=');
+    expect(q.sql).toContain('<');
   });
 });

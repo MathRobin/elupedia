@@ -8,7 +8,7 @@
  * limite dépendant de son score (120 h à 40 points et plus, 72 h à 30, 36 h
  * sinon, `DEGRADED_AGE_LADDER`). Si la fenêtre ne donne rien, repli sur le
  * mieux noté à 40 points et plus, sans limite de date, dont le texte n'a jamais
- * eu de short (ticket #624, décision du 28/12/2026). Il n'existe plus de repli
+ * eu de short, dans la législature en cours (ticket #624, décision du 28/12/2026). Il n'existe plus de repli
  * « thème » depuis le 24/11/2026 : seuls les scrutins font un short.
  *
  * Usage : yarn --cwd packages/shorts select [--days n] [--max-shorts n]
