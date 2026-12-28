@@ -8,6 +8,8 @@ import {
   factsMessage,
   generateScript,
   MAX_OUTPUT_TOKENS,
+  SYSTEM_PROMPT,
+  systemPromptFor,
   type ModelCall,
 } from './generate-script.js';
 
@@ -207,5 +209,40 @@ describe('factsMessage : scrutin ancien (#624)', () => {
     expect(factsMessage({ ...base, archive: false })).not.toContain(
       'Scrutin ancien',
     );
+  });
+});
+
+describe('systemPromptFor (#624)', () => {
+  const base: ShortFacts = { shortId: 's', ballots: [] };
+  it('keeps the recent-short system prompt byte for byte', () => {
+    expect(systemPromptFor(base)).toBe(SYSTEM_PROMPT);
+    expect(systemPromptFor({ ...base, archive: false })).toBe(SYSTEM_PROMPT);
+    expect(SYSTEM_PROMPT).toContain('présente un scrutin récent');
+  });
+  it('gives an archive short a system prompt that does not call it recent', () => {
+    const prompt = systemPromptFor({ ...base, archive: true });
+    expect(prompt).not.toBe(SYSTEM_PROMPT);
+    expect(prompt).not.toContain('scrutin récent');
+    expect(prompt).toContain('scrutin ancien');
+  });
+  it('sends the matching system prompt to the model', async () => {
+    const seen: string[] = [];
+    const call: ModelCall = async (_m, _model, system) => {
+      seen.push(system);
+      return {
+        script: good,
+        content: [],
+        stopReason: 'end_turn',
+        usage: { inputTokens: 1, outputTokens: 1 },
+      };
+    };
+    await generateScript({ ...base, archive: true }, call);
+    const archiveCalls = seen.splice(0);
+    await generateScript(base, call);
+    expect(archiveCalls.length).toBeGreaterThan(0);
+    expect(new Set(archiveCalls)).toEqual(
+      new Set([systemPromptFor({ ...base, archive: true })]),
+    );
+    expect(new Set(seen)).toEqual(new Set([SYSTEM_PROMPT]));
   });
 });

@@ -88,10 +88,30 @@ export interface GenerationResult {
   usage: { inputTokens: number; outputTokens: number };
 }
 
+/**
+ * Système d'un scrutin ancien : même ligne éditoriale, mais le scrutin est
+ * présenté comme ancien, pas comme récent. Le prompt des shorts récents reste
+ * SYSTEM_PROMPT, inchangé à l'octet près.
+ */
+const ARCHIVE_SYSTEM_LEAD = 'présente un scrutin récent du Parlement français';
+const ARCHIVE_SYSTEM_PROMPT = SYSTEM_PROMPT.replace(
+  ARCHIVE_SYSTEM_LEAD,
+  'présente un scrutin ancien du Parlement français, retenu à défaut de scrutin plus proche (il est daté et présenté au passé)',
+);
+if (ARCHIVE_SYSTEM_PROMPT === SYSTEM_PROMPT) {
+  throw new Error('SYSTEM_PROMPT : la phrase d’ancienneté ne se remplace pas');
+}
+
+/** Système à envoyer pour ces faits : celui du scrutin ancien si `archive`. */
+export function systemPromptFor(facts: ShortFacts): string {
+  return facts.archive ? ARCHIVE_SYSTEM_PROMPT : SYSTEM_PROMPT;
+}
+
 export interface ModelCall {
   (
     messages: Anthropic.Beta.BetaMessageParam[],
     model: string,
+    system: string,
   ): Promise<{
     script: ShortScript | null;
     content: Anthropic.Beta.BetaContentBlock[];
@@ -101,10 +121,10 @@ export interface ModelCall {
 }
 
 export function createModelCall(client: Anthropic): ModelCall {
-  return async (messages, model) => {
+  return async (messages, model, system) => {
     let response;
     try {
-      response = await parseCall(client, messages, model);
+      response = await parseCall(client, messages, model, system);
     } catch (error) {
       // Erreur d'API (réseau, quota, 5xx…) : remontée telle quelle. Sinon, c'est
       // le SDK qui n'a pas pu lire le JSON (sortie tronquée au plafond) : le
@@ -133,6 +153,7 @@ function parseCall(
   client: Anthropic,
   messages: Anthropic.Beta.BetaMessageParam[],
   model: string,
+  system: string,
 ) {
   return client.beta.messages.parse({
     model,
@@ -146,7 +167,7 @@ function parseCall(
     system: [
       {
         type: 'text',
-        text: SYSTEM_PROMPT,
+        text: system,
         cache_control: { type: 'ephemeral' },
       },
     ],
@@ -211,7 +232,7 @@ export async function generateScript(
   let lastIssues: ValidationIssue[] = [];
 
   for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
-    const response = await callModel(messages, model);
+    const response = await callModel(messages, model, systemPromptFor(facts));
     usage.inputTokens += response.usage.inputTokens;
     usage.outputTokens += response.usage.outputTokens;
 

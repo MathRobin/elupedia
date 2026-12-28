@@ -352,13 +352,24 @@ export const RECENCY_PATTERNS: readonly RegExp[] = [
   /\ba l'instant\b/,
   /\btout juste\b/,
   /\bil y a (?:quelques )?(?:jours|semaines)\b/,
+  /\bil y a peu\b/,
+  /\bdepuis peu\b/,
+  /\bd'ici peu\b/,
+  /\bces derniers? (?:jours|mois)\b/,
+  /\bces dernieres (?:semaines|heures)\b/,
+  /\bl'an(?:nee)? dernier(?:e)?\b/,
+  /\bcette annee\b/,
 ];
 
-/** Jour de la semaine seul : admis seulement avec une date complète (année comprise). */
+/**
+ * Jour de la semaine : admis seulement s'il est suivi de la date complète, année
+ * comprise (« mardi 8 octobre 2026 »). « depuis mardi », « dès lundi », « ce
+ * jeudi » sans date complète sont refusés.
+ */
 const WEEKDAY_PATTERN =
-  /\b(?:lundi|mardi|mercredi|jeudi|vendredi|samedi|dimanche)\b/;
-const FULL_DATE_PATTERN =
-  /\b\d{1,2} (?:janvier|fevrier|mars|avril|mai|juin|juillet|aout|septembre|octobre|novembre|decembre) \d{4}\b/;
+  /\b(?:lundi|mardi|mercredi|jeudi|vendredi|samedi|dimanche)\b/g;
+const FULL_DATE_AFTER_PATTERN =
+  /^ \d{1,2} (?:janvier|fevrier|mars|avril|mai|juin|juillet|aout|septembre|octobre|novembre|decembre) \d{4}\b/;
 
 /**
  * Clés de hashtag interdites pour un scrutin ancien (`hashtagKey`) : les
@@ -396,13 +407,11 @@ export function findRecencyPhrases(text: string, titles: string): string[] {
     const match = normalised.match(pattern);
     if (match && !titlesNormalised.includes(match[0])) found.push(match[0]);
   }
-  const weekday = normalised.match(WEEKDAY_PATTERN);
-  if (
-    weekday &&
-    !FULL_DATE_PATTERN.test(normalised) &&
-    !titlesNormalised.includes(weekday[0])
-  ) {
-    found.push(weekday[0]);
+  for (const match of normalised.matchAll(WEEKDAY_PATTERN)) {
+    const after = normalised.slice((match.index ?? 0) + match[0].length);
+    if (FULL_DATE_AFTER_PATTERN.test(after)) continue;
+    if (titlesNormalised.includes(match[0])) continue;
+    found.push(match[0]);
   }
   return found;
 }

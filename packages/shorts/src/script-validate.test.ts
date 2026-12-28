@@ -481,6 +481,32 @@ describe('validateScript : scrutin ancien (#624)', () => {
     );
   });
 
+  it.each([
+    ['il y a peu', 'Le texte a été adopté il y a peu.'],
+    ['depuis peu', 'Le texte est en vigueur depuis peu.'],
+    ['ces derniers jours', 'Les députés ont voté ces derniers jours.'],
+    ["l'an dernier", "Le texte a été adopté l'an dernier."],
+    ['depuis mardi', 'Le texte est adopté depuis mardi.'],
+    ['dès lundi', 'Le texte est adopté dès lundi.'],
+    ['ce jeudi', 'Les groupes ont voté ce jeudi.'],
+  ])('refuses the recency wording « %s »', (_label, voice) => {
+    expect(flags(withVoice('s3', voice))).toContain('recency_phrase');
+  });
+
+  it('accepts a weekday immediately followed by the full date', () => {
+    expect(
+      flags(
+        withVoice('s3', 'Depuis mardi 8 octobre 2026, le texte est adopté.'),
+      ),
+    ).toEqual([]);
+  });
+
+  it('refuses a weekday followed by a date that lacks the year', () => {
+    expect(
+      flags(withVoice('s3', 'Le texte est adopté depuis mardi 8 octobre.')),
+    ).toContain('recency_phrase');
+  });
+
   it('accepts a weekday written with the full date and year', () => {
     expect(
       flags(withVoice('s3', 'Mardi 8 octobre 2026, les groupes ont voté.')),
