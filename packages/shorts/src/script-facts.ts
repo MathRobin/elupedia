@@ -254,6 +254,24 @@ export interface ShortFacts {
   ballots: BallotFacts[];
   /** Renseigné pour un short « thème » (voir `topics/`). */
   topic?: TopicFacts;
+  /**
+   * Scrutin ancien : retenu en repli hors fenêtre (ticket #624, `chooseArchive`),
+   * donc à présenter comme passé, avec sa date complète. Absent ou faux pour
+   * tout autre short, y compris les faits figés avant ce champ.
+   */
+  archive?: boolean;
+}
+
+/**
+ * Vrai si la sélection a retenu le scrutin en repli hors fenêtre : c'est le
+ * `ageRule` « sans limite d'âge » consigné dans `score_details.selection` au
+ * moment de la sélection (`select-candidates.ts`).
+ */
+export function isArchiveSelection(scoreDetails: unknown): boolean {
+  if (typeof scoreDetails !== 'object' || scoreDetails === null) return false;
+  const selection = (scoreDetails as { selection?: unknown }).selection;
+  if (typeof selection !== 'object' || selection === null) return false;
+  return (selection as { ageRule?: unknown }).ageRule === "sans limite d'âge";
 }
 
 /**
@@ -453,11 +471,14 @@ export async function loadShortFacts(
   shortId: string,
 ): Promise<ShortFacts> {
   const [short] = await db
-    .select({ id: videoShorts.id })
+    .select({ id: videoShorts.id, scoreDetails: videoShorts.scoreDetails })
     .from(videoShorts)
     .where(eq(videoShorts.id, shortId))
     .limit(1);
   if (!short) throw new Error(`video_short ${shortId} introuvable`);
+  // Relu à chaque chargement : --force, --rescript et select → script le
+  // retrouvent tels quels, la sélection étant la seule source.
+  const archive = isArchiveSelection(short.scoreDetails);
 
   const links = await db
     .select({
@@ -572,5 +593,5 @@ export async function loadShortFacts(
     });
   });
 
-  return { shortId, ballots: facts };
+  return { shortId, ballots: facts, archive };
 }

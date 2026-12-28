@@ -119,3 +119,31 @@ describe('buildDescription', () => {
     expect(text.length).toBeLessThanOrEqual(5000);
   });
 });
+
+describe('buildDescription : scrutin ancien (#624)', () => {
+  it('adds no recency phrase and always gives the full date', async () => {
+    const { findRecencyPhrases } = await import('./script-validate.js');
+    const archive = {
+      shortId: 's',
+      ballots: [
+        buildBallotFacts({
+          id: 'b1',
+          anId: 'scrutin-VTANR5L17V8611',
+          title: "l'ensemble du projet de loi de finances pour 2027",
+          date: '2025-12-16',
+          type: 'scrutin public solennel',
+          result: 'adopted',
+          counts: { for: 280, against: 260, abstain: 10, absent: 27 },
+          groups: [],
+        }),
+      ],
+      archive: true,
+    };
+    const text = buildDescription(archive, {
+      description: 'Scrutin sur le budget, adopté le 16 décembre 2025.',
+      hashtags: ['#Budget', '#Elupedia'],
+    } as unknown as ShortScript);
+    expect(findRecencyPhrases(text, archive.ballots[0].title)).toEqual([]);
+    expect(text).toContain('16 décembre 2025');
+  });
+});

@@ -19,6 +19,8 @@ import { validateScript, type ValidationIssue } from './script-validate.js';
  * concerné seulement ; une erreur d'API arrête le lot. Les hashtags du script
  * retenu passent par `hashtags.ts` : forme canonique, marque en dernier. Le
  * script porte aussi les `pronunciations` de la voix (pronunciation.ts).
+ * Scrutin ancien (repli hors fenêtre) : `ARCHIVE_NOTICE` est ajoutée aux faits,
+ * et `validateScript` refuse les formules de récence.
  */
 
 export const DEFAULT_MODEL = 'claude-opus-5-5';
@@ -152,6 +154,20 @@ function parseCall(
   });
 }
 
+/**
+ * Consigne ajoutée au message des faits quand le scrutin est ancien (repli hors
+ * fenêtre, ticket #624). Elle prévaut sur « scrutin récent » du système. La
+ * garantie tient à `validateScript`, qui refuse les formules de récence : cette
+ * consigne réduit seulement les allers-retours.
+ */
+export const ARCHIVE_NOTICE = [
+  "Scrutin ancien : ce scrutin n'est pas récent. Il n'a été retenu qu'à défaut de scrutin récent. Cette consigne prévaut sur « scrutin récent » ci-dessus :",
+  "- donne la date complète avec l'année (dateLabel) dès l'accroche ou dans le titre, et présente le vote au passé ;",
+  "- n'écris ni « récent », ni « récemment », ni « cette semaine », ni « aujourd'hui », ni « hier », ni « vient de », ni « actuellement » ;",
+  "- un jour de la semaine ne s'écrit jamais seul : il accompagne toujours la date complète ;",
+  "- une formule citée à l'identique dans l'intitulé du scrutin reste permise.",
+].join('\n');
+
 export function factsMessage(facts: ShortFacts): string {
   // Les places du Sénat ne servent qu'au dessin de l'hémicycle : le modèle
   // n'en a pas besoin et la voix ne doit jamais en citer.
@@ -166,6 +182,7 @@ export function factsMessage(facts: ShortFacts): string {
     }),
   };
   return [
+    ...(facts.archive ? [ARCHIVE_NOTICE, ''] : []),
     'Voici les faits du ou des scrutrins à présenter, au format JSON. Écris le script.',
     '',
     JSON.stringify(forModel, null, 2),

@@ -3,7 +3,9 @@ import { buildBallotFacts, type ShortFacts } from './script-facts.js';
 import type { ShortScript } from './script-schema.js';
 import Anthropic, { AnthropicError } from '@anthropic-ai/sdk';
 import {
+  ARCHIVE_NOTICE,
   createModelCall,
+  factsMessage,
   generateScript,
   MAX_OUTPUT_TOKENS,
   type ModelCall,
@@ -193,6 +195,17 @@ describe('createModelCall', () => {
       );
     await expect(createModelCall(clientWith(parse))([], 'm')).rejects.toThrow(
       'boom',
+    );
+  });
+});
+
+describe('factsMessage : scrutin ancien (#624)', () => {
+  const base: ShortFacts = { shortId: 's', ballots: [] };
+  it('adds the archive notice only for an archive short', () => {
+    expect(factsMessage({ ...base, archive: true })).toContain(ARCHIVE_NOTICE);
+    expect(factsMessage(base)).not.toContain('Scrutin ancien');
+    expect(factsMessage({ ...base, archive: false })).not.toContain(
+      'Scrutin ancien',
     );
   });
 });

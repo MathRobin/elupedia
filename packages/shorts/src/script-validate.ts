@@ -5,12 +5,17 @@ import {
 } from './script-facts.js';
 import type { ShortScript } from './script-schema.js';
 import { termPattern } from './pronunciation.js';
+import { hashtagKey } from './hashtags.js';
 
 /**
  * Garde-fous mécaniques sur le script généré. Le modèle n'est pas cru sur
  * parole : tout chiffre doit exister dans les faits, le ton doit rester
  * descriptif, la durée doit tenir dans un short.
  * Contrôle aussi les `pronunciations` (version phonétique).
+ * Scrutin ancien (repli hors fenêtre, `ShortFacts.archive`) : aucune formule de
+ * récence dans les textes publiés (voix, écran, titre, description, hashtags),
+ * sauf citée à l'identique dans l'intitulé ; l'année du vote dans l'accroche ou
+ * le titre. C'est la garantie mécanique : la revue auto appelle cette fonction.
  */
 
 export const MIN_TOTAL_SEC = 35;
@@ -220,7 +225,9 @@ export interface ValidationIssue {
     | 'bloc_not_unanimous'
     | 'unknown_chart'
     | 'missing_source'
-    | 'bad_pronunciation';
+    | 'bad_pronunciation'
+    | 'recency_phrase'
+    | 'missing_year';
   message: string;
 }
 
@@ -318,6 +325,86 @@ function addDecimal(allowed: Set<number>, value: number, decimals = 2): void {
     for (const n of extractNumbers(value.toFixed(d).replace('.', ',')))
       allowed.add(n);
   }
+}
+
+/**
+ * Formulations de récence, interdites pour un scrutin ancien (repli hors
+ * fenêtre, `ShortFacts.archive`) : elles laisseraient croire que le vote est
+ * d'hier. Forme normalisée (minuscules, sans accent, apostrophe droite).
+ */
+export const RECENCY_PATTERNS: readonly RegExp[] = [
+  /\bcette semaine\b/,
+  /\bsemaine derniere\b/,
+  /\bce week-?end\b/,
+  /\bce mois(?:-ci)?\b/,
+  /\bce matin\b/,
+  /\bce soir\b/,
+  /\bcet apres-?midi\b/,
+  /\baujourd'?hui\b/,
+  /\bhier\b/,
+  /\bdemain\b/,
+  /\bvien(?:t|nent) d['e]/,
+  /\brecemment\b/,
+  /\brecent(?:e|es|s)?\b/,
+  /\bdernierement\b/,
+  /\bactuellement\b/,
+  /\ben ce moment\b/,
+  /\ba l'instant\b/,
+  /\btout juste\b/,
+  /\bil y a (?:quelques )?(?:jours|semaines)\b/,
+];
+
+/** Jour de la semaine seul : admis seulement avec une date complète (année comprise). */
+const WEEKDAY_PATTERN =
+  /\b(?:lundi|mardi|mercredi|jeudi|vendredi|samedi|dimanche)\b/;
+const FULL_DATE_PATTERN =
+  /\b\d{1,2} (?:janvier|fevrier|mars|avril|mai|juin|juillet|aout|septembre|octobre|novembre|decembre) \d{4}\b/;
+
+/**
+ * Clés de hashtag interdites pour un scrutin ancien (`hashtagKey`) : les
+ * hashtags sont publiés, comme le reste.
+ */
+const RECENCY_HASHTAG_KEYS: ReadonlySet<string> = new Set([
+  'aujourdhui',
+  'hier',
+  'demain',
+  'cettesemaine',
+  'recemment',
+  'recent',
+  'recente',
+  'recents',
+  'recentes',
+  'lundi',
+  'mardi',
+  'mercredi',
+  'jeudi',
+  'vendredi',
+  'samedi',
+  'dimanche',
+]);
+
+/**
+ * Formulations de récence présentes dans un texte. Une formule citée à
+ * l'identique dans l'intitulé officiel (`titles`) est admise : un intitulé
+ * peut contenir « aujourd'hui » sans que le script le dise de son propre chef.
+ */
+export function findRecencyPhrases(text: string, titles: string): string[] {
+  const normalised = normalizeWord(text).replace(/[’‘]/g, "'");
+  const titlesNormalised = normalizeWord(titles).replace(/[’‘]/g, "'");
+  const found: string[] = [];
+  for (const pattern of RECENCY_PATTERNS) {
+    const match = normalised.match(pattern);
+    if (match && !titlesNormalised.includes(match[0])) found.push(match[0]);
+  }
+  const weekday = normalised.match(WEEKDAY_PATTERN);
+  if (
+    weekday &&
+    !FULL_DATE_PATTERN.test(normalised) &&
+    !titlesNormalised.includes(weekday[0])
+  ) {
+    found.push(weekday[0]);
+  }
+  return found;
 }
 
 export function countWords(text: string): number {
@@ -602,6 +689,57 @@ export function validateScript(
         code: 'bad_pronunciation',
         message: `Prononciation « ${p.written} » → « ${p.spoken} » refusée : terme présent dans la voix en mots entiers, sans chiffre ni résultat du vote ; spoken sans chiffre, résultat du vote, crochet ni « & »`,
       });
+    }
+  }
+
+  // Scrutin ancien (repli hors fenêtre) : rien de récent dans le texte publié,
+  // et l'année du vote dite ou affichée dès l'accroche ou le titre. Vérifié ici,
+  // donc aussi par la revue automatique, qui appelle cette fonction.
+  if (facts.archive) {
+    const titles = facts.ballots.map((b) => b.title).join(' ');
+    const published: [string, string][] = [];
+    for (const scene of script.scenes) {
+      published.push([`Scène ${scene.id} (voiceover)`, scene.voiceover]);
+      if (scene.onScreenText) {
+        published.push([
+          `Scène ${scene.id} (onScreenText)`,
+          scene.onScreenText,
+        ]);
+      }
+    }
+    published.push(
+      ['Titre', script.title],
+      ['Description', script.description],
+    );
+    for (const [where, text] of published) {
+      for (const phrase of findRecencyPhrases(text, titles)) {
+        issues.push({
+          code: 'recency_phrase',
+          message: `${where} : formule de récence « ${phrase} » interdite pour un scrutin ancien, donner la date complète et parler au passé`,
+        });
+      }
+    }
+    for (const tag of script.hashtags) {
+      if (RECENCY_HASHTAG_KEYS.has(hashtagKey(tag))) {
+        issues.push({
+          code: 'recency_phrase',
+          message: `Hashtag « ${tag} » : formule de récence interdite pour un scrutin ancien`,
+        });
+      }
+    }
+    const hook = script.scenes[0];
+    const opening = [
+      hook?.voiceover ?? '',
+      hook?.onScreenText ?? '',
+      script.title,
+    ].join(' ');
+    for (const year of new Set(facts.ballots.map((b) => b.date.slice(0, 4)))) {
+      if (!new RegExp(`(?<!\\d)${year}(?!\\d)`).test(opening)) {
+        issues.push({
+          code: 'missing_year',
+          message: `L'année du vote (${year}) doit être dite ou affichée dès l'accroche ou dans le titre`,
+        });
+      }
     }
   }
 

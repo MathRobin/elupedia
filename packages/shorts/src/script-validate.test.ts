@@ -436,3 +436,98 @@ describe('validateScript', () => {
     ).toEqual([]);
   });
 });
+
+describe('validateScript : scrutin ancien (#624)', () => {
+  const archiveFacts: ShortFacts = { ...facts, archive: true };
+  const flags = (s: ShortScript, f: ShortFacts = archiveFacts) =>
+    validateScript(s, f)
+      .filter((i) => i.code === 'recency_phrase' || i.code === 'missing_year')
+      .map((i) => i.code);
+  const withVoice = (sceneId: string, voiceover: string): ShortScript => {
+    const base = script();
+    return {
+      ...base,
+      scenes: base.scenes.map((sc) =>
+        sc.id === sceneId ? { ...sc, voiceover } : sc,
+      ),
+    };
+  };
+
+  it('accepts the default archive script: full date, past tense', () => {
+    expect(flags(script())).toEqual([]);
+  });
+
+  it('leaves a recent script untouched', () => {
+    expect(
+      flags(withVoice('s3', 'Cette semaine, les groupes ont voté.'), facts),
+    ).toEqual([]);
+  });
+
+  it.each([
+    ['cette semaine', 'Cette semaine, les groupes ont voté.'],
+    ['aujourd’hui', 'Le vote a eu lieu aujourd’hui.'],
+    ['hier', 'Le vote a eu lieu hier.'],
+    ['vient d’être', 'Le texte vient d’être adopté.'],
+    ['récemment', 'Le texte a été adopté récemment.'],
+    ['actuellement', 'Le texte est actuellement en discussion.'],
+    ['il y a quelques jours', 'Le vote remonte à il y a quelques jours.'],
+  ])('refuses the recency phrase « %s » in the voice', (_label, voice) => {
+    expect(flags(withVoice('s3', voice))).toContain('recency_phrase');
+  });
+
+  it('refuses a weekday written alone', () => {
+    expect(flags(withVoice('s3', 'Mardi, les groupes ont voté.'))).toContain(
+      'recency_phrase',
+    );
+  });
+
+  it('accepts a weekday written with the full date and year', () => {
+    expect(
+      flags(withVoice('s3', 'Mardi 8 octobre 2026, les groupes ont voté.')),
+    ).toEqual([]);
+  });
+
+  it('refuses a recency phrase in the description', () => {
+    const s = { ...script(), description: 'Scrutin récent sur le budget.' };
+    expect(flags(s)).toContain('recency_phrase');
+  });
+
+  it('refuses a recency hashtag', () => {
+    const s = { ...script(), hashtags: ['#Aujourdhui', '#Budget'] };
+    expect(flags(s)).toContain('recency_phrase');
+  });
+
+  it('admits a recency phrase quoted in the official title', () => {
+    const titled: ShortFacts = {
+      ...archiveFacts,
+      ballots: [
+        {
+          ...archiveFacts.ballots[0],
+          title: 'projet de loi sur les travaux récents',
+        },
+      ],
+    };
+    expect(
+      flags(
+        withVoice('s3', 'Le projet sur les travaux récents a été adopté.'),
+        titled,
+      ),
+    ).toEqual([]);
+  });
+
+  it("requires the vote's year in the hook or the title", () => {
+    const s: ShortScript = {
+      ...script({ title: 'Budget 2027 : le scrutin du 8 octobre' }),
+    };
+    s.scenes = s.scenes.map((sc) =>
+      sc.id === 's1'
+        ? {
+            ...sc,
+            voiceover: "L'Assemblée a voté le projet.",
+            onScreenText: '',
+          }
+        : sc,
+    );
+    expect(flags(s)).toContain('missing_year');
+  });
+});
