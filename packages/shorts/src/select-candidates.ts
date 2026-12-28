@@ -74,20 +74,22 @@ import { logger } from './logger.js';
  *
  * Un palier dégradé exige en plus un scrutin encore d'actualité, mais la
  * limite dépend du score : DEGRADED_AGE_LADDER (voir `maxAgeHours`). Un
- * amendement à 20 points ne se raconte que deux jours, un scrutin à 30 points
- * trois jours. L'ancienne limite unique de 36 h, pensée quand un repli
+ * amendement à 20 points ne se raconte que deux jours, un scrutin à 48 points
+ * tient cinq jours. L'ancienne limite unique de 36 h, pensée quand un repli
  * « thème » prenait la journée à défaut, laissait des semaines entières sans
  * vidéo dès que l'Assemblée ne votait plus pendant deux jours : constaté le
  * 23 et le 24/11/2026, où un article de loi à 48 points attendait, libre et
- * inutilisé (anomalie corrigée le 24/11/2026).
+ * inutilisé (anomalie corrigée le 24/11/2026). Le seuil nominal n'est
+ * toujours pas concerné : un vote marquant reste racontable sur toute la
+ * fenêtre `days`.
  *
- * Exception à 40 points (ticket #624, 28/12/2026) : un scrutin à
- * NO_AGE_LIMIT_SCORE points et plus reste candidat quelle que soit sa date, y
- * compris hors de la fenêtre `days`. Sans elle, les vacances parlementaires
- * laissaient une semaine sans vidéo, le dernier scrutin marquant (18/12/2026)
- * étant déjà hors limite. Le palier « sans limite d'âge » (voir `AgeRule`) et
- * l'âge du scrutin sont consignés dans `score_details.selection`. Au seuil
- * nominal, la fenêtre `days` reste la règle pour les scrutins sous 40 points.
+ * Repli hors fenêtre (ticket #624, décision du 28/12/2026) : un scrutin à
+ * NO_AGE_LIMIT_SCORE (40) points et plus, sans limite de date, ne sort que
+ * s'il n'y a rien de récent. D'abord la sélection ci-dessus sur `days` ; si
+ * elle ne retient rien, le mieux noté parmi les scrutins à 40 points et plus,
+ * un seul short, dont le texte parent n'a jamais eu de short (`chooseArchive`).
+ * Ce short porte `ageRule` « sans limite d'âge » dans `score_details.selection`.
+ * Les vacances parlementaires laissaient sinon une semaine sans vidéo.
  */
 
 /** Effectif de référence quand la source ne donne pas la taille de l'assemblée. */
@@ -133,32 +135,23 @@ export const SCORE_LADDER_STEP = 10;
 export const MAX_DEGRADED_AGE_HOURS = 36;
 
 /**
- * Score à partir duquel un scrutin reste candidat quelle que soit sa date, y
- * compris hors de la fenêtre `days` (ticket #624). En dessous, la limite de
- * DEGRADED_AGE_LADDER s'applique.
+ * Score à partir duquel un scrutin peut sortir en repli hors fenêtre, sans
+ * limite de date (voir `chooseArchive`).
  */
 export const NO_AGE_LIMIT_SCORE = 40;
 
 /**
- * Âge maximal accepté hors du seuil nominal, pour les scrutins sous
- * NO_AGE_LIMIT_SCORE (40 points) : plus il est noté, plus il reste racontable
- * longtemps. Lu du plus exigeant au plus permissif, le premier palier dont
- * `minTotal` est atteint gagne. Les scrutins à 40 points et plus n'ont pas de
- * limite (voir `isWithinAgeLimit`).
+ * Âge maximal accepté hors du seuil nominal, selon le score du scrutin : plus
+ * il est noté, plus il reste racontable longtemps. Lu du plus exigeant au plus
+ * permissif, le premier palier dont `minTotal` est atteint gagne.
  */
 export const DEGRADED_AGE_LADDER: { minTotal: number; hours: number }[] = [
+  { minTotal: 40, hours: 120 },
   { minTotal: 30, hours: 72 },
   { minTotal: 0, hours: MAX_DEGRADED_AGE_HOURS },
 ];
 
-/**
- * Limite d'âge qui s'appliquait aux scrutins à 40 points et plus avant le
- * ticket #624. Elle ne limite plus rien ; elle sert seulement à `selectionTrace`
- * pour dire si l'exception à 40 points a été nécessaire.
- */
-export const AGE_HOURS_BEFORE_NO_LIMIT = 120;
-
-/** Âge maximal, en heures, pour un scrutin sous 40 points hors seuil nominal. */
+/** Âge maximal, en heures, pour un scrutin de ce score hors seuil nominal. */
 export function maxAgeHours(total: number): number {
   return (
     DEGRADED_AGE_LADDER.find((p) => total >= p.minTotal)?.hours ??
@@ -183,20 +176,13 @@ export function freshnessFloorDate(
   return new Date(now.getTime() - hours * 3_600_000).toISOString().slice(0, 10);
 }
 
-/**
- * Vrai si un scrutin peut encore être raconté à son âge : à NO_AGE_LIMIT_SCORE
- * points et plus, toujours ; en dessous, seulement dans la limite de son score
- * (`maxAgeHours`). Lu scrutin par scrutin.
- */
+/** Vrai si un scrutin est encore d'actualité pour son score (`maxAgeHours`). */
 export function isWithinAgeLimit(
   ballotDate: string,
   total: number,
   now: Date,
 ): boolean {
-  return (
-    total >= NO_AGE_LIMIT_SCORE ||
-    ballotDate >= freshnessFloorDate(now, maxAgeHours(total))
-  );
+  return ballotDate >= freshnessFloorDate(now, maxAgeHours(total));
 }
 
 /**
@@ -498,9 +484,10 @@ export interface SelectionOptions {
 }
 
 /**
- * Règle d'âge qui a laissé passer un scrutin : `nominal` (seuil demandé),
- * `palier dégradé` (limite de DEGRADED_AGE_LADDER respectée), `sans limite
- * d'âge` (score ≥ NO_AGE_LIMIT_SCORE, scrutin plus vieux que sa limite).
+ * Règle qui a retenu un scrutin, consignée dans `score_details.selection` :
+ * `nominal` (seuil demandé, fenêtre `days`), `palier dégradé` (seuil abaissé,
+ * limite d'âge de DEGRADED_AGE_LADDER respectée), `sans limite d'âge` (repli
+ * hors fenêtre à NO_AGE_LIMIT_SCORE points et plus, voir `chooseArchive`).
  */
 export type AgeRule = 'nominal' | 'palier dégradé' | "sans limite d'âge";
 
@@ -512,7 +499,7 @@ export interface SelectionTrace {
   applied: number;
   /** true quand le scrutin n'aurait pas passé le seuil demandé. */
   degraded: boolean;
-  /** Règle d'âge appliquée à ce scrutin (voir `AgeRule`). */
+  /** Règle qui a retenu ce scrutin (voir `AgeRule`). */
   ageRule: AgeRule;
   /** Âge du scrutin, en jours, compté depuis `ballots.date`. */
   ageDays: number;
@@ -525,29 +512,20 @@ export function selectionTrace(
     requested: number;
     applied: number;
     now: Date;
-    /** Début de la fenêtre `days` (`YYYY-MM-DD`). */
-    since?: string;
+    /** true pour un repli hors fenêtre (`chooseArchive`). */
+    archive?: boolean;
   },
 ): SelectionTrace {
-  const { ballot, details } = ranked;
   const degraded = options.applied < options.requested;
   const today = options.now.toISOString().slice(0, 10);
   const ageDays = Math.round(
-    (Date.parse(today) - Date.parse(ballot.date)) / 86_400_000,
+    (Date.parse(today) - Date.parse(ranked.ballot.date)) / 86_400_000,
   );
-  // Le scrutin serait-il passé sans l'exception à 40 points ? Au seuil nominal,
-  // il faut être dans la fenêtre ; en palier dégradé, être dans la limite
-  // d'avant le ticket #624. Sinon, l'exception est ce qui le fait passer.
-  const inWindow = options.since === undefined || ballot.date >= options.since;
-  const passesWithoutException = degraded
-    ? ballot.date >= freshnessFloorDate(options.now, AGE_HOURS_BEFORE_NO_LIMIT)
-    : inWindow;
-  const ageRule: AgeRule =
-    details.total >= NO_AGE_LIMIT_SCORE && !passesWithoutException
-      ? "sans limite d'âge"
-      : degraded
-        ? 'palier dégradé'
-        : 'nominal';
+  const ageRule: AgeRule = options.archive
+    ? "sans limite d'âge"
+    : degraded
+      ? 'palier dégradé'
+      : 'nominal';
   return {
     requested: options.requested,
     applied: options.applied,
@@ -669,19 +647,15 @@ export async function loadBallotsBefore(
 }
 
 /**
- * Textes déjà traités par un short, et la date du scrutin le plus récent de
- * chacun. Fenêtre : REPEAT_TEXT_WINDOW_DAYS jours avant `now`, comptés sur
- * `ballots.date` (le scrutin, pas la mise en ligne).
- *
- * Les shorts rejetés à la relecture sont écartés : leur texte n'a jamais été
- * publié, il n'y a rien à ne pas répéter. Les candidats et brouillons
- * comptent, eux : ils sont en route vers la publication.
+ * Textes parents déjà portés par un short, et la date du scrutin le plus
+ * récent de chacun, sans limite de date. Les shorts rejetés à la relecture
+ * sont écartés : leur texte n'a jamais été publié. Les candidats et brouillons
+ * comptent : ils sont en route vers la publication. `recentUsedTexts` ne
+ * garde que la fenêtre de la pénalité ; le repli hors fenêtre les exclut tous.
  */
 export async function loadUsedTexts(
   db: NeonHttpDatabase,
-  now: Date,
 ): Promise<Map<string, string>> {
-  const since = freshnessFloorDate(now, REPEAT_TEXT_WINDOW_DAYS * 24);
   const rows = await db
     .select({
       dossierRef: ballots.dossierRef,
@@ -691,7 +665,7 @@ export async function loadUsedTexts(
     .from(videoShortBallots)
     .innerJoin(ballots, eq(ballots.id, videoShortBallots.ballotId))
     .innerJoin(videoShorts, eq(videoShorts.id, videoShortBallots.videoShortId))
-    .where(and(gte(ballots.date, since), ne(videoShorts.status, 'rejected')));
+    .where(ne(videoShorts.status, 'rejected'));
 
   const used = new Map<string, string>();
   for (const row of rows) {
@@ -701,6 +675,20 @@ export async function loadUsedTexts(
     if (previous === undefined || row.date > previous) used.set(key, row.date);
   }
   return used;
+}
+
+/**
+ * Sous-ensemble de `loadUsedTexts` dont le scrutin le plus récent tombe dans
+ * les REPEAT_TEXT_WINDOW_DAYS derniers jours : seuls ceux-là pénalisent la
+ * sélection habituelle.
+ */
+export function recentUsedTexts(
+  used: Map<string, string>,
+  now: Date,
+  days = REPEAT_TEXT_WINDOW_DAYS,
+): Map<string, string> {
+  const since = freshnessFloorDate(now, days * 24);
+  return new Map([...used].filter(([, date]) => date >= since));
 }
 
 /**
@@ -756,13 +744,13 @@ export function dedupeByParentText(ranked: RankedBallot[]): RankedBallot[] {
 }
 
 /**
- * Scrutins retenus et seuil qui les a retenus. Au seuil demandé, jusqu'à
- * `maxShorts` ; en dessous, un seul (le mieux noté), parce qu'un jour creux
- * n'a pas à remplir la file de scrutins secondaires, et seulement s'il tient
- * dans la limite d'âge de son score (`maxAgeHours`, sans limite à
- * NO_AGE_LIMIT_SCORE points et plus). Au seuil nominal, hors de `since`, seul
- * un scrutin à NO_AGE_LIMIT_SCORE points et plus passe. Jamais deux scrutins
- * du même texte dans la même exécution (`dedupeByParentText`).
+ * Sélection sur la fenêtre `days`, comme avant #624 : le seuil nominal retient
+ * jusqu'à `maxShorts` scrutins de `since` ; sinon, les seuils dégradés (limite
+ * d'âge de son score, DEGRADED_AGE_LADDER) retiennent un seul scrutin, le
+ * mieux noté. L'éligibilité à l'âge filtre avant le dédoublonnage par texte :
+ * un ancien scrutin hors limite ne doit pas évincer un frais du même texte.
+ * Un seul texte par exécution (`dedupeByParentText`), exclusion des scrutins
+ * déjà utilisés.
  */
 export function chooseCandidates(
   ranked: RankedBallot[],
@@ -770,11 +758,7 @@ export function chooseCandidates(
     SelectionOptions,
     'minScore' | 'minScoreFloor' | 'maxShorts' | 'now'
   > & {
-    /**
-     * Début de la fenêtre `days` (`YYYY-MM-DD`). Au seuil nominal, un scrutin
-     * plus ancien n'est retenu que s'il atteint NO_AGE_LIMIT_SCORE. Absent :
-     * aucune fenêtre, tout scrutin du seuil nominal est retenu.
-     */
+    /** Début de la fenêtre `days` (`YYYY-MM-DD`) pour le seuil nominal. */
     since?: string;
   },
 ): { chosen: RankedBallot[]; applied: number } {
@@ -782,21 +766,14 @@ export function chooseCandidates(
   const now = options.now ?? new Date();
   const ladder = thresholdLadder(options.minScore, options.minScoreFloor);
   for (const [index, threshold] of ladder.entries()) {
-    // Éligibilité d'abord, dédoublonnage ensuite : un scrutin écarté par l'âge
-    // ne doit pas évincer un autre scrutin du même texte, plus récent et jugé
-    // éligible.
-    // Seuil nominal : la fenêtre `days` s'applique, sauf exception à 40 points.
-    // Palier dégradé : le scrutin doit encore être d'actualité, et la limite
-    // se desserre avec son score (DEGRADED_AGE_LADDER).
     const aged = candidates.filter((r) =>
       index === 0
-        ? options.since === undefined ||
-          r.ballot.date >= options.since ||
-          r.details.total >= NO_AGE_LIMIT_SCORE
+        ? options.since === undefined || r.ballot.date >= options.since
         : isWithinAgeLimit(r.ballot.date, r.details.total, now),
     );
-    const pool = dedupeByParentText(aged);
-    const eligible = pool.filter((r) => r.details.total >= threshold);
+    const eligible = dedupeByParentText(aged).filter(
+      (r) => r.details.total >= threshold,
+    );
     if (eligible.length === 0) continue;
     return {
       chosen: eligible.slice(0, index === 0 ? options.maxShorts : 1),
@@ -804,6 +781,54 @@ export function chooseCandidates(
     };
   }
   return { chosen: [], applied: options.minScore };
+}
+
+/**
+ * Repli hors fenêtre (ticket #624) : le mieux noté parmi les scrutins à
+ * NO_AGE_LIMIT_SCORE points et plus, sans limite de date, un seul. Exclut les
+ * scrutins déjà utilisés et ceux dont le texte parent a déjà eu un short, quelle
+ * que soit sa date (`excludedTexts`, voir `loadUsedTexts`). Un scrutin sans texte
+ * parent reste éligible. Attend une liste classée (`rankBallots`).
+ */
+export function chooseArchive(
+  ranked: RankedBallot[],
+  excludedTexts: ReadonlySet<string>,
+): RankedBallot | null {
+  const pool = dedupeByParentText(
+    ranked.filter(
+      (r) =>
+        !r.alreadyUsed &&
+        r.details.total >= NO_AGE_LIMIT_SCORE &&
+        (r.parentTextKey === null || !excludedTexts.has(r.parentTextKey)),
+    ),
+  );
+  return pool[0] ?? null;
+}
+
+/**
+ * Décision complète : `chooseCandidates` sur les scrutins récents ; si rien
+ * n'est retenu, `chooseArchive` sur les anciens, chargés seulement à ce
+ * moment (`loadOlder`). Un short hors fenêtre est toujours seul, au seuil
+ * NO_AGE_LIMIT_SCORE.
+ */
+export async function selectWithFallback(
+  recent: RankedBallot[],
+  options: Pick<
+    SelectionOptions,
+    'minScore' | 'minScoreFloor' | 'maxShorts' | 'now'
+  > & { since?: string },
+  archive: {
+    excludedTexts: ReadonlySet<string>;
+    loadOlder: () => Promise<RankedBallot[]>;
+  },
+): Promise<{ chosen: RankedBallot[]; applied: number; archive: boolean }> {
+  const first = chooseCandidates(recent, options);
+  if (first.chosen.length > 0) return { ...first, archive: false };
+  const pick = chooseArchive(await archive.loadOlder(), archive.excludedTexts);
+  if (pick === null) {
+    return { chosen: [], applied: options.minScore, archive: false };
+  }
+  return { chosen: [pick], applied: NO_AGE_LIMIT_SCORE, archive: true };
 }
 
 export async function selectShortCandidates(
@@ -819,10 +844,6 @@ export async function selectShortCandidates(
   logger.info(
     `${recent.length} scrutins AN/Sénat depuis le ${since} (${options.days} j)`,
   );
-  // Hors fenêtre, seuls les scrutins à NO_AGE_LIMIT_SCORE points et plus
-  // peuvent être retenus : chooseCandidates écarte les autres.
-  const older = await loadBallotsBefore(db, since);
-  const candidates = [...recent, ...older];
 
   const used = new Set<string>();
   const usedRows = await db
@@ -830,29 +851,42 @@ export async function selectShortCandidates(
     .from(videoShortBallots);
   for (const r of usedRows) used.add(r.ballotId);
 
-  const usedTexts: Map<string, string> =
-    candidates.length > 0 ? await loadUsedTexts(db, now) : new Map();
-  const ranked = rankBallots(candidates, used, usedTexts);
-  const { chosen, applied } = chooseCandidates(ranked, {
-    ...options,
-    now,
-    since,
-  });
-  if (applied < options.minScore) {
-    logger.warn(
-      `aucun scrutin à ${options.minScore} points : seuil ramené à ${applied}, 1 short retenu`,
+  const allUsedTexts = await loadUsedTexts(db);
+  const usedTexts = recentUsedTexts(allUsedTexts, now);
+  const ranked = rankBallots(recent, used, usedTexts);
+
+  let olderRanked: RankedBallot[] = [];
+  const { chosen, applied, archive } = await selectWithFallback(
+    ranked,
+    { ...options, now, since },
+    {
+      excludedTexts: new Set(allUsedTexts.keys()),
+      loadOlder: async () => {
+        const older = await loadBallotsBefore(db, since);
+        logger.info(
+          `aucun scrutin récent retenu : ${older.length} scrutins plus anciens examinés pour le repli à ${NO_AGE_LIMIT_SCORE} points`,
+        );
+        olderRanked = rankBallots(older, used, usedTexts);
+        return olderRanked;
+      },
+    },
+  );
+
+  if (archive) {
+    logger.info(
+      `repli sur un scrutin à ${NO_AGE_LIMIT_SCORE} points et plus, sans limite de date (rien de récent)`,
     );
-  } else if (
-    chosen.length === 0 &&
-    options.minScoreFloor < options.minScore &&
-    ranked.some((r) => !r.alreadyUsed)
-  ) {
+  } else if (chosen.length === 0) {
     logger.warn(
-      `aucun scrutin à ${options.minScore} points, et aucun assez récent pour son score sous le seuil (${DEGRADED_AGE_LADDER.map(
-        (p) => `${p.hours} h à partir de ${p.minTotal} points`,
+      `rien retenu : aucun scrutin récent assez récent pour son score sous le seuil (${DEGRADED_AGE_LADDER.map(
+        (p) => `${p.hours} h à partir de ${p.minTotal}`,
       ).join(
         ', ',
-      )} ; sans limite à partir de ${NO_AGE_LIMIT_SCORE} points) : rien retenu`,
+      )}), ni scrutin à ${NO_AGE_LIMIT_SCORE} points et plus hors fenêtre sans texte déjà traité`,
+    );
+  } else if (applied < options.minScore) {
+    logger.warn(
+      `aucun scrutin à ${options.minScore} points : seuil ramené à ${applied}, 1 short retenu`,
     );
   }
 
@@ -875,7 +909,7 @@ export async function selectShortCandidates(
             requested: options.minScore,
             applied,
             now,
-            since,
+            archive,
           }),
         },
       })
@@ -891,7 +925,10 @@ export async function selectShortCandidates(
     );
   }
 
-  return { ranked, created };
+  const ordered = [...ranked, ...olderRanked].sort(
+    (a, b) => b.details.total - a.details.total,
+  );
+  return { ranked: ordered, created };
 }
 
 export function formatRanking(ranked: RankedBallot[], limit = 15): string {

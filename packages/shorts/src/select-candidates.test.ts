@@ -15,6 +15,9 @@ import {
   scoreBonuses,
   scoreSubject,
   selectionTrace,
+  selectWithFallback,
+  chooseArchive,
+  recentUsedTexts,
   thresholdLadder,
 } from './select-candidates.js';
 
@@ -624,19 +627,16 @@ describe('chooseCandidates', () => {
     expect(applied).toBe(40);
     expect(chosen.map((r) => r.ballot.id)).toEqual(['article']);
 
-    // Six jours après : hors de sa limite d'âge de 120 h, mais 40 points et
-    // plus restent candidats quelle que soit leur date (ticket #624).
+    // Six jours après : trop vieux même pour son score.
     expect(
       chooseCandidates(ranked, {
         ...options,
         now: new Date('2026-10-14T16:10:00Z'),
-      }).chosen.map((r) => r.ballot.id),
-    ).toEqual(['article']);
+      }).chosen,
+    ).toEqual([]);
   });
 
-  // Ticket #624 : à 40 points et plus, pas de limite de date, y compris hors
-  // de la fenêtre `days` (vacances parlementaires).
-  it('keeps a 40+ ballot outside the --days window, whatever its age', () => {
+  it('keeps an old 40+ ballot only when nothing recent is eligible', async () => {
     const article = ballot({
       id: 'article',
       title:
@@ -644,32 +644,125 @@ describe('chooseCandidates', () => {
       type: 'scrutin public ordinaire',
       date: '2026-10-08',
     });
-    const ranked = rankBallots([article], new Set());
-    expect(ranked[0].details.total).toBe(48);
-    const { chosen, applied } = chooseCandidates(ranked, {
-      ...options,
-      since: '2026-10-15',
-      now: new Date('2026-12-28T16:10:00Z'),
-    });
-    expect(applied).toBe(40);
+    const loadOlder = vi.fn(async () => rankBallots([article], new Set()));
+    const { chosen, applied, archive } = await selectWithFallback(
+      [],
+      { ...options, minScore: 50, since: '2026-12-21' },
+      { excludedTexts: new Set(), loadOlder },
+    );
+    expect(loadOlder).toHaveBeenCalledTimes(1);
+    expect(archive).toBe(true);
+    expect(applied).toBe(NO_AGE_LIMIT_SCORE);
     expect(chosen.map((r) => r.ballot.id)).toEqual(['article']);
   });
 
-  it('keeps a 40+ ballot outside the window at the requested threshold', () => {
+  it('never loads the old ballots when a recent one is eligible', async () => {
+    const recent = rankBallots(
+      [
+        ballot({
+          id: 'recent',
+          date: '2026-12-27',
+          counts: { for: 280, against: 260, abstain: 10, absent: 27 },
+        }),
+      ],
+      new Set(),
+    );
+    const loadOlder = vi.fn(async () =>
+      rankBallots([ballot({ id: 'vieux', date: '2026-10-08' })], new Set()),
+    );
+    const { chosen, archive } = await selectWithFallback(
+      recent,
+      {
+        ...options,
+        minScore: 0,
+        since: '2026-12-21',
+        now: new Date('2026-12-28T16:10:00Z'),
+      },
+      { excludedTexts: new Set(), loadOlder },
+    );
+    expect(loadOlder).not.toHaveBeenCalled();
+    expect(archive).toBe(false);
+    expect(chosen.map((r) => r.ballot.id)).toEqual(['recent']);
+  });
+
+  it('keeps no old ballot beside a recent one, even at a lower score', async () => {
+    const recent = rankBallots(
+      [
+        ballot({
+          id: 'recent',
+          date: '2026-12-27',
+          title: "l'amendement n° 2",
+          type: 'scrutin public ordinaire',
+          counts: { for: 30, against: 25, abstain: 2, absent: 520 },
+        }),
+      ],
+      new Set(),
+    );
+    const old = rankBallots(
+      [ballot({ id: 'vieux', date: '2026-10-08' })],
+      new Set(),
+    );
+    const { chosen } = await selectWithFallback(
+      recent,
+      {
+        ...options,
+        minScore: 50,
+        since: '2026-12-21',
+        now: new Date('2026-12-28T16:10:00Z'),
+      },
+      { excludedTexts: new Set(), loadOlder: async () => old },
+    );
+    expect(chosen.map((r) => r.ballot.id)).not.toContain('vieux');
+    expect(chosen).toHaveLength(1);
+  });
+
+  it('excludes an old ballot whose text already had a short, however old', async () => {
+    const article = ballot({
+      id: 'article',
+      title:
+        "l'article premier de la proposition de loi sur les rapports locatifs",
+      type: 'scrutin public ordinaire',
+      date: '2026-10-08',
+    });
+    const key = parentTextKey(article)!;
+    const { chosen } = await selectWithFallback(
+      [],
+      { ...options, since: '2026-12-21' },
+      {
+        excludedTexts: new Set([key]),
+        loadOlder: async () => rankBallots([article], new Set()),
+      },
+    );
+    expect(chosen).toEqual([]);
+  });
+
+  it('keeps an old ballot with no text parent even if some text had a short', () => {
+    const sansTexte = ballot({
+      id: 'sans-texte',
+      title: 'motion de censure',
+      type: 'scrutin public solennel',
+      date: '2026-10-08',
+      counts: { for: 280, against: 260, abstain: 10, absent: 27 },
+    });
+    const ranked = rankBallots([sansTexte], new Set());
+    expect(ranked[0].parentTextKey).toBeNull();
+    expect(chooseArchive(ranked, new Set(['texte:proposition de loi x']))).toBe(
+      ranked[0],
+    );
+  });
+  it('does not pick an old 40+ ballot at the nominal threshold, the fallback does', () => {
     const ranked = rankBallots(
       [ballot({ id: 'fort', date: '2026-10-08' })],
       new Set(),
     );
-    const { chosen, applied } = chooseCandidates(ranked, {
+    const { chosen } = chooseCandidates(ranked, {
       ...options,
       minScore: 40,
-      since: '2026-10-15',
+      since: '2026-12-21',
       now: new Date('2026-12-28T16:10:00Z'),
     });
-    expect(applied).toBe(40);
-    expect(chosen.map((r) => r.ballot.id)).toEqual(['fort']);
+    expect(chosen).toEqual([]);
   });
-
   it('refuses a sub-40 ballot outside the window, however close the threshold', () => {
     const faible = ballot({
       id: 'faible',
@@ -776,15 +869,9 @@ describe('chooseCandidates', () => {
         date: '2026-10-08',
       });
     const ranked = rankBallots([article('a'), article('b')], new Set());
-    const { chosen } = chooseCandidates(ranked, {
-      ...options,
-      since: '2026-12-01',
-      now: new Date('2026-12-28T16:10:00Z'),
-    });
-    expect(chosen).toHaveLength(1);
-  });
-
-  // La limite se lit scrutin par scrutin, pas une fois pour le palier : un
+    const pick = chooseArchive(ranked, new Set());
+    expect(pick?.ballot.id).toBe('a');
+  }); // La limite se lit scrutin par scrutin, pas une fois pour le palier : un
   // amendement d'il y a quatre jours ne passe pas parce qu'un article du même
   // palier passe.
   it('applies the age limit per ballot, not per threshold', () => {
@@ -828,9 +915,14 @@ describe('selectionTrace', () => {
     new Set(),
   )[0];
 
-  it("names the « sans limite d'âge » rule and the age in days for an old 40+ ballot", () => {
+  it("names the « sans limite d'âge » rule and the age in days for a repli ballot", () => {
     expect(
-      selectionTrace(article, { requested: 50, applied: 40, now }),
+      selectionTrace(article, {
+        requested: 50,
+        applied: 40,
+        now,
+        archive: true,
+      }),
     ).toEqual({
       requested: 50,
       applied: 40,
@@ -840,7 +932,7 @@ describe('selectionTrace', () => {
     });
   });
 
-  it('names the degraded rule for a fresh ballot below the requested threshold', () => {
+  it('names the degraded rule for a ballot kept below the requested threshold', () => {
     const faible = rankBallots(
       [
         ballot({
@@ -858,63 +950,18 @@ describe('selectionTrace', () => {
     ).toMatchObject({ degraded: true, ageRule: 'palier dégradé', ageDays: 1 });
   });
 
-  it('does not label a 40+ ballot of the window at the nominal threshold', () => {
-    const inWindow = rankBallots(
-      [
-        ballot({
-          id: 'fenetre',
-          title:
-            "l'article premier de la proposition de loi sur les rapports locatifs",
-          type: 'scrutin public ordinaire',
-          date: '2026-12-22',
-        }),
-      ],
-      new Set(),
-    )[0];
+  it('names the nominal rule when the threshold is met, even for a 40+ ballot', () => {
     expect(
-      selectionTrace(inWindow, {
-        requested: 40,
-        applied: 40,
-        now,
-        since: '2026-12-21',
-      }),
-    ).toMatchObject({ ageRule: 'nominal', ageDays: 6 });
-  });
-
-  it("labels a 40+ ballot outside the window at the nominal threshold as « sans limite d'âge »", () => {
-    expect(
-      selectionTrace(article, {
-        requested: 40,
-        applied: 40,
-        now,
-        since: '2026-12-21',
-      }),
-    ).toMatchObject({ ageRule: "sans limite d'âge", degraded: false });
-  });
-
-  it('names the nominal rule when the threshold is met by a fresh ballot', () => {
-    const fresh = rankBallots(
-      [
-        ballot({
-          id: 'fresh',
-          title:
-            "l'article premier de la proposition de loi sur les rapports locatifs",
-          type: 'scrutin public ordinaire',
-          date: '2026-12-27',
-        }),
-      ],
-      new Set(),
-    )[0];
-    expect(
-      selectionTrace(fresh, { requested: 40, applied: 40, now }),
-    ).toMatchObject({ degraded: false, ageRule: 'nominal', ageDays: 1 });
+      selectionTrace(article, { requested: 40, applied: 40, now }),
+    ).toMatchObject({ degraded: false, ageRule: 'nominal' });
   });
 });
 
 describe('maxAgeHours', () => {
-  // Pour les scrutins sous NO_AGE_LIMIT_SCORE : à 40 points et plus, il n'y a
-  // pas de limite (isWithinAgeLimit).
-  it('loosens the age limit as the score rises, below 40 points', () => {
+  it('loosens the age limit as the score rises', () => {
+    expect(maxAgeHours(79)).toBe(120);
+    expect(maxAgeHours(48)).toBe(120);
+    expect(maxAgeHours(40)).toBe(120);
     expect(maxAgeHours(39)).toBe(72);
     expect(maxAgeHours(30)).toBe(72);
     expect(maxAgeHours(29)).toBe(36);
@@ -924,8 +971,9 @@ describe('maxAgeHours', () => {
 
 describe('isWithinAgeLimit', () => {
   const now = new Date('2026-12-28T16:10:00Z');
-  it('never limits a 40+ ballot by date', () => {
-    expect(isWithinAgeLimit('2026-01-01', NO_AGE_LIMIT_SCORE, now)).toBe(true);
+  it('limits a 40+ ballot to 120 h like any other', () => {
+    expect(isWithinAgeLimit('2026-12-23', 40, now)).toBe(true);
+    expect(isWithinAgeLimit('2026-12-20', 40, now)).toBe(false);
   });
   it('limits a sub-40 ballot to its score age', () => {
     expect(isWithinAgeLimit('2026-12-27', 29, now)).toBe(true);
@@ -948,5 +996,19 @@ describe('freshnessFloorDate', () => {
     expect(freshnessFloorDate(new Date('2026-10-09T16:10:00Z'), 12)).toBe(
       '2026-10-09',
     );
+  });
+});
+
+describe('recentUsedTexts', () => {
+  // Pénalité de la sélection habituelle : seuls les textes dont le scrutin le
+  // plus récent tombe dans les 14 derniers jours comptent. Le repli, lui, exclut
+  // tous les textes déjà traités (loadUsedTexts sans fenêtre).
+  it('keeps only the texts whose latest ballot is within the repeat window', () => {
+    const used = new Map([
+      ['texte:recent', '2026-12-20'],
+      ['texte:ancien', '2026-10-01'],
+    ]);
+    const recent = recentUsedTexts(used, new Date('2026-12-28T16:10:00Z'));
+    expect([...recent.keys()]).toEqual(['texte:recent']);
   });
 });
