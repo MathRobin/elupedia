@@ -1,8 +1,11 @@
 /**
  * Garde du redéploiement de l'admin local : le DAG `redeploy-admin`, le script
  * `scripts/admin-redeploy.sh`, l'unité systemd et la règle sudoers doivent rester
- * cohérents (nom du service, port, commande de redémarrage autorisée). Lit les
- * fichiers du dépôt uniquement : aucun appel réseau, aucun service.
+ * cohérents (nom du service, port, commande de redémarrage autorisée), puis exerce
+ * la logique du script sur un dépôt git temporaire avec des commandes factices
+ * (yarn, sudo, curl, sleep) : aucun appel réseau, aucun vrai service. Le second
+ * bloc lance bash, git et flock (Linux), écrit dans un dossier temporaire et tue
+ * un groupe de processus pour simuler un timeout du DAG.
  */
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import {
@@ -16,6 +19,7 @@ import {
 } from 'node:fs';
 import { execFileSync, spawn } from 'node:child_process';
 import { tmpdir } from 'node:os';
+import { setTimeout as sleep } from 'node:timers/promises';
 import { dirname, join, resolve } from 'node:path';
 import { load } from 'js-yaml';
 
@@ -62,7 +66,8 @@ describe('redeploy-admin', () => {
 /**
  * Logique du script : dépôt git temporaire, `yarn`, `sudo`, `curl` et `sleep`
  * factices placés en tête du PATH. Chaque appel est journalisé dans calls.log.
- * Pilotage : FAKE_YARN_FAIL=build (le build échoue), FAKE_CURL_FAIL=1 (le contrôle échoue).
+ * Pilotage : FAKE_YARN_FAIL=build (le build échoue), FAKE_CURL_FAIL=1 (le contrôle échoue),
+ * FAKE_YARN_HANG=1 (le build ne finit pas), FAKE_YARN_BG=1 (yarn laisse un enfant en arrière-plan).
  */
 describe('scripts/admin-redeploy.sh (logique)', () => {
   const script = join(root, 'scripts/admin-redeploy.sh');
@@ -128,6 +133,8 @@ describe('scripts/admin-redeploy.sh (logique)', () => {
     fake(
       'yarn',
       `echo "yarn $*" >>"$CALLS"
+if [ "\${FAKE_YARN_BG:-}" = 1 ]; then ( /bin/sleep 3 & ); fi
+if [ "$1" = "--cwd" ] && [ "\${FAKE_YARN_HANG:-}" = 1 ]; then rm -rf packages/admin/.next; mkdir -p packages/admin/.next; echo partial >packages/admin/.next/id; exec /bin/sleep 30; fi
 if [ "$1" = "--cwd" ] && [ "\${FAKE_YARN_FAIL:-}" = build ]; then rm -rf packages/admin/.next; exit 1; fi
 if [ "$1" = "--cwd" ]; then rm -rf packages/admin/.next; mkdir -p packages/admin/.next; echo new >packages/admin/.next/id; fi`,
     );
@@ -232,10 +239,11 @@ if [ "$1" = "--cwd" ]; then rm -rf packages/admin/.next; mkdir -p packages/admin
 
   it('verrou : un second passage simultané sort sans rien faire', () => {
     mkdirSync(state, { recursive: true });
-    const holder = spawn('bash', [
-      '-c',
-      `exec 8>"${join(state, 'lock')}"; flock 8; sleep 5`,
-    ]);
+    const holder = spawn(
+      'bash',
+      ['-c', `exec 8>"${join(state, 'lock')}"; flock 8; exec /bin/sleep 5`],
+      { detached: true },
+    );
     try {
       // laisse au processus le temps de prendre le verrou
       execFileSync('bash', [
@@ -247,7 +255,56 @@ if [ "$1" = "--cwd" ]; then rm -rf packages/admin/.next; mkdir -p packages/admin
       expect(r.out).toContain('autre passage');
       expect(calls()).toEqual([]);
     } finally {
-      holder.kill();
+      process.kill(-holder.pid, 'SIGKILL');
     }
+  });
+
+  it('le verrou n’est pas hérité par yarn : un enfant resté en arrière-plan ne bloque pas', () => {
+    const r = run({ FAKE_YARN_BG: '1' });
+    expect(r.code, r.out).toBe(0);
+    // yarn a laissé un `sleep 3` : le verrou doit pourtant être libre
+    execFileSync('flock', ['-n', join(state, 'lock'), 'true']);
+  });
+
+  it('interruption (TERM) pendant le build : ancien .next restauré, restart, aucun échec noté', async () => {
+    const child = spawn('bash', [script], {
+      cwd: repo,
+      detached: true,
+      stdio: 'ignore',
+      env: {
+        ...process.env,
+        PATH: `${bin}:${process.env.PATH}`,
+        ADMIN_DEPLOY_DIR: state,
+        ADMIN_HEALTH_TRIES: '2',
+        CALLS: join(dir, 'calls.log'),
+        FAKE_YARN_HANG: '1',
+      },
+    });
+    const exited = new Promise((res) => child.on('exit', (code) => res(code)));
+    const idFile = join(repo, 'packages/admin/.next/id');
+    const deadline = Date.now() + 10000;
+    // attend que le build factice ait écrasé .next
+    while (
+      Date.now() < deadline &&
+      !(
+        existsSync(idFile) && readFileSync(idFile, 'utf-8').trim() === 'partial'
+      )
+    ) {
+      await sleep(50);
+    }
+    process.kill(-child.pid, 'SIGTERM');
+    const code = await exited;
+    expect(code).toBe(143);
+    expect(readFileSync(idFile, 'utf-8').trim()).toBe('old');
+    expect(readState('failed')).toBe('');
+    expect(readState('deployed')).toBe('');
+    expect(calls().filter((c) => c.startsWith('sudo'))).toHaveLength(1);
+    expect(existsSync(join(state, 'next-prev.tar'))).toBe(false);
+  });
+
+  it('échec : la sauvegarde est supprimée après restauration', () => {
+    const r = run({ FAKE_YARN_FAIL: 'build' });
+    expect(r.code).toBe(1);
+    expect(existsSync(join(state, 'next-prev.tar'))).toBe(false);
   });
 });

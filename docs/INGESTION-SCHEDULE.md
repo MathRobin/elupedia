@@ -80,11 +80,12 @@ puis `scripts/admin-redeploy.sh` : le script compare `HEAD` au dernier commit d�
 `shorts`, `ingest`, `dagu-dags`, `yarn.lock` ou `package.json` (mêmes chemins que
 l'`ignoreCommand` de `packages/admin/vercel.json`), il note le commit et s'arrête. Sinon :
 `yarn install --immutable`, build, `sudo -n systemctl restart elupedia-admin`, contrôle de
-`/login` (jusqu'à 60 s). Avant le build, `packages/admin/.next` est sauvegardé (sans son cache) :
+`/login` (30 essais espacés de 2 s). Avant le build, `packages/admin/.next` est sauvegardé (sans son cache) :
 Next le vide au début d'un build. Si le build, le redémarrage ou le contrôle échouent, le
 commit est noté dans `.admin-deploy/failed` (pas de rebuild en boucle), l'ancien `.next` est
 restauré, le service est redémarré sur l'ancienne version et le DAG reste en échec jusqu'au
-prochain commit sur `main`. Un verrou (`flock`) évite deux passages simultanés si un build
+prochain commit sur `main`. Une interruption (timeout du DAG, arrêt) restaure aussi l'ancien
+`.next`, sans noter d'échec : le passage suivant retente. Un verrou (`flock`) évite deux passages simultanés si un build
 dure plus de 5 min. Pendant le build, l'ancienne version sert encore les requêtes sur un
 `.next` en cours de réécriture : quelques erreurs sont possibles pendant environ une minute.
 

@@ -16,12 +16,16 @@
 # build : sans cela, le service servirait une version cassée), le service est redémarré
 # sur l'ancienne version et le script sort en code 1. Un commit en échec n'est pas
 # rebuildé à chaque passage (le DAG reste en échec, donc visible) tant que main n'avance pas.
+# Interruption (timeout Dagu, INT, TERM) : même restauration (trap EXIT), sans noter `failed`,
+# le passage suivant retente. Si la restauration elle-même échoue, le script le dit et ne
+# redémarre rien : `.next` est à reconstruire à la main.
 # Un verrou (flock) empêche deux passages simultanés : un build plus long que le cron
 # de 5 min ne déclenche pas un second build.
 #
 # Variables : ADMIN_SERVICE (défaut elupedia-admin), ADMIN_URL (défaut
 # http://127.0.0.1:3001), ADMIN_DEPLOY_DIR (défaut <racine>/.admin-deploy, ignoré par git),
-# ADMIN_HEALTH_TRIES (défaut 30 essais espacés de 2 s) ; les trois dernières servent aux tests.
+# ADMIN_HEALTH_TRIES (défaut 30 essais espacés de 2 s) ; ADMIN_SERVICE, ADMIN_DEPLOY_DIR et
+# ADMIN_HEALTH_TRIES servent aussi aux tests.
 # Prérequis (voir docs/INGESTION-SCHEDULE.md, « Admin en daemon ») : unité
 # scripts/systemd/elupedia-admin.service installée, et règle sudoers
 # scripts/systemd/elupedia-admin.sudoers pour que `sudo -n systemctl restart` passe.
@@ -71,6 +75,7 @@ if [ -n "$deployed" ] && git cat-file -e "$deployed^{commit}" 2>/dev/null \
   && [ -d packages/admin/.next ] \
   && git diff --quiet "$deployed" "$head" -- "${paths[@]}"; then
   echo "$head" >"$state/deployed"
+  rm -f "$state/failed"
   echo "redeploy-admin : $short ne touche pas l'admin, pas de rebuild"
   exit 0
 fi
@@ -83,29 +88,46 @@ if [ -d packages/admin/.next ]; then
   have_backup=1
 fi
 
-# Restaure l'ancien .next (s'il existe), note l'échec et sort en erreur.
+# Restaure l'ancien .next et relance le service sur l'ancienne version, tant que le
+# déploiement n'est pas terminé (échec, INT, TERM, timeout) : trap EXIT, code de sortie conservé.
+# `if` plutôt que `&&` : un échec de restauration ne doit pas couper le message (set -e).
+finished=0
+restore() {
+  [ "$finished" = 1 ] && return 0
+  finished=1
+  [ "$have_backup" = 1 ] || return 0
+  if rm -rf packages/admin/.next && tar -C packages/admin -xf "$backup"; then
+    rm -f "$backup"
+    echo "redeploy-admin : ancien .next restauré, redémarrage de $service sur l'ancienne version" >&2
+    sudo -n systemctl restart "$service" 8>&- || echo "redeploy-admin : redémarrage impossible, à faire à la main" >&2
+  else
+    echo "redeploy-admin : restauration de .next impossible (sauvegarde : $backup), à reconstruire à la main" >&2
+  fi
+}
+trap restore EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+
+# Note l'échec du commit et sort en erreur (le trap EXIT restaure).
 fail() {
   echo "$head" >"$state/failed"
   echo "redeploy-admin : $1 sur $short" >&2
-  if [ "$have_backup" = 1 ]; then
-    rm -rf packages/admin/.next
-    tar -C packages/admin -xf "$backup"
-    echo "redeploy-admin : ancien .next restauré, redémarrage de $service sur l'ancienne version" >&2
-    sudo -n systemctl restart "$service" || echo "redeploy-admin : redémarrage impossible, à faire à la main" >&2
-  fi
   exit 1
 }
 
+# `8>&-` : le verrou ne doit pas être hérité par yarn et ses enfants (un enfant qui survivrait
+# au script garderait le verrou et bloquerait tous les passages suivants).
 echo "redeploy-admin : build de $short (déployé : ${deployed:0:7})"
-{ yarn install --immutable && yarn --cwd packages/admin build; } || fail "build en échec"
+{ yarn install --immutable && yarn --cwd packages/admin build; } 8>&- || fail "build en échec"
 
-sudo -n systemctl restart "$service" || fail "redémarrage de $service impossible"
+sudo -n systemctl restart "$service" 8>&- || fail "redémarrage de $service impossible"
 
 # Le service doit répondre sur /login (page publique).
 for _ in $(seq 1 "$tries"); do
   if curl -fsS --max-time 5 -o /dev/null "$url/login" 2>/dev/null; then
     echo "$head" >"$state/deployed"
     rm -f "$state/failed" "$backup"
+    finished=1
     echo "redeploy-admin : $short en ligne ($service)"
     exit 0
   fi
