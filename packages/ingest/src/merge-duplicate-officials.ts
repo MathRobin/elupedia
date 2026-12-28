@@ -139,6 +139,8 @@ export interface MergeSummary {
   moved: number;
   dropped: number;
   dryRun: boolean;
+  /** Paires ignorées, avec la raison (conflit d'identifiants, proposition bloquante). */
+  skippedPairs: { keptId: string; dupId: string; reason: string }[];
 }
 
 /** Lettres accentuées courantes et leur équivalent ASCII, pour `translate`. */
@@ -510,6 +512,7 @@ export async function mergeDuplicateOfficials(
     moved: 0,
     dropped: 0,
     dryRun: options.dryRun,
+    skippedPairs: [],
   };
   logger.info(
     `${pairs.length} paire(s) de fiches en doublon ${options.dryRun ? '(dry-run, rien ne sera écrit)' : ''}`,
@@ -531,6 +534,11 @@ export async function mergeDuplicateOfficials(
         `  ${pair.name} (${pair.birthDate}) : deux ${column} différents (${kept} / ${dup}), paire ignorée — à vérifier à la main`,
       );
       summary.skipped++;
+      summary.skippedPairs.push({
+        keptId: pair.keptId,
+        dupId: pair.dupId,
+        reason: `deux ${column} différents`,
+      });
       continue;
     }
 
@@ -540,6 +548,11 @@ export async function mergeDuplicateOfficials(
         `  ${pair.name} (${pair.birthDate}) : ${blocking} proposition(s) gouvernementale(s) sur un mandat en doublon, paire ignorée — à traiter à la main (mandate_proposals)`,
       );
       summary.skipped++;
+      summary.skippedPairs.push({
+        keptId: pair.keptId,
+        dupId: pair.dupId,
+        reason: `${blocking} proposition(s) gouvernementale(s) sur un mandat en doublon`,
+      });
       continue;
     }
 

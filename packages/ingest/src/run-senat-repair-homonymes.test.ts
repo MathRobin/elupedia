@@ -1,6 +1,7 @@
 /**
  * Tests de l'orchestration de la réparation #617 : dry-run sans écriture,
- * sauvegarde avant application, refus (sans --backup, fichier existant, sous le
+ * sauvegarde avant application, redirections créées après fusion seulement,
+ * paires ignorées remontées, refus (sans --backup, fichier existant, sous le
  * dépôt), restauration dans l'ordre. Faux magasin en mémoire, données fictives.
  */
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
@@ -41,9 +42,9 @@ const off = (
   senatId,
   slug,
 });
-const etat = (fetchBody: unknown) =>
+const etat = (body: unknown) =>
   (async () =>
-    new Response(JSON.stringify(fetchBody), {
+    new Response(JSON.stringify(body), {
       status: 200,
     })) as unknown as typeof fetch;
 const SENATE_JSON = {
@@ -58,10 +59,16 @@ const SENATE_JSON = {
   ],
 };
 
+interface FakeOptions {
+  skippedPairs?: { keptId: string; dupId: string; reason: string }[];
+  dupStillThere?: boolean;
+}
+
 function fakeStore(
   log: string[],
   officials: RepairOfficial[],
   mandates: RepairMandate[],
+  opts: FakeOptions = {},
 ): RepairStore {
   return {
     async readOfficials() {
@@ -73,6 +80,9 @@ function fakeStore(
     },
     async readReferencedMandateIds() {
       return new Set<string>();
+    },
+    async readRedirectMap() {
+      return new Map<string, string>();
     },
     async snapshotOfficial(id) {
       return { id, slug: officials.find((o) => o.id === id)?.slug ?? null };
@@ -87,16 +97,30 @@ function fakeStore(
       log.push(`delete-mandates:${ids.join(',')}`);
     },
     async officialExists() {
-      return true;
+      return opts.dupStillThere ?? false;
     },
     async setBirthDate() {
       log.push('set-birth');
+    },
+    async insertRedirects(rows) {
+      log.push(`insert-redirects:${rows.length}`);
+    },
+    async deleteRedirects(rows) {
+      log.push(`delete-redirects:${rows.length}`);
     },
     async restoreRows(table, rows) {
       log.push(`restore:${table}:${rows.length}`);
     },
     async mergePairs(pairs, dryRun) {
       log.push(`merge:${pairs.length}:dry=${dryRun}`);
+      return {
+        pairs: pairs.length,
+        skipped: opts.skippedPairs?.length ?? 0,
+        moved: 0,
+        dropped: 0,
+        dryRun,
+        skippedPairs: opts.skippedPairs ?? [],
+      };
     },
   };
 }
@@ -132,7 +156,7 @@ describe('runSenatRepairHomonymes', () => {
     },
   ];
 
-  it("dry-run : compte, n'écrit rien", async () => {
+  it("dry-run : compte les orphelines, n'écrit rien", async () => {
     const log: string[] = [];
     const report = await runSenatRepairHomonymes({
       apply: false,
@@ -142,13 +166,16 @@ describe('runSenatRepairHomonymes', () => {
     });
     expect(report.mode).toBe('dry-run');
     expect(report.mandatesDeleted).toBe(1);
-    expect(log.some((l) => l.startsWith('delete-mandates'))).toBe(false);
+    expect(report.orphans).toBe(1);
     expect(
-      log.some((l) => l.startsWith('merge:') && l.endsWith('dry=false')),
+      log.some(
+        (l) =>
+          l.startsWith('delete-mandates') || l.startsWith('insert-redirects'),
+      ),
     ).toBe(false);
   });
 
-  it('--apply sans --backup : refus avant toute lecture', async () => {
+  it('--apply sans --backup : refus', async () => {
     await expect(
       runSenatRepairHomonymes({
         apply: true,
@@ -171,7 +198,7 @@ describe('runSenatRepairHomonymes', () => {
     ).rejects.toThrow('sous la racine du dépôt');
   });
 
-  it('--apply : la sauvegarde est écrite avant la suppression, puis le mandat est retiré', async () => {
+  it('--apply : sauvegarde écrite avant la suppression du mandat', async () => {
     const log: string[] = [];
     const backupFile = join(dir, 'backup.json');
     await runSenatRepairHomonymes({
@@ -182,8 +209,9 @@ describe('runSenatRepairHomonymes', () => {
       fetchFn: etat(SENATE_JSON),
     });
     expect(existsSync(backupFile)).toBe(true);
-    const backup = parseBackup(readFileSync(backupFile, 'utf8'));
-    expect(backup.deletions).toHaveLength(1);
+    expect(
+      parseBackup(readFileSync(backupFile, 'utf8')).deletions,
+    ).toHaveLength(1);
     expect(log).toContain('delete-mandates:mf');
   });
 
@@ -203,7 +231,99 @@ describe('runSenatRepairHomonymes', () => {
     expect(log.some((l) => l.startsWith('delete-mandates'))).toBe(false);
   });
 
-  it('la liste --list est refusée sous le dépôt', async () => {
+  it('paires ignorées par la fusion remontées dans le bilan', async () => {
+    const withMerge: RepairOfficial[] = [
+      off('G', '1964-06-14', 'M1', 'slug-g'),
+      off('H', '1964-06-13', null, 'slug-h'),
+    ];
+    const merges: RepairMandate[] = [
+      {
+        id: 'cg',
+        officialId: 'G',
+        type: 'conseiller_departemental',
+        startDate: '2021-07-01',
+        endDate: null,
+      },
+      {
+        id: 'ch',
+        officialId: 'H',
+        type: 'conseiller_departemental',
+        startDate: '2021-07-01',
+        endDate: null,
+      },
+    ];
+    const log: string[] = [];
+    const report = await runSenatRepairHomonymes({
+      apply: false,
+      repoRoot: repo,
+      store: fakeStore(log, withMerge, merges, {
+        skippedPairs: [{ keptId: 'G', dupId: 'H', reason: 'deux conflit' }],
+      }),
+      fetchFn: etat({
+        results: [
+          {
+            Matricule: 'M1',
+            Nom_usuel: 'Durand',
+            Prenom_usuel: 'Jean',
+            Date_naissance: '1964/06/13 00:00:00',
+            Etat: 'ACTIF',
+          },
+        ],
+      }),
+    });
+    expect(report.merges).toBe(1);
+    expect(report.redirects).toBe(1);
+    expect(report.skippedMerges).toEqual([
+      { keptId: 'G', dupId: 'H', reason: 'deux conflit' },
+    ]);
+  });
+
+  it('--apply : redirections et naissance seulement si le doublon a disparu', async () => {
+    const withMerge: RepairOfficial[] = [
+      off('G', '1964-06-14', 'M1', 'slug-g'),
+      off('H', '1964-06-13', null, 'slug-h'),
+    ];
+    const merges: RepairMandate[] = [
+      {
+        id: 'cg',
+        officialId: 'G',
+        type: 'conseiller_departemental',
+        startDate: '2021-07-01',
+        endDate: null,
+      },
+      {
+        id: 'ch',
+        officialId: 'H',
+        type: 'conseiller_departemental',
+        startDate: '2021-07-01',
+        endDate: null,
+      },
+    ];
+    const log: string[] = [];
+    const backupFile = join(dir, 'b.json');
+    await runSenatRepairHomonymes({
+      apply: true,
+      backupFile,
+      repoRoot: repo,
+      store: fakeStore(log, withMerge, merges, { dupStillThere: true }),
+      fetchFn: etat({
+        results: [
+          {
+            Matricule: 'M1',
+            Nom_usuel: 'Durand',
+            Prenom_usuel: 'Jean',
+            Date_naissance: '1964/06/13 00:00:00',
+            Etat: 'ACTIF',
+          },
+        ],
+      }),
+    });
+    expect(
+      log.some((l) => l.startsWith('insert-redirects') || l === 'set-birth'),
+    ).toBe(false);
+  });
+
+  it('--list refusé sous le dépôt', async () => {
     await expect(
       runSenatRepairHomonymes({
         apply: false,
@@ -223,7 +343,7 @@ describe('restauration', () => {
     );
   });
 
-  it('restaure la fiche conservée, le doublon, ses lignes puis les mandats retirés, dans cet ordre', async () => {
+  it('supprime les redirections créées, puis remet fiches, lignes puis mandats retirés', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'restore-617-'));
     try {
       const file = join(dir, 'backup.json');
@@ -241,6 +361,7 @@ describe('restauration', () => {
               keptRow: { id: 'G' },
               dupRow: { id: 'H' },
               tables: { mandates: [{ id: 'mh' }] },
+              redirects: [{ oldSlug: 'h', officialId: 'G' }],
             },
           ],
         }),
@@ -251,6 +372,7 @@ describe('restauration', () => {
       });
       expect(n).toBe(2);
       expect(log).toEqual([
+        'delete-redirects:1',
         'restore:officials:1',
         'restore:officials:1',
         'restore:mandates:1',
@@ -265,6 +387,7 @@ describe('restauration', () => {
     const c = countSkips({
       mandateDeletions: [],
       merges: [],
+      orphans: [],
       skipped: [
         { rule: 'doublon', officialId: 'a', reason: 'x' },
         { rule: 'doublon', officialId: 'b', reason: 'x' },

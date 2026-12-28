@@ -138,13 +138,60 @@ describe('finalSlug', () => {
 });
 
 describe('mergeDuplicateOfficials', () => {
-  it('with explicit pairs, merges only those (none here: finder not used)', async () => {
-    const { db } = createMockDb();
+  it('option pairs : fusionne seulement la paire choisie, pas celle que le détecteur trouverait', async () => {
+    const statements: { text: string; params: unknown[] }[] = [];
+    const db = {
+      execute: vi.fn(async (query: Parameters<PgDialect['sqlToQuery']>[0]) => {
+        const q = dialect.sqlToQuery(query);
+        statements.push({ text: q.sql.toLowerCase(), params: q.params });
+        if (
+          q.sql.toLowerCase().includes('from ranked kept') &&
+          q.sql.toLowerCase().includes('join ranked dup')
+        ) {
+          return { rows: [cadicPair] }; // le détecteur trouverait la paire « dup-1 »
+        }
+        if (q.sql.toLowerCase().includes('from mandate_proposals p'))
+          return { rows: [{ n: 0 }] };
+        if (q.sql.toLowerCase().includes('count(*) filter'))
+          return { rows: [{ dropped: 0, moved: 0 }] };
+        return { rows: [] };
+      }),
+    };
+    const chosen = {
+      name: 'choisie',
+      birthDate: '1980-01-01',
+      keptId: 'kept-x',
+      keptSlug: 'kept-x-slug',
+      keptAnId: null,
+      keptEuroparlId: null,
+      dupId: 'dup-chosen',
+      dupSlug: 'dup-chosen-slug',
+      dupAnId: null,
+      dupEuroparlId: null,
+    };
+    const deletesOf = (ids: string[]) =>
+      statements.filter(
+        (s) =>
+          s.text.includes('delete from officials') &&
+          ids.some((id) => s.params.includes(id)),
+      );
     const summary = await mergeDuplicateOfficials(db as never, {
-      dryRun: true,
+      dryRun: false,
+      pairs: [chosen],
+    });
+    expect(summary.pairs).toBe(1);
+    expect(deletesOf(['dup-chosen']).length).toBe(1);
+    expect(deletesOf(['dup-1']).length).toBe(0);
+  });
+
+  it('option pairs vide : aucune fusion, même si le détecteur trouverait une paire', async () => {
+    const { db, statements } = createMockDb();
+    const summary = await mergeDuplicateOfficials(db as never, {
+      dryRun: false,
       pairs: [],
     });
-    expect(summary).toMatchObject({ pairs: 0, skipped: 0, dryRun: true });
+    expect(summary.pairs).toBe(0);
+    expect(statements.some((s) => /delete from officials/.test(s))).toBe(false);
   });
 
   it('in dry-run, reports the plan and issues no write', async () => {

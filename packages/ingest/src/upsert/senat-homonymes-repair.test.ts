@@ -192,6 +192,8 @@ describe('planSenatHomonymRepair, règle « doublon »', () => {
         dupSlug: 'slug-H',
         keptBirthDate: '1964-06-14',
         sourceBirthDate: '1964-06-13',
+        finalSlug: 'slug-G',
+        redirects: [{ oldSlug: 'slug-H', officialId: 'G' }],
       },
     ]);
   });
@@ -283,6 +285,143 @@ describe('planSenatHomonymRepair, règle « doublon »', () => {
       [senator('M2', '1964-06-13')],
       new Set(),
     );
-    expect(plan).toEqual({ mandateDeletions: [], merges: [], skipped: [] });
+    expect(plan).toEqual({
+      mandateDeletions: [],
+      merges: [],
+      orphans: [],
+      skipped: [],
+    });
+  });
+  it('suffixed kept slug: the duplicate canonical slug takes over and the suffixed one redirects', () => {
+    const officials = [
+      off('G', '1964-06-14', { senatId: 'M2', slug: 'x-1' }),
+      off('H', '1964-06-13', { slug: 'x' }),
+    ];
+    const mandates = [cd('g', 'G'), cd('h', 'H')];
+    const plan = planSenatHomonymRepair(
+      officials,
+      mandates,
+      [senator('M2', '1964-06-13')],
+      new Set(),
+    );
+    expect(plan.merges[0]).toMatchObject({
+      finalSlug: 'x',
+      redirects: [{ oldSlug: 'x-1', officialId: 'G' }],
+    });
+  });
+
+  it('refuses when the final slug is itself redirected (no chain)', () => {
+    const officials = [
+      off('G', '1964-06-14', { senatId: 'M2', slug: 'g' }),
+      off('H', '1964-06-13', { slug: 'h' }),
+    ];
+    const mandates = [cd('g', 'G'), cd('h', 'H')];
+    const plan = planSenatHomonymRepair(
+      officials,
+      mandates,
+      [senator('M2', '1964-06-13')],
+      new Set(),
+      new Map([['g', 'Z']]),
+    );
+    expect(plan.merges).toEqual([]);
+    expect(plan.skipped[0].reason).toBe(
+      'slug final déjà redirigé (chaîne de redirections refusée)',
+    );
+  });
+
+  it('refuses when an old slug already redirects to another official', () => {
+    const officials = [
+      off('G', '1964-06-14', { senatId: 'M2', slug: 'g' }),
+      off('H', '1964-06-13', { slug: 'h' }),
+    ];
+    const mandates = [cd('g', 'G'), cd('h', 'H')];
+    const plan = planSenatHomonymRepair(
+      officials,
+      mandates,
+      [senator('M2', '1964-06-13')],
+      new Set(),
+      new Map([['h', 'Z']]),
+    );
+    expect(plan.merges).toEqual([]);
+    expect(plan.skipped[0].reason).toBe(
+      'ancien slug déjà redirigé vers une autre fiche',
+    );
+  });
+
+  it('refuses the duplicate rule when the key has two active senators', () => {
+    const officials = [
+      off('G', '1964-06-14', { senatId: 'M2' }),
+      off('H', '1964-06-13'),
+    ];
+    const mandates = [cd('g', 'G'), cd('h', 'H')];
+    const plan = planSenatHomonymRepair(
+      officials,
+      mandates,
+      [senator('M2', '1964-06-13'), senator('M9', '1990-01-01')],
+      new Set(),
+    );
+    expect(plan.merges).toEqual([]);
+    expect(plan.skipped.find((x) => x.rule === 'doublon')?.reason).toBe(
+      'plusieurs sénateurs actifs dans la clé',
+    );
+  });
+
+  it('shared generic mandate with a different birth date stays intact', () => {
+    const officials = [
+      off('G', '1964-06-14', { senatId: 'M2' }),
+      off('H', '1970-01-01'),
+    ];
+    const mandates = [cd('g', 'G'), cd('h', 'H')];
+    const plan = planSenatHomonymRepair(
+      officials,
+      mandates,
+      [senator('M2', '1964-06-13')],
+      new Set(),
+    );
+    expect(plan.merges).toEqual([]);
+    expect(plan.skipped.find((x) => x.rule === 'doublon')?.reason).toBe(
+      '0 fiche(s) sans matricule à la naissance source (1 attendu)',
+    );
+  });
+
+  it('lists as orphan the fiche left without any mandate by the deletion', () => {
+    const officials = [
+      off('F', '1967-05-11'),
+      off('G', '1980-06-08', { senatId: 'M1' }),
+    ];
+    const mandates = [sen('f', 'F', '2026-10-01'), sen('g', 'G', '2026-10-01')];
+    const plan = planSenatHomonymRepair(
+      officials,
+      mandates,
+      [senator('M1', '1980-06-08')],
+      new Set(),
+    );
+    expect(plan.orphans).toEqual([{ officialId: 'F', slug: 'slug-F' }]);
+  });
+
+  it('does not list as orphan a fiche that keeps another mandate', () => {
+    const officials = [
+      off('F', '1967-05-11'),
+      off('G', '1980-06-08', { senatId: 'M1' }),
+    ];
+    const mandates = [
+      sen('f', 'F', '2026-10-01'),
+      {
+        id: 'f-cd',
+        officialId: 'F',
+        type: 'maire',
+        startDate: '2020-01-01',
+        endDate: null,
+      },
+      sen('g', 'G', '2026-10-01'),
+    ];
+    const plan = planSenatHomonymRepair(
+      officials,
+      mandates,
+      [senator('M1', '1980-06-08')],
+      new Set(),
+    );
+    expect(plan.mandateDeletions).toHaveLength(1);
+    expect(plan.orphans).toEqual([]);
   });
 });
