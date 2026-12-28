@@ -4,6 +4,7 @@ import type { ShortScript } from './script-schema.js';
 import {
   allowedNumbers,
   findLlmPhrases,
+  findRecencyPhrases,
   validateScript,
 } from './script-validate.js';
 
@@ -555,5 +556,58 @@ describe('validateScript : scrutin ancien (#624)', () => {
         : sc,
     );
     expect(flags(s)).toContain('missing_year');
+  });
+});
+
+describe('findRecencyPhrases : tournures de récence (#624, revue 63cdf85)', () => {
+  it.each([
+    ['il y a un an', 'Le texte a été adopté il y a un an.'],
+    ['il y a deux ans', 'Le texte a été voté il y a deux ans.'],
+    ['il y a 3 mois', 'Le texte est entré en vigueur il y a 3 mois.'],
+    ['en décembre dernier', 'Le texte a été adopté en décembre dernier.'],
+    ['le mois dernier', 'Le texte a été adopté le mois dernier.'],
+    ["l'été dernier", "Le texte a été adopté l'été dernier."],
+    ["vient juste d'être adopté", "Le texte vient juste d'être adopté."],
+  ])('signale « %s »', (_label, text) => {
+    expect(findRecencyPhrases(text, '')).not.toEqual([]);
+  });
+
+  it('refuse « hier » même lorsque le titre contient « hiérarchie »', () => {
+    expect(
+      findRecencyPhrases(
+        'Le texte est adopté hier.',
+        'Projet de loi sur la hiérarchie des normes',
+      ),
+    ).toEqual(['hier']);
+  });
+
+  it('admet « hier » lorsque le titre le contient comme mot entier', () => {
+    expect(
+      findRecencyPhrases('Le texte est adopté hier.', 'Loi « hier » du pays'),
+    ).toEqual([]);
+  });
+
+  it('accepte « mardi 1er décembre 2025 » comme date complète', () => {
+    expect(
+      findRecencyPhrases(
+        'Le scrutin de mardi 1er décembre 2025 a été adopté.',
+        '',
+      ),
+    ).toEqual([]);
+  });
+
+  it('accepte la date avec espace insécable', () => {
+    expect(
+      findRecencyPhrases(
+        'Le scrutin de mardi 8\u00a0octobre\u00a02026 a été adopté.',
+        '',
+      ),
+    ).toEqual([]);
+  });
+
+  it('refuse toujours un jour seul suivi d’une date sans année', () => {
+    expect(
+      findRecencyPhrases('Le scrutin de mardi 1er décembre a été adopté.', ''),
+    ).toContain('mardi');
   });
 });

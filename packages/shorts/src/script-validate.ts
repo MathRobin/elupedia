@@ -343,7 +343,7 @@ export const RECENCY_PATTERNS: readonly RegExp[] = [
   /\baujourd'?hui\b/,
   /\bhier\b/,
   /\bdemain\b/,
-  /\bvien(?:t|nent) d['e]/,
+  /\bvien(?:t|nent) (?:juste )?d['e]/,
   /\brecemment\b/,
   /\brecent(?:e|es|s)?\b/,
   /\bdernierement\b/,
@@ -351,13 +351,14 @@ export const RECENCY_PATTERNS: readonly RegExp[] = [
   /\ben ce moment\b/,
   /\ba l'instant\b/,
   /\btout juste\b/,
-  /\bil y a (?:quelques )?(?:jours|semaines)\b/,
+  /\bil y a (?:un|une|deux|trois|quatre|cinq|six|sept|huit|neuf|dix|quelques|\d+) (?:ans?|mois|semaines?|jours?)\b/,
   /\bil y a peu\b/,
   /\bdepuis peu\b/,
   /\bd'ici peu\b/,
   /\bces derniers? (?:jours|mois)\b/,
   /\bces dernieres (?:semaines|heures)\b/,
   /\bl'an(?:nee)? dernier(?:e)?\b/,
+  /\b(?:janvier|fevrier|mars|avril|mai|juin|juillet|aout|septembre|octobre|novembre|decembre|ete|semaine|mois|annee) dernier(?:e)?\b/,
   /\bcette annee\b/,
 ];
 
@@ -369,7 +370,13 @@ export const RECENCY_PATTERNS: readonly RegExp[] = [
 const WEEKDAY_PATTERN =
   /\b(?:lundi|mardi|mercredi|jeudi|vendredi|samedi|dimanche)\b/g;
 const FULL_DATE_AFTER_PATTERN =
-  /^ \d{1,2} (?:janvier|fevrier|mars|avril|mai|juin|juillet|aout|septembre|octobre|novembre|decembre) \d{4}\b/;
+  /^\s+\d{1,2}(?:er)?\s+(?:janvier|fevrier|mars|avril|mai|juin|juillet|aout|septembre|octobre|novembre|decembre)\s+\d{4}\b/;
+
+/** Vrai si la formule figure dans l'intitulé comme mot entier (« hier » ≠ « hiérarchie »). */
+function isWholeWordIn(phrase: string, text: string): boolean {
+  const escaped = phrase.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  return new RegExp(`(?<!\\p{L})${escaped}(?!\\p{L})`, 'u').test(text);
+}
 
 /**
  * Clés de hashtag interdites pour un scrutin ancien (`hashtagKey`) : les
@@ -405,12 +412,13 @@ export function findRecencyPhrases(text: string, titles: string): string[] {
   const found: string[] = [];
   for (const pattern of RECENCY_PATTERNS) {
     const match = normalised.match(pattern);
-    if (match && !titlesNormalised.includes(match[0])) found.push(match[0]);
+    if (match && !isWholeWordIn(match[0], titlesNormalised))
+      found.push(match[0]);
   }
   for (const match of normalised.matchAll(WEEKDAY_PATTERN)) {
     const after = normalised.slice((match.index ?? 0) + match[0].length);
     if (FULL_DATE_AFTER_PATTERN.test(after)) continue;
-    if (titlesNormalised.includes(match[0])) continue;
+    if (isWholeWordIn(match[0], titlesNormalised)) continue;
     found.push(match[0]);
   }
   return found;
