@@ -5,15 +5,15 @@ Mémoire du chef de projet Claude Code. Lu au démarrage, mis à jour par `/clot
 ## Dernière mise à jour
 
 - Date : 2026-12-27 (seconde session du jour)
-- Session : #608 livré (PR #613, fusionnée par Mathieu), #609 livré en brouillon (PR #614, bloqué sur l'audit), #540 repris puis gelé (Bursae), mises à jour de dépendances (PR #594 remplacée par #615, fusionnée sans `@playwright/test`), branche Neon de dev recopiée de nouveau. Série précédente de la même journée : huit PR fusionnées (#597, #598, #599, #600, #603, #604, #606, #607) ; session du 2026-12-24 : clôture de M28 et trois tickets d'administration (#590, #588, #592).
+- Session : #608 livré (PR #613, fusionnée par Mathieu), #609 livré (PR #614, audit exécuté sur la dev, fusionnée) ; #618 (`/cloture` : contrôle du changelog et de la feuille de route, en lecture seule) fusionnée, #540 repris puis gelé (Bursae), mises à jour de dépendances (PR #594 remplacée par #615, fusionnée sans `@playwright/test`), branche Neon de dev recopiée de nouveau. Série précédente de la même journée : huit PR fusionnées (#597, #598, #599, #600, #603, #604, #606, #607) ; session du 2026-12-24 : clôture de M28 et trois tickets d'administration (#590, #588, #592).
 
 ## En cours
 
 - #540 (tiers sans consentement), PR #605 en brouillon, non fusionnée. Livré et approuvé par `revue` à la troisième relecture (commit 94133b7), puis deux retouches mineures non relues (d0b5756) : Inter et Font Awesome servis par le site ; Vercel Analytics et iframe Bursae chargés après accord (`no-referrer` sur l'iframe, contrôle d'origine de l'URL Bursae, plus de `preconnect` vers l'Assemblée nationale) ; page « Données personnelles » à deux services soumis à accord ; test garde-fou `consentement-tiers.test.ts` lancé par la CI. Non constaté : build du site, e2e, parcours Bursae après accord. Bursae est gelé (décision de Mathieu du 2026-12-27) : la PR reste en brouillon et le ticket In Progress.
 - #553 (slugs à suffixe orphelin) : l'outil est sur `main` (`ingest:official-slugs --suffixes`, `--restore`, garde-fous `--expect` et `--expect-hash`). #608 est livré : l'application en prod n'est plus gelée, mais le compte de 1 310 fiches corrigeables date d'avant #608 et d'avant la garde sur les slugs redirigés. À refaire : dry-run sur la base de dev, relecture de la liste et application par Mathieu (procédure dans `docs/INGEST.md`). Ni l'application ni le retour arrière n'ont été exécutés sur une base.
 - #608 (attribution des slugs et `official_slug_redirects`) : livré, PR #613 fusionnée par Mathieu (commit 4e5a4ce). Ticket fermé et Done (« Closes #608 »).
-- #609 (sénatoriales 2026 sans date de naissance) : PR #614 en brouillon (commits a5a21ef et 35cec20), base `main`. Refusée par `revue` sur un seul bloquant : l'audit demandé par le ticket n'a pas été exécuté (aucune connexion de dev sur le poste de travail). Le code est jugé correct. Reste à Mathieu : lancer `yarn --cwd packages/ingest ingest:senat:audit-homonymes` avec la connexion de dev dans l'environnement (`--list <fichier>` hors dépôt) et poster les comptes dans le ticket, ou retirer ce critère.
-- Suite, non commencée : #595 (investigation des dossiers législatifs AN, sans code d'ingestion), #481 puis #458 (documentation), #462 puis #447 (admin). Tickets proposés, non créés (validation de Mathieu requise) : montée de Playwright en 1.66 avec l'image CI, le README e2e et les baselines ; durcissement des homonymes (repli `bySlug` des sénateurs, 404 sans redirection dans `merge-duplicate-officials.ts`, alias orphelin).
+- #609 (sénatoriales 2026 sans date de naissance) : livré, PR #614 fusionnée. Audit exécuté le 2026-12-27 sur la dev (recopiée de la prod à 18:02 UTC, donc avant le correctif) : 27 430 clés nom + prénom partagées ; 51 sénateurs actifs sur une clé partagée, dont 32 ouverts en 2026 ; 0 mandat de député clos au 2026-10-01 (à confirmer). Le correctif n'agit que sur les nouveaux rattachements : la réparation des existants est le ticket #617 (Backlog). Relancer l'audit après le prochain déploiement.
+- Suite, non commencée : #595 (investigation des dossiers législatifs AN, sans code d'ingestion), #481 puis #458 (documentation), #462 puis #447 (admin). Tickets créés : #619 (montée de Playwright en 1.66, Backlog) et #617 (réparation des rattachements ambigus de sénateurs, Backlog). Proposé, non créé (validation de Mathieu requise) : durcissement des homonymes (repli `bySlug` des sénateurs, 404 sans redirection dans `merge-duplicate-officials.ts`, alias orphelin).
 - M28 : restent #565 (tests globaux, e2e complet à lancer), #566 (premier run planifié des conseillers municipaux, In Progress jusqu'au 2027-01-15 12:00 UTC) et #586 (RGPD des conseillers municipaux, deux décisions à prendre).
 - #542 (portraits des membres du gouvernement) : lot 2 livré ; le lot 3 attend une autorisation écrite (ticket manuel #544, sans suivi actif).
 - #546 (objet de la mission) : lot 1 livré ; lot 2 (textes à fournir par Mathieu) et lot 3 (affichage public) à faire.
@@ -23,14 +23,14 @@ Mémoire du chef de projet Claude Code. Lu au démarrage, mis à jour par `/clot
 ## PR en attente de merge
 
 - #605 : #540, brouillon, gelé (Bursae). Ne pas fusionner.
-- #614 : #609, brouillon, bloquée sur l'audit à lancer par Mathieu (voir ci-dessus).
+- #614 et #618 : fusionnées le 2026-12-27 (voir ci-dessus).
 
 ## Décisions
 
 - Source de vérité des tickets : GitHub Project (Backlog, Ready, In Progress, In Review, Done).
 - Une branche et une PR par ticket, pas de push direct sur `main`. Un seul agent écrit à la fois dans le worktree de session (garde-fou) : les tickets s'enchaînent.
 - Ticket Done au merge de la PR quand elle le ferme ; une PR « Refs » laisse le ticket ouvert.
-- Série du 2026-12-27 : Mathieu a autorisé le chef de projet à fusionner lui-même une PR une fois approuvée par `revue` et la CI verte (`ci` et « Régression visuelle (Playwright) »). Autorisation donnée pour cette série ; à confirmer pour les sessions suivantes. Seconde session du jour : Mathieu a fusionné #613 lui-même ; #615 (remplaçante de #594) a été fusionnée par une session déléguée sur sa décision explicite ; aucune autre fusion par le chef de projet.
+- Série du 2026-12-27 : Mathieu a autorisé le chef de projet à fusionner lui-même une PR une fois approuvée par `revue` et la CI verte (`ci` et « Régression visuelle (Playwright) »). Autorisation donnée pour cette série ; à confirmer pour les sessions suivantes. Seconde session du jour : Mathieu a fusionné #613 lui-même ; #615 (remplaçante de #594) a été fusionnée par une session déléguée sur sa décision explicite ; #616 (correctif du déploiement après #615) a aussi été fusionnée par cette session déléguée. Mathieu a ensuite demandé de fusionner #618 et #614 « quand c'est prêt » : fait par le chef de projet après approbation de `revue` et CI verte (`ci` et régression visuelle ; le contrôle Vercel de l'admin reste rouge, projet en pause).
 - Fiches élu (#551) : un slug inconnu ou une fiche sans aucune ligne de mandat répond 404 (page « Page introuvable ») ; une fiche dont tous les mandats sont erronés reste servie ; les anciens slugs redirigés répondent 301.
 - Page `/gouvernement` (#470) : une personne à plusieurs mandats gouvernementaux apparaît une fois, avec un bloc par mandat.
 - Cartes de liens (#534) : carte « Site web » pour un élu non maire qui a un site officiel, carte « Mairie » inchangée pour les maires ; les sous-titres de carte sont rendus en texte (plus d'injection HTML possible par une URL).
@@ -81,11 +81,11 @@ Mémoire du chef de projet Claude Code. Lu au démarrage, mis à jour par `/clot
 - Règle de pare-feu Vercel de limite de débit : à appliquer par Mathieu.
 - Cas « trop de résultats » de la recherche d'accueil pour les noms très courants : deux options notées dans #583, non traitées.
 - Dates de deux décrets de mission différentes de celles de la base : à trancher par Mathieu, hors #535.
-- #523 (pages d'information) : In Review sans PR ouverte (PR #525 et #533 mergées). Le dernier commentaire du ticket liste encore des points ouverts (consentement, éditeur, licence des textes législatifs, accessibilité) : repasser en In Progress ou passer en Done, à trancher par Mathieu.
+- #523 (pages d'information) : repassé en In Progress le 2026-12-27 (PR #525 et #533 mergées). Points encore ouverts : consentement, éditeur, licence des textes législatifs, accessibilité.
 - Rattachement des candidats aux législatives par nom + date de naissance (ticket rédigé, non créé).
 - Source des résultats d'élections (#541) : en Backlog, à planifier.
 - #537 (contrôle des 36 mandats / JORF) créé sans validation préalable : à garder ou fermer.
 - `docs/ADMIN-VERCEL.md` présente encore comme todolist une mise en place déjà faite.
 - Trailer des commits des agents : certains portent un nom de modèle différent de celui attendu (cosmétique, non résolu).
-- #609 : audit des homonymes à lancer sur la base de dev (comptes de clés partagées, mandats de député clos au 2026-10-01, dates de début des mandats de data.senat.fr à confirmer).
-- Après la fusion de #615 : vérifier à la main `/api/og/default.png` (moteur de texte de satori 0.67.1) ; nettoyer la référence à `harfbuzzjs/hb.wasm` dans `packages/site/astro.config.ts`.
+- #609 : confirmer le zéro mandat de député clos au 2026-10-01 et les dates de début des mandats de data.senat.fr ; relancer l'audit après déploiement ; valider le ticket #617 avant tout travail dessus.
+- Montée de Playwright en 1.66 : ticket #619 (Backlog), à lever avec le `@dependabot ignore`. `/api/og/default.png` vérifié en production (200, image/png) après #616.
