@@ -24,9 +24,16 @@
  *   du dépôt (refus sinon). Ne jamais les committer.
  * - La restauration rétablit les lignes de la sauvegarde sans contrôler ce qui a
  *   changé depuis : ne pas s'en servir comme rollback d'un autre run.
- * - Écritures non transactionnelles (driver HTTP Neon). Relançable : un run déjà
- *   appliqué ne planifie plus rien.
- */
+ * - Écritures non transactionnelles (driver HTTP Neon), paire par paire : fusion,
+ *   puis naissance et redirections de cette paire. Reprise après interruption :
+ *   - relançables sans réserve : dry-run, --list, --restore (rejouable) ;
+ *   - interruption avant la première fusion : relancer --apply avec un nouveau --backup ;
+ *   - interruption après une fusion : reprise NON garantie (la naissance et les
+ *     redirections de la paire en cours ne sont pas détectées au relancement).
+ *     Marche à suivre : --restore <sauvegarde du run interrompu>, puis --apply
+ *     avec un nouveau --backup.
+ *   Le dry-run simule les fusions avant le retrait des mandats erronés que
+ *   l'apply fait en premier ; pas de divergence attendue (voir docs/INGEST.md). */
 import { readFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -210,7 +217,13 @@ export interface ApplyResult {
   skippedMerges: MergeSkip[];
 }
 
-/** Applique le plan. La sauvegarde doit déjà être écrite. */
+/**
+ * Applique le plan, paire par paire : fusion d'une paire, puis sa naissance et
+ * ses redirections, avant la paire suivante. Les retraits de mandats erronés
+ * passent en premier. La sauvegarde doit déjà être écrite. Une paire que la
+ * fusion ignore n'est ni corrigée ni redirigée : elle est rendue dans
+ * `skippedMerges`.
+ */
 export async function applyRepairPlan(
   plan: RepairPlan,
   officialById: ReadonlyMap<string, RepairOfficial>,
@@ -226,20 +239,18 @@ export async function applyRepairPlan(
       plan.mandateDeletions.flatMap((d) => d.mandateIds),
     );
   }
-  if (plan.merges.length > 0) {
-    const summary = await store.mergePairs(
-      pairsFor(plan.merges, officialById),
-      false,
-    );
-    result.skippedMerges = summary.skippedPairs;
-    for (const m of plan.merges) {
-      // Naissance corrigée et redirections seulement si la fusion a supprimé le doublon.
-      if (await store.officialExists(m.dupId)) continue;
-      await store.setBirthDate(m.keptId, m.sourceBirthDate);
-      await store.insertRedirects(m.redirects);
-      result.mergesDone++;
-      result.redirectsCreated += m.redirects.length;
+  for (const m of plan.merges) {
+    const [pair] = pairsFor([m], officialById);
+    const summary = await store.mergePairs([pair], false);
+    if (summary.skippedPairs.length > 0) {
+      result.skippedMerges.push(...summary.skippedPairs);
+      continue;
     }
+    if (await store.officialExists(m.dupId)) continue;
+    await store.setBirthDate(m.keptId, m.sourceBirthDate);
+    await store.insertRedirects(m.redirects);
+    result.mergesDone++;
+    result.redirectsCreated += m.redirects.length;
   }
   return result;
 }

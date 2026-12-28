@@ -16,6 +16,7 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { PgDialect } from 'drizzle-orm/pg-core';
 import {
   countSkips,
   parseBackup,
@@ -23,6 +24,7 @@ import {
   runSenatRepairRestore,
   type RepairStore,
 } from './run-senat-repair-homonymes.js';
+import { mergeDuplicateOfficials } from './merge-duplicate-officials.js';
 import type {
   RepairOfficial,
   RepairMandate,
@@ -609,5 +611,356 @@ describe('restauration', () => {
     });
     expect(c.byRule).toEqual({ doublon: 2 });
     expect(c.byReason).toEqual({ 'doublon : x': 2 });
+  });
+});
+
+/** Faux magasin à état : fiches, mandats, redirections ; la fusion peut échouer à une paire donnée. */
+function stateStore(
+  state: {
+    officials: RepairOfficial[];
+    mandates: RepairMandate[];
+    redirects: Map<string, string>;
+  },
+  failOnDup?: string,
+): RepairStore {
+  return {
+    async readOfficials() {
+      return state.officials;
+    },
+    async readMandates(ids) {
+      return state.mandates.filter((m) => ids.includes(m.officialId));
+    },
+    async readReferencedMandateIds() {
+      return new Set<string>();
+    },
+    async readRedirectMap() {
+      return new Map(state.redirects);
+    },
+    async snapshotOfficial(id) {
+      return { ...state.officials.find((o) => o.id === id)! };
+    },
+    async snapshotMergeTables() {
+      return {};
+    },
+    async snapshotMandates(ids) {
+      return state.mandates
+        .filter((m) => ids.includes(m.id))
+        .map((m) => ({ ...m }));
+    },
+    async deleteMandates(ids) {
+      state.mandates = state.mandates.filter((m) => !ids.includes(m.id));
+    },
+    async officialExists(id) {
+      return state.officials.some((o) => o.id === id);
+    },
+    async setBirthDate(id, d) {
+      state.officials = state.officials.map((o) =>
+        o.id === id ? { ...o, birthDate: d } : o,
+      );
+    },
+    async insertRedirects(rows) {
+      for (const r of rows) state.redirects.set(r.oldSlug, r.officialId);
+    },
+    async deleteRedirects(rows) {
+      for (const r of rows) state.redirects.delete(r.oldSlug);
+    },
+    async restoreRows(table, rows) {
+      for (const row of rows as { id: string }[]) {
+        if (table === 'officials') {
+          state.officials = [
+            ...state.officials.filter((o) => o.id !== row.id),
+            row as unknown as RepairOfficial,
+          ];
+        } else if (table === 'mandates') {
+          state.mandates = [
+            ...state.mandates.filter((m) => m.id !== row.id),
+            row as unknown as RepairMandate,
+          ];
+        }
+      }
+    },
+    async mergePairs(pairs, dryRun) {
+      const skippedPairs: { keptId: string; dupId: string; reason: string }[] =
+        [];
+      for (const p of pairs) {
+        if (!dryRun && p.dupId === failOnDup)
+          throw new Error('interruption simulée');
+        if (!dryRun)
+          state.officials = state.officials.filter((o) => o.id !== p.dupId);
+      }
+      return {
+        pairs: pairs.length,
+        skipped: 0,
+        moved: 0,
+        dropped: 0,
+        dryRun,
+        skippedPairs,
+      };
+    },
+  };
+}
+
+describe('interruption entre deux paires (#617, reprise)', () => {
+  let dir: string;
+  let repo: string;
+  beforeEach(() => {
+    dir = mkdtempSync(join(tmpdir(), 'interrupt-617-'));
+    repo = join(dir, 'repo');
+    mkdirSync(join(repo, '.git'), { recursive: true });
+  });
+  afterEach(() => rmSync(dir, { recursive: true, force: true }));
+
+  const initial = () => ({
+    officials: [
+      {
+        id: 'G1',
+        firstName: 'Jean',
+        lastName: 'Durand',
+        birthDate: '1964-06-14',
+        anId: null,
+        europarlId: null,
+        senatId: 'M1',
+        slug: 'durand-1',
+      },
+      {
+        id: 'H1',
+        firstName: 'Jean',
+        lastName: 'Durand',
+        birthDate: '1964-06-13',
+        anId: null,
+        europarlId: null,
+        senatId: null,
+        slug: 'durand-2',
+      },
+      {
+        id: 'G2',
+        firstName: 'Paul',
+        lastName: 'Martin',
+        birthDate: '1965-03-29',
+        anId: null,
+        europarlId: null,
+        senatId: 'M3',
+        slug: 'martin-1',
+      },
+      {
+        id: 'H2',
+        firstName: 'Paul',
+        lastName: 'Martin',
+        birthDate: '1965-03-26',
+        anId: null,
+        europarlId: null,
+        senatId: null,
+        slug: 'martin-2',
+      },
+    ] as RepairOfficial[],
+    mandates: [
+      {
+        id: 'c1g',
+        officialId: 'G1',
+        type: 'conseiller_departemental',
+        startDate: '2021-07-01',
+        endDate: null,
+      },
+      {
+        id: 'c1h',
+        officialId: 'H1',
+        type: 'conseiller_departemental',
+        startDate: '2021-07-01',
+        endDate: null,
+      },
+      {
+        id: 'c2g',
+        officialId: 'G2',
+        type: 'conseiller_departemental',
+        startDate: '2021-07-01',
+        endDate: null,
+      },
+      {
+        id: 'c2h',
+        officialId: 'H2',
+        type: 'conseiller_departemental',
+        startDate: '2021-07-01',
+        endDate: null,
+      },
+    ] as RepairMandate[],
+    redirects: new Map<string, string>(),
+  });
+  const senate = etat({
+    results: [
+      {
+        Matricule: 'M1',
+        Nom_usuel: 'Durand',
+        Prenom_usuel: 'Jean',
+        Date_naissance: '1964/06/13 00:00:00',
+        Etat: 'ACTIF',
+      },
+      {
+        Matricule: 'M3',
+        Nom_usuel: 'Martin',
+        Prenom_usuel: 'Paul',
+        Date_naissance: '1965/03/26 00:00:00',
+        Etat: 'ACTIF',
+      },
+    ],
+  });
+
+  it("crash pendant la 2e paire : la restauration rend l'état d'origine, la relance complète le run", async () => {
+    const original = initial();
+    const state = {
+      ...original,
+      officials: [...original.officials],
+      mandates: [...original.mandates],
+      redirects: new Map(original.redirects),
+    };
+    const backup = join(dir, 'b.json');
+    await expect(
+      runSenatRepairHomonymes({
+        apply: true,
+        backupFile: backup,
+        repoRoot: repo,
+        store: stateStore(state, 'H2'),
+        fetchFn: senate,
+      }),
+    ).rejects.toThrow('interruption simulée');
+    // Première paire faite (fiche, naissance, redirection), seconde pas encore.
+    expect(state.officials.some((o) => o.id === 'H1')).toBe(false);
+    expect(state.redirects.get('durand-2')).toBe('G1');
+    expect(state.officials.find((o) => o.id === 'G2')?.birthDate).toBe(
+      '1965-03-29',
+    );
+    // Restauration : état d'origine.
+    await runSenatRepairRestore(backup, { store: stateStore(state) });
+    expect(state.redirects.size).toBe(0);
+    expect(state.officials.map((o) => o.id).sort()).toEqual([
+      'G1',
+      'G2',
+      'H1',
+      'H2',
+    ]);
+    expect(state.officials.find((o) => o.id === 'G1')?.birthDate).toBe(
+      '1964-06-14',
+    );
+    // Relance : le run complet passe.
+    const again = await runSenatRepairHomonymes({
+      apply: true,
+      backupFile: join(dir, 'b2.json'),
+      repoRoot: repo,
+      store: stateStore(state),
+      fetchFn: senate,
+    });
+    expect({ merges: again.merges, redirects: again.redirects }).toEqual({
+      merges: 2,
+      redirects: 2,
+    });
+    expect(state.redirects.get('durand-2')).toBe('G1');
+    expect(state.redirects.get('martin-2')).toBe('G2');
+    expect(state.officials.find((o) => o.id === 'G2')?.birthDate).toBe(
+      '1965-03-26',
+    );
+  });
+});
+
+describe('dry-run et apply avec la vraie fonction de fusion', () => {
+  it("une paire bloquée par une proposition est exclue du dry-run comme de l'apply", async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'real-merge-617-'));
+    const repo = join(dir, 'repo');
+    mkdirSync(join(repo, '.git'), { recursive: true });
+    try {
+      const dialect = new PgDialect();
+      const mockDb = {
+        execute: async (query: Parameters<PgDialect['sqlToQuery']>[0]) => {
+          const text = dialect.sqlToQuery(query).sql.toLowerCase();
+          if (text.includes('from mandate_proposals p'))
+            return { rows: [{ n: 1 }] };
+          if (text.includes('count(*) filter'))
+            return { rows: [{ dropped: 0, moved: 0 }] };
+          return { rows: [] };
+        },
+      };
+      const state = {
+        officials: [
+          {
+            id: 'G',
+            firstName: 'Jean',
+            lastName: 'Durand',
+            birthDate: '1964-06-14',
+            anId: null,
+            europarlId: null,
+            senatId: 'M1',
+            slug: 'durand-1',
+          },
+          {
+            id: 'H',
+            firstName: 'Jean',
+            lastName: 'Durand',
+            birthDate: '1964-06-13',
+            anId: null,
+            europarlId: null,
+            senatId: null,
+            slug: 'durand-2',
+          },
+        ] as RepairOfficial[],
+        mandates: [
+          {
+            id: 'cg',
+            officialId: 'G',
+            type: 'conseiller_departemental',
+            startDate: '2021-07-01',
+            endDate: null,
+          },
+          {
+            id: 'ch',
+            officialId: 'H',
+            type: 'conseiller_departemental',
+            startDate: '2021-07-01',
+            endDate: null,
+          },
+        ] as RepairMandate[],
+        redirects: new Map<string, string>(),
+      };
+      const store: RepairStore = {
+        ...stateStore(state),
+        async mergePairs(pairs, dryRun) {
+          return mergeDuplicateOfficials(mockDb as never, { dryRun, pairs });
+        },
+      };
+      const senate = etat({
+        results: [
+          {
+            Matricule: 'M1',
+            Nom_usuel: 'Durand',
+            Prenom_usuel: 'Jean',
+            Date_naissance: '1964/06/13 00:00:00',
+            Etat: 'ACTIF',
+          },
+        ],
+      });
+      const dry = await runSenatRepairHomonymes({
+        apply: false,
+        repoRoot: repo,
+        store,
+        fetchFn: senate,
+      });
+      const applied = await runSenatRepairHomonymes({
+        apply: true,
+        backupFile: join(dir, 'b.json'),
+        repoRoot: repo,
+        store,
+        fetchFn: senate,
+      });
+      expect({
+        merges: applied.merges,
+        redirects: applied.redirects,
+        mandatesDeleted: applied.mandatesDeleted,
+      }).toEqual({
+        merges: dry.merges,
+        redirects: dry.redirects,
+        mandatesDeleted: dry.mandatesDeleted,
+      });
+      expect(dry.skippedMerges).toHaveLength(1);
+      expect(state.officials.some((o) => o.id === 'H')).toBe(true);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });

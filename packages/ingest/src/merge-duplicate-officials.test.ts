@@ -185,11 +185,12 @@ describe('mergeDuplicateOfficials', () => {
   });
 
   it('réaffecte une redirection préexistante du doublon vers la fiche conservée', async () => {
-    const statements: { text: string }[] = [];
+    const statements: { text: string; params: unknown[] }[] = [];
     const db = {
       execute: vi.fn(async (query: Parameters<PgDialect['sqlToQuery']>[0]) => {
-        const text = dialect.sqlToQuery(query).sql.toLowerCase();
-        statements.push({ text });
+        const rendered = dialect.sqlToQuery(query);
+        const text = rendered.sql.toLowerCase();
+        statements.push({ text, params: rendered.params });
         if (
           text.includes('from ranked kept') &&
           text.includes('join ranked dup')
@@ -203,8 +204,12 @@ describe('mergeDuplicateOfficials', () => {
       }),
     };
     await mergeDuplicateOfficials(db as never, { dryRun: false });
-    const RE = /update\s+"?official_slug_redirects/;
-    expect(statements.some((s) => RE.test(s.text))).toBe(true);
+    // Cible : la réaffectation pointe la fiche conservée ($1) à la place du doublon ($2).
+    const RE =
+      /update\s+"?official_slug_redirects"?\s+set\s+official_id\s*=\s*\$1\s+where\s+official_id\s*=\s*\$2/;
+    const update = statements.find((s) => RE.test(s.text));
+    expect(update).toBeDefined();
+    expect(update?.params).toEqual([cadicPair.kept_id, cadicPair.dup_id]);
   });
 
   it('option pairs vide : aucune fusion, même si le détecteur trouverait une paire', async () => {
