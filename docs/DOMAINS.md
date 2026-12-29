@@ -130,6 +130,35 @@ Cartographie des domaines couverts par Elupedia, avec les tables DB et sources a
   - Cache des bornes de 5 min : une partie peut être relue après recalcul des bornes (voir « Partie trop grande »).
   - Coût à froid : une instance serveur sans bornes en cache paie la passe complète des bornes (2,7 s mesurés sur dev). Non mesuré en production.
 
+## Robots d'exploration (`robots.txt`, #652)
+
+- **Fichier** : `packages/site/public/robots.txt`, servi tel quel. Un groupe par robot, puis le groupe `*` (tout autorisé) et la ligne `Sitemap`.
+- **Écartés de tout le site** (`Disallow: /`) : sept robots d'IA et trois outils SEO commerciaux, listés ci-dessous. Décision de Mathieu du 2026-12-29.
+- **Règle de la liste** : robots que Vercel classe « robot d'IA » (`ai_crawler`) ou « outil SEO » (`search_engine_optimization`), relevés à plus de 500 requêtes sur 30 jours. Les catégories « assistant d'IA » (`ai_assistant`) et « moteur de recherche » sont hors règle.
+- **Pourquoi** : le plafond de dépenses de l'équipe Vercel a été atteint et le site mis en pause trois fois entre le 22 et le 27 décembre 2026 (environ 62 heures). La Search Console a relevé ces pauses comme des échecs sur `robots.txt` et sur la connectivité du serveur (#635). Les dix robots écartés pèsent 1 102 319 requêtes sur 2 015 575, soit 55 % du trafic du relevé.
+
+Relevé Vercel du 2026-11-29 au 2026-12-28 (UTC), requêtes reçues par le projet du site :
+
+| Robot (nom Vercel)    | Jeton `robots.txt`      | Catégorie Vercel | Requêtes |
+| --------------------- | ----------------------- | ---------------- | -------: |
+| `claudebot`           | `ClaudeBot`             | robot d'IA       |  494 234 |
+| `gptbot`              | `GPTBot`                | robot d'IA       |  156 094 |
+| `meta-webindexer`     | `meta-webindexer`       | robot d'IA       |  125 652 |
+| `shapbot`             | `ShapBot`               | robot d'IA       |  120 578 |
+| `meta-externalagent`  | `meta-externalagent`    | robot d'IA       |   80 023 |
+| `amazonbot`           | `Amazonbot`             | robot d'IA       |    9 800 |
+| `ccbot`               | `CCBot`                 | robot d'IA       |      608 |
+| `ahrefsbot`           | `AhrefsBot`             | outil SEO        |   68 657 |
+| `seranking-backlinks` | `SERankingBacklinksBot` | outil SEO        |   42 133 |
+| `semrush`             | `SemrushBot`            | outil SEO        |    4 540 |
+
+- **Jamais nommés** : les moteurs de recherche (Googlebot, 720 requêtes sur la période ; Bingbot, 130) et les assistants qui lisent une page à la demande d'un utilisateur (`ChatGPT-User`, `Claude-User`, `meta-externalfetcher`). Ils relèvent du groupe `*`.
+- **Laissés au groupe `*`, à réexaminer** : `PerplexityBot` (21 310 requêtes) et `OAI-SearchBot` (660), que Vercel classe « assistant d'IA ». Leurs exploitants les décrivent comme des robots de recherche, qui affichent la page avec un lien dans leurs résultats (documentation d'OpenAI et de Perplexity, lue le 2026-12-29, liens ci-dessous). `meta-webindexer` et `ShapBot` alimentent eux aussi une recherche (Meta AI, API de Parallel) : classés « robot d'IA » par Vercel, ils sont écartés pour leur volume.
+- **Jetons** : vérifiés le 2026-12-29 dans la documentation de chaque exploitant pour `GPTBot`, les deux robots de Meta, `ShapBot`, `Amazonbot`, `SERankingBacklinksBot` et `SemrushBot` (liens ci-dessous) ; `ClaudeBot`, `CCBot` et `AhrefsBot` sont les jetons d'usage, non revérifiés ce jour. Semrush publie un jeton par outil (`SemrushBot-BA`, `SiteAuditBot`…) : seul le robot principal `SemrushBot` est écarté.
+- **Limites** : `robots.txt` n'arrête que les robots qui le respectent, et la prise en compte prend jusqu'à environ un jour d'après OpenAI, Amazon et Parallel. Sur la même période, 308 137 requêtes viennent de robots que Vercel ne sait pas nommer : elles relèvent du pare-feu Vercel (#653), qui bloque aussi les robots d'IA sans attendre leur bonne volonté.
+- **Test** : `tests/site-robots.test.js` garde la liste, le groupe `*` et la ligne `Sitemap`, et vérifie que chaque jeton écarté figure dans cette section.
+- **Documentation des exploitants** (lue le 2026-12-29) : OpenAI, <https://developers.openai.com/docs/gptbot> ; Meta, <https://developers.facebook.com/docs/sharing/webmasters/web-crawlers> ; Parallel, <https://docs.parallel.ai/resources/crawler> ; Amazon, <https://developer.amazon.com/amazonbot> ; SE Ranking, <https://help.seranking.com/hc/en-us/articles/23020353159964-SERankingBacklinksBot-Crawler> ; Semrush, <https://www.semrush.com/bot/> ; Perplexity, <https://intercom.help/perplexity-ai/en/articles/10354969-how-does-perplexity-follow-robots-txt>.
+
 ## Recherche d'élus de l'accueil (#571)
 
 - Endpoint `GET /api/recherche-elus?q=` (`pages/api/recherche-elus.ts`, logique dans `lib/search-elus.ts`). Réponse `{ status, results, minLength }` : `ok` (résultats classés), `too_short` (moins de 3 lettres), `too_broad` (plus de 1 500 fiches publiques matchent le préfixe : demander de préciser).
