@@ -28,7 +28,8 @@
 # le disque, sans redémarrage. Le .next courant n'est jamais supprimé avant que la sauvegarde soit
 # en place : il est écarté par renommage (`.admin-deploy/next-ecarte`), puis rétabli si la mise en
 # place échoue. Un `next-ecarte` laissé par un passage précédent est renommé en
-# `next-ecarte.<horodatage>` (jamais supprimé) et le passage le signale. Si une
+# `next-ecarte.<horodatage>` (jamais supprimé, et jamais nettoyé par le script : à supprimer à la
+# main) et le passage le signale. Si une
 # restauration échoue, le script le dit (message précis), ne redémarre rien et garde la sauvegarde
 # dans `.admin-deploy/next-prev.tar`.
 # Un verrou (flock) empêche deux passages simultanés : un build plus long que le cron
@@ -102,7 +103,7 @@ restore_next() {
       restore_err="next-ecarte hérité non déplacé ($ecarte), .next laissé en place"
       return 1
     fi
-    echo "redeploy-admin : copie précédente de .next conservée dans $garde"
+    echo "redeploy-admin : copie précédente de .next conservée dans $garde (non nettoyée par le script : à supprimer à la main)"
   fi
   mkdir -p "$tmp"
   if ! { tar -C "$tmp" -xf "$backup" && [ -d "$tmp/.next" ]; }; then
@@ -270,13 +271,17 @@ sudo -n systemctl restart "$service" 8>&- || fail "redémarrage de $service impo
 check_fail=""
 
 # Un PID doit appartenir à l'unité : MainPID, ou un de ses descendants (next-server peut être
-# l'enfant du lanceur). Remonte la filiation depuis le PID ; renvoie 1 si elle n'atteint pas MainPID.
+# l'enfant du lanceur). Remonte la filiation depuis le PID. Renvoie 0 si elle atteint MainPID,
+# 1 si elle n'y mène pas, 2 si `ps` n'a pas pu la lire (ps en échec ou processus disparu).
 pid_in_unit() {
   local main="$1" pid="$2" ppid
   while [ "$pid" != "$main" ]; do
-    ppid="$(ps -o ppid= -p "$pid" 2>/dev/null | tr -d ' ' || true)"
+    if ! ppid="$(ps -o ppid= -p "$pid" 2>/dev/null | tr -d ' ')"; then
+      return 2
+    fi
     case "$ppid" in
-      '' | 0 | 1 | *[!0-9]*) return 1 ;;
+      '') return 2 ;;
+      0 | 1 | *[!0-9]*) return 1 ;;
     esac
     pid="$ppid"
   done
@@ -295,7 +300,11 @@ port_owned_by_unit() {
       return 1
       ;;
   esac
-  listeners="$(ss -Hltnp "sport = :$port" 2>/dev/null || true)"
+  # Échec de `ss` (absent du PATH ou en erreur) : motif propre, pas la liste vide.
+  if ! listeners="$(ss -Hltnp "sport = :$port" 2>/dev/null)"; then
+    check_fail="ss a échoué sur le port $port (ss absent ou en erreur)"
+    return 1
+  fi
   while IFS= read -r line; do
     [ -n "$line" ] || continue
     n=$((n + 1))
@@ -305,7 +314,13 @@ port_owned_by_unit() {
       return 1
     fi
     for pid in $pids; do
-      if ! pid_in_unit "$main" "$pid"; then
+      rc=0
+      pid_in_unit "$main" "$pid" || rc=$?
+      if [ "$rc" = 2 ]; then
+        check_fail="filiation du processus $pid illisible (ps a échoué ou processus disparu)"
+        return 1
+      fi
+      if [ "$rc" != 0 ]; then
         check_fail="le port $port est tenu par le processus $pid, hors de l'unité $service"
         return 1
       fi

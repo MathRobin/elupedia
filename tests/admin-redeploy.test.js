@@ -79,7 +79,9 @@ describe('redeploy-admin', () => {
  * Pilotage : FAKE_YARN_FAIL=build (le build échoue), FAKE_CURL_FAIL=1 (le contrôle échoue),
  * FAKE_YARN_HANG=1 (le build ne finit pas), FAKE_YARN_BG=1 (yarn laisse un enfant en arrière-plan),
  * FAKE_ACTIVE, FAKE_MAINPID, FAKE_PORT_PID, FAKE_PORT_NONE, FAKE_PORT_EXTRA, FAKE_PORT_NOUSERS,
- * FAKE_PS (contrôle du service), FAKE_MV_FAIL=restore|all (mise en place de la sauvegarde échouée).
+ * FAKE_SS_FAIL=1 (ss en erreur), FAKE_PS (contrôle du service), FAKE_PS_FAIL=1 (ps en échec),
+ * FAKE_MV_FAIL=restore|all|heritee (mise en place de la sauvegarde échouée, ou renommage du
+ * next-ecarte hérité en échec).
  */
 describe('scripts/admin-redeploy.sh (logique)', () => {
   const script = join(root, 'scripts/admin-redeploy.sh');
@@ -173,7 +175,8 @@ esac`,
     );
     fake(
       'ss',
-      `[ "\${FAKE_PORT_NONE:-}" = 1 ] && exit 0
+      `[ "\${FAKE_SS_FAIL:-}" = 1 ] && exit 2
+[ "\${FAKE_PORT_NONE:-}" = 1 ] && exit 0
 if [ "\${FAKE_PORT_NOUSERS:-}" = 1 ]; then printf 'LISTEN 0 511 127.0.0.1:3001 0.0.0.0:*\\n'; exit 0; fi
 printf 'LISTEN 0 511 127.0.0.1:3001 0.0.0.0:* users:(("next-server",pid=%s,fd=21))\\n' "\${FAKE_PORT_PID:-4242}"
 if [ -n "\${FAKE_PORT_EXTRA:-}" ]; then printf 'LISTEN 0 511 [::1]:3001 [::]:* users:(("node",pid=%s,fd=22))\\n' "$FAKE_PORT_EXTRA"; fi
@@ -181,13 +184,15 @@ exit 0`,
     );
     fake(
       'ps',
-      `for e in \${FAKE_PS:-}; do
+      `[ "\${FAKE_PS_FAIL:-}" = 1 ] && exit 1
+for e in \${FAKE_PS:-}; do
   if [ "\${e%%:*}" = "$4" ]; then echo "\${e#*:}"; exit 0; fi
 done
 exit 1`,
     );
     // FAKE_MV_FAIL=restore : échoue la mise en place de la sauvegarde (depuis restore-tmp) ;
-    // FAKE_MV_FAIL=all : échoue aussi le retour de l'ancien .next (destination packages/admin/.next).
+    // FAKE_MV_FAIL=all : échoue aussi le retour de l'ancien .next (destination packages/admin/.next) ;
+    // FAKE_MV_FAIL=heritee : échoue le renommage du next-ecarte hérité (vers next-ecarte.<horodatage>).
     fake(
       'mv',
       `dst=""; src=""
@@ -195,6 +200,7 @@ for a in "$@"; do src="$dst"; dst="$a"; done
 case "\${FAKE_MV_FAIL:-}" in
   restore) case "$src" in *restore-tmp*) [ "$dst" = packages/admin/.next ] && exit 1 ;; esac ;;
   all) [ "$dst" = packages/admin/.next ] && exit 1 ;;
+  heritee) case "$src" in *next-ecarte) case "$dst" in *next-ecarte.*) exit 1 ;; esac ;; esac ;;
 esac
 exec ${realMv} "$@"`,
     );
@@ -320,6 +326,29 @@ exec ${realMv} "$@"`,
     expect(readState('deployed')).toBe('');
   });
 
+  it('ss en erreur : message propre, pas de « aucun processus à l’écoute », deployed non écrit', () => {
+    const before = git('rev-parse', 'HEAD');
+    const r = run({ FAKE_SS_FAIL: '1' });
+    expect(r.code).toBe(1);
+    expect(r.out).toContain('ss a échoué');
+    expect(r.out).not.toContain("aucun processus à l'écoute");
+    expect(readState('deployed')).toBe('');
+    expect(readState('failed')).toBe(before);
+    expect(nextId()).toBe('old');
+    expect(calls().filter((c) => c.startsWith('sudo'))).toHaveLength(2);
+  });
+
+  it('ps en échec pour le PID à l’écoute : motif de filiation illisible, pas « hors de l’unité »', () => {
+    const before = git('rev-parse', 'HEAD');
+    const r = run({ FAKE_PORT_PID: '9999', FAKE_PS_FAIL: '1' });
+    expect(r.code).toBe(1);
+    expect(r.out).toContain('filiation du processus 9999 illisible');
+    expect(r.out).not.toContain("hors de l'unité");
+    expect(readState('deployed')).toBe('');
+    expect(readState('failed')).toBe(before);
+    expect(nextId()).toBe('old');
+  });
+
   it('second listener [::1] d’un PID étranger, après un listener de l’unité : échec nommé', () => {
     const before = git('rev-parse', 'HEAD');
     // le premier listener est dans l'unité ; le second (IPv6) a pour parent 555, parent 1
@@ -426,6 +455,30 @@ exec ${realMv} "$@"`,
     expect(readFileSync(join(state, gardes[0], 'id'), 'utf-8')).toBe(
       'inherited',
     );
+  });
+
+  it('next-ecarte hérité non renommable : échec, .next intact, sauvegarde et copie héritée conservées', () => {
+    writeFileSync(join(repo, 'packages/admin/.next/id'), 'current');
+    mkdirSync(state, { recursive: true });
+    execFileSync('tar', [
+      '-C',
+      join(repo, 'packages/admin'),
+      '-cf',
+      join(state, 'next-prev.tar'),
+      '.next',
+    ]);
+    mkdirSync(join(state, 'next-ecarte'));
+    writeFileSync(join(state, 'next-ecarte', 'id'), 'inherited');
+    const r = run({ FAKE_MV_FAIL: 'heritee' });
+    expect(r.code).toBe(1);
+    expect(r.out).toContain('next-ecarte hérité non déplacé');
+    expect(r.out).not.toContain('copie précédente de .next conservée');
+    expect(nextId()).toBe('current');
+    expect(existsSync(join(state, 'next-prev.tar'))).toBe(true);
+    expect(readFileSync(join(state, 'next-ecarte', 'id'), 'utf-8')).toBe(
+      'inherited',
+    );
+    expect(calls().filter((c) => c.startsWith('sudo'))).toHaveLength(0);
   });
 
   it('un nouveau commit après un échec relance le build', () => {

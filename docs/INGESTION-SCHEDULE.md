@@ -89,8 +89,10 @@ sauvegardé (sans son cache, dans `.admin-deploy/next-prev.tar`) : Next le vide 
 
 Dépendances du contrôle : `ss` (paquet iproute2) et `ps` doivent être dans le PATH du DAG. `ss -p`
 ne donne le PID que des processus du même utilisateur (ici `mathkr`) : un listener sans PID visible
-fait échouer le contrôle avec « port tenu par un processus sans PID visible », jamais avec
-« aucun processus à l'écoute ».
+fait échouer le contrôle avec « port tenu par un processus sans PID visible ». Le message
+« aucun processus à l'écoute » ne sort que si `ss` répond sans listener ; un `ss` absent ou en
+erreur donne « ss a échoué », et un `ps` en échec ou un processus disparu donne « filiation du
+processus N illisible ». Dans les trois cas le contrôle échoue (il est retenté à l'essai suivant).
 
 - **Échec** du build, du redémarrage ou du contrôle : le commit est noté dans
   `.admin-deploy/failed` (pas de rebuild en boucle), l'ancien `.next` est restauré, le service
