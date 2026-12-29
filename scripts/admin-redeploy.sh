@@ -10,7 +10,7 @@
 #   - aucun fichier de l'admin ou de ses dépendances n'a changé (mêmes chemins que
 #     l'ignoreCommand de packages/admin/vercel.json) : le commit est noté, sans rebuild ;
 #   - sinon : sauvegarde de packages/admin/.next (sans cache), yarn install --immutable,
-#     build de production, redémarrage du service, puis contrôle de /login.
+#     build de production, redémarrage du service, puis contrôle du service (voir plus bas).
 # Échec du build, du redémarrage ou du contrôle : le commit est noté dans
 # `.admin-deploy/failed`, l'ancien .next est restauré (Next vide .next au début d'un
 # build : sans cela, le service servirait une version cassée), le service est redémarré
@@ -25,15 +25,27 @@
 # le même commit (compteur `.admin-deploy/attempts`) le font noter en `failed`.
 # L'archive est écrite dans un fichier temporaire puis renommée (jamais d'archive partielle),
 # et extraite à part avant de remplacer .next : une sauvegarde illisible laisse .next en place.
-# Si une restauration échoue, le script le dit et ne redémarre rien : `.next` est à
-# reconstruire à la main, la sauvegarde reste dans `.admin-deploy/next-prev.tar`.
+# Le .next courant n'est jamais supprimé avant que la sauvegarde soit en place : il est écarté par
+# renommage (`.admin-deploy/next-ecarte`), puis rétabli si la mise en place échoue. Si une
+# restauration échoue, le script le dit (message précis), ne redémarre rien et garde la sauvegarde
+# dans `.admin-deploy/next-prev.tar`.
 # Un verrou (flock) empêche deux passages simultanés : un build plus long que le cron
 # de 5 min ne déclenche pas un second build.
 #
+# Contrôle après redémarrage (30 essais espacés de 2 s, tous doivent passer dans le même essai) :
+#   1. `systemctl is-active` : l'unité est active (sans sudo) ;
+#   2. le port tenu à l'écoute (`ss -Hltnp`) appartient à l'unité : le PID qui écoute est le
+#      MainPID (`systemctl show`) ou un de ses descendants (`ps -o ppid=`), car next-server peut
+#      être l'enfant du lanceur. Un autre processus sur le port (un next lancé à la main) échoue ;
+#   3. `/login` répond.
+# Le message d'échec dit lequel des trois a échoué.
 # Variables : ADMIN_SERVICE (défaut elupedia-admin), ADMIN_URL (défaut
-# http://127.0.0.1:3001), ADMIN_DEPLOY_DIR (défaut <racine>/.admin-deploy, ignoré par git),
+# http://127.0.0.1:3001), ADMIN_PORT (défaut 3001, doit correspondre à ADMIN_URL),
+# ADMIN_DEPLOY_DIR (défaut <racine>/.admin-deploy, ignoré par git),
 # ADMIN_HEALTH_TRIES (défaut 30 essais espacés de 2 s) ; ADMIN_SERVICE, ADMIN_DEPLOY_DIR et
 # ADMIN_HEALTH_TRIES servent aussi aux tests.
+# Dépendances : ss (iproute2) et ps, lus sans sudo. `ss -p` ne donne le PID que des processus
+# de même utilisateur (ici mathkr) : sans PID visible, le contrôle échoue.
 # Prérequis (voir docs/INGESTION-SCHEDULE.md, « Admin en daemon ») : unité
 # scripts/systemd/elupedia-admin.service installée, et règle sudoers
 # scripts/systemd/elupedia-admin.sudoers pour que `sudo -n systemctl restart` passe.
@@ -47,6 +59,7 @@ set -euo pipefail
 service="${ADMIN_SERVICE:-elupedia-admin}"
 url="${ADMIN_URL:-http://127.0.0.1:3001}"
 tries="${ADMIN_HEALTH_TRIES:-30}"
+port="${ADMIN_PORT:-3001}"
 
 root="$(git rev-parse --show-toplevel 2>/dev/null)" || {
   echo "redeploy-admin : pas un dépôt git : $(pwd)" >&2
@@ -66,18 +79,43 @@ fi
 backup="$state/next-prev.tar"
 rm -f "$backup.tmp"
 
+# Motif d'échec de restore_next, affiché par l'appelant.
+restore_err=""
 # Remet la sauvegarde en place. L'archive est extraite à part et vérifiée avant de toucher au
 # .next courant : une archive illisible laisse donc .next intact (code 1, archive conservée).
+# Le .next courant est écarté par renommage (`next-ecarte`) et supprimé seulement une fois la
+# sauvegarde en place ; si la mise en place échoue, il est rétabli.
 restore_next() {
-  local tmp="$state/restore-tmp"
-  rm -rf "$tmp"
+  local tmp="$state/restore-tmp" ecarte="$state/next-ecarte" had_next=0
+  rm -rf "$tmp" "$ecarte"
   mkdir -p "$tmp"
-  if tar -C "$tmp" -xf "$backup" && [ -d "$tmp/.next" ] \
-    && rm -rf packages/admin/.next && mv "$tmp/.next" packages/admin/.next; then
+  if ! { tar -C "$tmp" -xf "$backup" && [ -d "$tmp/.next" ]; }; then
     rm -rf "$tmp"
+    restore_err="sauvegarde illisible ($backup), .next laissé en place"
+    return 1
+  fi
+  if [ -e packages/admin/.next ]; then
+    had_next=1
+    if ! mv packages/admin/.next "$ecarte"; then
+      rm -rf "$tmp"
+      restore_err=".next non écarté, .next laissé en place"
+      return 1
+    fi
+  fi
+  if mv "$tmp/.next" packages/admin/.next; then
+    rm -rf "$tmp" "$ecarte"
     return 0
   fi
   rm -rf "$tmp"
+  if [ "$had_next" = 1 ] && ! mv "$ecarte" packages/admin/.next; then
+    restore_err="mise en place de la sauvegarde échouée et ancien .next non rétabli, il reste dans $ecarte"
+    return 1
+  fi
+  if [ "$had_next" = 1 ]; then
+    restore_err="mise en place de la sauvegarde échouée, .next laissé en place"
+  else
+    restore_err="mise en place de la sauvegarde échouée, aucun .next en place"
+  fi
   return 1
 }
 
@@ -100,7 +138,7 @@ elif [ -f "$backup" ]; then
     rm -f "$backup"
     sudo -n systemctl restart "$service" 8>&- || echo "redeploy-admin : redémarrage impossible, à faire à la main" >&2
   else
-    echo "redeploy-admin : restauration de .next impossible (sauvegarde illisible : $backup), .next laissé en place" >&2
+    echo "redeploy-admin : restauration de .next impossible : $restore_err (sauvegarde : $backup)" >&2
     exit 1
   fi
 fi
@@ -185,7 +223,7 @@ restore() {
     echo "redeploy-admin : ancien .next restauré, redémarrage de $service sur l'ancienne version" >&2
     sudo -n systemctl restart "$service" 8>&- || echo "redeploy-admin : redémarrage impossible, à faire à la main" >&2
   else
-    echo "redeploy-admin : restauration de .next impossible (sauvegarde : $backup), .next laissé en place, à reconstruire à la main" >&2
+    echo "redeploy-admin : restauration de .next impossible : $restore_err (sauvegarde : $backup, à garder jusqu'à reprise à la main)" >&2
   fi
 }
 trap restore EXIT
@@ -212,9 +250,56 @@ build_pid=""
 
 sudo -n systemctl restart "$service" 8>&- || fail "redémarrage de $service impossible"
 
-# Le service doit répondre sur /login (page publique).
+# Motif du dernier contrôle en échec, affiché par `fail`.
+check_fail=""
+
+# Le PID qui écoute sur le port doit appartenir à l'unité : MainPID, ou un de ses descendants
+# (next-server peut être l'enfant du lanceur). Remonte la filiation depuis le PID à l'écoute.
+# Renvoie 1 avec le motif dans `check_fail`.
+port_owned_by_unit() {
+  local main="$1" pid ppid
+  case "$main" in
+    '' | 0 | *[!0-9]*)
+      check_fail="unité $service sans processus principal (MainPID=$main)"
+      return 1
+      ;;
+  esac
+  pid="$(ss -Hltnp "sport = :$port" 2>/dev/null | sed -n 's/.*pid=\([0-9][0-9]*\).*/\1/p' | head -n1 || true)"
+  if [ -z "$pid" ]; then
+    check_fail="aucun processus à l'écoute sur le port $port (ss -p)"
+    return 1
+  fi
+  while [ "$pid" != "$main" ]; do
+    ppid="$(ps -o ppid= -p "$pid" 2>/dev/null | tr -d ' ' || true)"
+    case "$ppid" in
+      '' | 0 | 1 | *[!0-9]*)
+        check_fail="le port $port est tenu par le processus $pid, hors de l'unité $service"
+        return 1
+        ;;
+    esac
+    pid="$ppid"
+  done
+  return 0
+}
+
+# Contrôle du service après redémarrage : unité active, port tenu par l'unité, /login qui répond.
+# Aucune commande sudo ici (`is-active` et `show` sont lisibles par l'utilisateur).
+service_ok() {
+  check_fail=""
+  if ! systemctl is-active --quiet "$service"; then
+    check_fail="unité $service non active"
+    return 1
+  fi
+  port_owned_by_unit "$(systemctl show -p MainPID --value "$service" 2>/dev/null || true)" || return 1
+  if ! curl -fsS --max-time 5 -o /dev/null "$url/login" 2>/dev/null; then
+    check_fail="$url/login ne répond pas"
+    return 1
+  fi
+  return 0
+}
+
 for _ in $(seq 1 "$tries"); do
-  if curl -fsS --max-time 5 -o /dev/null "$url/login" 2>/dev/null; then
+  if service_ok; then
     # Ordre voulu : `finished` d'abord (un TERM ici ne doit plus restaurer), puis le commit noté,
     # puis la sauvegarde. Un passage tué entre les deux laisse une sauvegarde périmée à côté d'un
     # .next neuf : le démarrage suivant la reconnaît (`attempts` = `deployed`) et la supprime.
@@ -228,4 +313,4 @@ for _ in $(seq 1 "$tries"); do
   fi
   sleep 2
 done
-fail "$service ne répond pas sur $url/login après le redémarrage (journalctl -u $service)"
+fail "contrôle de $service échoué après le redémarrage : $check_fail (journalctl -u $service)"

@@ -79,8 +79,11 @@ puis `scripts/admin-redeploy.sh` : le script compare `HEAD` au dernier commit d�
 (`.admin-deploy/deployed`, ignoré par git). Sans changement sous `packages/admin`, `shared`,
 `shorts`, `ingest`, `dagu-dags`, `yarn.lock` ou `package.json` (mêmes chemins que
 l'`ignoreCommand` de `packages/admin/vercel.json`), il note le commit et s'arrête. Sinon :
-`yarn install --immutable`, build, `sudo -n systemctl restart elupedia-admin`, contrôle de
-`/login` (30 essais espacés de 2 s). Avant le build, `packages/admin/.next` est sauvegardé (sans
+`yarn install --immutable`, build, `sudo -n systemctl restart elupedia-admin`, contrôle du service (30 essais espacés de 2 s, les
+trois contrôles dans le même essai) : unité active (`systemctl is-active`), port 3001 tenu par un
+processus de l'unité (MainPID ou descendant, lu par `ss -Hltnp` et `ps`, sans sudo), puis `/login`
+qui répond. Un autre processus sur le port (un `next` lancé à la main) fait échouer le déploiement,
+même si `/login` répond. Avant le build, `packages/admin/.next` est sauvegardé (sans
 son cache, dans `.admin-deploy/next-prev.tar`) : Next le vide au début d'un build.
 
 - **Échec** du build, du redémarrage ou du contrôle : le commit est noté dans
@@ -127,8 +130,12 @@ Le chemin de `node` est en dur dans l'unité (nvm, version précise) : le mettre
 `/etc/systemd/system/elupedia-admin.service` après chaque montée de version de Node, puis
 `sudo systemctl daemon-reload && sudo systemctl restart elupedia-admin`.
 Le port 3001 doit être libre : arrêter avant tout `next dev` ou autre `next start`. Le `.env`
-de la racine fournit `DATABASE_URL` (prod) et `AUTH_SECRET` ; derrière un proxy, ajouter
-`AUTH_TRUST_HOST=true` et `AUTH_URL`. Suivi : `journalctl -u elupedia-admin -f`,
+de la racine fournit `DATABASE_URL` (prod) et `AUTH_SECRET`. L'unité lance `next start` avec
+`--hostname 127.0.0.1` : l'admin n'est joignable que depuis la machine. Un accès distant passe par
+un proxy local, qui exige alors `AUTH_TRUST_HOST=true` et `AUTH_URL` dans le `.env` (voir plus
+haut). Après une modification de l'unité (ajout de `--hostname`), recopier le fichier dans
+`/etc/systemd/system/` puis `sudo systemctl daemon-reload && sudo systemctl restart elupedia-admin`
+(action manuelle de Mathieu, `sudo` requis). Suivi : `journalctl -u elupedia-admin -f`,
 `dagu status redeploy-admin`. Le serveur de dev (`yarn --cwd packages/admin dev`) reste
 interdit dans ce checkout (voir la règle plus haut) : seul `next start` y tourne.
 
