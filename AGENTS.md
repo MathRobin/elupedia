@@ -195,7 +195,7 @@ Les tâches vivent dans le GitHub Project du dépôt (Backlog, Ready, In Progres
 2. **Journal** : commenter le ticket au fil du travail : hypothèses retenues, choix, impasses, résultats de vérification.
 3. **Code et tests** : écrire les tests avec le code, dans le même ticket.
 4. **Documentation** : mettre à jour `docs/` dans le même ticket quand le changement touche une source, une table, une commande, un DAG ou un comportement visible. Mettre à jour aussi l'en-tête des fichiers source modifiés.
-5. **Vérifications** : `yarn lint`, `yarn format:fix`, `yarn typecheck`, `yarn test`. Ajouter `yarn test:e2e` quand le site change de comportement visible. Relecture par l'agent `revue` avant In Review, systématique.
+5. **Vérifications** : `yarn lint`, `yarn format:fix`, `yarn typecheck`, `yarn test`. Ajouter `yarn test:e2e` quand le site change de comportement visible. Relecture par l'agent `revue` avant In Review, systématique (corrections puis sortie du brouillon, étape 6).
 6. **Livraison** : commit au format Conventional Commits, push de la branche, PR vers `main` ouverte en brouillon. Ne jamais pousser directement sur `main`. L'agent `revue` relit, corrige lui-même ce qu'il relève sur la branche, puis sort la PR du brouillon : personne d'autre ne le fait. Passer alors le ticket en **In Review**.
 7. **Fin** : Mathieu merge la PR. Le ticket passe en **Done** au merge.
 8. **Blocage** : arrêter le ticket et poser la question à Mathieu. Ne pas contourner.
