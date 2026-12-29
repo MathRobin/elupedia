@@ -53,20 +53,35 @@ export function factsDrift(
   current: ShortFacts,
 ): FactsDrift[] {
   const byId = new Map(current.ballots.map((b) => [b.ballotId, b]));
-  return frozen.ballots.flatMap((b) => {
-    const c = byId.get(b.ballotId);
-    if (!c) {
-      return [
-        {
-          ballotId: b.ballotId,
-          field: 'ballot',
-          frozen: 'présent',
-          current: null,
-        },
-      ];
-    }
-    return ballotDrift(b, c);
-  });
+  // Un scrutin ancien reste ancien : une sélection modifiée en base ne doit pas
+  // passer inaperçue entre le script et la publication.
+  const archive: FactsDrift[] =
+    Boolean(frozen.archive) === Boolean(current.archive)
+      ? []
+      : [
+          {
+            ballotId: frozen.ballots[0]?.ballotId ?? frozen.shortId,
+            field: 'scrutin ancien',
+            frozen: String(Boolean(frozen.archive)),
+            current: String(Boolean(current.archive)),
+          },
+        ];
+  return archive.concat(
+    frozen.ballots.flatMap((b) => {
+      const c = byId.get(b.ballotId);
+      if (!c) {
+        return [
+          {
+            ballotId: b.ballotId,
+            field: 'ballot',
+            frozen: 'présent',
+            current: null,
+          },
+        ];
+      }
+      return ballotDrift(b, c);
+    }),
+  );
 }
 
 export function formatDrift(drift: FactsDrift[]): string {

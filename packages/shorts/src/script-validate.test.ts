@@ -4,6 +4,7 @@ import type { ShortScript } from './script-schema.js';
 import {
   allowedNumbers,
   findLlmPhrases,
+  findRecencyPhrases,
   validateScript,
 } from './script-validate.js';
 
@@ -434,5 +435,179 @@ describe('validateScript', () => {
     expect(
       validateScript(s, split).filter((i) => i.code === 'bloc_not_unanimous'),
     ).toEqual([]);
+  });
+});
+
+describe('validateScript : scrutin ancien (#624)', () => {
+  const archiveFacts: ShortFacts = { ...facts, archive: true };
+  const flags = (s: ShortScript, f: ShortFacts = archiveFacts) =>
+    validateScript(s, f)
+      .filter((i) => i.code === 'recency_phrase' || i.code === 'missing_year')
+      .map((i) => i.code);
+  const withVoice = (sceneId: string, voiceover: string): ShortScript => {
+    const base = script();
+    return {
+      ...base,
+      scenes: base.scenes.map((sc) =>
+        sc.id === sceneId ? { ...sc, voiceover } : sc,
+      ),
+    };
+  };
+
+  it('accepts the default archive script: full date, past tense', () => {
+    expect(flags(script())).toEqual([]);
+  });
+
+  it('leaves a recent script untouched', () => {
+    expect(
+      flags(withVoice('s3', 'Cette semaine, les groupes ont voté.'), facts),
+    ).toEqual([]);
+  });
+
+  it.each([
+    ['cette semaine', 'Cette semaine, les groupes ont voté.'],
+    ['aujourd’hui', 'Le vote a eu lieu aujourd’hui.'],
+    ['hier', 'Le vote a eu lieu hier.'],
+    ['vient d’être', 'Le texte vient d’être adopté.'],
+    ['récemment', 'Le texte a été adopté récemment.'],
+    ['actuellement', 'Le texte est actuellement en discussion.'],
+    ['il y a quelques jours', 'Le vote remonte à il y a quelques jours.'],
+  ])('refuses the recency phrase « %s » in the voice', (_label, voice) => {
+    expect(flags(withVoice('s3', voice))).toContain('recency_phrase');
+  });
+
+  it('refuses a weekday written alone', () => {
+    expect(flags(withVoice('s3', 'Mardi, les groupes ont voté.'))).toContain(
+      'recency_phrase',
+    );
+  });
+
+  it.each([
+    ['il y a peu', 'Le texte a été adopté il y a peu.'],
+    ['depuis peu', 'Le texte est en vigueur depuis peu.'],
+    ['ces derniers jours', 'Les députés ont voté ces derniers jours.'],
+    ["l'an dernier", "Le texte a été adopté l'an dernier."],
+    ['depuis mardi', 'Le texte est adopté depuis mardi.'],
+    ['dès lundi', 'Le texte est adopté dès lundi.'],
+    ['ce jeudi', 'Les groupes ont voté ce jeudi.'],
+  ])('refuses the recency wording « %s »', (_label, voice) => {
+    expect(flags(withVoice('s3', voice))).toContain('recency_phrase');
+  });
+
+  it('accepts a weekday immediately followed by the full date', () => {
+    expect(
+      flags(
+        withVoice('s3', 'Depuis mardi 8 octobre 2026, le texte est adopté.'),
+      ),
+    ).toEqual([]);
+  });
+
+  it('refuses a weekday followed by a date that lacks the year', () => {
+    expect(
+      flags(withVoice('s3', 'Le texte est adopté depuis mardi 8 octobre.')),
+    ).toContain('recency_phrase');
+  });
+
+  it('accepts a weekday written with the full date and year', () => {
+    expect(
+      flags(withVoice('s3', 'Mardi 8 octobre 2026, les groupes ont voté.')),
+    ).toEqual([]);
+  });
+
+  it('refuses a recency phrase in the description', () => {
+    const s = { ...script(), description: 'Scrutin récent sur le budget.' };
+    expect(flags(s)).toContain('recency_phrase');
+  });
+
+  it('refuses a recency hashtag', () => {
+    const s = { ...script(), hashtags: ['#Aujourdhui', '#Budget'] };
+    expect(flags(s)).toContain('recency_phrase');
+  });
+
+  it('admits a recency phrase quoted in the official title', () => {
+    const titled: ShortFacts = {
+      ...archiveFacts,
+      ballots: [
+        {
+          ...archiveFacts.ballots[0],
+          title: 'projet de loi sur les travaux récents',
+        },
+      ],
+    };
+    expect(
+      flags(
+        withVoice('s3', 'Le projet sur les travaux récents a été adopté.'),
+        titled,
+      ),
+    ).toEqual([]);
+  });
+
+  it("requires the vote's year in the hook or the title", () => {
+    const s: ShortScript = {
+      ...script({ title: 'Budget 2027 : le scrutin du 8 octobre' }),
+    };
+    s.scenes = s.scenes.map((sc) =>
+      sc.id === 's1'
+        ? {
+            ...sc,
+            voiceover: "L'Assemblée a voté le projet.",
+            onScreenText: '',
+          }
+        : sc,
+    );
+    expect(flags(s)).toContain('missing_year');
+  });
+});
+
+describe('findRecencyPhrases : tournures de récence (#624, revue 63cdf85)', () => {
+  it.each([
+    ['il y a un an', 'Le texte a été adopté il y a un an.'],
+    ['il y a deux ans', 'Le texte a été voté il y a deux ans.'],
+    ['il y a 3 mois', 'Le texte est entré en vigueur il y a 3 mois.'],
+    ['en décembre dernier', 'Le texte a été adopté en décembre dernier.'],
+    ['le mois dernier', 'Le texte a été adopté le mois dernier.'],
+    ["l'été dernier", "Le texte a été adopté l'été dernier."],
+    ["vient juste d'être adopté", "Le texte vient juste d'être adopté."],
+  ])('signale « %s »', (_label, text) => {
+    expect(findRecencyPhrases(text, '')).not.toEqual([]);
+  });
+
+  it('refuse « hier » même lorsque le titre contient « hiérarchie »', () => {
+    expect(
+      findRecencyPhrases(
+        'Le texte est adopté hier.',
+        'Projet de loi sur la hiérarchie des normes',
+      ),
+    ).toEqual(['hier']);
+  });
+
+  it('admet « hier » lorsque le titre le contient comme mot entier', () => {
+    expect(
+      findRecencyPhrases('Le texte est adopté hier.', 'Loi « hier » du pays'),
+    ).toEqual([]);
+  });
+
+  it('accepte « mardi 1er décembre 2025 » comme date complète', () => {
+    expect(
+      findRecencyPhrases(
+        'Le scrutin de mardi 1er décembre 2025 a été adopté.',
+        '',
+      ),
+    ).toEqual([]);
+  });
+
+  it('accepte la date avec espace insécable', () => {
+    expect(
+      findRecencyPhrases(
+        'Le scrutin de mardi 8\u00a0octobre\u00a02026 a été adopté.',
+        '',
+      ),
+    ).toEqual([]);
+  });
+
+  it('refuse toujours un jour seul suivi d’une date sans année', () => {
+    expect(
+      findRecencyPhrases('Le scrutin de mardi 1er décembre a été adopté.', ''),
+    ).toContain('mardi');
   });
 });

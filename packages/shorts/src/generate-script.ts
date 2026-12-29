@@ -19,6 +19,10 @@ import { validateScript, type ValidationIssue } from './script-validate.js';
  * concerné seulement ; une erreur d'API arrête le lot. Les hashtags du script
  * retenu passent par `hashtags.ts` : forme canonique, marque en dernier. Le
  * script porte aussi les `pronunciations` de la voix (pronunciation.ts).
+ * Scrutin ancien (repli hors fenêtre) : `ARCHIVE_NOTICE` est ajoutée aux faits,
+ * et `validateScript` refuse les formules de récence. Un échec de scrutin ancien
+ * ne sort pas le lot en erreur (`scriptBatchExitCode`) : les étapes suivantes
+ * (voix, rendu) ignorent un candidat sans script, déjà filtré par leurs requêtes.
  */
 
 export const DEFAULT_MODEL = 'claude-opus-5-5';
@@ -86,10 +90,30 @@ export interface GenerationResult {
   usage: { inputTokens: number; outputTokens: number };
 }
 
+/**
+ * Système d'un scrutin ancien : même ligne éditoriale, mais le scrutin est
+ * présenté comme ancien, pas comme récent. Le prompt des shorts récents reste
+ * SYSTEM_PROMPT, inchangé à l'octet près.
+ */
+const ARCHIVE_SYSTEM_LEAD = 'présente un scrutin récent du Parlement français';
+const ARCHIVE_SYSTEM_PROMPT = SYSTEM_PROMPT.replace(
+  ARCHIVE_SYSTEM_LEAD,
+  'présente un scrutin ancien du Parlement français, retenu à défaut de scrutin plus proche (il est daté et présenté au passé)',
+);
+if (ARCHIVE_SYSTEM_PROMPT === SYSTEM_PROMPT) {
+  throw new Error('SYSTEM_PROMPT : la phrase d’ancienneté ne se remplace pas');
+}
+
+/** Système à envoyer pour ces faits : celui du scrutin ancien si `archive`. */
+export function systemPromptFor(facts: ShortFacts): string {
+  return facts.archive ? ARCHIVE_SYSTEM_PROMPT : SYSTEM_PROMPT;
+}
+
 export interface ModelCall {
   (
     messages: Anthropic.Beta.BetaMessageParam[],
     model: string,
+    system: string,
   ): Promise<{
     script: ShortScript | null;
     content: Anthropic.Beta.BetaContentBlock[];
@@ -99,10 +123,10 @@ export interface ModelCall {
 }
 
 export function createModelCall(client: Anthropic): ModelCall {
-  return async (messages, model) => {
+  return async (messages, model, system) => {
     let response;
     try {
-      response = await parseCall(client, messages, model);
+      response = await parseCall(client, messages, model, system);
     } catch (error) {
       // Erreur d'API (réseau, quota, 5xx…) : remontée telle quelle. Sinon, c'est
       // le SDK qui n'a pas pu lire le JSON (sortie tronquée au plafond) : le
@@ -131,6 +155,7 @@ function parseCall(
   client: Anthropic,
   messages: Anthropic.Beta.BetaMessageParam[],
   model: string,
+  system: string,
 ) {
   return client.beta.messages.parse({
     model,
@@ -144,13 +169,27 @@ function parseCall(
     system: [
       {
         type: 'text',
-        text: SYSTEM_PROMPT,
+        text: system,
         cache_control: { type: 'ephemeral' },
       },
     ],
     messages,
   });
 }
+
+/**
+ * Consigne ajoutée au message des faits quand le scrutin est ancien (repli hors
+ * fenêtre, ticket #624). Elle prévaut sur « scrutin récent » du système. La
+ * garantie tient à `validateScript`, qui refuse les formules de récence : cette
+ * consigne réduit seulement les allers-retours.
+ */
+export const ARCHIVE_NOTICE = [
+  "Scrutin ancien : ce scrutin n'est pas récent. Il n'a été retenu qu'à défaut de scrutin récent. Cette consigne prévaut sur « scrutin récent » ci-dessus :",
+  "- donne la date complète avec l'année (dateLabel) dès l'accroche ou dans le titre, et présente le vote au passé ;",
+  "- n'écris ni « récent », ni « récemment », ni « cette semaine », ni « aujourd'hui », ni « hier », ni « vient de », ni « actuellement » ;",
+  "- un jour de la semaine ne s'écrit jamais seul : il accompagne toujours la date complète ;",
+  "- une formule citée à l'identique dans l'intitulé du scrutin reste permise.",
+].join('\n');
 
 export function factsMessage(facts: ShortFacts): string {
   // Les places du Sénat ne servent qu'au dessin de l'hémicycle : le modèle
@@ -166,6 +205,7 @@ export function factsMessage(facts: ShortFacts): string {
     }),
   };
   return [
+    ...(facts.archive ? [ARCHIVE_NOTICE, ''] : []),
     'Voici les faits du ou des scrutrins à présenter, au format JSON. Écris le script.',
     '',
     JSON.stringify(forModel, null, 2),
@@ -194,7 +234,7 @@ export async function generateScript(
   let lastIssues: ValidationIssue[] = [];
 
   for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
-    const response = await callModel(messages, model);
+    const response = await callModel(messages, model, systemPromptFor(facts));
     usage.inputTokens += response.usage.inputTokens;
     usage.outputTokens += response.usage.outputTokens;
 
@@ -268,9 +308,10 @@ export async function generateScriptsForShorts(
   db: NeonHttpDatabase,
   callModel: ModelCall,
   options: ScriptOptions,
-): Promise<{ generated: string[]; failed: string[] }> {
+): Promise<ScriptBatchResult> {
   const generated: string[] = [];
   const failed: string[] = [];
+  const archiveFailed: { id: string; reason: string }[] = [];
 
   const targets = options.shortId
     ? await db
@@ -305,6 +346,8 @@ export async function generateScriptsForShorts(
 
     if (!outcome.ok) {
       failed.push(target.id);
+      if (facts.archive)
+        archiveFailed.push({ id: target.id, reason: outcome.reason });
       const note = [
         `[script] ${outcome.reason}`,
         ...outcome.issues.map((i) => `- ${i.message}`),
@@ -347,5 +390,22 @@ export async function generateScriptsForShorts(
     generated.push(target.id);
   }
 
-  return { generated, failed };
+  return { generated, failed, archiveFailed };
+}
+
+/** Résultat d'un lot : `failed` liste tous les échecs, `archiveFailed` ceux des scrutins anciens (repli). */
+export interface ScriptBatchResult {
+  generated: string[];
+  failed: string[];
+  archiveFailed: { id: string; reason: string }[];
+}
+
+/**
+ * Code de sortie du lot de scripts. Un échec de scrutin ancien (repli) ne bloque
+ * pas les étapes suivantes : code 0 avec un avertissement. Un échec d'un short
+ * récent, ou un échec mixte, garde le code 1.
+ */
+export function scriptBatchExitCode(result: ScriptBatchResult): 0 | 1 {
+  const blocking = result.failed.length - result.archiveFailed.length;
+  return blocking > 0 ? 1 : 0;
 }

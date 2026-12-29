@@ -427,3 +427,31 @@ describe('cache par empreinte : seul un verdict de fond est gardé', () => {
     expect(model).not.toHaveBeenCalled();
   });
 });
+
+describe('decideAutoReview : scrutin ancien (#624)', () => {
+  const archiveFacts: ShortFacts = { ...facts, archive: true };
+  const archiveRow = (s: ShortScript) =>
+    row({ script: { ...stored(s), facts: archiveFacts } });
+
+  it('hérite de validateScript : une formule de récence bloque l’approbation', async () => {
+    const recent = script();
+    recent.scenes[2] = {
+      ...recent.scenes[2],
+      voiceover: 'Cette semaine, les groupes se sont partagés.',
+    };
+    const { deps: d } = deps({ currentFacts: async () => archiveFacts });
+    const outcome = await decideAutoReview(archiveRow(recent), d);
+    expect(outcome.kind).toBe('decided');
+    if (outcome.kind !== 'decided') return;
+    expect(outcome.approve).toBe(false);
+    expect(checkOf(outcome, 'validation du script')?.ok).toBe(false);
+  });
+
+  it('approuve un scrutin ancien dont le script date le vote et parle au passé', async () => {
+    const { deps: d } = deps({ currentFacts: async () => archiveFacts });
+    const outcome = await decideAutoReview(archiveRow(script()), d);
+    expect(outcome.kind).toBe('decided');
+    if (outcome.kind !== 'decided') return;
+    expect(checkOf(outcome, 'validation du script')?.ok).toBe(true);
+  });
+});

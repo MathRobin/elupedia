@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   buildBallotFacts,
+  isArchiveSelection,
   buildSenateSeating,
   spokenGroupName,
   withSenateSeating,
@@ -256,5 +257,24 @@ describe('factsMessage', () => {
     const msg = factsMessage({ shortId: 's', ballots: [b] });
     expect(msg).not.toContain('senateSeating');
     expect(msg).not.toContain('seatNumber');
+  });
+});
+
+describe('isArchiveSelection (#624)', () => {
+  it("reads the « sans limite d'âge » rule from the selection trace", () => {
+    expect(
+      isArchiveSelection({ selection: { ageRule: "sans limite d'âge" } }),
+    ).toBe(true);
+  });
+  it('is false for any other rule or no trace at all', () => {
+    expect(isArchiveSelection({ selection: { ageRule: 'nominal' } })).toBe(
+      false,
+    );
+    expect(
+      isArchiveSelection({ selection: { ageRule: 'palier dégradé' } }),
+    ).toBe(false);
+    expect(isArchiveSelection({ total: 48 })).toBe(false);
+    expect(isArchiveSelection(null)).toBe(false);
+    expect(isArchiveSelection(undefined)).toBe(false);
   });
 });

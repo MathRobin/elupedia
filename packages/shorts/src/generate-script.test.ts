@@ -3,9 +3,14 @@ import { buildBallotFacts, type ShortFacts } from './script-facts.js';
 import type { ShortScript } from './script-schema.js';
 import Anthropic, { AnthropicError } from '@anthropic-ai/sdk';
 import {
+  ARCHIVE_NOTICE,
   createModelCall,
+  factsMessage,
   generateScript,
   MAX_OUTPUT_TOKENS,
+  scriptBatchExitCode,
+  SYSTEM_PROMPT,
+  systemPromptFor,
   type ModelCall,
 } from './generate-script.js';
 
@@ -194,5 +199,86 @@ describe('createModelCall', () => {
     await expect(createModelCall(clientWith(parse))([], 'm')).rejects.toThrow(
       'boom',
     );
+  });
+});
+
+describe('factsMessage : scrutin ancien (#624)', () => {
+  const base: ShortFacts = { shortId: 's', ballots: [] };
+  it('adds the archive notice only for an archive short', () => {
+    expect(factsMessage({ ...base, archive: true })).toContain(ARCHIVE_NOTICE);
+    expect(factsMessage(base)).not.toContain('Scrutin ancien');
+    expect(factsMessage({ ...base, archive: false })).not.toContain(
+      'Scrutin ancien',
+    );
+  });
+});
+
+describe('systemPromptFor (#624)', () => {
+  const base: ShortFacts = { shortId: 's', ballots: [] };
+  it('keeps the recent-short system prompt byte for byte', () => {
+    expect(systemPromptFor(base)).toBe(SYSTEM_PROMPT);
+    expect(systemPromptFor({ ...base, archive: false })).toBe(SYSTEM_PROMPT);
+    expect(SYSTEM_PROMPT).toContain('présente un scrutin récent');
+  });
+  it('gives an archive short a system prompt that does not call it recent', () => {
+    const prompt = systemPromptFor({ ...base, archive: true });
+    expect(prompt).not.toBe(SYSTEM_PROMPT);
+    expect(prompt).not.toContain('scrutin récent');
+    expect(prompt).toContain('scrutin ancien');
+  });
+  it('sends the matching system prompt to the model', async () => {
+    const seen: string[] = [];
+    const call: ModelCall = async (_m, _model, system) => {
+      seen.push(system);
+      return {
+        script: good,
+        content: [],
+        stopReason: 'end_turn',
+        usage: { inputTokens: 1, outputTokens: 1 },
+      };
+    };
+    await generateScript({ ...base, archive: true }, call);
+    const archiveCalls = seen.splice(0);
+    await generateScript(base, call);
+    expect(archiveCalls.length).toBeGreaterThan(0);
+    expect(new Set(archiveCalls)).toEqual(
+      new Set([systemPromptFor({ ...base, archive: true })]),
+    );
+    expect(new Set(seen)).toEqual(new Set([SYSTEM_PROMPT]));
+  });
+});
+
+describe('scriptBatchExitCode (#624, échec de repli)', () => {
+  it('sort en 0 quand le seul échec concerne un scrutin ancien', () => {
+    expect(
+      scriptBatchExitCode({
+        generated: ['a'],
+        failed: ['old'],
+        archiveFailed: [{ id: 'old', reason: 'validation' }],
+      }),
+    ).toBe(0);
+  });
+  it('sort en 1 quand un short récent échoue', () => {
+    expect(
+      scriptBatchExitCode({
+        generated: [],
+        failed: ['new'],
+        archiveFailed: [],
+      }),
+    ).toBe(1);
+  });
+  it('sort en 1 dans un cas mixte (ancien et récent échoués)', () => {
+    expect(
+      scriptBatchExitCode({
+        generated: [],
+        failed: ['old', 'new'],
+        archiveFailed: [{ id: 'old', reason: 'validation' }],
+      }),
+    ).toBe(1);
+  });
+  it('sort en 0 sans échec', () => {
+    expect(
+      scriptBatchExitCode({ generated: ['a'], failed: [], archiveFailed: [] }),
+    ).toBe(0);
   });
 });

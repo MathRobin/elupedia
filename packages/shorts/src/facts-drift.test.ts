@@ -55,3 +55,27 @@ describe('factsDrift', () => {
     expect(gone[0].field).toBe('ballot');
   });
 });
+
+describe('factsDrift : scrutin ancien (#624)', () => {
+  it('reports a change of the archive flag between script and base', () => {
+    const drift = factsDrift(
+      { shortId: 's', ballots: [], archive: true },
+      { shortId: 's', ballots: [], archive: false },
+    );
+    expect(drift.map((d) => d.field)).toEqual(['scrutin ancien']);
+  });
+  it('reports nothing when the flag is unchanged or absent on both sides', () => {
+    expect(
+      factsDrift(
+        { shortId: 's', ballots: [], archive: true },
+        { shortId: 's', ballots: [], archive: true },
+      ),
+    ).toEqual([]);
+    expect(
+      factsDrift(
+        { shortId: 's', ballots: [] },
+        { shortId: 's', ballots: [], archive: false },
+      ),
+    ).toEqual([]);
+  });
+});
