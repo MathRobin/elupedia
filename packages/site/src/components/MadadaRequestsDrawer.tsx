@@ -64,11 +64,11 @@ const STATUS_BADGES: Record<string, { label: string; color: string }> = {
   },
   gone: {
     label: 'Retirée',
-    color: 'bg-slate-100 text-slate-500 dark:bg-slate-700 dark:text-slate-300',
+    color: 'bg-slate-100 text-slate-600 dark:bg-slate-700 dark:text-slate-300',
   },
   user_withdrawn: {
     label: 'Retirée',
-    color: 'bg-slate-100 text-slate-500 dark:bg-slate-700 dark:text-slate-300',
+    color: 'bg-slate-100 text-slate-600 dark:bg-slate-700 dark:text-slate-300',
   },
   error_message: {
     label: 'Erreur',
