@@ -2,7 +2,8 @@
 # Redéploie l'admin local (service systemd `elupedia-admin`, `next start` sur le
 # port 3001) quand le checkout de Dagu a avancé. Étape `redeploy` du DAG
 # dagu-dags/redeploy-admin.yaml, après l'étape `git-pull` (qui aligne le checkout
-# sur origin/main) :
+# sur origin/main). Ce DAG n'a pas de `schedule` : il ne tourne qu'au lancement manuel,
+# et chaque lancement est un « passage » au sens de ce script. Le lancement vaut validation.
 #   command: bash scripts/admin-redeploy.sh
 #
 # Déroulé : compare HEAD au dernier commit déployé (`.admin-deploy/deployed`).
@@ -15,25 +16,27 @@
 # `.admin-deploy/failed`, l'ancien .next est restauré (Next vide .next au début d'un
 # build : sans cela, le service servirait une version cassée), le service est redémarré
 # sur l'ancienne version et le script sort en code 1. Un commit en échec n'est pas
-# rebuildé à chaque passage (le DAG reste en échec, donc visible) tant que main n'avance pas.
+# rebuildé tant que main n'avance pas : chaque lancement du DAG sort alors en code 1, sans
+# build, et le DAG reste donc en échec, visible.
 # Interruption par INT ou TERM reçu par le script (même par lui seul, le build tourne en
 # arrière-plan et le trap n'attend pas sa fin) : le build est tué, même restauration (trap EXIT),
-# sans noter `failed`, le passage suivant retente. Un timeout du DAG tue le script sans trap
+# sans noter `failed` ; le lancement suivant retente. Un timeout du DAG tue le script sans trap
 # (constaté avec Dagu 2.18.1 : le groupe de processus est tué d'emblée, sans TERM
-# interceptable) : la sauvegarde reste alors en place et le passage suivant restaure l'ancien
-# .next avant toute autre chose, puis redémarre le service. Trois tentatives interrompues sur
-# le même commit (compteur `.admin-deploy/attempts`) le font noter en `failed`.
+# interceptable) : la sauvegarde reste alors en place et `.next` peut être partiel. L'ancien
+# .next n'est restauré, puis le service redémarré, qu'au lancement manuel suivant : sans cron,
+# rien ne le fait avant. D'ici là le service tourne sur la version chargée en mémoire, mais un
+# redémarrage de l'unité (reboot compris) démarrerait sur le .next partiel. Trois lancements
+# interrompus sur le même commit (compteur `.admin-deploy/attempts`) le font noter en `failed`.
 # L'archive est écrite dans un fichier temporaire puis renommée (jamais d'archive partielle),
 # et extraite à part avant de remplacer .next : une sauvegarde illisible laisse .next tel quel sur
 # le disque, sans redémarrage. Le .next courant n'est jamais supprimé avant que la sauvegarde soit
 # en place : il est écarté par renommage (`.admin-deploy/next-ecarte`), puis rétabli si la mise en
-# place échoue. Un `next-ecarte` laissé par un passage précédent est renommé en
+# place échoue. Un `next-ecarte` laissé par un lancement précédent est renommé en
 # `next-ecarte.<horodatage>` (jamais supprimé, et jamais nettoyé par le script : à supprimer à la
-# main) et le passage le signale. Si une
-# restauration échoue, le script le dit (message précis), ne redémarre rien et garde la sauvegarde
-# dans `.admin-deploy/next-prev.tar`.
-# Un verrou (flock) empêche deux passages simultanés : un build plus long que le cron
-# de 5 min ne déclenche pas un second build.
+# main) et le lancement le signale. Si une restauration échoue, le script le dit (message précis),
+# ne redémarre rien et garde la sauvegarde dans `.admin-deploy/next-prev.tar`.
+# Un verrou (flock) empêche deux lancements simultanés (double clic sur « Lancer », deux
+# déclenchements) : un second lancement pendant un build sort en code 0 sans rien faire.
 #
 # Contrôle après redémarrage (30 essais espacés de 2 s, tous doivent passer dans le même essai) :
 #   1. `systemctl is-active` : l'unité est active (sans sudo) ;
@@ -187,9 +190,9 @@ if [ -n "$deployed" ] && git cat-file -e "$deployed^{commit}" 2>/dev/null \
   exit 0
 fi
 
-# Compteur de tentatives par commit : un build qui n'aboutit jamais (interrompu à chaque fois,
-# par exemple par le timeout du DAG) ne doit pas relancer un build et un restart toutes les
-# 20 min sans fin.
+# Compteur de tentatives par commit (un par lancement) : un build qui n'aboutit jamais
+# (interrompu à chaque fois, par exemple par le timeout du DAG) ne doit pas relancer un build
+# et un restart à chaque lancement sans fin.
 attempts="$state/attempts"
 prev_sha=""
 prev_n=0
@@ -206,7 +209,7 @@ echo "$head $n" >"$attempts"
 have_backup=0
 if [ -d packages/admin/.next ]; then
   # Archive écrite à côté puis renommée : une écriture interrompue (disque plein) ne laisse
-  # jamais une archive partielle que le passage suivant prendrait pour une sauvegarde.
+  # jamais une archive partielle que le lancement suivant prendrait pour une sauvegarde.
   if tar -C packages/admin --exclude=.next/cache -cf "$backup.tmp" .next && mv "$backup.tmp" "$backup"; then
     have_backup=1
   else
@@ -354,7 +357,7 @@ for _ in $(seq 1 "$tries"); do
     # Ordre voulu : `finished` d'abord (un TERM ici ne doit plus restaurer), puis le commit noté,
     # puis la sauvegarde. Un passage tué entre les deux laisse une sauvegarde périmée à côté d'un
     # .next neuf : le démarrage suivant la reconnaît (`attempts` = `deployed`) et la supprime.
-    # Tué avant la note, le passage suivant restaure l'ancien .next puis rebuild, sans risque.
+    # Tué avant la note, le lancement suivant restaure l'ancien .next puis rebuild, sans risque.
     finished=1
     echo "$head" >"$state/deployed"
     rm -f "$backup"
