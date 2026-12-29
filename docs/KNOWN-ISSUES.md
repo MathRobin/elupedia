@@ -372,3 +372,12 @@ La garde #573 est retirée : environ 437 000 fiches sont publiques depuis le 21/
 - **Limite de débit** : applicative par IP sur `/api/recherche-elus` et `/api/annuaire-elus` (#583, 60 requêtes par minute, clé `x-vercel-forwarded-for`, `lib/rate-limit.ts`). Par instance, donc un plancher. La règle WAF Vercel globale est décrite dans docs/ARCHITECTURE.md, section « Limite de débit des recherches d'élus » ; son application est une action de Mathieu.
 - **Adjoints : « mises à jour de rang »** : les trois mises à jour de rang relevées sur dev viennent de la convergence du second passage (mandats créés au second passage), pas de changements de rang. La règle de rang reste : date de début de fonction postérieure → historisation (clôture et nouveau mandat) ; sinon mise à jour en place (`docs/INGEST.md`, « Mandats d'adjoint »).
 - **Quatorze couples à deux fonctions d'adjoint** (dev, 20/12/2026) : une seule fonction est retenue, la plus récente (`docs/DOMAINS.md`, « Source conseillers municipaux »).
+
+## Trafic des robots et disponibilité du site (#635, #652, #653)
+
+Relevé Vercel du 2026-11-29 au 2026-12-28 : 2 015 575 requêtes, dont 986 989 de sept robots d'IA, pour 720 de Googlebot (détail dans `docs/DOMAINS.md`, « Robots d'exploration »). Le plafond de dépenses de l'équipe Vercel a été atteint et le site mis en pause trois fois entre le 22 et le 27 décembre 2026 (environ 62 heures). Limites restantes après #652 :
+
+- **Robots qui ignorent `robots.txt`** : 308 137 requêtes de robots que Vercel ne sait pas nommer (réseaux GTT Communications, Datacamp et M247 d'après #635). `robots.txt` ne les arrête pas : pare-feu Vercel, action de Mathieu (#653).
+- **Région des fonctions** : le projet Vercel du site exécute ses fonctions en `iad1` (Washington) alors que la base Neon est en `aws-eu-central-1` (Francfort), réglages lus le 2026-12-29 dans les projets Vercel et Neon. Chaque requête SQL d'une page rendue à la demande traverse l'Atlantique. Réglage du projet Vercel, action de Mathieu (#653) ; même réglage que pour l'admin (`docs/ADMIN-VERCEL.md`).
+- **Pages rendues à chaque visite de robot** : cache CDN d'une heure sur les fiches, sans effet pour un robot qui lit chaque adresse une seule fois. Suivi par #639 (mesure) et #640 (cache long).
+- **Plafond de dépenses commun** : il est partagé par tous les projets de l'équipe Vercel, une mise en pause touche donc aussi les autres projets.

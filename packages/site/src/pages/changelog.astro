@@ -10,10 +10,12 @@
  *
  * Règle de rédaction : une entrée publique par évolution visible, en langage
  * clair, sans jugement sur un élu et sans annoncer ce qui n'est pas en ligne.
- * Dernière mise à jour : 2026-12-27 (#552). Entrées ajoutées sur décision de
- * Mathieu, dates tirées de l'historique git (fusions du 08 et du 09/12) :
- * propositions et votes par thème de la présidentielle, votes historiques AN
- * 14-16 et PE 8-9. La revue éditoriale M23T7 reste non close : l'entrée le dit.
+ * Dernière mise à jour : 2026-12-29 (#652, entrée sur robots.txt ; chiffres
+ * du relevé de docs/DOMAINS.md, « Robots d'exploration »). Entrées ajoutées
+ * au lot précédent (#552) sur décision de Mathieu, dates tirées de
+ * l'historique git (fusions du 08 et du 09/12) : propositions et votes par
+ * thème de la présidentielle, votes historiques AN 14-16 et PE 8-9. La revue
+ * éditoriale M23T7 reste non close : l'entrée le dit.
  */
 import BaseLayout from '../layouts/BaseLayout.astro';
 
@@ -30,6 +32,12 @@ interface ChangelogEntry {
 // Journal maintenu à la main, dans l'ordre d'écriture : le regroupement par
 // date et le tri anti-chronologique sont recalculés plus bas.
 const changelog: ChangelogEntry[] = [
+  {
+    date: '2026-12-29',
+    title: "Robots d'IA et outils SEO écartés",
+    description: "Le fichier robots.txt demande désormais à sept robots d'IA (ClaudeBot, GPTBot, deux robots de Meta, ShapBot, Amazonbot, CCBot) et à trois outils SEO (AhrefsBot, SERankingBacklinksBot, SemrushBot) de ne plus parcourir le site. Ils représentaient 55 % des requêtes reçues en un mois, et le site a été indisponible à trois reprises entre le 22 et le 27 décembre. Les moteurs de recherche et les assistants qui lisent une page à la demande d'un utilisateur ne sont pas concernés.",
+    tag: 'infra',
+  },
   {
     date: '2026-12-27',
     title: 'Pages des députés, sénateurs et eurodéputés',
