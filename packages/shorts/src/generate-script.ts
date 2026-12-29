@@ -20,7 +20,9 @@ import { validateScript, type ValidationIssue } from './script-validate.js';
  * retenu passent par `hashtags.ts` : forme canonique, marque en dernier. Le
  * script porte aussi les `pronunciations` de la voix (pronunciation.ts).
  * Scrutin ancien (repli hors fenêtre) : `ARCHIVE_NOTICE` est ajoutée aux faits,
- * et `validateScript` refuse les formules de récence.
+ * et `validateScript` refuse les formules de récence. Un échec de scrutin ancien
+ * ne sort pas le lot en erreur (`scriptBatchExitCode`) : les étapes suivantes
+ * (voix, rendu) ignorent un candidat sans script, déjà filtré par leurs requêtes.
  */
 
 export const DEFAULT_MODEL = 'claude-opus-5-5';
@@ -306,9 +308,10 @@ export async function generateScriptsForShorts(
   db: NeonHttpDatabase,
   callModel: ModelCall,
   options: ScriptOptions,
-): Promise<{ generated: string[]; failed: string[] }> {
+): Promise<ScriptBatchResult> {
   const generated: string[] = [];
   const failed: string[] = [];
+  const archiveFailed: { id: string; reason: string }[] = [];
 
   const targets = options.shortId
     ? await db
@@ -343,6 +346,8 @@ export async function generateScriptsForShorts(
 
     if (!outcome.ok) {
       failed.push(target.id);
+      if (facts.archive)
+        archiveFailed.push({ id: target.id, reason: outcome.reason });
       const note = [
         `[script] ${outcome.reason}`,
         ...outcome.issues.map((i) => `- ${i.message}`),
@@ -385,5 +390,22 @@ export async function generateScriptsForShorts(
     generated.push(target.id);
   }
 
-  return { generated, failed };
+  return { generated, failed, archiveFailed };
+}
+
+/** Résultat d'un lot : `failed` liste tous les échecs, `archiveFailed` ceux des scrutins anciens (repli). */
+export interface ScriptBatchResult {
+  generated: string[];
+  failed: string[];
+  archiveFailed: { id: string; reason: string }[];
+}
+
+/**
+ * Code de sortie du lot de scripts. Un échec de scrutin ancien (repli) ne bloque
+ * pas les étapes suivantes : code 0 avec un avertissement. Un échec d'un short
+ * récent, ou un échec mixte, garde le code 1.
+ */
+export function scriptBatchExitCode(result: ScriptBatchResult): 0 | 1 {
+  const blocking = result.failed.length - result.archiveFailed.length;
+  return blocking > 0 ? 1 : 0;
 }

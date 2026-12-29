@@ -8,6 +8,7 @@ import {
   factsMessage,
   generateScript,
   MAX_OUTPUT_TOKENS,
+  scriptBatchExitCode,
   SYSTEM_PROMPT,
   systemPromptFor,
   type ModelCall,
@@ -244,5 +245,40 @@ describe('systemPromptFor (#624)', () => {
       new Set([systemPromptFor({ ...base, archive: true })]),
     );
     expect(new Set(seen)).toEqual(new Set([SYSTEM_PROMPT]));
+  });
+});
+
+describe('scriptBatchExitCode (#624, échec de repli)', () => {
+  it('sort en 0 quand le seul échec concerne un scrutin ancien', () => {
+    expect(
+      scriptBatchExitCode({
+        generated: ['a'],
+        failed: ['old'],
+        archiveFailed: [{ id: 'old', reason: 'validation' }],
+      }),
+    ).toBe(0);
+  });
+  it('sort en 1 quand un short récent échoue', () => {
+    expect(
+      scriptBatchExitCode({
+        generated: [],
+        failed: ['new'],
+        archiveFailed: [],
+      }),
+    ).toBe(1);
+  });
+  it('sort en 1 dans un cas mixte (ancien et récent échoués)', () => {
+    expect(
+      scriptBatchExitCode({
+        generated: [],
+        failed: ['old', 'new'],
+        archiveFailed: [{ id: 'old', reason: 'validation' }],
+      }),
+    ).toBe(1);
+  });
+  it('sort en 0 sans échec', () => {
+    expect(
+      scriptBatchExitCode({ generated: ['a'], failed: [], archiveFailed: [] }),
+    ).toBe(0);
   });
 });

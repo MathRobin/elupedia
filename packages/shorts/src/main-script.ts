@@ -6,6 +6,7 @@ import {
   DEFAULT_MODEL,
   createModelCall,
   generateScriptsForShorts,
+  scriptBatchExitCode,
 } from './generate-script.js';
 import { writeShortsFailureReport, writeShortsReport } from './report.js';
 
@@ -50,16 +51,22 @@ generateScriptsForShorts(createDb(), createModelCall(new Anthropic()), {
   dryRun: values['dry-run'],
   model: values.model,
 })
-  .then(({ generated, failed }) => {
+  .then((result) => {
+    const { generated, failed, archiveFailed } = result;
     logger.info(
       `${generated.length} script(s) généré(s), ${failed.length} échec(s)${values['dry-run'] ? ' (dry-run : rien écrit)' : ''}`,
     );
+    for (const { id, reason } of archiveFailed) {
+      logger.warn(
+        `avertissement : script du scrutin ancien ${id} non retenu (${reason}) ; les étapes suivantes continuent`,
+      );
+    }
     if (!values['dry-run'])
       writeShortsReport('script', {
         done: generated.length,
         failed: failed.length,
       });
-    process.exit(failed.length > 0 ? 1 : 0);
+    process.exit(scriptBatchExitCode(result));
   })
   .catch((error) => {
     logger.error(`Génération des scripts échouée : ${error}`);
