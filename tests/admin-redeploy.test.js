@@ -3,7 +3,8 @@
  * `scripts/admin-redeploy.sh`, l'unité systemd et la règle sudoers doivent rester
  * cohérents (nom du service, port, commande de redémarrage autorisée), puis exerce
  * la logique du script sur un dépôt git temporaire avec des commandes factices
- * (yarn, sudo, curl, sleep) : aucun appel réseau, aucun vrai service. Le second
+ * (yarn, sudo, curl, sleep, systemctl, ss, ps, mv, et tar dans un cas) : aucun appel réseau,
+ * aucun vrai service. Le second
  * bloc lance bash, git et flock (Linux), écrit dans un dossier temporaire et tue
  * un groupe de processus pour simuler un timeout du DAG.
  */
@@ -13,6 +14,7 @@ import {
   existsSync,
   mkdirSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
   rmSync,
   writeFileSync,
@@ -76,8 +78,8 @@ describe('redeploy-admin', () => {
  * journalisés dans calls.log (systemctl, ss, ps et mv ne le sont pas).
  * Pilotage : FAKE_YARN_FAIL=build (le build échoue), FAKE_CURL_FAIL=1 (le contrôle échoue),
  * FAKE_YARN_HANG=1 (le build ne finit pas), FAKE_YARN_BG=1 (yarn laisse un enfant en arrière-plan),
- * FAKE_ACTIVE, FAKE_MAINPID, FAKE_PORT_PID, FAKE_PORT_NONE, FAKE_PS (contrôle du service),
- * FAKE_MV_FAIL=restore|all (mise en place de la sauvegarde échouée).
+ * FAKE_ACTIVE, FAKE_MAINPID, FAKE_PORT_PID, FAKE_PORT_NONE, FAKE_PORT_EXTRA, FAKE_PORT_NOUSERS,
+ * FAKE_PS (contrôle du service), FAKE_MV_FAIL=restore|all (mise en place de la sauvegarde échouée).
  */
 describe('scripts/admin-redeploy.sh (logique)', () => {
   const script = join(root, 'scripts/admin-redeploy.sh');
@@ -158,6 +160,8 @@ if [ "$1" = "--cwd" ]; then rm -rf packages/admin/.next; mkdir -p packages/admin
     // Contrôle du service : pas de journalisation dans CALLS (les tests comptent les appels sudo/yarn).
     // FAKE_ACTIVE=0 : unité inactive ; FAKE_MAINPID : MainPID (défaut 4242) ;
     // FAKE_PORT_PID : PID à l'écoute sur le port (défaut 4242) ; FAKE_PORT_NONE=1 : rien à l'écoute ;
+    // FAKE_PORT_EXTRA=pid : second listener [::1]:3001 attribué à ce PID ; FAKE_PORT_NOUSERS=1 :
+    // listener sans champ users: (PID non visible) ;
     // FAKE_PS="pid:ppid ..." : filiation lue par `ps -o ppid= -p`.
     fake(
       'systemctl',
@@ -170,7 +174,10 @@ esac`,
     fake(
       'ss',
       `[ "\${FAKE_PORT_NONE:-}" = 1 ] && exit 0
-printf 'LISTEN 0 511 127.0.0.1:3001 0.0.0.0:* users:(("next-server",pid=%s,fd=21))\\n' "\${FAKE_PORT_PID:-4242}"`,
+if [ "\${FAKE_PORT_NOUSERS:-}" = 1 ]; then printf 'LISTEN 0 511 127.0.0.1:3001 0.0.0.0:*\\n'; exit 0; fi
+printf 'LISTEN 0 511 127.0.0.1:3001 0.0.0.0:* users:(("next-server",pid=%s,fd=21))\\n' "\${FAKE_PORT_PID:-4242}"
+if [ -n "\${FAKE_PORT_EXTRA:-}" ]; then printf 'LISTEN 0 511 [::1]:3001 [::]:* users:(("node",pid=%s,fd=22))\\n' "$FAKE_PORT_EXTRA"; fi
+exit 0`,
     );
     fake(
       'ps',
@@ -313,6 +320,36 @@ exec ${realMv} "$@"`,
     expect(readState('deployed')).toBe('');
   });
 
+  it('second listener [::1] d’un PID étranger, après un listener de l’unité : échec nommé', () => {
+    const before = git('rev-parse', 'HEAD');
+    // le premier listener est dans l'unité ; le second (IPv6) a pour parent 555, parent 1
+    const r = run({ FAKE_PORT_EXTRA: '9999', FAKE_PS: '9999:555 555:1' });
+    expect(r.code).toBe(1);
+    expect(r.out).toContain("hors de l'unité");
+    expect(readState('deployed')).toBe('');
+    expect(readState('failed')).toBe(before);
+    expect(nextId()).toBe('old');
+    expect(calls().filter((c) => c.startsWith('sudo'))).toHaveLength(2);
+  });
+
+  it('deux listeners (IPv4 et IPv6) tous deux dans l’unité : contrôle réussi', () => {
+    const head = git('rev-parse', 'HEAD');
+    const r = run({ FAKE_PORT_EXTRA: '4243', FAKE_PS: '4243:4242' });
+    expect(r.code, r.out).toBe(0);
+    expect(readState('deployed')).toBe(head);
+  });
+
+  it('listener sans PID visible (autre utilisateur) : message distinct, échec', () => {
+    const before = git('rev-parse', 'HEAD');
+    const r = run({ FAKE_PORT_NOUSERS: '1' });
+    expect(r.code).toBe(1);
+    expect(r.out).toContain('sans PID visible');
+    expect(r.out).not.toContain("aucun processus à l'écoute");
+    expect(readState('deployed')).toBe('');
+    expect(readState('failed')).toBe(before);
+    expect(nextId()).toBe('old');
+  });
+
   it('unité sans MainPID : échec nommé', () => {
     const r = run({ FAKE_MAINPID: '0' });
     expect(r.code).toBe(1);
@@ -359,6 +396,35 @@ exec ${realMv} "$@"`,
     expect(existsSync(join(repo, 'packages/admin/.next'))).toBe(false);
     expect(readFileSync(join(state, 'next-ecarte', 'id'), 'utf-8')).toBe(
       'current',
+    );
+  });
+
+  it('next-ecarte hérité : jamais supprimé, renommé en next-ecarte.<horodatage> et signalé', () => {
+    writeFileSync(join(repo, 'packages/admin/.next/id'), 'current');
+    mkdirSync(state, { recursive: true });
+    execFileSync('tar', [
+      '-C',
+      join(repo, 'packages/admin'),
+      '-cf',
+      join(state, 'next-prev.tar'),
+      '.next',
+    ]);
+    mkdirSync(join(state, 'next-ecarte'));
+    writeFileSync(join(state, 'next-ecarte', 'id'), 'inherited');
+    // passage 1 : la mise en place échoue, la sauvegarde reste en place
+    const first = run({ FAKE_MV_FAIL: 'restore' });
+    expect(first.code).toBe(1);
+    expect(first.out).toContain('copie précédente de .next conservée dans');
+    expect(nextId()).toBe('current');
+    // passage 2 : la copie d'origine existe toujours, sous son nom horodaté
+    const second = run();
+    expect(second.code, second.out).toBe(0);
+    const gardes = readdirSync(state).filter((f) =>
+      f.startsWith('next-ecarte.'),
+    );
+    expect(gardes).toHaveLength(1);
+    expect(readFileSync(join(state, gardes[0], 'id'), 'utf-8')).toBe(
+      'inherited',
     );
   });
 
@@ -522,6 +588,8 @@ exec ${realMv} "$@"`,
     const r = run();
     expect(r.code).toBe(1);
     expect(r.out).toContain('restauration de .next impossible');
+    expect(r.out).toContain("n'est pas remplacé");
+    expect(r.out).toContain('ce passage ne redémarre pas le service');
     expect(readState('next-prev.tar')).toBe('pas une archive');
     expect(nextId()).toBe('old');
     expect(calls()).toEqual([]);

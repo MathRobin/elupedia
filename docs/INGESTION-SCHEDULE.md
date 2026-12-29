@@ -82,9 +82,15 @@ l'`ignoreCommand` de `packages/admin/vercel.json`), il note le commit et s'arrê
 `yarn install --immutable`, build, `sudo -n systemctl restart elupedia-admin`, contrôle du service (30 essais espacés de 2 s, les
 trois contrôles dans le même essai) : unité active (`systemctl is-active`), port 3001 tenu par un
 processus de l'unité (MainPID ou descendant, lu par `ss -Hltnp` et `ps`, sans sudo), puis `/login`
-qui répond. Un autre processus sur le port (un `next` lancé à la main) fait échouer le déploiement,
-même si `/login` répond. Avant le build, `packages/admin/.next` est sauvegardé (sans
-son cache, dans `.admin-deploy/next-prev.tar`) : Next le vide au début d'un build.
+qui répond. Tous les listeners du port (IPv4 et IPv6, par exemple `[::1]:3001`) doivent appartenir
+à l'unité, et il en faut au moins un. Un autre processus sur le port (un `next` lancé à la main)
+fait échouer le déploiement, même si `/login` répond. Avant le build, `packages/admin/.next` est
+sauvegardé (sans son cache, dans `.admin-deploy/next-prev.tar`) : Next le vide au début d'un build.
+
+Dépendances du contrôle : `ss` (paquet iproute2) et `ps` doivent être dans le PATH du DAG. `ss -p`
+ne donne le PID que des processus du même utilisateur (ici `mathkr`) : un listener sans PID visible
+fait échouer le contrôle avec « port tenu par un processus sans PID visible », jamais avec
+« aucun processus à l'écoute ».
 
 - **Échec** du build, du redémarrage ou du contrôle : le commit est noté dans
   `.admin-deploy/failed` (pas de rebuild en boucle), l'ancien `.next` est restauré, le service
@@ -100,14 +106,19 @@ son cache, dans `.admin-deploy/next-prev.tar`) : Next le vide au début d'un bui
 - **Passage tué juste après la note du commit** (avant la suppression de la sauvegarde) : le
   démarrage suivant reconnaît la sauvegarde périmée (`attempts` = `deployed`) et la supprime sans
   toucher au `.next` neuf.
-- **Sauvegarde illisible** : l'archive est extraite à part avant de toucher à `.next`, qui reste
-  donc en place ; le script sort en erreur sans supprimer l'archive ni redémarrer, et le DAG
-  reste en échec toutes les 5 min tant que l'archive est là. À la main : supprimer
+- **Sauvegarde illisible** : l'archive est extraite à part avant de toucher à `.next` ; le `.next`
+  présent sur le disque (build du passage interrompu, partiel ou complet) n'est donc pas remplacé.
+  Le script sort en erreur sans supprimer l'archive et sans redémarrer le service, qui tourne
+  toujours sur la version chargée en mémoire (ou sur le build du disque s'il a déjà été relancé).
+  Le DAG reste en échec toutes les 5 min tant que l'archive est là. À la main : supprimer
   `.admin-deploy/next-prev.tar`, puis `yarn --cwd packages/admin build` et
   `sudo systemctl restart elupedia-admin` (l'archive doit partir avant : sinon le passage suivant
   la prendrait pour une sauvegarde et écraserait le `.next` reconstruit).
 - **Sauvegarde impossible** (disque plein) : l'archive est écrite dans un fichier temporaire puis
   renommée ; en cas d'échec, aucun build n'est lancé et `.next` reste intact.
+- **Copie `next-ecarte` laissée par un passage précédent** (mise en place de la sauvegarde
+  échouée) : jamais supprimée. Elle est renommée en `.admin-deploy/next-ecarte.<horodatage>` et le
+  passage l'affiche. À nettoyer à la main une fois l'état vérifié.
 - **Premier déploiement** (aucun `.next`) : rien à sauvegarder ; un build interrompu laisse un
   `.next` partiel et rien n'est redémarré.
 
@@ -135,7 +146,11 @@ de la racine fournit `DATABASE_URL` (prod) et `AUTH_SECRET`. L'unité lance `nex
 un proxy local, qui exige alors `AUTH_TRUST_HOST=true` et `AUTH_URL` dans le `.env` (voir plus
 haut). Après une modification de l'unité (ajout de `--hostname`), recopier le fichier dans
 `/etc/systemd/system/` puis `sudo systemctl daemon-reload && sudo systemctl restart elupedia-admin`
-(action manuelle de Mathieu, `sudo` requis). Suivi : `journalctl -u elupedia-admin -f`,
+(action manuelle de Mathieu, `sudo` requis). Le DAG ne recopie pas `scripts/systemd/` : un
+changement de fichier d'unité ne prend effet qu'après cette recopie, le `daemon-reload` et le
+redémarrage. Tant que ce n'est pas fait, l'unité en place peut encore lancer `next` sans
+`--hostname` (Next écoute alors sur toutes les interfaces, pas seulement sur la boucle locale).
+Suivi : `journalctl -u elupedia-admin -f`,
 `dagu status redeploy-admin`. Le serveur de dev (`yarn --cwd packages/admin dev`) reste
 interdit dans ce checkout (voir la règle plus haut) : seul `next start` y tourne.
 

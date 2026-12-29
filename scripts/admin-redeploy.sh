@@ -24,9 +24,11 @@
 # .next avant toute autre chose, puis redémarre le service. Trois tentatives interrompues sur
 # le même commit (compteur `.admin-deploy/attempts`) le font noter en `failed`.
 # L'archive est écrite dans un fichier temporaire puis renommée (jamais d'archive partielle),
-# et extraite à part avant de remplacer .next : une sauvegarde illisible laisse .next en place.
-# Le .next courant n'est jamais supprimé avant que la sauvegarde soit en place : il est écarté par
-# renommage (`.admin-deploy/next-ecarte`), puis rétabli si la mise en place échoue. Si une
+# et extraite à part avant de remplacer .next : une sauvegarde illisible laisse .next tel quel sur
+# le disque, sans redémarrage. Le .next courant n'est jamais supprimé avant que la sauvegarde soit
+# en place : il est écarté par renommage (`.admin-deploy/next-ecarte`), puis rétabli si la mise en
+# place échoue. Un `next-ecarte` laissé par un passage précédent est renommé en
+# `next-ecarte.<horodatage>` (jamais supprimé) et le passage le signale. Si une
 # restauration échoue, le script le dit (message précis), ne redémarre rien et garde la sauvegarde
 # dans `.admin-deploy/next-prev.tar`.
 # Un verrou (flock) empêche deux passages simultanés : un build plus long que le cron
@@ -34,9 +36,11 @@
 #
 # Contrôle après redémarrage (30 essais espacés de 2 s, tous doivent passer dans le même essai) :
 #   1. `systemctl is-active` : l'unité est active (sans sudo) ;
-#   2. le port tenu à l'écoute (`ss -Hltnp`) appartient à l'unité : le PID qui écoute est le
-#      MainPID (`systemctl show`) ou un de ses descendants (`ps -o ppid=`), car next-server peut
-#      être l'enfant du lanceur. Un autre processus sur le port (un next lancé à la main) échoue ;
+#   2. le port (`ss -Hltnp`) est tenu par l'unité uniquement : tous les listeners (IPv4 et IPv6)
+#      et tous les `pid=` de chaque ligne appartiennent à l'unité, c'est-à-dire au MainPID
+#      (`systemctl show`) ou à un de ses descendants (`ps -o ppid=`), car next-server peut être
+#      l'enfant du lanceur. Un autre processus sur le port (un next lancé à la main, y compris sur
+#      [::1]) échoue ; une ligne sans PID visible (autre utilisateur) échoue aussi ;
 #   3. `/login` répond.
 # Le message d'échec dit lequel des trois a échoué.
 # Variables : ADMIN_SERVICE (défaut elupedia-admin), ADMIN_URL (défaut
@@ -44,11 +48,13 @@
 # ADMIN_DEPLOY_DIR (défaut <racine>/.admin-deploy, ignoré par git),
 # ADMIN_HEALTH_TRIES (défaut 30 essais espacés de 2 s) ; ADMIN_SERVICE, ADMIN_DEPLOY_DIR et
 # ADMIN_HEALTH_TRIES servent aussi aux tests.
-# Dépendances : ss (iproute2) et ps, lus sans sudo. `ss -p` ne donne le PID que des processus
-# de même utilisateur (ici mathkr) : sans PID visible, le contrôle échoue.
+# Dépendances : ss (iproute2) et ps, lus sans sudo, dans le PATH du DAG. `ss -p` ne donne le PID
+# que des processus de même utilisateur (ici mathkr) : sans PID visible, le contrôle échoue.
 # Prérequis (voir docs/INGESTION-SCHEDULE.md, « Admin en daemon ») : unité
 # scripts/systemd/elupedia-admin.service installée, et règle sudoers
 # scripts/systemd/elupedia-admin.sudoers pour que `sudo -n systemctl restart` passe.
+# Les fichiers de scripts/systemd/ ne sont pas redéployés par ce script : un changement d'unité
+# (ex. --hostname 127.0.0.1) demande une recopie à la main, daemon-reload et un redémarrage.
 # Pièges : pendant le build, .next est réécrit sous l'ancienne version, qui sert encore
 # les requêtes : quelques erreurs sont possibles pendant la minute du build. Sans .next au
 # départ (premier déploiement), il n'y a rien à sauvegarder : un build interrompu laisse un
@@ -86,12 +92,22 @@ restore_err=""
 # Le .next courant est écarté par renommage (`next-ecarte`) et supprimé seulement une fois la
 # sauvegarde en place ; si la mise en place échoue, il est rétabli.
 restore_next() {
-  local tmp="$state/restore-tmp" ecarte="$state/next-ecarte" had_next=0
-  rm -rf "$tmp" "$ecarte"
+  local tmp="$state/restore-tmp" ecarte="$state/next-ecarte" had_next=0 garde
+  rm -rf "$tmp"
+  # Un next-ecarte hérité d'un passage précédent (mise en place échouée) n'est jamais supprimé :
+  # il est mis de côté sous un nom horodaté, puis signalé.
+  if [ -e "$ecarte" ]; then
+    garde="$ecarte.$(date +%Y%m%d-%H%M%S).$$"
+    if ! mv "$ecarte" "$garde"; then
+      restore_err="next-ecarte hérité non déplacé ($ecarte), .next laissé en place"
+      return 1
+    fi
+    echo "redeploy-admin : copie précédente de .next conservée dans $garde"
+  fi
   mkdir -p "$tmp"
   if ! { tar -C "$tmp" -xf "$backup" && [ -d "$tmp/.next" ]; }; then
     rm -rf "$tmp"
-    restore_err="sauvegarde illisible ($backup), .next laissé en place"
+    restore_err="sauvegarde illisible ($backup) : le .next du disque (build du passage interrompu, partiel ou complet) n'est pas remplacé ; ce passage ne redémarre pas le service, qui tourne sur la version chargée en mémoire ou sur le build du disque s'il a déjà été relancé"
     return 1
   fi
   if [ -e packages/admin/.next ]; then
@@ -253,32 +269,52 @@ sudo -n systemctl restart "$service" 8>&- || fail "redémarrage de $service impo
 # Motif du dernier contrôle en échec, affiché par `fail`.
 check_fail=""
 
-# Le PID qui écoute sur le port doit appartenir à l'unité : MainPID, ou un de ses descendants
-# (next-server peut être l'enfant du lanceur). Remonte la filiation depuis le PID à l'écoute.
-# Renvoie 1 avec le motif dans `check_fail`.
+# Un PID doit appartenir à l'unité : MainPID, ou un de ses descendants (next-server peut être
+# l'enfant du lanceur). Remonte la filiation depuis le PID ; renvoie 1 si elle n'atteint pas MainPID.
+pid_in_unit() {
+  local main="$1" pid="$2" ppid
+  while [ "$pid" != "$main" ]; do
+    ppid="$(ps -o ppid= -p "$pid" 2>/dev/null | tr -d ' ' || true)"
+    case "$ppid" in
+      '' | 0 | 1 | *[!0-9]*) return 1 ;;
+    esac
+    pid="$ppid"
+  done
+  return 0
+}
+
+# Le port doit être tenu uniquement par l'unité. Chaque listener de `ss` (IPv4 et IPv6 compris)
+# est examiné, et chaque `pid=` de sa ligne : un PID hors de l'unité fait échouer. Une ligne sans
+# PID visible (listener d'un autre utilisateur, ss -p ne montre que le même utilisateur) échoue
+# avec un message à part. Il faut au moins un listener. Renvoie 1 avec le motif dans `check_fail`.
 port_owned_by_unit() {
-  local main="$1" pid ppid
+  local main="$1" listeners line pids pid n=0
   case "$main" in
     '' | 0 | *[!0-9]*)
       check_fail="unité $service sans processus principal (MainPID=$main)"
       return 1
       ;;
   esac
-  pid="$(ss -Hltnp "sport = :$port" 2>/dev/null | sed -n 's/.*pid=\([0-9][0-9]*\).*/\1/p' | head -n1 || true)"
-  if [ -z "$pid" ]; then
+  listeners="$(ss -Hltnp "sport = :$port" 2>/dev/null || true)"
+  while IFS= read -r line; do
+    [ -n "$line" ] || continue
+    n=$((n + 1))
+    pids="$(printf '%s\n' "$line" | grep -oE 'pid=[0-9]+' | cut -d= -f2 || true)"
+    if [ -z "$pids" ]; then
+      check_fail="port $port tenu par un processus sans PID visible (ss -p ne montre que les processus du même utilisateur)"
+      return 1
+    fi
+    for pid in $pids; do
+      if ! pid_in_unit "$main" "$pid"; then
+        check_fail="le port $port est tenu par le processus $pid, hors de l'unité $service"
+        return 1
+      fi
+    done
+  done <<<"$listeners"
+  if [ "$n" = 0 ]; then
     check_fail="aucun processus à l'écoute sur le port $port (ss -p)"
     return 1
   fi
-  while [ "$pid" != "$main" ]; do
-    ppid="$(ps -o ppid= -p "$pid" 2>/dev/null | tr -d ' ' || true)"
-    case "$ppid" in
-      '' | 0 | 1 | *[!0-9]*)
-        check_fail="le port $port est tenu par le processus $pid, hors de l'unité $service"
-        return 1
-        ;;
-    esac
-    pid="$ppid"
-  done
   return 0
 }
 
