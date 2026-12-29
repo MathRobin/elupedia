@@ -223,7 +223,7 @@ function FilterPanel({
           aria-describedby={
             isShortSearch(filters.search) ? searchHintId : undefined
           }
-          className="mt-2 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-700 shadow-sm focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-200"
+          className="placeholder:text-slate-500 dark:placeholder:text-slate-400 mt-2 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-700 shadow-sm focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-200"
         />
         {isShortSearch(filters.search) && (
           <p
@@ -252,7 +252,9 @@ function FilterPanel({
             />
             <span className="text-sm text-slate-700 dark:text-slate-300">
               Députés·es{' '}
-              <span className="text-slate-400">({counts.depute})</span>
+              <span className="text-slate-500 dark:text-slate-400">
+                ({counts.depute})
+              </span>
             </span>
           </label>
           <label className="flex items-center gap-3 cursor-pointer">
@@ -266,7 +268,9 @@ function FilterPanel({
             />
             <span className="text-sm text-slate-700 dark:text-slate-300">
               Sénateurs·rices{' '}
-              <span className="text-slate-400">({counts.senateur})</span>
+              <span className="text-slate-500 dark:text-slate-400">
+                ({counts.senateur})
+              </span>
             </span>
           </label>
           <label className="flex items-center gap-3 cursor-pointer">
@@ -279,7 +283,10 @@ function FilterPanel({
               className="h-4 w-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
             />
             <span className="text-sm text-slate-700 dark:text-slate-300">
-              Maires <span className="text-slate-400">({counts.maire})</span>
+              Maires{' '}
+              <span className="text-slate-500 dark:text-slate-400">
+                ({counts.maire})
+              </span>
             </span>
           </label>
           <label className="flex items-center gap-3 cursor-pointer">
@@ -293,7 +300,9 @@ function FilterPanel({
             />
             <span className="text-sm text-slate-700 dark:text-slate-300">
               Eurodéputé·es{' '}
-              <span className="text-slate-400">({counts.eurodepute})</span>
+              <span className="text-slate-500 dark:text-slate-400">
+                ({counts.eurodepute})
+              </span>
             </span>
           </label>
           <label className="flex items-center gap-3 cursor-pointer">
@@ -310,7 +319,7 @@ function FilterPanel({
             />
             <span className="text-sm text-slate-700 dark:text-slate-300">
               Conseillers·ères départementaux·ales{' '}
-              <span className="text-slate-400">
+              <span className="text-slate-500 dark:text-slate-400">
                 ({counts.conseillerDepartemental})
               </span>
             </span>
@@ -329,7 +338,7 @@ function FilterPanel({
             />
             <span className="text-sm text-slate-700 dark:text-slate-300">
               Conseillers·ères régionaux·ales{' '}
-              <span className="text-slate-400">
+              <span className="text-slate-500 dark:text-slate-400">
                 ({counts.conseillerRegional})
               </span>
             </span>
@@ -348,7 +357,7 @@ function FilterPanel({
             />
             <span className="text-sm text-slate-700 dark:text-slate-300">
               Conseillers·ères d'arrondissement{' '}
-              <span className="text-slate-400">
+              <span className="text-slate-500 dark:text-slate-400">
                 ({counts.conseillerArrondissement})
               </span>
             </span>
@@ -367,7 +376,7 @@ function FilterPanel({
             />
             <span className="text-sm text-slate-700 dark:text-slate-300">
               Membres d'assemblée territoriale{' '}
-              <span className="text-slate-400">
+              <span className="text-slate-500 dark:text-slate-400">
                 ({counts.membreAssembleeStatutParticulier})
               </span>
             </span>
@@ -386,7 +395,7 @@ function FilterPanel({
             />
             <span className="text-sm text-slate-700 dark:text-slate-300">
               Conseillers·ères des Français·es de l'étranger{' '}
-              <span className="text-slate-400">
+              <span className="text-slate-500 dark:text-slate-400">
                 ({counts.conseillerFrancaisEtranger})
               </span>
             </span>
@@ -402,7 +411,9 @@ function FilterPanel({
             />
             <span className="text-sm text-slate-700 dark:text-slate-300">
               Membres de l'AFE{' '}
-              <span className="text-slate-400">({counts.membreAfe})</span>
+              <span className="text-slate-500 dark:text-slate-400">
+                ({counts.membreAfe})
+              </span>
             </span>
           </label>
           <label className="flex items-center gap-3 cursor-pointer">
@@ -419,7 +430,7 @@ function FilterPanel({
             />
             <span className="text-sm text-slate-700 dark:text-slate-300">
               Conseillers·ères communautaires{' '}
-              <span className="text-slate-400">
+              <span className="text-slate-500 dark:text-slate-400">
                 ({counts.conseillerCommunautaire})
               </span>
             </span>
@@ -435,7 +446,9 @@ function FilterPanel({
             />
             <span className="text-sm text-slate-700 dark:text-slate-300">
               Adjoints·es au maire{' '}
-              <span className="text-slate-400">({counts.adjointMaire})</span>
+              <span className="text-slate-500 dark:text-slate-400">
+                ({counts.adjointMaire})
+              </span>
             </span>
           </label>
           <label className="flex items-center gap-3 cursor-pointer">
@@ -449,7 +462,7 @@ function FilterPanel({
             />
             <span className="text-sm text-slate-700 dark:text-slate-300">
               Conseillers·ères municipaux·ales{' '}
-              <span className="text-slate-400">
+              <span className="text-slate-500 dark:text-slate-400">
                 ({counts.conseillerMunicipal})
               </span>
             </span>
@@ -465,7 +478,9 @@ function FilterPanel({
             />
             <span className="text-sm text-slate-700 dark:text-slate-300">
               Membres du gouvernement{' '}
-              <span className="text-slate-400">({counts.gouvernement})</span>
+              <span className="text-slate-500 dark:text-slate-400">
+                ({counts.gouvernement})
+              </span>
             </span>
           </label>
         </div>
@@ -756,7 +771,7 @@ export default function OfficialsList({
               updateFilters({ ...filters, search: e.target.value })
             }
             placeholder="Rechercher un élu…"
-            className="flex-1 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-700 shadow-sm focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-200"
+            className="placeholder:text-slate-500 dark:placeholder:text-slate-400 flex-1 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-700 shadow-sm focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-200"
           />
           <button
             type="button"

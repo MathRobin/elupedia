@@ -365,7 +365,7 @@ export default function TimelineDrawer({ events, officialName }: Props) {
                       className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium transition-all ${
                         highlighted
                           ? `${typeBgColors[type]} ${typeBorderColors[type]} border`
-                          : 'bg-slate-100 text-slate-400 border border-slate-200 dark:bg-slate-800 dark:text-slate-500 dark:border-slate-700'
+                          : 'bg-slate-100 text-slate-600 border border-slate-200 dark:bg-slate-800 dark:text-slate-400 dark:border-slate-700'
                       }`}
                     >
                       <span
@@ -424,7 +424,7 @@ export default function TimelineDrawer({ events, officialName }: Props) {
                             <div className="absolute left-[9px] top-2 h-2.5 w-2.5 rounded-full bg-slate-300 ring-2 ring-white dark:bg-slate-600 dark:ring-slate-900" />
 
                             {dateEntry.date && (
-                              <p className="text-xs font-medium text-slate-400 dark:text-slate-500 mb-1.5">
+                              <p className="text-xs font-medium text-slate-500 dark:text-slate-400 mb-1.5">
                                 {formatDate(dateEntry.date)}
                               </p>
                             )}
@@ -535,7 +535,7 @@ export default function TimelineDrawer({ events, officialName }: Props) {
                                           },
                                         )}
                                       </div>
-                                      <p className="text-sm text-slate-400 dark:text-slate-500 italic">
+                                      <p className="text-sm text-slate-500 dark:text-slate-400 italic">
                                         Fin : {humanize(lane.event.label)}
                                       </p>
                                     </div>

@@ -211,7 +211,7 @@ export default function ElectionsList({ events }: Props) {
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Rechercher une élection..."
-              className="w-full rounded-lg border border-slate-300 bg-white py-2 pl-9 pr-3 text-sm text-slate-700 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-300"
+              className="placeholder:text-slate-500 dark:placeholder:text-slate-400 w-full rounded-lg border border-slate-300 bg-white py-2 pl-9 pr-3 text-sm text-slate-700 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-300"
             />
           </div>
           <button
@@ -253,7 +253,7 @@ export default function ElectionsList({ events }: Props) {
               <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
                 {formatDate(event.electionDate)}
               </p>
-              <p className="mt-2 text-xs text-slate-400 dark:text-slate-500">
+              <p className="mt-2 text-xs text-slate-500 dark:text-slate-400">
                 {event.candidateCount > 0 &&
                   `${event.candidateCount.toLocaleString('fr-FR')} candidat(e)s · `}
                 {event.scopeCount.toLocaleString('fr-FR')}{' '}

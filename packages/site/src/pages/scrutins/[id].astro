@@ -245,7 +245,7 @@ const sourceUrl = isEuroparl
     <script type="application/ld+json" set:html={serializeJsonLd(breadcrumbJsonLd)} />
   </Fragment>
   <div class="max-w-5xl">
-    <a href="/votes" class="inline-flex items-center gap-1 text-sm font-medium text-slate-500 hover:text-indigo-600 transition-colors no-underline">
+    <a href="/votes" class="inline-flex items-center gap-1 text-sm font-medium text-slate-500 dark:text-slate-400 hover:text-indigo-600 transition-colors no-underline">
       <i class="fa-solid fa-chevron-left h-4 w-4 flex items-center justify-center text-xs" aria-hidden="true"></i>
       Retour aux votes
     </a>
@@ -377,7 +377,7 @@ const sourceUrl = isEuroparl
                     </>
                   )}
                   {gp.memberCount && (
-                    <p class="mt-1 text-xs text-slate-400 dark:text-slate-500">{gp.memberCount} membres</p>
+                    <p class="mt-1 text-xs text-slate-500 dark:text-slate-400">{gp.memberCount} membres</p>
                   )}
                 </div>
               );
@@ -389,11 +389,11 @@ const sourceUrl = isEuroparl
     <section class="mt-8">
       <h2 class="text-lg font-semibold border-l-4 border-indigo-500 pl-3 dark:text-white">
         {isEuroparl ? 'Votes des eurodéputés français' : 'Votes des députés'}
-        <span class="ml-2 text-sm font-normal text-slate-500" id="visible-count">({ballotVotes.length})</span>
+        <span class="ml-2 text-sm font-normal text-slate-500 dark:text-slate-400" id="visible-count">({ballotVotes.length})</span>
       </h2>
 
       {ballotVotes.length === 0 ? (
-        <p class="mt-4 text-slate-500">Aucun vote enregistré pour ce scrutin.</p>
+        <p class="mt-4 text-slate-500 dark:text-slate-400">Aucun vote enregistré pour ce scrutin.</p>
       ) : (
         <>
           <div class="mt-4 space-y-3">
@@ -402,7 +402,7 @@ const sourceUrl = isEuroparl
                 <label class="inline-flex cursor-pointer items-center gap-1.5 rounded-full bg-white px-3 py-1.5 text-sm ring-1 ring-slate-900/5 select-none transition-all has-[:checked]:bg-indigo-50 has-[:checked]:ring-indigo-400/40 dark:bg-slate-800 dark:ring-slate-700 dark:has-[:checked]:bg-indigo-900/30 dark:has-[:checked]:ring-indigo-500/40">
                   <input type="checkbox" value={pos} checked class="accent-indigo-600 h-3.5 w-3.5" data-position-filter />
                   <span class={`h-2 w-2 rounded-full ${positionColors[pos]}`}></span>
-                  <span class="dark:text-slate-300">{positionLabels[pos]} <span class="text-slate-400">({positionCounts[pos] ?? 0})</span></span>
+                  <span class="dark:text-slate-300">{positionLabels[pos]} <span class="text-slate-600 dark:text-slate-400">({positionCounts[pos] ?? 0})</span></span>
                 </label>
               ))}
             </div>
@@ -417,7 +417,7 @@ const sourceUrl = isEuroparl
                   return (
                     <label class="inline-flex cursor-pointer items-center gap-1.5 rounded-full bg-white px-3 py-1.5 text-sm ring-1 ring-slate-900/5 select-none transition-all has-[:checked]:bg-indigo-50 has-[:checked]:ring-indigo-400/40 dark:bg-slate-800 dark:ring-slate-700 dark:has-[:checked]:bg-indigo-900/30 dark:has-[:checked]:ring-indigo-500/40">
                       <input type="checkbox" value={g} checked class="accent-indigo-600 h-3.5 w-3.5" data-group-filter />
-                      <span class="dark:text-slate-300">{g} <span class="text-slate-400">({gCount})</span></span>
+                      <span class="dark:text-slate-300">{g} <span class="text-slate-600 dark:text-slate-400">({gCount})</span></span>
                     </label>
                   );
                 })}
@@ -452,7 +452,7 @@ const sourceUrl = isEuroparl
                   <p class="truncate text-sm font-medium text-slate-800 group-hover:text-indigo-600 transition-colors dark:text-slate-100 dark:group-hover:text-indigo-400">
                     {v.firstName} {v.lastName}
                   </p>
-                  <p class="truncate text-xs text-slate-400 dark:text-slate-500">{v.politicalGroup ?? 'Sans groupe'}</p>
+                  <p class="truncate text-xs text-slate-500 dark:text-slate-400">{v.politicalGroup ?? 'Sans groupe'}</p>
                 </div>
                 <span class={`shrink-0 rounded-full px-2 py-0.5 text-xs font-semibold ring-1 ring-inset ${positionBadge[v.position] ?? ''}`}>
                   {positionLabels[v.position] ?? v.position}
