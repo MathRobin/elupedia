@@ -8,7 +8,7 @@ Délègue la tâche suivante à l'agent demandé : $ARGUMENTS
 Agents disponibles (`.claude/agents/`) :
 
 - Code : `front` (site public), `admin` (administration), `data` (ingestion).
-- Relecture : `revue` (lecture seule, obligatoire avant In Review).
+- Relecture : `revue` (relit, corrige lui-même ce qu'il relève, sort la PR du brouillon ; obligatoire avant In Review).
 - Plomberie et suivi : `devops` (git, PR, CI, hooks, Dagu), `board` (statuts du GitHub Project), `e2e-visuel` (tests e2e existants, baselines, régression visuelle).
 - Données : `audit-donnees` (requêtes en lecture seule et rapports d'audit).
 
