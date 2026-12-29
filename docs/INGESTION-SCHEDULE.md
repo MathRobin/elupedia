@@ -26,7 +26,7 @@ catchup_window: '' # sinon tout cron manqué dans les 6 h est rejoué au redéma
 ```
 
 Puis `sudo systemctl restart dagu`, et vérifier avec `DAGU_HOME=/var/lib/dagu dagu ls`
-(les 29 DAGs du dépôt doivent apparaître). **Ce redémarrage ne concerne que la configuration**
+(tous les DAGs du dépôt doivent apparaître). **Ce redémarrage ne concerne que la configuration**
 (`config.yaml`, `base.yaml`) : l'ajout d'un DAG n'en demande pas, le scheduler relit
 `dags_dir` de lui-même — vérifié le 04/12/2026 avec `collect-shorts-stats.yaml`, arrivé
 dans le dossier par l'étape git-pull d'un autre DAG quatre heures après le démarrage du
@@ -69,6 +69,92 @@ volontairement ; `packages/admin/next.config.ts` n'est pas modifié. Restauratio
 
 Convention des fichiers : `name` est le slug du fichier (Dagu 2 n'accepte que
 `[A-Za-z0-9._-]`), le libellé lisible est dans `description` (affiché par l'admin).
+
+## Admin en daemon (redéploiement à chaque évolution de main)
+
+L'admin tourne en service systemd `elupedia-admin` (`next start`, build de production,
+port 3001) depuis le checkout de Dagu `/usr/airporting/elupedia`. Le DAG
+`dagu-dags/redeploy-admin.yaml` (cron `*/5 * * * *`) enchaîne `git-pull`, `corepack enable`
+puis `scripts/admin-redeploy.sh` : le script compare `HEAD` au dernier commit déployé
+(`.admin-deploy/deployed`, ignoré par git). Sans changement sous `packages/admin`, `shared`,
+`shorts`, `ingest`, `dagu-dags`, `yarn.lock` ou `package.json` (mêmes chemins que
+l'`ignoreCommand` de `packages/admin/vercel.json`), il note le commit et s'arrête. Sinon :
+`yarn install --immutable`, build, `sudo -n systemctl restart elupedia-admin`, contrôle du service (30 essais espacés de 2 s, les
+trois contrôles dans le même essai) : unité active (`systemctl is-active`), port 3001 tenu par un
+processus de l'unité (MainPID ou descendant, lu par `ss -Hltnp` et `ps`, sans sudo), puis `/login`
+qui répond. Tous les listeners du port (IPv4 et IPv6, par exemple `[::1]:3001`) doivent appartenir
+à l'unité, et il en faut au moins un. Un autre processus sur le port (un `next` lancé à la main)
+fait échouer le déploiement, même si `/login` répond. Avant le build, `packages/admin/.next` est
+sauvegardé (sans son cache, dans `.admin-deploy/next-prev.tar`) : Next le vide au début d'un build.
+
+Dépendances du contrôle : `ss` (paquet iproute2) et `ps` doivent être dans le PATH du DAG. `ss -p`
+ne donne le PID que des processus du même utilisateur (ici `mathkr`) : un listener sans PID visible
+fait échouer le contrôle avec « port tenu par un processus sans PID visible ». Le message
+« aucun processus à l'écoute » ne sort que si `ss` répond sans listener ; un `ss` absent ou en
+erreur donne « ss a échoué », et un `ps` en échec ou un processus disparu donne « filiation du
+processus N illisible ». Dans les trois cas le contrôle échoue (il est retenté à l'essai suivant).
+
+- **Échec** du build, du redémarrage ou du contrôle : le commit est noté dans
+  `.admin-deploy/failed` (pas de rebuild en boucle), l'ancien `.next` est restauré, le service
+  est redémarré sur l'ancienne version et le DAG reste en échec jusqu'au prochain commit sur `main`.
+- **INT ou TERM reçu par le script** (arrêt de la machine, signal envoyé au seul script) : le build, qui tourne en arrière-plan, est tué aussitôt, puis même
+  restauration, sans noter d'échec ; le passage suivant retente.
+- **Timeout du DAG** (`timeout_sec: 1200`) : Dagu 2.18.1 tue le groupe de processus d'emblée, sans
+  signal que le script puisse intercepter (constaté sur un DAG d'essai) : aucune restauration sur
+  le moment, et `.next` peut rester partiel jusqu'au passage suivant, qui restaure la sauvegarde
+  avant toute autre chose et relance le service. Au bout de trois tentatives interrompues sur le
+  même commit (`.admin-deploy/attempts`), le commit est noté en échec : pas de build de
+  20 min à chaque cycle.
+- **Passage tué juste après la note du commit** (avant la suppression de la sauvegarde) : le
+  démarrage suivant reconnaît la sauvegarde périmée (`attempts` = `deployed`) et la supprime sans
+  toucher au `.next` neuf.
+- **Sauvegarde illisible** : l'archive est extraite à part avant de toucher à `.next` ; le `.next`
+  présent sur le disque (build du passage interrompu, partiel ou complet) n'est donc pas remplacé.
+  Le script sort en erreur sans supprimer l'archive et sans redémarrer le service, qui tourne
+  toujours sur la version chargée en mémoire (ou sur le build du disque s'il a déjà été relancé).
+  Le DAG reste en échec toutes les 5 min tant que l'archive est là. À la main : supprimer
+  `.admin-deploy/next-prev.tar`, puis `yarn --cwd packages/admin build` et
+  `sudo systemctl restart elupedia-admin` (l'archive doit partir avant : sinon le passage suivant
+  la prendrait pour une sauvegarde et écraserait le `.next` reconstruit).
+- **Sauvegarde impossible** (disque plein) : l'archive est écrite dans un fichier temporaire puis
+  renommée ; en cas d'échec, aucun build n'est lancé et `.next` reste intact.
+- **Copie `next-ecarte` laissée par un passage précédent** (mise en place de la sauvegarde
+  échouée) : jamais supprimée. Elle est renommée en `.admin-deploy/next-ecarte.<horodatage>` et le
+  passage l'affiche. À nettoyer à la main une fois l'état vérifié.
+- **Premier déploiement** (aucun `.next`) : rien à sauvegarder ; un build interrompu laisse un
+  `.next` partiel et rien n'est redémarré.
+
+Un verrou (`flock`) évite deux passages simultanés si un passage dure plus de 5 min ; il n'est
+pas hérité par `yarn`. Pendant le build, l'ancienne version sert encore les requêtes sur un
+`.next` en cours de réécriture : quelques erreurs sont possibles pendant environ une minute.
+
+Mise en place (une fois, à faire par Mathieu : `sudo` requis) :
+
+```bash
+yarn --cwd packages/admin build   # premier build, avant d'activer le service
+# vérifier d'abord le chemin de node (ExecStart) : `which node`
+sudo cp scripts/systemd/elupedia-admin.service /etc/systemd/system/
+sudo install -m 0440 scripts/systemd/elupedia-admin.sudoers /etc/sudoers.d/elupedia-admin
+sudo visudo -c
+sudo systemctl daemon-reload && sudo systemctl enable --now elupedia-admin
+```
+
+Le chemin de `node` est en dur dans l'unité (nvm, version précise) : le mettre à jour dans
+`/etc/systemd/system/elupedia-admin.service` après chaque montée de version de Node, puis
+`sudo systemctl daemon-reload && sudo systemctl restart elupedia-admin`.
+Le port 3001 doit être libre : arrêter avant tout `next dev` ou autre `next start`. Le `.env`
+de la racine fournit `DATABASE_URL` (prod) et `AUTH_SECRET`. L'unité lance `next start` avec
+`--hostname 127.0.0.1` : l'admin n'est joignable que depuis la machine. Un accès distant passe par
+un proxy local, qui exige alors `AUTH_TRUST_HOST=true` et `AUTH_URL` dans le `.env` (voir plus
+haut). Après une modification de l'unité (ajout de `--hostname`), recopier le fichier dans
+`/etc/systemd/system/` puis `sudo systemctl daemon-reload && sudo systemctl restart elupedia-admin`
+(action manuelle de Mathieu, `sudo` requis). Le DAG ne recopie pas `scripts/systemd/` : un
+changement de fichier d'unité ne prend effet qu'après cette recopie, le `daemon-reload` et le
+redémarrage. Tant que ce n'est pas fait, l'unité en place peut encore lancer `next` sans
+`--hostname` (Next écoute alors sur toutes les interfaces, pas seulement sur la boucle locale).
+Suivi : `journalctl -u elupedia-admin -f`,
+`dagu status redeploy-admin`. Le serveur de dev (`yarn --cwd packages/admin dev`) reste
+interdit dans ce checkout (voir la règle plus haut) : seul `next start` y tourne.
 
 ## Principes
 

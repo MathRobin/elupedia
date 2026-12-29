@@ -1,0 +1,20 @@
+# Redéploiement de l'admin local (service systemd elupedia-admin, scripts/systemd/) :
+# toutes les 5 min, aligne le checkout sur origin/main, puis rebuild et redémarre
+# l'admin seulement si main a avancé sur des fichiers qui le concernent
+# (scripts/admin-redeploy.sh). La plupart des passages ne font rien.
+# Cron en UTC — voir docs/INGESTION-SCHEDULE.md, « Admin en daemon ».
+name: redeploy-admin
+description: Deploy — redéploiement de l'admin local à chaque évolution de main (toutes les 5 min)
+schedule: '*/5 * * * *'
+timeout_sec: 1200
+steps:
+  - name: git-pull
+    command: bash scripts/dagu-git-pull.sh
+  - name: enable-corepack
+    command: corepack enable
+    depends:
+      - git-pull
+  - name: redeploy
+    command: bash scripts/admin-redeploy.sh
+    depends:
+      - enable-corepack

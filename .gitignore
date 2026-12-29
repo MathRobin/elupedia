@@ -31,3 +31,6 @@ packages/admin/next-env.d.ts
 packages/ingest/.mission-requalification-journal*.json
 # Sauvegardes #535 : ids de mandats et d'élus, ne jamais committer
 mission-validee-decrees-backup*.json
+
+# Admin en daemon : état du redéploiement (scripts/admin-redeploy.sh)
+.admin-deploy/
