@@ -3,12 +3,13 @@
  *
  * Commande : `yarn --cwd packages/ingest rebuild:site --report ingest-report-an.json [--report …]`
  *
- * Étape finale des DAGs d'ingestion (dagu-dags/ingest-*.yaml) : appelle le
- * Deploy Hook Vercel si l'un des rapports cités a des changements. Ne lit pas
- * la base. `VERCEL_DEPLOY_HOOK_URL` est lue via `envValue` : un DAG qui la
- * déclare sans qu'elle soit au `.env` exporte le gabarit `${VERCEL_DEPLOY_HOOK_URL}`,
- * à traiter comme une variable absente (avertissement, pas d'échec).
- * la base. Code de sortie 0 dans tous les cas sauf échec de l'appel du hook :
+ * Étape finale des DAGs d'ingestion (dagu-dags/ingest-*.yaml) : lance le
+ * workflow GitHub `rebuild-site.yml` (dispatch sur main) si l'un des rapports
+ * cités a des changements. Ne lit pas la base. `GITHUB_REBUILD_TOKEN` est lu
+ * via `envValue` : un DAG qui la déclare sans qu'elle soit au `.env` exporte le
+ * gabarit `${GITHUB_REBUILD_TOKEN}`, à traiter comme une variable absente
+ * (avertissement, pas d'échec).
+ * Code de sortie 0 dans tous les cas sauf échec de l'appel à l'API GitHub :
  * un rebuild manqué doit se voir dans Dagu, sans invalider l'ingestion déjà
  * faite (étape séparée).
  */
@@ -30,7 +31,7 @@ if (reportFiles.length === 0) {
 
 triggerSiteRebuild({
   reportFiles,
-  hookUrl: envValue('VERCEL_DEPLOY_HOOK_URL'),
+  token: envValue('GITHUB_REBUILD_TOKEN'),
 })
   .then((outcome) => process.exit(outcome === 'failed' ? 1 : 0))
   .catch((error) => {

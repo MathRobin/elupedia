@@ -9,7 +9,7 @@
  * Dagu exporte la chaîne littérale `${NOM}` au lieu de rien. Le processus
  * reçoit alors une valeur non vide et absurde : `ELEVENLABS_MODEL_ID` à
  * `${ELEVENLABS_MODEL_ID}` fait répondre HTTP 400 à ElevenLabs, et
- * `VERCEL_DEPLOY_HOOK_URL` au même état fait échouer `rebuild:site`, là où la
+ * `GITHUB_REBUILD_TOKEN` au même état fait échouer `rebuild:site`, là où la
  * variable simplement absente serait sans effet (valeur par défaut ou étape
  * sautée). Les variables du shell priment sur `--env-file` de tsx : le gabarit
  * masquerait même une valeur présente dans `.env`.
