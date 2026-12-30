@@ -486,7 +486,7 @@ export default function TimelineDrawer({ events, officialName }: Props) {
                                           {humanize(lane.event.label)}
                                         </span>
                                         {lane.event.active && (
-                                          <span className="ml-1.5 inline-block rounded-full bg-green-50 px-1.5 py-0.5 text-[10px] font-semibold text-green-700 dark:bg-green-900/20 dark:text-green-400">
+                                          <span className="ml-1.5 inline-block rounded-full bg-green-50 px-1.5 py-0.5 text-[11px] font-semibold text-green-700 dark:bg-green-900/20 dark:text-green-400">
                                             en cours
                                           </span>
                                         )}

@@ -873,7 +873,7 @@ export default function OfficialsList({
                         {d.mandates.map((m, i) => (
                           <li key={`${m.mandateType}-${i}`}>
                             <span
-                              className={`inline-block max-w-full break-words text-[10px] font-medium uppercase px-1.5 py-0.5 leading-tight rounded-full ${mandateBadgeClass(m.mandateType)}`}
+                              className={`inline-block max-w-full break-words text-[11px] font-medium uppercase px-2 py-1 leading-tight rounded-full ${mandateBadgeClass(m.mandateType)}`}
                             >
                               {mandateBadgeLabel(m.mandateType, d.isFemale)}
                               {!m.active && ' (terminé)'}

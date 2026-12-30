@@ -184,4 +184,21 @@ describe('Audit accessibilité de base (#74)', () => {
     const footer = read('layouts/BaseLayout.astro').split('<footer')[1];
     expect(footer).not.toMatch(/text-slate-500/);
   });
+
+  // Taille minimale (#692) : sous 11 px, un texte utile n'est pas lisible.
+  it('no source uses a text size below 11px', () => {
+    const offenders = sources.filter((file) =>
+      /text-\[(?:\d|10)(?:\.\d+)?px\]/.test(read(file)),
+    );
+    expect(offenders).toEqual([]);
+  });
+
+  it('map and photo credit is dark text on a light pill', () => {
+    const line = read('pages/elus/[slug]/index.astro')
+      .split('fallbackImg?.credit}')[0]
+      .split('<span')
+      .at(-1);
+    expect(line).toContain('bg-white/90');
+    expect(line).toContain('text-[11px] text-slate-700');
+  });
 });
