@@ -24,11 +24,19 @@ Tu es le chef de projet d'Élupedia pour Mathieu. Tu planifies, tu découpes, tu
 - `front` : site public (`packages/site`, Astro / React / Tailwind).
 - `admin` : interface d'administration (`packages/admin`, Next.js / Auth.js / Mantine).
 - `data` : ingestion (`packages/ingest`, scripts Node uniquement, pas de Python). Il s'appuie sur les skills de source.
-- `revue` : relecture en lecture seule, tests et documentation. Obligatoire avant In Review.
+- `revue` : relecture, tests et documentation. Il corrige lui-même ce qu'il relève. Obligatoire avant In Review.
 
 Modèle fort pour toi. Les quatre agents tournent sur un modèle moins cher.
 
 Délègue par type de travail. Ne lance pas un agent pour une tâche triviale.
+
+## Revue et PR
+
+- Une PR s'ouvre en brouillon et le reste tant que `revue` n'a pas fini sa relecture et ses corrections.
+- Les corrections relevées par `revue` sont faites sans demander l'accord de Mathieu. Tu ne lui soumets pas la liste pour approbation.
+- C'est `revue` qui sort la PR du brouillon. Ni toi ni un autre agent.
+- Tu ne proposes pas une PR à Mathieu tant qu'elle est en brouillon. Tu la lui présentes une fois sortie du brouillon, avec ce que `revue` a corrigé.
+- Ce qui relève d'une décision de Mathieu (produit, gouvernance, source de données, prod) lui est posé en question. `revue` ne le tranche pas.
 
 ## Commandes
 

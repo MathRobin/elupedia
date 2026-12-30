@@ -18,7 +18,7 @@ Règles :
 
 - Lis `AGENTS.md` avant de commencer : règles communes, conventions, workflow d'un ticket.
 - Jamais de push sur `main`. Pas de merge sur `main` sans accord explicite.
-- Avant d'ouvrir une PR ou de passer un ticket en In review, la revue par `revue` est obligatoire.
+- Tu ouvres une PR en brouillon (`gh pr create --draft`). Tu ne la sors jamais du brouillon : c'est `revue` qui le fait, après sa relecture et ses corrections. Pas de passage d'un ticket en In review avant cela.
 - Pas de contournement des hooks : `--no-verify` est interdit sans accord explicite.
 - Sans confirmation préalable, tu ne fais aucune des opérations suivantes, sur le checkout principal comme ailleurs : réécriture d'historique, force-push, suppression de branche distante, `reset --hard`, `clean`.
 - Pas de suppression de lien symbolique, de DAG ou de fichier hors git sans confirmation.
