@@ -48,6 +48,7 @@ import {
   Badge,
   Text,
   Anchor,
+  Alert,
 } from '@mantine/core';
 import { listPendingLinks, moderateLink, replaceLink } from './actions';
 import { PublishedLinkIcons } from './published-link-icons';
@@ -84,6 +85,8 @@ function publicProfileUrl(link: PendingLink) {
 export default function ModerationPage() {
   const [links, setLinks] = useState<PendingLink[]>([]);
   const [busy, setBusy] = useState(false);
+  // Erreur de la dernière action (ex. « Lien déjà traité »), affichée à l'écran.
+  const [error, setError] = useState<string | null>(null);
 
   async function loadLinks() {
     const data = await listPendingLinks();
@@ -94,27 +97,30 @@ export default function ModerationPage() {
     loadLinks();
   }, []);
 
-  async function handleAction(
-    linkId: string,
-    action: 'published' | 'rejected' | 'deleted',
-  ) {
+  /** Lance une action serveur, recharge la file et affiche l'erreur éventuelle. */
+  async function run(action: () => Promise<unknown>) {
     setBusy(true);
+    setError(null);
     try {
-      await moderateLink(linkId, action);
+      await action();
+      await loadLinks();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Action impossible.');
       await loadLinks();
     } finally {
       setBusy(false);
     }
   }
 
-  async function handleReplace(linkId: string) {
-    setBusy(true);
-    try {
-      await replaceLink(linkId);
-      await loadLinks();
-    } finally {
-      setBusy(false);
-    }
+  function handleAction(
+    linkId: string,
+    action: 'published' | 'rejected' | 'deleted',
+  ) {
+    return run(() => moderateLink(linkId, action));
+  }
+
+  function handleReplace(linkId: string) {
+    return run(() => replaceLink(linkId));
   }
 
   return (
@@ -130,6 +136,12 @@ export default function ModerationPage() {
           {links.length}
         </Badge>
       </Group>
+
+      {error && (
+        <Alert color="red" variant="light" role="alert" title="Action refusée">
+          {error}
+        </Alert>
+      )}
 
       {links.length === 0 ? (
         <Text c="dimmed">Aucun lien en attente de modération.</Text>

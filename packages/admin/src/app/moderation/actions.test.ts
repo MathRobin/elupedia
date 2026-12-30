@@ -20,6 +20,8 @@ const db = vi.hoisted(() => ({
   batches: [] as Array<
     Array<{ table: string; values: unknown; cond: unknown }>
   >,
+  // Résultats renvoyés par `db.batch`, un par requête (null : défaut).
+  batchResults: null as null | unknown[][],
 }));
 
 // `eq`, `and` et `inArray` enregistrent leurs arguments : les tests lisent
@@ -32,6 +34,11 @@ vi.mock('drizzle-orm', () => ({
     column,
     values,
   }),
+  sql: (strings: TemplateStringsArray, ...values: unknown[]) => ({
+    op: 'sql',
+    text: strings.join('?'),
+    values,
+  }),
 }));
 
 vi.mock('@elupedia/shared', () => ({
@@ -40,14 +47,25 @@ vi.mock('@elupedia/shared', () => ({
     // décrite, que `batch` enregistre sans l'exécuter.
     update: (table: { name: string }) => ({
       set: (values: unknown) => ({
-        where: (cond: unknown) => ({ table: table.name, values, cond }),
+        where: (cond: unknown) => {
+          const query = { table: table.name, values, cond };
+          return {
+            ...query,
+            returning: (selection: unknown) => ({
+              ...query,
+              returning: selection,
+            }),
+          };
+        },
       }),
     }),
     batch: async (
       queries: Array<{ table: string; values: unknown; cond: unknown }>,
     ) => {
       db.batches.push(queries);
-      return queries.map(() => []);
+      if (db.batchResults) return db.batchResults;
+      // Par défaut : la publication touche une ligne, le rejet n'en touche pas.
+      return queries.map((_, i) => (i === 0 ? [{ id: 'l-new' }] : []));
     },
     select: () => {
       db.selectCalls += 1;
@@ -246,24 +264,31 @@ describe('replaceLink', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     db.linkById = [
-      {
-        officialId: 'o-3',
-        platform: 'instagram',
-        status: 'pending',
-      },
+      { officialId: 'o-3', platform: 'instagram', status: 'pending' },
     ];
     db.batches = [];
+    db.batchResults = null;
   });
 
   it('publie le lien en attente et rejette les publiés de même élu et plateforme, dans un seul batch', async () => {
     await replaceLink('l-new');
 
     expect(db.batches).toHaveLength(1);
-    const [publish, reject] = db.batches[0];
+    const [publish, reject] = db.batches[0] as Array<{
+      table: string;
+      values: unknown;
+      cond: unknown;
+    }>;
 
     expect(publish.table).toBe('external_links');
     expect(publish.values).toEqual({ status: 'published' });
-    expect(publish.cond).toEqual({ op: 'eq', column: 'id', value: 'l-new' });
+    expect(publish.cond).toEqual({
+      op: 'and',
+      conds: [
+        { op: 'eq', column: 'id', value: 'l-new' },
+        { op: 'eq', column: 'status', value: 'pending' },
+      ],
+    });
 
     expect(reject.table).toBe('external_links');
     expect(reject.values).toEqual({ status: 'rejected' });
@@ -273,17 +298,48 @@ describe('replaceLink', () => {
         { op: 'eq', column: 'official_id', value: 'o-3' },
         { op: 'eq', column: 'platform', value: 'instagram' },
         { op: 'eq', column: 'status', value: 'published' },
+        expect.objectContaining({ op: 'sql' }),
       ],
+    });
+  });
+
+  it('ne rejette aucun publié si la publication ne touche aucune ligne, et échoue', async () => {
+    // Le lien a été rejeté ou supprimé entre la lecture et l'écriture.
+    db.batchResults = [[], []];
+
+    await expect(replaceLink('l-new')).rejects.toThrow('Lien déjà traité');
+    // Le rejet est conditionné à la publication faite dans la même transaction.
+    const reject = db.batches[0][1] as {
+      cond: { conds: Array<{ op: string }> };
+    };
+    expect(reject.cond.conds.map((c) => c.op)).toContain('sql');
+  });
+
+  it('garde la plateforme du lien en attente : seuls les publiés de cette plateforme sont rejetés', async () => {
+    db.linkById = [
+      { officialId: 'o-3', platform: 'youtube', status: 'pending' },
+    ];
+
+    await replaceLink('l-new');
+
+    const reject = db.batches[0][1] as { cond: { conds: unknown[] } };
+    expect(reject.cond.conds).toContainEqual({
+      op: 'eq',
+      column: 'platform',
+      value: 'youtube',
+    });
+    expect(reject.cond.conds).not.toContainEqual({
+      op: 'eq',
+      column: 'platform',
+      value: 'instagram',
     });
   });
 
   it('ne supprime jamais de lien : seules des mises à jour de status partent dans le batch', async () => {
     await replaceLink('l-new');
 
-    // Aucun `delete` dans le double : l'appel ne lèverait pas d'erreur si
-    // le code en utilisait un, donc on vérifie la forme des écritures.
-    for (const query of db.batches[0]) {
-      expect(query.values).toHaveProperty('status');
+    // Aucun `delete` dans le double : on vérifie la forme des écritures.
+    for (const query of db.batches[0] as Array<{ values: unknown }>) {
       expect(['published', 'rejected']).toContain(
         (query.values as { status: string }).status,
       );
