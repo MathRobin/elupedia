@@ -188,11 +188,28 @@ interdit dans ce checkout (voir la règle plus haut) : seul `next start` y tourn
   du pipeline générique (CNCCFP — publié une fois par cycle électoral, pas de rythme
   récurrent pertinent ; à relancer manuellement quand un nouveau cycle est publié).
 - **Rebuild du site en fin de DAG** : chaque `ingest-*.yaml` se termine par l'étape
-  `rebuild-site` (`yarn --cwd packages/ingest rebuild:site --report …`), qui appelle le
-  Deploy Hook Vercel `VERCEL_DEPLOY_HOOK_URL` si un rapport de run signale des
-  changements, au plus une fois par 20 min. Le hook se crée dans le projet Vercel
-  (Settings → Git → Deploy Hooks, branche `main`) ; sans la variable, l'étape log un
-  avertissement et le site attend le prochain merge.
+  `rebuild-site` (`yarn --cwd packages/ingest rebuild:site --report …`), qui lance le
+  workflow GitHub `.github/workflows/rebuild-site.yml` (dispatch sur `main`) si un
+  rapport de run signale des changements, au plus une fois par 20 min. Le workflow
+  contrôle le schéma (`yarn db:check`, lecture seule), puis reconstruit et déploie la
+  production (`vercel build --prod`, `vercel deploy --prebuilt --prod`) ; le projet
+  Vercel n'est pas connecté à Git. Il n'applique aucune migration : elles restent dans
+  le job `deploy` de `ci.yml`, sur push vers `main`, qui n'est pas modifié.
+  L'appel passe par l'API GitHub avec le jeton `GITHUB_REBUILD_TOKEN` du `.env` de la
+  machine Dagu. Jeton : fine-grained, limité à ce dépôt, permission « Actions : écriture »
+  et rien d'autre. Un échec de l'API (401, 404, 422…) ou du réseau fait sortir
+  `rebuild:site` en code 1, comme l'échec HTTP de l'ancien Deploy Hook ; l'ingestion
+  reste réussie (étape séparée).
+
+  **Ordre de transition** (dans cet ordre) :
+  1. Fusionner `rebuild-site.yml` sur `main` : un `workflow_dispatch` n'existe que sur la
+     branche par défaut, sinon l'API répond 404.
+  2. Poser `GITHUB_REBUILD_TOKEN` dans le `.env` de la machine Dagu.
+  3. Lancer un dispatch manuel de contrôle (Actions → « Rebuild du site » → Run workflow,
+     sur `main`) et vérifier le déploiement.
+
+  Tant que l'étape 2 manque, le site n'est plus reconstruit après ingestion : l'étape
+  `rebuild-site` n'émet qu'un avertissement (`no_token`), sans échec.
 
 ## Créneau haute fréquence — toutes les 5h (00:00, 05:00, 10:00, 15:00, 20:00 UTC)
 
@@ -434,7 +451,7 @@ pull` sont sérialisés par le flock. Le même chevauchement à 00 h existait av
   « Lancer » de `/ingestions`.
 - Son étape `rebuild-site` lit les rapports `ingest-report-an.json` et
   `ingest-report-senat.json` laissés par la dernière ingestion, puisque ce DAG
-  n'en produit aucun : si ces rapports annoncent des changements, le hook Vercel
+  n'en produit aucun : si ces rapports annoncent des changements, le rebuild
   part pour des données déjà publiées. Sans conséquence autre qu'un build de
   plus, borné à un déclenchement par 20 min.
 
@@ -457,7 +474,7 @@ pull` sont sérialisés par le flock. Le même chevauchement à 00 h existait av
 
 ## Secrets requis
 
-Chaque DAG lit `DATABASE_URL` et `VERCEL_DEPLOY_HOOK_URL` (rebuild du site en fin
+Chaque DAG lit `DATABASE_URL` et `GITHUB_REBUILD_TOKEN` (rebuild du site en fin
 de DAG) dans le `.env` de la racine via `base.yaml` ; `ingest-votes` y lit aussi
 `ANTHROPIC_API_KEY` et `ELEVENLABS_API_KEY` / `ELEVENLABS_VOICE_ID` (short du jour). `review-shorts` lit `ANTHROPIC_API_KEY` (vocabulaire) ; `publish-shorts` et `collect-shorts-stats` lisent les `YOUTUBE_*`. Les DAGs touchant S3 (`ingest-photos.yaml`, `ingest-maps.yaml`)
 attendent en plus `MAPS_S3_BUCKET`, `MAPS_S3_REGION`, `AWS_ACCESS_KEY_ID`,
@@ -472,6 +489,6 @@ littérale `${NOM}`, qui masque en plus le `--env-file` de tsx (les variables du
 shell priment). Le code lit donc ces variables via `envValue`
 (`packages/shared/src/env-value.ts`), qui traite un tel gabarit comme une
 variable absente : les optionnelles (`ELEVENLABS_MODEL_ID`, `ELEVENLABS_SPEED`,
-`SHORTS_OUTPUT_DIR`, `VERCEL_DEPLOY_HOOK_URL`) retombent sur leur valeur par
+`SHORTS_OUTPUT_DIR`) retombent sur leur valeur par
 défaut au lieu de faire échouer l'étape (HTTP 400 d'ElevenLabs, URL de hook
 impossible à analyser).

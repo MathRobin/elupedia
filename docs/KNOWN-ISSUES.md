@@ -97,12 +97,12 @@ Non déterminé : la cause côté Wikimedia (vraisemblablement un timeout de req
 
 Quatre variables présentes dans `.env.example` manquent au `.env` de la machine
 d'ingestion : `ELEVENLABS_MODEL_ID`, `ELEVENLABS_SPEED`, `SHORTS_OUTPUT_DIR` et
-`VERCEL_DEPLOY_HOOK_URL`. Les trois premières ont une valeur par défaut
+`GITHUB_REBUILD_TOKEN`. Les trois premières ont une valeur par défaut
 utilisable, et `envValue` (`packages/shared/src/env-value.ts`) garantit désormais
-qu'on y retombe. `VERCEL_DEPLOY_HOOK_URL` n'a pas de défaut : tant qu'elle
+qu'on y retombe. `GITHUB_REBUILD_TOKEN` n'a pas de défaut : tant qu'elle
 manque, aucune ingestion ne déclenche la reconstruction du site, qui attend le
-prochain merge. Le hook se crée dans le projet Vercel (Settings → Git → Deploy
-Hooks, branche `main`).
+prochain merge. Le jeton se crée sur GitHub (fine-grained, ce dépôt seul,
+permission Actions en écriture) ; voir `docs/INGESTION-SCHEDULE.md`, « Secrets requis ».
 
 ## Rapprochement d'élus (homonymes)
 

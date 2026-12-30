@@ -546,7 +546,7 @@ Les fiches corrigées par deux tentatives successives sont disjointes : chaque j
 Autres outils de maintenance :
 
 ```bash
-yarn --cwd packages/ingest rebuild:site --report ingest-report-an.json   # appelle le Deploy Hook Vercel si le rapport a des changements
+yarn --cwd packages/ingest rebuild:site --report ingest-report-an.json   # lance le workflow rebuild-site (GitHub) si le rapport a des changements
 yarn --cwd packages/ingest debug:group-directories       # valide la config des annuaires de groupes (src/config/group-directories.ts) et liste les sources activées ; lecture seule, sans réseau
 yarn --cwd packages/ingest debug:group-directories:match # télécharge les listes de membres, rapproche avec la base et affiche le taux par groupe ; lecture seule (réseau + SELECT)
 yarn --cwd packages/ingest ingest:group-directories --dry-run   # calcule les liens à écrire sans rien écrire
@@ -584,11 +584,11 @@ Résultat du debug au 12/11/2026 (`debug:group-directories:match`) : 358 entrée
 
 Le même outil sert aux doublons d'autres origines (fiche d'eurodéputé face à une fiche AN, deux écritures RNE du même élu local). `--slug <slug>` limite le run à la paire dont une des deux fiches porte ce slug : les 12 paires du 20/11/2026 représentent près de 1000 lignes déplacées, à fusionner une par une après vérification plutôt qu'en bloc.
 
-`rebuild:site` est l'étape finale de chaque DAG Dagu : il lit les rapports `ingest-report-*.json` passés en `--report` et, si l'un d'eux a `hasChanges`, fait un POST sur `VERCEL_DEPLOY_HOOK_URL` pour reconstruire les pages statiques du site. Pas plus d'un déclenchement par 20 minutes (état dans `.rebuild-site-state.json`, ignoré par git) ; variable absente — ou laissée au gabarit `${VERCEL_DEPLOY_HOOK_URL}` par un DAG Dagu, voir `envValue` dans `packages/shared` — ou rapport illisible = simple avertissement, seul un échec de l'appel HTTP fait sortir en erreur.
+`rebuild:site` est l'étape finale de chaque DAG Dagu : il lit les rapports `ingest-report-*.json` passés en `--report` et, si l'un d'eux a `hasChanges`, lance le workflow GitHub `rebuild-site.yml` (dispatch sur `main`, jeton `GITHUB_REBUILD_TOKEN`) pour reconstruire et déployer les pages statiques du site. Pas plus d'un déclenchement par 20 minutes (état dans `.rebuild-site-state.json`, ignoré par git) ; variable absente — ou laissée au gabarit `${GITHUB_REBUILD_TOKEN}` par un DAG Dagu, voir `envValue` dans `packages/shared` — ou rapport illisible = simple avertissement, seul un échec de l'appel HTTP fait sortir en erreur.
 
 ## Rafraîchir le site après une mise à jour
 
-- Relance : `yarn --cwd packages/ingest rebuild:site --report <rapport>.json` déclenche le Deploy Hook Vercel (`VERCEL_DEPLOY_HOOK_URL`). Il n'y a déclenchement que si le rapport signale des changements, et au plus un par 20 minutes (`MIN_INTERVAL_MINUTES`, un build dure environ 5 min) ; sinon l'état est `no_changes` ou `throttled`.
+- Relance : `yarn --cwd packages/ingest rebuild:site --report <rapport>.json` lance le workflow `rebuild-site.yml` (`GITHUB_REBUILD_TOKEN`). Il n'y a déclenchement que si le rapport signale des changements, et au plus un par 20 minutes (`MIN_INTERVAL_MINUTES`, un build dure environ 5 min) ; sinon l'état est `no_changes` ou `throttled`.
 - Pages statiques : reconstruites par ce build.
 - Pages à la demande (SSR) : expiration seule, aucune purge automatique. Fiche élu, `/gouvernement`, `/deputes`, `/senateurs`, `/eurodeputes` (#554), scrutins, commissions : `s-maxage=3600`, `stale-while-revalidate=86400`. `/elus`, `/api/annuaire-elus` et `/api/recherche-elus` : `s-maxage=300`, `stale-while-revalidate=600`. Sitemaps (index, élus, statique, scrutins) : `s-maxage=86400`.
 - Purge immédiate du CDN : depuis le tableau de bord Vercel du projet, action manuelle de Mathieu. Le pipeline ne purge rien.

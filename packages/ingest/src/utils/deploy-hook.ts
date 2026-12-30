@@ -3,14 +3,17 @@
  * annuaire, votes…) sont figées au build Vercel, et sans ce déclencheur elles
  * ne se rafraîchissaient qu'au merge suivant. Chaque DAG d'ingestion termine
  * par `yarn --cwd packages/ingest rebuild:site --report <fichier>…` : si l'un
- * des rapports de run cités dit `hasChanges`, on appelle le Deploy Hook Vercel
- * (`VERCEL_DEPLOY_HOOK_URL`, un POST sans corps suffit).
+ * des rapports de run cités dit `hasChanges`, on lance le workflow GitHub
+ * `rebuild-site.yml` (workflow_dispatch sur `main`) via l'API de dispatch,
+ * avec le jeton `GITHUB_REBUILD_TOKEN` lu dans le `.env` de la machine Dagu.
+ * Le workflow déploie la production ; le projet Vercel n'est pas connecté à Git.
  *
  * Garde-fous : plusieurs DAGs peuvent finir à quelques minutes d'écart, et un
  * build Vercel dure plusieurs minutes ; un fichier d'état mémorise le dernier
- * déclenchement et on n'en refait pas un avant MIN_INTERVAL_MINUTES. Un hook
+ * déclenchement et on n'en refait pas un avant MIN_INTERVAL_MINUTES. Un jeton
  * absent, un rapport illisible ou un échec réseau sont logués, jamais levés :
- * l'ingestion a réussi, ce n'est pas à elle d'échouer pour un rebuild.
+ * l'ingestion a réussi, ce n'est pas à elle d'échouer pour un rebuild. Le
+ * jeton n'est jamais écrit dans un log ni dans le fichier d'état.
  */
 import { readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { logger } from '../logger.js';
@@ -22,12 +25,18 @@ export const MIN_INTERVAL_MINUTES = 20;
 /** Fichier d'état, relatif au cwd du script (packages/ingest), ignoré par git. */
 export const STATE_FILE = '.rebuild-site-state.json';
 
+/** Dépôt et workflow de reconstruction (.github/workflows/rebuild-site.yml). */
+export const GITHUB_REPO = 'MathRobin/elupedia';
+export const REBUILD_WORKFLOW = 'rebuild-site.yml';
+/** Branche du dispatch : le workflow refuse de déployer autre chose que main. */
+export const REBUILD_REF = 'main';
+
 interface RebuildState {
   lastTriggeredAt: string;
 }
 
 export type RebuildOutcome =
-  'triggered' | 'no_changes' | 'throttled' | 'no_hook' | 'failed';
+  'triggered' | 'no_changes' | 'throttled' | 'no_token' | 'failed';
 
 /** Lit un rapport de run ; null s'il manque ou n'est pas du JSON. */
 export function readChangeReport(path: string): ChangeReport | null {
@@ -70,19 +79,19 @@ function readState(stateFile: string): Date | null {
 }
 
 /**
- * Point d'entrée : lit les rapports, décide, appelle le hook, mémorise la
- * date. Retourne l'issue pour le log et les tests.
+ * Point d'entrée : lit les rapports, décide, lance le workflow de rebuild,
+ * mémorise la date. Retourne l'issue pour le log et les tests.
  */
 export async function triggerSiteRebuild(options: {
   reportFiles: string[];
-  hookUrl: string | undefined;
+  token: string | undefined;
   fetchFn?: typeof fetch;
   stateFile?: string;
   now?: Date;
 }): Promise<RebuildOutcome> {
   const {
     reportFiles,
-    hookUrl,
+    token,
     fetchFn = fetch,
     stateFile = STATE_FILE,
     now = new Date(),
@@ -106,24 +115,34 @@ export async function triggerSiteRebuild(options: {
     );
     return decision;
   }
-  if (!hookUrl) {
+  if (!token) {
     logger.warn(
-      'Rebuild du site : VERCEL_DEPLOY_HOOK_URL absente, pas de déclenchement (voir .env.example)',
+      'Rebuild du site : GITHUB_REBUILD_TOKEN absent, pas de déclenchement (voir .env.example)',
     );
-    return 'no_hook';
+    return 'no_token';
   }
 
+  const url = `https://api.github.com/repos/${GITHUB_REPO}/actions/workflows/${REBUILD_WORKFLOW}/dispatches`;
   try {
-    const response = await fetchFn(hookUrl, { method: 'POST' });
+    const response = await fetchFn(url, {
+      method: 'POST',
+      headers: {
+        Accept: 'application/vnd.github+json',
+        Authorization: `Bearer ${token}`,
+        'Content-Type': 'application/json',
+        'X-GitHub-Api-Version': '2022-11-28',
+      },
+      body: JSON.stringify({ ref: REBUILD_REF }),
+    });
     if (!response.ok) {
       logger.error(
-        `Rebuild du site : le hook Vercel répond ${response.status}`,
+        `Rebuild du site : le dispatch GitHub répond ${response.status} (jeton, droits Actions ou workflow absent sur ${REBUILD_REF})`,
       );
       return 'failed';
     }
   } catch (error) {
     logger.error(
-      `Rebuild du site : appel du hook Vercel impossible (${error})`,
+      `Rebuild du site : appel de l'API GitHub impossible (${error})`,
     );
     return 'failed';
   }
@@ -133,6 +152,6 @@ export async function triggerSiteRebuild(options: {
       lastTriggeredAt: now.toISOString(),
     } satisfies RebuildState),
   );
-  logger.info('Rebuild du site : déclenché sur Vercel');
+  logger.info('Rebuild du site : workflow rebuild-site lancé sur GitHub');
   return 'triggered';
 }

@@ -148,7 +148,7 @@ yarn --cwd packages/ingest ingest:senat:seats --dry-run
 yarn --cwd packages/ingest merge:duplicate-officials
 # Slugs élus mal translittérés (#504) : DATABASE_URL doit être dans l'environnement
 yarn --cwd packages/ingest ingest:official-slugs --dry-run
-# Relance du site (étape finale des DAG) : Deploy Hook Vercel si un rapport signale des changements
+# Relance du site (étape finale des DAG) : workflow rebuild-site (GitHub) si un rapport signale des changements
 yarn --cwd packages/ingest rebuild:site --report ingest-report-an.json
 
 # Dédoublonnage des commissions (fusionne « nom » et « nom (abrégé) »)

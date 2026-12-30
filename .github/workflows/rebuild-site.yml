@@ -1,0 +1,66 @@
+name: Rebuild du site
+
+# Reconstruit et déploie la production sans push sur main. Lancé par l'étape
+# rebuild-site des DAG d'ingestion (packages/ingest/src/utils/deploy-hook.ts),
+# qui appelle l'API de dispatch avec un jeton GITHUB_REBUILD_TOKEN porté par la
+# machine Dagu. Seul déclencheur : workflow_dispatch. Le projet Vercel n'est
+# pas connecté à Git ; la décision de mise en production reste à ce workflow.
+#
+# Séquence reprise du job deploy de ci.yml (vercel pull, build --prod, deploy
+# --prebuilt --prod). Avant le build, `yarn db:check` (lecture seule) s'assure
+# que le schéma est à jour ; il n'applique aucune migration : elles restent dans
+# le job deploy, sur push vers main. Le job deploy de ci.yml n'est pas modifié.
+on:
+  workflow_dispatch:
+
+# Un seul rebuild à la fois ; un déclenchement en attente n'est pas annulé.
+concurrency:
+  group: rebuild-site
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  rebuild:
+    name: Rebuild et déploiement Vercel (production)
+    runs-on: ubuntu-latest
+    # Garde-fou : la production ne se construit que depuis main.
+    if: github.ref == 'refs/heads/main'
+    env:
+      DATABASE_URL: ${{ secrets.DATABASE_URL }}
+      VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+      VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
+      VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 26
+
+      - name: Enable Corepack
+        run: corepack enable
+
+      - name: Install dependencies
+        run: yarn install --immutable
+
+      # Lecture seule : échoue si le registre des migrations ne correspond pas
+      # à la base de production, pour ne pas reconstruire le site sur un schéma
+      # en retard. Aucune migration n'est appliquée ici.
+      - name: Contrôle des migrations (lecture seule)
+        run: yarn db:check
+
+      - run: npm install --global vercel@latest
+
+      - name: Récupérer la configuration du projet
+        run: vercel pull --yes --environment=production --token="$VERCEL_TOKEN"
+
+      - name: Construire
+        run: vercel build --prod --token="$VERCEL_TOKEN"
+
+      - name: Déployer
+        id: deploy
+        run: |
+          url=$(vercel deploy --prebuilt --prod --token="$VERCEL_TOKEN")
+          echo "url=$url" >> "$GITHUB_OUTPUT"
+          echo "Déploiement production : $url" >> "$GITHUB_STEP_SUMMARY"

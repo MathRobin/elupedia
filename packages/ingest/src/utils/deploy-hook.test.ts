@@ -1,4 +1,4 @@
-/** Tests de utils/deploy-hook.ts : décision pure et appel du hook avec fichiers temporaires. */
+/** Tests de utils/deploy-hook.ts : décision pure et dispatch du workflow rebuild-site avec fichiers temporaires. */
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { writeFileSync, unlinkSync, readFileSync, existsSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -59,44 +59,118 @@ describe('shouldTriggerRebuild', () => {
 });
 
 describe('triggerSiteRebuild', () => {
-  it('posts to the hook and records the time', async () => {
+  const token = 'github_pat_TEST_ONLY';
+  const dispatchUrl =
+    'https://api.github.com/repos/MathRobin/elupedia/actions/workflows/rebuild-site.yml/dispatches';
+
+  it('dispatches rebuild-site.yml on main and records the time', async () => {
     writeFileSync(reportPath, JSON.stringify(report(true)));
-    const fetchFn = vi.fn().mockResolvedValue({ ok: true, status: 201 });
+    const fetchFn = vi.fn().mockResolvedValue({ ok: true, status: 204 });
     const outcome = await triggerSiteRebuild({
       reportFiles: [reportPath],
-      hookUrl: 'https://api.vercel.com/v1/integrations/deploy/x/y',
+      token,
       fetchFn: fetchFn as unknown as typeof fetch,
       stateFile: statePath,
       now: new Date('2026-11-10T10:00:00Z'),
     });
     expect(outcome).toBe('triggered');
-    expect(fetchFn).toHaveBeenCalledWith(
-      'https://api.vercel.com/v1/integrations/deploy/x/y',
-      { method: 'POST' },
-    );
+    expect(fetchFn).toHaveBeenCalledTimes(1);
+    const [url, init] = fetchFn.mock.calls[0];
+    expect(url).toBe(dispatchUrl);
+    expect(init.method).toBe('POST');
+    expect(init.headers.Authorization).toBe(`Bearer ${token}`);
+    expect(JSON.parse(init.body)).toEqual({ ref: 'main' });
     expect(JSON.parse(readFileSync(statePath, 'utf-8'))).toEqual({
       lastTriggeredAt: '2026-11-10T10:00:00.000Z',
     });
   });
 
-  it('skips without a hook URL and never throws on a network failure', async () => {
+  it('skips without a token and never throws on a network failure', async () => {
     writeFileSync(reportPath, JSON.stringify(report(true)));
     expect(
       await triggerSiteRebuild({
         reportFiles: [reportPath],
-        hookUrl: undefined,
+        token: undefined,
         stateFile: statePath,
       }),
-    ).toBe('no_hook');
+    ).toBe('no_token');
     const failing = vi.fn().mockRejectedValue(new Error('fetch failed'));
     expect(
       await triggerSiteRebuild({
         reportFiles: [reportPath],
-        hookUrl: 'https://example.invalid/hook',
+        token,
         fetchFn: failing as unknown as typeof fetch,
         stateFile: statePath,
       }),
     ).toBe('failed');
     expect(existsSync(statePath)).toBe(false);
+  });
+
+  it('reports failed and keeps no state when GitHub refuses the dispatch', async () => {
+    writeFileSync(reportPath, JSON.stringify(report(true)));
+    const refused = vi.fn().mockResolvedValue({ ok: false, status: 403 });
+    expect(
+      await triggerSiteRebuild({
+        reportFiles: [reportPath],
+        token,
+        fetchFn: refused as unknown as typeof fetch,
+        stateFile: statePath,
+      }),
+    ).toBe('failed');
+    expect(existsSync(statePath)).toBe(false);
+  });
+
+  it.each([401, 404, 422])(
+    'returns failed on a %i answer from GitHub, without logging the token',
+    async (status) => {
+      const { logger } = await import('../logger.js');
+      vi.mocked(logger.error).mockClear();
+      writeFileSync(reportPath, JSON.stringify(report(true)));
+      const refused = vi.fn().mockResolvedValue({ ok: false, status });
+      expect(
+        await triggerSiteRebuild({
+          reportFiles: [reportPath],
+          token,
+          fetchFn: refused as unknown as typeof fetch,
+          stateFile: statePath,
+        }),
+      ).toBe('failed');
+      expect(existsSync(statePath)).toBe(false);
+      const errors = JSON.stringify(vi.mocked(logger.error).mock.calls);
+      expect(errors).toContain(String(status));
+      expect(errors).not.toContain(token);
+    },
+  );
+
+  it('never logs the token, on success or failure', async () => {
+    const { logger } = await import('../logger.js');
+    const logged = () =>
+      JSON.stringify(
+        [logger.info, logger.warn, logger.error].map(
+          (fn) => vi.mocked(fn).mock.calls,
+        ),
+      );
+    writeFileSync(reportPath, JSON.stringify(report(true)));
+    vi.mocked(logger.info).mockClear();
+    vi.mocked(logger.warn).mockClear();
+    vi.mocked(logger.error).mockClear();
+    const ok = vi.fn().mockResolvedValue({ ok: true, status: 204 });
+    await triggerSiteRebuild({
+      reportFiles: [reportPath],
+      token,
+      fetchFn: ok as unknown as typeof fetch,
+      stateFile: statePath,
+      now: new Date('2026-11-10T10:00:00Z'),
+    });
+    expect(logged()).not.toContain(token);
+    unlinkSync(statePath);
+    const refused = vi.fn().mockResolvedValue({ ok: false, status: 401 });
+    await triggerSiteRebuild({
+      reportFiles: [reportPath],
+      token,
+      fetchFn: refused as unknown as typeof fetch,
+      stateFile: statePath,
+    });
+    expect(logged()).not.toContain(token);
   });
 });

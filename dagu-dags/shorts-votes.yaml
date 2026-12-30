@@ -13,9 +13,9 @@
 #
 # Attention : rebuild-site lit les rapports ingest-report-an.json et
 # ingest-report-senat.json laissés par la dernière ingestion, puisque ce DAG
-# n'en produit aucun. Si ces rapports annoncent des changements, le deploy hook
+# n'en produit aucun. Si ces rapports annoncent des changements, le rebuild
 # part (au plus une fois par 20 min) pour des données déjà publiées.
-# Les variables optionnelles (VERCEL_DEPLOY_HOOK_URL, ELEVENLABS_MODEL_ID,
+# Les variables optionnelles (ELEVENLABS_MODEL_ID,
 # ELEVENLABS_SPEED, SHORTS_OUTPUT_DIR) ne sont pas déclarées, comme dans
 # ingest-votes.yaml et publish-shorts.yaml : Dagu laisse « ${VAR} » littéral
 # quand la variable manque au .env, et cette valeur du shell prime sur le
@@ -24,6 +24,7 @@ name: shorts-votes
 description: Shorts — Vidéo sur les votes, sans ingestion (déclenchement manuel)
 env:
   - DATABASE_URL: ${DATABASE_URL}
+  - GITHUB_REBUILD_TOKEN: ${GITHUB_REBUILD_TOKEN}
   - ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY}
   - ELEVENLABS_API_KEY: ${ELEVENLABS_API_KEY}
   - ELEVENLABS_VOICE_ID: ${ELEVENLABS_VOICE_ID}
@@ -54,8 +55,8 @@ steps:
     command: yarn --cwd packages/shorts render
     depends:
       - voiceover-shorts
-  # Rebuild Vercel des pages statiques si un rapport d'ingestion a des changements
-  # (utils/deploy-hook.ts : hook VERCEL_DEPLOY_HOOK_URL, 20 min minimum entre deux).
+  # Rebuild du site (workflow GitHub rebuild-site) : pages statiques si un rapport d'ingestion a des changements
+  # (utils/deploy-hook.ts : dispatch GitHub de rebuild-site.yml, jeton GITHUB_REBUILD_TOKEN, 20 min minimum entre deux).
   - name: rebuild-site
     command: yarn --cwd packages/ingest rebuild:site --report ingest-report-an.json --report ingest-report-senat.json
     depends:
