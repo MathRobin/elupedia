@@ -6,6 +6,11 @@
 import { describe, it, expect } from 'vitest';
 import {
   DECLARED_CANDIDATES,
+  FILING_DEADLINE_DATE,
+  FIRST_ROUND_DATE,
+  PRESIDENTIAL_CALENDAR,
+  SECOND_ROUND_DATE,
+  sixthFridayBefore,
   buildVoteCoverage,
   formatFrDate,
   sortCandidates,
@@ -95,3 +100,42 @@ describe('formatFrDate', () => {
     expect(formatFrDate('2026-12-08T00:00:00Z')).toBe('08/12/2026');
   });
 });
+
+describe('calendrier de la présidentielle 2027', () => {
+  it('place le 1er tour le 11/04/2027 et le 2d tour le 25/04/2027', () => {
+    expect(FIRST_ROUND_DATE).toBe('2027-04-11');
+    expect(SECOND_ROUND_DATE).toBe('2027-04-25');
+    expect(SECOND_ROUND_DATE).toBe(addDays(FIRST_ROUND_DATE, 14));
+  });
+
+  it('place la date limite des parrainages au sixième vendredi avant le 1er tour', () => {
+    expect(sixthFridayBefore(FIRST_ROUND_DATE)).toBe(FILING_DEADLINE_DATE);
+    expect(FILING_DEADLINE_DATE).toBe('2027-03-05');
+    expect(new Date(`${FILING_DEADLINE_DATE}T00:00:00Z`).getUTCDay()).toBe(5);
+  });
+
+  it('affiche « Annoncé » pour les deux tours, « Déduit des textes » pour la date limite', () => {
+    const status = (what: string) =>
+      PRESIDENTIAL_CALENDAR.find((s) => s.what.startsWith(what))?.status;
+    expect(status('1er tour')).toBe('official');
+    expect(status('2d tour')).toBe('official');
+    expect(status('Date limite')).toBe('derived');
+  });
+
+  it('ne présente comme connues que les dates annoncées ou déduites', () => {
+    for (const step of PRESIDENTIAL_CALENDAR) {
+      if (step.status === 'unknown') {
+        expect(step.when).toBe('Date non connue');
+      } else {
+        expect(step.when).not.toBe('Date non connue');
+      }
+    }
+  });
+});
+
+/** Ajoute des jours à une date ISO, en UTC. */
+function addDays(isoDate: string, days: number): string {
+  const d = new Date(`${isoDate}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + days);
+  return d.toISOString().slice(0, 10);
+}

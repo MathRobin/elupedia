@@ -36,6 +36,8 @@ import { inArray, eq, and, min, max, sql } from 'drizzle-orm';
 import {
   DECLARED_CANDIDATES,
   FIRST_ROUND_DATE,
+  PRESIDENTIAL_CALENDAR,
+  type CalendarStatus,
   LAST_UPDATED,
   buildVoteCoverage,
   formatFrDate,
@@ -116,7 +118,7 @@ const CONSEIL_URL = 'https://www.conseil-constitutionnel.fr/';
 const DOMAINS_URL =
   'https://github.com/MathRobin/elupedia/blob/main/docs/DOMAINS.md#programmes-pr%C3%A9sidentielle-2027-m23t1-investigation';
 
-type Status = 'official' | 'derived' | 'unknown';
+type Status = CalendarStatus;
 const STATUS_LABELS: Record<Status, string> = {
   official: 'Annoncé',
   derived: 'Déduit des textes',
@@ -131,41 +133,6 @@ const STATUS_CLASSES: Record<Status, string> = {
     'bg-slate-100 text-slate-700 ring-slate-500/20 dark:bg-slate-700 dark:text-slate-200',
 };
 
-const calendar: { when: string; what: string; status: Status; detail: string }[] = [
-  {
-    when: 'Date non connue',
-    what: 'Ouverture du recueil des parrainages',
-    status: 'unknown',
-    detail:
-      'Le recueil commence le lendemain de la publication du décret de convocation des électeurs, attendue fin janvier 2027.',
-  },
-  {
-    when: 'Vendredi 5 mars 2027, 18 h',
-    what: 'Date limite de réception des parrainages',
-    status: 'derived',
-    detail:
-      'Le sixième vendredi avant le 1er tour, selon l’article 3 de la loi organique du 6 novembre 1962. Date déduite des textes, à confirmer par le décret de convocation.',
-  },
-  {
-    when: 'Date non connue',
-    what: 'Publication de la liste officielle des candidats',
-    status: 'unknown',
-    detail:
-      'Le Conseil constitutionnel l’arrête après examen des parrainages. En 2022, elle avait été publiée le 7 mars, pour un 1er tour le 10 avril.',
-  },
-  {
-    when: 'Dimanche 11 avril 2027',
-    what: '1er tour',
-    status: 'official',
-    detail: 'Date annoncée par l’Élysée le 23/12/2026. Le décret de convocation des électeurs doit la confirmer.',
-  },
-  {
-    when: 'Dimanche 25 avril 2027',
-    what: '2d tour, si aucun candidat n’a la majorité absolue',
-    status: 'official',
-    detail: 'Date annoncée par l’Élysée le 23/12/2026 : le quatorzième jour après le 1er tour, selon l’article 7 de la Constitution.',
-  },
-];
 
 const linkClass =
   'font-medium text-indigo-600 underline underline-offset-2 hover:text-indigo-800 dark:text-indigo-400 dark:hover:text-indigo-300';
@@ -205,7 +172,7 @@ const linkClass =
         indiquent si elles sont annoncées, déduites des textes ou pas encore connues.
       </p>
       <ol class="mt-6 flex flex-col gap-4">
-        {calendar.map((step) => (
+        {PRESIDENTIAL_CALENDAR.map((step) => (
           <li class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-700 dark:bg-slate-800">
             <div class="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
               <div>

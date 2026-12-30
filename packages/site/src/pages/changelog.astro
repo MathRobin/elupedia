@@ -10,7 +10,8 @@
  *
  * Règle de rédaction : une entrée publique par évolution visible, en langage
  * clair, sans jugement sur un élu et sans annoncer ce qui n'est pas en ligne.
- * Dernière mise à jour : 2026-12-29 (#652, entrée sur robots.txt ; chiffres
+ * Dernière mise à jour : 2026-12-30 (#655, dates de la présidentielle 2027).
+ * Précédente : 2026-12-29 (#652, entrée sur robots.txt ; chiffres
  * du relevé de docs/DOMAINS.md, « Robots d'exploration »). Entrées ajoutées
  * au lot précédent (#552) sur décision de Mathieu, dates tirées de
  * l'historique git (fusions du 08 et du 09/12) : propositions et votes par
@@ -32,6 +33,12 @@ interface ChangelogEntry {
 // Journal maintenu à la main, dans l'ordre d'écriture : le regroupement par
 // date et le tri anti-chronologique sont recalculés plus bas.
 const changelog: ChangelogEntry[] = [
+  {
+    date: '2026-12-30',
+    title: 'Présidentielle 2027 : dates du scrutin mises à jour',
+    description: "Le 1er tour de la présidentielle est fixé au dimanche 11 avril 2027 et le 2d tour au dimanche 25 avril 2027, selon l'annonce de l'Élysée du 23 décembre 2026. La page présidentielle indique aussi la date limite de réception des parrainages, le vendredi 5 mars 2027 à 18 h. Cette date est déduite des textes : elle doit être confirmée par le décret de convocation des électeurs, pas encore publié.",
+    tag: 'data',
+  },
   {
     date: '2026-12-29',
     title: "Robots d'IA et outils SEO écartés",
