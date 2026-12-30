@@ -14,6 +14,11 @@
  * ./published-link-icons.tsx). Les boutons Approuver, Rejeter et Supprimer ne
  * touchent qu'au lien en attente de la ligne : les liens publiés restent.
  *
+ * Si l'élu a déjà un lien publié sur la même plateforme, « Approuver » devient
+ * « Remplacer » (./same-platform-notice.tsx signale la ligne). « Remplacer »
+ * publie le lien en attente et rejette ces liens publiés de même plateforme
+ * (`replaceLink`, ./actions.ts) : ils ne sont jamais supprimés.
+ *
  * Pas de prévisualisation de la cible dans un tiroir : la seule chose utile à
  * voir pour décider est la page du réseau social, et elle n'est pas cadrable.
  * Mesuré le 04/12/2026 sur les plateformes réellement présentes dans la file
@@ -44,9 +49,14 @@ import {
   Text,
   Anchor,
 } from '@mantine/core';
-import { listPendingLinks, moderateLink } from './actions';
+import { listPendingLinks, moderateLink, replaceLink } from './actions';
 import { PublishedLinkIcons } from './published-link-icons';
-import { platformLabel, type PublishedLink } from './published-links';
+import { SamePlatformNotice } from './same-platform-notice';
+import {
+  platformLabel,
+  publishedOnSamePlatform,
+  type PublishedLink,
+} from './published-links';
 
 interface PendingLink {
   id: string;
@@ -97,6 +107,16 @@ export default function ModerationPage() {
     }
   }
 
+  async function handleReplace(linkId: string) {
+    setBusy(true);
+    try {
+      await replaceLink(linkId);
+      await loadLinks();
+    } finally {
+      setBusy(false);
+    }
+  }
+
   return (
     <Stack>
       <Group gap="sm" align="center">
@@ -126,68 +146,93 @@ export default function ModerationPage() {
             </Table.Tr>
           </Table.Thead>
           <Table.Tbody>
-            {links.map((link) => (
-              <Table.Tr key={link.id}>
-                <Table.Td>
-                  <Group gap="xs" wrap="nowrap">
+            {links.map((link) => {
+              const replaced = publishedOnSamePlatform(
+                link.platform,
+                link.publishedLinks,
+              );
+              return (
+                <Table.Tr key={link.id}>
+                  <Table.Td>
+                    <Group gap="xs" wrap="nowrap">
+                      <Anchor
+                        href={publicProfileUrl(link)}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                      >
+                        {link.officialFirstName} {link.officialLastName}
+                      </Anchor>
+                      <PublishedLinkIcons links={link.publishedLinks} />
+                    </Group>
+                  </Table.Td>
+                  <Table.Td>
+                    <Stack gap={4} align="flex-start">
+                      <Badge variant="light">
+                        {platformLabel(link.platform)}
+                      </Badge>
+                      <SamePlatformNotice
+                        platform={link.platform}
+                        replaced={replaced}
+                      />
+                    </Stack>
+                  </Table.Td>
+                  <Table.Td>
                     <Anchor
-                      href={publicProfileUrl(link)}
+                      href={link.url}
                       target="_blank"
                       rel="noopener noreferrer"
                     >
-                      {link.officialFirstName} {link.officialLastName}
+                      {link.url.length > 50
+                        ? `${link.url.slice(0, 50)}…`
+                        : link.url}
                     </Anchor>
-                    <PublishedLinkIcons links={link.publishedLinks} />
-                  </Group>
-                </Table.Td>
-                <Table.Td>
-                  <Badge variant="light">{platformLabel(link.platform)}</Badge>
-                </Table.Td>
-                <Table.Td>
-                  <Anchor
-                    href={link.url}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                  >
-                    {link.url.length > 50
-                      ? `${link.url.slice(0, 50)}…`
-                      : link.url}
-                  </Anchor>
-                </Table.Td>
-                <Table.Td>{link.source}</Table.Td>
-                <Table.Td>{link.capturedAt ?? '—'}</Table.Td>
-                <Table.Td>
-                  <Group gap="xs">
-                    <Button
-                      size="xs"
-                      color="green"
-                      disabled={busy}
-                      onClick={() => handleAction(link.id, 'published')}
-                    >
-                      Approuver
-                    </Button>
-                    <Button
-                      size="xs"
-                      color="orange"
-                      variant="outline"
-                      disabled={busy}
-                      onClick={() => handleAction(link.id, 'rejected')}
-                    >
-                      Rejeter
-                    </Button>
-                    <Button
-                      size="xs"
-                      color="red"
-                      variant="outline"
-                      disabled={busy}
-                      onClick={() => handleAction(link.id, 'deleted')}
-                    >
-                      Supprimer
-                    </Button>
-                  </Group>
-                </Table.Td>
-              </Table.Tr>
-            ))}
+                  </Table.Td>
+                  <Table.Td>{link.source}</Table.Td>
+                  <Table.Td>{link.capturedAt ?? '—'}</Table.Td>
+                  <Table.Td>
+                    <Group gap="xs">
+                      {replaced.length > 0 ? (
+                        <Button
+                          size="xs"
+                          color="green"
+                          disabled={busy}
+                          onClick={() => handleReplace(link.id)}
+                        >
+                          Remplacer
+                        </Button>
+                      ) : (
+                        <Button
+                          size="xs"
+                          color="green"
+                          disabled={busy}
+                          onClick={() => handleAction(link.id, 'published')}
+                        >
+                          Approuver
+                        </Button>
+                      )}
+                      <Button
+                        size="xs"
+                        color="orange"
+                        variant="outline"
+                        disabled={busy}
+                        onClick={() => handleAction(link.id, 'rejected')}
+                      >
+                        Rejeter
+                      </Button>
+                      <Button
+                        size="xs"
+                        color="red"
+                        variant="outline"
+                        disabled={busy}
+                        onClick={() => handleAction(link.id, 'deleted')}
+                      >
+                        Supprimer
+                      </Button>
+                    </Group>
+                  </Table.Td>
+                </Table.Tr>
+              );
+            })}
           </Table.Tbody>
         </Table>
       )}
