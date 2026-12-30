@@ -186,19 +186,31 @@ describe('Audit accessibilité de base (#74)', () => {
   });
 
   // Taille minimale (#692) : sous 11 px, un texte utile n'est pas lisible.
+  // Tailles arbitraires en px, rem ou em (1 rem = 1 em = 16 px).
+  const arbitrarySizes = (text) =>
+    [...text.matchAll(/text-\[(\d*\.?\d+)(px|rem|em)\]/g)].map(
+      ([, value, unit]) => Number(value) * (unit === 'px' ? 1 : 16),
+    );
+
   it('no source uses a text size below 11px', () => {
     const offenders = sources.filter((file) =>
-      /text-\[(?:\d|10)(?:\.\d+)?px\]/.test(read(file)),
+      arbitrarySizes(read(file)).some((px) => px < 11),
     );
     expect(offenders).toEqual([]);
   });
 
   it('map and photo credit is dark text on a light pill', () => {
-    const line = read('pages/elus/[slug]/index.astro')
+    const tag = read('pages/elus/[slug]/index.astro')
       .split('fallbackImg?.credit}')[0]
       .split('<span')
       .at(-1);
-    expect(line).toContain('bg-white/90');
-    expect(line).toContain('text-xs text-slate-700');
+    const classes = tag.match(/class="([^"]*)"/)[1];
+    // Classes Tailwind nommées (12 px et plus) ou taille arbitraire d'au moins 11 px.
+    const named = /(?<![\w:-])text-(xs|sm|base|lg|xl)(?![\w-])/.test(classes);
+    const sizes = arbitrarySizes(classes);
+    expect(named || sizes.length > 0).toBe(true);
+    expect(sizes.every((px) => px >= 11)).toBe(true);
+    expect(classes).toMatch(/(?<![\w:-])text-slate-(600|700|800|900)(?![\w/])/);
+    expect(classes).toMatch(/(?<![\w:-])bg-white(\/(80|90|95))?(?![\w/-])/);
   });
 });
