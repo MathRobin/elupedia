@@ -7,8 +7,10 @@
  * `external_links` où `status = 'published'` pour les élus de la file. Les
  * types, libellés et l'URL sûre servent au composant client.
  *
- * Lecture seule : rien n'écrit `external_links`. Approuver ou rejeter un lien
- * en attente ne touche pas aux liens déjà publiés de l'élu.
+ * Lecture seule côté affichage : rien ici n'écrit `external_links`. Approuver
+ * ou rejeter un lien en attente ne touche pas aux liens déjà publiés de l'élu.
+ * Seule l'action « Remplacer » (actions.ts, `replaceLink`) les rejette, et
+ * seulement ceux de même plateforme.
  *
  * Pas de couleur par plateforme : chaque lien a une icône (classe Font Awesome
  * dans published-link-icons.tsx) et un libellé texte (plateforme et URL), pour
@@ -64,6 +66,17 @@ function comparePublished(a: PublishedLink, b: PublishedLink): number {
   if (a.platform !== b.platform) return a.platform < b.platform ? -1 : 1;
   if (a.url !== b.url) return a.url < b.url ? -1 : 1;
   return a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
+}
+
+/**
+ * Liens publiés de même plateforme qu'un lien en attente : ce sont ceux que
+ * « Remplacer » rejette. Vide si le bouton reste « Approuver ».
+ */
+export function publishedOnSamePlatform(
+  platform: string,
+  published: PublishedLink[],
+): PublishedLink[] {
+  return published.filter((link) => link.platform === platform);
 }
 
 /**

@@ -11,9 +11,17 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const db = vi.hoisted(() => ({
   pending: [] as Array<Record<string, unknown>>,
   published: [] as Array<Record<string, unknown>>,
+  // Ligne lue par id (lookup de replaceLink).
+  linkById: [] as Array<Record<string, unknown>>,
   selectCalls: 0,
   // Conditions passées à `.where(...)`, dans l'ordre des requêtes.
   wheres: [] as unknown[],
+  // Écritures passées à `db.batch([...])`, une entrée par appel.
+  batches: [] as Array<
+    Array<{ table: string; values: unknown; cond: unknown }>
+  >,
+  // Résultats renvoyés par `db.batch`, un par requête (null : défaut).
+  batchResults: null as null | unknown[][],
 }));
 
 // `eq`, `and` et `inArray` enregistrent leurs arguments : les tests lisent
@@ -26,11 +34,39 @@ vi.mock('drizzle-orm', () => ({
     column,
     values,
   }),
+  sql: (strings: TemplateStringsArray, ...values: unknown[]) => ({
+    op: 'sql',
+    text: strings.join('?'),
+    values,
+  }),
 }));
 
 vi.mock('@elupedia/shared', () => ({
   createDb: () => ({
-    // Pas de `update` dans le double : toute écriture ferait échouer le test.
+    // Les écritures ne passent que par `batch` : `update` renvoie une requête
+    // décrite, que `batch` enregistre sans l'exécuter.
+    update: (table: { name: string }) => ({
+      set: (values: unknown) => ({
+        where: (cond: unknown) => {
+          const query = { table: table.name, values, cond };
+          return {
+            ...query,
+            returning: (selection: unknown) => ({
+              ...query,
+              returning: selection,
+            }),
+          };
+        },
+      }),
+    }),
+    batch: async (
+      queries: Array<{ table: string; values: unknown; cond: unknown }>,
+    ) => {
+      db.batches.push(queries);
+      if (db.batchResults) return db.batchResults;
+      // Par défaut : la publication touche une ligne, le rejet n'en touche pas.
+      return queries.map((_, i) => (i === 0 ? [{ id: 'l-new' }] : []));
+    },
     select: () => {
       db.selectCalls += 1;
       return {
@@ -42,16 +78,27 @@ vi.mock('@elupedia/shared', () => ({
               return db.pending.map((row) => ({ ...row }));
             },
           }),
-          // Seconde requête : liens publiés (pas de jointure).
+          // Lookup d'un lien par id (replaceLink), ou seconde requête :
+          // liens publiés (pas de jointure).
           where: async (cond: unknown) => {
             db.wheres.push(cond);
+            const c = cond as { op?: string; column?: string };
+            if (c.op === 'eq' && c.column === 'id') {
+              return db.linkById.map((row) => ({ ...row }));
+            }
             return db.published.map((row) => ({ ...row }));
           },
         }),
       };
     },
   }),
-  externalLinks: { id: 'id', status: 'status', officialId: 'official_id' },
+  externalLinks: {
+    name: 'external_links',
+    id: 'id',
+    status: 'status',
+    officialId: 'official_id',
+    platform: 'platform',
+  },
   officials: { id: 'id' },
 }));
 
@@ -61,7 +108,7 @@ vi.mock('@/lib/auth', () => ({
 
 vi.mock('next/cache', () => ({ revalidatePath: () => undefined }));
 
-import { listPendingLinks } from './actions';
+import { listPendingLinks, replaceLink } from './actions';
 
 function pendingRow(
   id: string,
@@ -94,8 +141,10 @@ describe('listPendingLinks', () => {
       pendingRow('l-5', 'o-5', 'Nicolas', 'Dupont-Aignan', 'dupont-aignan'),
     ];
     db.published = [];
+    db.linkById = [];
     db.selectCalls = 0;
     db.wheres = [];
+    db.batches = [];
   });
 
   it('renvoie la file triée par prénom puis nom de l’élu, accents et composés compris', async () => {
@@ -208,5 +257,108 @@ describe('listPendingLinks', () => {
       'o-5',
     ]);
     expect(idsCond.values).not.toContain('o-9');
+  });
+});
+
+describe('replaceLink', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    db.linkById = [
+      { officialId: 'o-3', platform: 'instagram', status: 'pending' },
+    ];
+    db.batches = [];
+    db.batchResults = null;
+  });
+
+  it('publie le lien en attente et rejette les publiés de même élu et plateforme, dans un seul batch', async () => {
+    await replaceLink('l-new');
+
+    expect(db.batches).toHaveLength(1);
+    const [publish, reject] = db.batches[0] as Array<{
+      table: string;
+      values: unknown;
+      cond: unknown;
+    }>;
+
+    expect(publish.table).toBe('external_links');
+    expect(publish.values).toEqual({ status: 'published' });
+    expect(publish.cond).toEqual({
+      op: 'and',
+      conds: [
+        { op: 'eq', column: 'id', value: 'l-new' },
+        { op: 'eq', column: 'status', value: 'pending' },
+      ],
+    });
+
+    expect(reject.table).toBe('external_links');
+    expect(reject.values).toEqual({ status: 'rejected' });
+    expect(reject.cond).toEqual({
+      op: 'and',
+      conds: [
+        { op: 'eq', column: 'official_id', value: 'o-3' },
+        { op: 'eq', column: 'platform', value: 'instagram' },
+        { op: 'eq', column: 'status', value: 'published' },
+        expect.objectContaining({ op: 'sql' }),
+      ],
+    });
+  });
+
+  it('ne rejette aucun publié si la publication ne touche aucune ligne, et échoue', async () => {
+    // Le lien a été rejeté ou supprimé entre la lecture et l'écriture.
+    db.batchResults = [[], []];
+
+    await expect(replaceLink('l-new')).rejects.toThrow('Lien déjà traité');
+    // Le rejet est conditionné à la publication faite dans la même transaction.
+    const reject = db.batches[0][1] as {
+      cond: { conds: Array<{ op: string }> };
+    };
+    expect(reject.cond.conds.map((c) => c.op)).toContain('sql');
+  });
+
+  it('garde la plateforme du lien en attente : seuls les publiés de cette plateforme sont rejetés', async () => {
+    db.linkById = [
+      { officialId: 'o-3', platform: 'youtube', status: 'pending' },
+    ];
+
+    await replaceLink('l-new');
+
+    const reject = db.batches[0][1] as { cond: { conds: unknown[] } };
+    expect(reject.cond.conds).toContainEqual({
+      op: 'eq',
+      column: 'platform',
+      value: 'youtube',
+    });
+    expect(reject.cond.conds).not.toContainEqual({
+      op: 'eq',
+      column: 'platform',
+      value: 'instagram',
+    });
+  });
+
+  it('ne supprime jamais de lien : seules des mises à jour de status partent dans le batch', async () => {
+    await replaceLink('l-new');
+
+    // Aucun `delete` dans le double : on vérifie la forme des écritures.
+    for (const query of db.batches[0] as Array<{ values: unknown }>) {
+      expect(['published', 'rejected']).toContain(
+        (query.values as { status: string }).status,
+      );
+    }
+  });
+
+  it('refuse un lien qui n’est plus en attente, sans rien écrire', async () => {
+    db.linkById = [
+      { officialId: 'o-3', platform: 'instagram', status: 'rejected' },
+    ];
+
+    await expect(replaceLink('l-new')).rejects.toThrow('Lien déjà traité');
+    expect(db.batches).toHaveLength(0);
+  });
+
+  it('refuse un lien introuvable, sans rien écrire', async () => {
+    db.linkById = [];
+
+    await expect(replaceLink('l-absent')).rejects.toThrow('Lien introuvable');
+    expect(db.batches).toHaveLength(0);
   });
 });

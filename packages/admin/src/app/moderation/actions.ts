@@ -18,11 +18,16 @@
  * la requête. Les boutons de la page ne changent pas cet ordre : après une
  * décision, la page recharge la liste.
  *
+ * `replaceLink` (bouton « Remplacer ») publie le lien en attente et rejette
+ * tous les liens publiés de son élu sur la même plateforme, dans un
+ * `db.batch` (transaction unique côté Neon HTTP, sans transaction
+ * interactive). Aucun lien n'est supprimé physiquement.
+ *
  * Chaque ligne de la file porte aussi `publishedLinks`, les liens déjà publiés
  * de son élu (lecture seule, une seconde requête pour toute la file, voir
  * ./published-links.ts). Ils ne sont jamais modifiés ici.
  */
-import { and, eq, inArray } from 'drizzle-orm';
+import { and, eq, inArray, sql } from 'drizzle-orm';
 import { createDb, externalLinks, officials } from '@elupedia/shared';
 import { auth } from '@/lib/auth';
 import { revalidatePath } from 'next/cache';
@@ -97,5 +102,54 @@ export async function moderateLink(
     .update(externalLinks)
     .set({ status: action })
     .where(eq(externalLinks.id, linkId));
+  revalidatePath('/moderation');
+}
+
+/**
+ * Publie un lien en attente en remplaçant les liens publiés de même plateforme
+ * de son élu : ceux-ci passent en `rejected`, jamais supprimés. Les deux
+ * écritures partagent un `db.batch` (atomique).
+ *
+ * La publication n'a lieu que si le lien est encore `pending` (garde dans le
+ * WHERE, la lecture préalable ne suffit pas entre deux modérateurs). Le rejet
+ * des publiés n'a lieu que si cette publication vient d'être faite, dans la
+ * même transaction : sinon rien n'est rejeté et l'action échoue.
+ */
+export async function replaceLink(linkId: string) {
+  await requireAuthenticatedUser();
+  const [link] = await db
+    .select({
+      officialId: externalLinks.officialId,
+      platform: externalLinks.platform,
+      status: externalLinks.status,
+    })
+    .from(externalLinks)
+    .where(eq(externalLinks.id, linkId));
+  if (!link) throw new Error('Lien introuvable');
+  if (link.status !== 'pending') throw new Error('Lien déjà traité');
+
+  // La seconde écriture voit la publication de la première (même transaction) :
+  // si la première n'a publié aucune ligne, le EXISTS est faux et rien n'est rejeté.
+  const [published] = await db.batch([
+    db
+      .update(externalLinks)
+      .set({ status: 'published' })
+      .where(
+        and(eq(externalLinks.id, linkId), eq(externalLinks.status, 'pending')),
+      )
+      .returning({ id: externalLinks.id }),
+    db
+      .update(externalLinks)
+      .set({ status: 'rejected' })
+      .where(
+        and(
+          eq(externalLinks.officialId, link.officialId),
+          eq(externalLinks.platform, link.platform),
+          eq(externalLinks.status, 'published'),
+          sql`exists (select 1 from ${externalLinks} where ${externalLinks.id} = ${linkId} and ${externalLinks.status} = 'published')`,
+        ),
+      ),
+  ]);
+  if (published.length === 0) throw new Error('Lien déjà traité');
   revalidatePath('/moderation');
 }

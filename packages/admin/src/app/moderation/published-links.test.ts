@@ -8,6 +8,7 @@ import {
   groupPublishedLinks,
   isHttpUrl,
   platformLabel,
+  publishedOnSamePlatform,
 } from './published-links';
 
 describe('platformLabel', () => {
@@ -92,5 +93,28 @@ describe('groupPublishedLinks', () => {
 
   it('renvoie une table vide pour une liste vide', () => {
     expect(groupPublishedLinks([]).size).toBe(0);
+  });
+});
+
+describe('publishedOnSamePlatform', () => {
+  it('ne garde que les liens publiés de la même plateforme', () => {
+    const published = [
+      { id: 'p-1', platform: 'instagram', url: 'https://instagram.test/a' },
+      { id: 'p-2', platform: 'youtube', url: 'https://youtube.test/a' },
+      { id: 'p-3', platform: 'instagram', url: 'https://instagram.test/b' },
+    ];
+
+    expect(
+      publishedOnSamePlatform('instagram', published).map((l) => l.id),
+    ).toEqual(['p-1', 'p-3']);
+  });
+
+  it('renvoie une liste vide sans lien de même plateforme', () => {
+    const published = [
+      { id: 'p-2', platform: 'youtube', url: 'https://youtube.test/a' },
+    ];
+
+    expect(publishedOnSamePlatform('instagram', published)).toEqual([]);
+    expect(publishedOnSamePlatform('instagram', [])).toEqual([]);
   });
 });
