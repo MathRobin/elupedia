@@ -8,14 +8,14 @@ Le rapport ne vaut pas avis juridique.
 
 ## 1. L'existant dans le dépôt
 
-| Élément                                    | Constat                                                                                                                                                                                            | Réutilisable                                                                                       |
-| ------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
-| `EMAIL_SERVER`, `EMAIL_FROM`, `nodemailer` | Introduits pour un lien magique dans l'admin, retirés par le commit `fe04c29` (connexion par mot de passe). Absents des fichiers suivis. Variables d'environnement Vercel et `.env` non consultées | Non. Aucun envoi à reprendre                                                                       |
-| Auth.js (`packages/admin/src/lib/auth.ts`) | Fournisseur `Credentials` seul                                                                                                                                                                     | Non : les inscrits ne sont pas des comptes                                                         |
-| Page `donnees-personnelles`                | Couvre les données d'élus. Contact `rgpd@elupedia.fr` et recours CNIL présents. Ni responsable du traitement ni durée de conservation (voir l'en-tête du fichier)                                  | Oui : contact, droits, CNIL. À compléter (#663)                                                    |
-| `docs/DATA-LICENSES.md`                    | Licences des sources de données                                                                                                                                                                    | Non : un traitement d'adresses n'est pas une source. Il lui faut sa propre fiche                   |
-| Site Astro                                 | Sortie statique, adaptateur Vercel déjà en place                                                                                                                                                   | Les formulaires demandent des routes rendues à la demande [supposé]                                |
-| Vercel Analytics                           | Activé sur le site                                                                                                                                                                                 | Les pages à jeton (confirmation, désinscription) ne doivent pas lui transmettre le jeton [supposé] |
+| Élément                                    | Constat                                                                                                                                                                                                                                                                                                               | Réutilisable                                                                                       |
+| ------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
+| `EMAIL_SERVER`, `EMAIL_FROM`, `nodemailer` | Introduits pour un lien magique dans l'admin, retirés par le commit `fe04c29` (connexion par mot de passe). `EMAIL_SERVER` et `EMAIL_FROM` absents des fichiers suivis. `nodemailer` retiré des dépendances directes ; reste dans `yarn.lock` (transitive). Variables d'environnement Vercel et `.env` non consultées | Non. Aucun envoi à reprendre                                                                       |
+| Auth.js (`packages/admin/src/lib/auth.ts`) | Fournisseur `Credentials` seul                                                                                                                                                                                                                                                                                        | Non : les inscrits ne sont pas des comptes                                                         |
+| Page `donnees-personnelles`                | Couvre les données d'élus. Contact `rgpd@elupedia.fr` et recours CNIL présents. Ni responsable du traitement ni durée de conservation (voir l'en-tête du fichier)                                                                                                                                                     | Oui : contact, droits, CNIL. À compléter (#663)                                                    |
+| `docs/DATA-LICENSES.md`                    | Licences des sources de données                                                                                                                                                                                                                                                                                       | Non : un traitement d'adresses n'est pas une source. Il lui faut sa propre fiche                   |
+| Site Astro                                 | Sortie statique, adaptateur Vercel déjà en place                                                                                                                                                                                                                                                                      | Les formulaires demandent des routes rendues à la demande [supposé]                                |
+| Vercel Analytics                           | Activé sur le site                                                                                                                                                                                                                                                                                                    | Les pages à jeton (confirmation, désinscription) ne doivent pas lui transmettre le jeton [supposé] |
 
 ## 2. Cadrage RGPD
 
@@ -57,7 +57,7 @@ Repère CNIL (référentiel « activités commerciales ») : prospection par e-m
 | Alerte parrainages        | Désinscription, ou 30 jours après le dernier envoi (liste officielle des candidats)                | Désinscription, ou 3 ans                          | Désinscription, ou fin de l'élection           |
 | Liste d'attente           | Désinscription ; suppression si l'offre est abandonnée ; sinon 12 mois après l'annonce d'ouverture | Désinscription, ou 3 ans après le dernier contact | Désinscription, ou 24 mois après l'inscription |
 
-Raison de A : l'alerte a une fin connue (#662), la liste d'attente dépend d'une décision attendue début avril 2027. Les durées des inscriptions non confirmées et les valeurs de A et C sont des propositions.
+Raison de A : la liste d'attente finit par un envoi commercial, que Scaleway refuse ; Brevo héberge dans l'UE, contrairement à Resend. L'argument décisif contre Scaleway est cette interdiction, pas l'effacement : celui de Brevo n'est pas vérifié non plus. La recommandation ne repose pas sur le prix, et reste conditionnée aux points non vérifiés de Brevo (pistage, effacement, désinscription en un clic).
 
 Après désinscription : garder le minimum nécessaire pour ne pas réécrire à la personne (liste d'opposition), 3 ans au moins selon la CNIL. [secondaire] Proposition : une empreinte de l'adresse, sans autre donnée. [supposé] Une suppression définitive demandée reste possible (#658).
 
@@ -80,38 +80,38 @@ Après désinscription : garder le minimum nécessaire pour ne pas réécrire à
 - Sous-traitants : le prestataire d'envoi, Neon (stockage), Vercel (formulaires ; ses journaux ne doivent pas contenir d'adresses).
 - Registre : un traitement non occasionnel y figure même sous 250 salariés. [vérifié, CNIL] Aucun registre trouvé dans le dépôt. Fiche proposée (à tenir hors du dépôt ou dans `docs/`, sans aucune adresse) :
 
-| Rubrique           | Contenu proposé                                                                                             |
-| ------------------ | ----------------------------------------------------------------------------------------------------------- |
-| Responsable        | À renseigner                                                                                                |
-| Finalités          | Alerte à chaque publication des parrainages ; annonce de l'ouverture de l'offre payante                     |
-| Personnes          | Visiteurs inscrits                                                                                          |
-| Données            | Voir 2.4                                                                                                    |
-| Destinataires      | Équipe du projet (admin), prestataire d'envoi, Neon, Vercel                                                 |
-| Transferts hors UE | Selon le prestataire (section 3) ; Neon et Vercel à vérifier                                                |
-| Durées             | Voir 2.3                                                                                                    |
-| Sécurité           | Jetons stockés en empreinte, accès admin authentifié, clé d'envoi limitée, aucune adresse dans les journaux |
+| Rubrique           | Contenu proposé                                                                                                   |
+| ------------------ | ----------------------------------------------------------------------------------------------------------------- |
+| Responsable        | À renseigner                                                                                                      |
+| Finalités          | Alerte à chaque publication des parrainages ; annonce de l'ouverture de l'offre payante                           |
+| Personnes          | Visiteurs inscrits                                                                                                |
+| Données            | OVH (France), Google Cloud (Belgique) ; sous-traitants américains aussi (Cloudflare, Zendesk, etc.) [vérifié, B2] | Stockées et traitées en France, sans sous-traitant dédié à ce service [vérifié, S2] | États-Unis, sans option UE [vérifié, R1] |
+| Destinataires      | Équipe du projet (admin), prestataire d'envoi, Neon, Vercel                                                       |
+| Transferts hors UE | Selon le prestataire (section 3) ; Neon et Vercel à vérifier                                                      |
+| Durées             | Voir 2.3                                                                                                          |
+| Sécurité           | Jetons stockés en empreinte, accès admin authentifié, clé d'envoi limitée, aucune adresse dans les journaux       |
 
 ## 3. Prestataires
 
 ### 3.1 Comparaison
 
-|                      | Brevo                                                                                                            | Scaleway TEM                                                                                                         | Resend                                                              |
-| -------------------- | ---------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------- |
-| Société              | Française                                                                                                        | Française                                                                                                            | Non vérifié (hébergement des données aux États-Unis)                |
-| Données              | OVH (France), Google Cloud (Belgique) ; des sous-traitants américains (Cloudflare, Zendesk, etc.) [vérifié, DPA] | Stockées et traitées en France, sans sous-traitant dédié [vérifié]                                                   | États-Unis, sans option UE ; clauses contractuelles types [vérifié] |
-| Types d'envoi        | Transactionnel et campagnes                                                                                      | **Transactionnel seul** ; lettres d'information et envois de masse interdits [vérifié]                               | Transactionnel et campagnes                                         |
-| 1 000 e-mails/mois   | 0 € si 300 par jour au plus ; sinon 7 €                                                                          | environ 0,18 €                                                                                                       | 0 $ si 100 par jour au plus ; sinon 20 $                            |
-| 10 000 e-mails/mois  | 14 € (12,67 € en annuel)                                                                                         | environ 2,43 €                                                                                                       | 20 $ (formule Pro, 50 000 inclus)                                   |
-| Offre gratuite       | 300 e-mails par jour                                                                                             | 300 e-mails par mois                                                                                                 | 3 000 par mois, 100 par jour                                        |
-| API                  | REST et SMTP, webhooks                                                                                           | REST et SMTP, webhooks (1 par domaine en formule Essential)                                                          | REST ; SMTP non vérifié                                             |
-| Rebonds et plaintes  | Événements `soft_bounce`, `hard_bounce`, `spam`, `unsubscribed` [vérifié]                                        | Liste de blocage automatique sur boîte absente ou pleine : 1 semaine, 1 mois, puis sans limite [vérifié]             | Liste de suppression automatique (rebond, plainte) [vérifié]        |
-| Désinscription       | En-tête ajouté par Brevo [secondaire] ; un clic RFC 8058 non vérifié                                             | À construire ; en-têtes libres via `additional_headers` (autorisation de `List-Unsubscribe` non vérifiée)            | À construire pour le transactionnel [vérifié]                       |
-| Suivi des ouvertures | Pixel et suivi des liens mentionnés au DPA ; désactivation non vérifiée                                          | Aucun [vérifié]                                                                                                      | Désactivé par défaut [vérifié]                                      |
-| Effacement           | Non vérifié                                                                                                      | Impossible d'effacer une adresse ou un journal d'envoi ; métadonnées gardées tant que le domaine est actif [vérifié] | Journaux 30 jours [vérifié]                                         |
+|                      | Brevo                                                                                                            | Scaleway TEM                                                                                                                                                  | Resend                                                                      |
+| -------------------- | ---------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------- |
+| Société              | Française [vérifié, B1]                                                                                          | Française [vérifié, S1]                                                                                                                                       | Non vérifié                                                                 |
+| Données              | OVH (France), Google Cloud (Belgique) ; des sous-traitants américains (Cloudflare, Zendesk, etc.) [vérifié, DPA] | Stockées et traitées en France, sans sous-traitant dédié [vérifié]                                                                                            | États-Unis, sans option UE ; clauses contractuelles types [vérifié]         |
+| Types d'envoi        | Transactionnel et campagnes [vérifié, B3]                                                                        | **Transactionnel seul** ; lettres d'information et envois de masse à faire ailleurs [vérifié, S3]                                                             | Transactionnel et campagnes [vérifié, R2]                                   |
+| 1 000 e-mails/mois   | 0 € (offre gratuite, 300 par jour) [vérifié, B4] ; au-delà de 300 par jour, Starter 7 € [vérifié, B5]            | environ 0,18 € (calculé, S4)                                                                                                                                  | 0 $ (offre gratuite, 100 par jour) ; au-delà, 20 $ [vérifié, R3]            |
+| 10 000 e-mails/mois  | 14 € (12,67 € en annuel) [vérifié, B5]                                                                           | environ 2,43 € (calculé, S4)                                                                                                                                  | 20 $ (formule Pro, 50 000 inclus) [vérifié, R3]                             |
+| Offre gratuite       | 300 e-mails par jour [vérifié, B4]                                                                               | 300 e-mails par mois [vérifié, S4]                                                                                                                            | 3 000 par mois, 100 par jour [vérifié, R3]                                  |
+| API                  | REST, SMTP, webhooks [vérifié, B3]                                                                               | REST, SMTP [vérifié, S5] ; webhooks, 1 par domaine en formule Essential [vérifié, S5]                                                                         | API ; SMTP et webhooks non vérifiés                                         |
+| Rebonds et plaintes  | Événements `soft_bounce`, `hard_bounce`, `spam`, `unsubscribed` [vérifié, B6]                                    | Blocage automatique sur boîte absente ou pleine : 1 semaine, 1 mois, puis sans limite [vérifié, S6] ; plaintes non vérifié                                    | Liste de suppression (rebond, plainte) [vérifié, R4]                        |
+| Désinscription       | En-tête ajouté par Brevo [secondaire] ; un clic RFC 8058 non vérifié                                             | Gestion côté projet et en-tête `List-Unsubscribe` non vérifiés                                                                                                | À construire pour le transactionnel [vérifié, R5]                           |
+| Suivi des ouvertures | Pixel et suivi des liens mentionnés [vérifié, B7] ; désactivation non vérifiée                                   | Aucun pixel, aucun suivi des clics [vérifié, S7]                                                                                                              | Désactivé par défaut [vérifié, R6]                                          |
+| Effacement           | Non vérifié                                                                                                      | Pas d'effacement d'une adresse ou d'un journal pour l'instant ; métadonnées gardées tant que le domaine est actif, réduction annoncée pour 2027 [vérifié, S8] | Données gardées 30 jours [vérifié, R3] ; effacement sur demande non vérifié |
 
 Notes sur les prix :
 
-- Brevo : page tarifs française, 31/12/2026. Starter à partir de 5 000 e-mails par mois, avec logo « Envoyé par Brevo » (retrait : 8,10 € par mois) et un quota de contacts (500 à 5 000 e-mails, 1 500 à 10 000). HT ou TTC non vérifié.
+- Brevo : https://www.brevo.com/fr/pricing/, lue le 31/12/2026 dans un navigateur, devise affichée EUR (7,00 € en mensuel pour 5 000 e-mails, 14,00 € pour 10 000, 12,67 € en annuel). La même adresse peut être servie en dollars (Starter 9 $, constaté à la relecture) : montant à confirmer à l'inscription. Aucun palier payant à 1 000 e-mails par mois : ce volume tient dans l'offre gratuite s'il ne dépasse pas 300 par jour. Starter affiche le logo « Envoyé par Brevo » (retrait : 8,10 € par mois) et un quota de contacts (500 à 5 000 e-mails, 1 500 à 10 000). HT ou TTC non vérifié.
 - Scaleway : 0,25 € les 1 000 e-mails (catalogue public) au-delà des 300 gratuits (documentation) ; montants calculés. Formule Scale à 80 € par mois inutile ici. Quota par défaut de 10 000 par mois, relevable. HT ou TTC non vérifié. La page tarifs a refusé la consultation (403).
 - Resend : page tarifs, en dollars. Taxes non vérifiées.
 
@@ -119,15 +119,43 @@ Un envoi d'alerte part en rafale : c'est le plafond **quotidien** qui compte. 1 
 
 Mailjet, consulté rapidement (6 000 e-mails gratuits par mois, 200 par jour, payant dès 8,10 $ en annuel), n'est pas comparé : hébergement et clauses non vérifiés.
 
+#### Citations à l'appui du tableau
+
+| Réf. | Source (section « Sources »)      | Phrase lue                                                                                                                                 |
+| ---- | --------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| B1   | Brevo, conditions                 | « registered office at 9-17, rue Salneuve 75017 Paris »                                                                                    |
+| B2   | Brevo, DPA, annexe 2              | « OVH Hosting France France » ; « Google Cloud Platform (GCP) Hosting France Belgium » ; « Cloudflare Content Delivery Network & WAF USA » |
+| B3   | Brevo, tarifs                     | « y compris les API RESTful, SMTP, les outbound webhooks » ; « Campagnes e-mail, SMS et messages transactionnels »                         |
+| B4   | Brevo, tarifs, onglet Gratuit     | « 300 emails/jour » ; « Offre gratuite 0,00 €/mois »                                                                                       |
+| B5   | Brevo, tarifs, calculateur        | « 5k emails/mois […] 7,00 € avec facturation mensuelle » ; « 10k emails/mois […] 14,00 € avec facturation mensuelle »                      |
+| B6   | Brevo, webhooks                   | valeurs `soft_bounce`, `hard_bounce`, `spam`, `unsubscribed`                                                                               |
+| B7   | Brevo, DPA, annexe 1              | « ratio of openings and clicks collected by pixel tracking and URL tracking »                                                              |
+| S1   | Scaleway, politique anti-spam     | « Scaleway SAS, BP 438, 75366 Paris »                                                                                                      |
+| S2   | Scaleway, confidentialité TEM, §4 | « stored and processed in France » ; « does not use any dedicated subprocessor »                                                           |
+| S3   | Scaleway, politique anti-spam     | « marketing emails such as a newsletter, or mass mailings, you must use other solutions »                                                  |
+| S4   | Scaleway, FAQ et catalogue        | « free tier of 300 emails per month » ; « 0.00025€ per email »                                                                             |
+| S5   | Scaleway, FAQ                     | « send your emails via the API or SMTP » ; « a single webhook per domain »                                                                 |
+| S6   | Scaleway, listes de blocage       | « automatically blocked when a mailbox does not exist, or is full »                                                                        |
+| S7   | Scaleway, confidentialité TEM, §2 | « does not add tracking pixels, rewrite links, track clicks »                                                                              |
+| S8   | Scaleway, confidentialité TEM, §3 | « You cannot currently delete specific email records, recipient addresses, or logs »                                                       |
+| R1   | Resend, RGPD                      | « there is no setting today that moves stored data to the EU »                                                                             |
+| R2   | Resend, tarifs et suppressions    | formules « transactional » et « marketing » ; « transactional and Broadcast emails »                                                       |
+| R3   | Resend, tarifs                    | « limited to 100 emails per day » ; « 30-day data retention » ; « Pro, $20/mo, 50,000 »                                                    |
+| R4   | Resend, suppressions              | « permanently rejected the email » ; « marked your email as spam »                                                                         |
+| R5   | Resend, désinscription            | « Resend doesn't manage contact lists for transactional emails. »                                                                          |
+| R6   | Resend, suivi                     | « Open and click tracking is disabled by default for all domains. »                                                                        |
+
+La confidentialité TEM de Scaleway (page datée « validation 2026-12-24 ») a été lue dans le dépôt public de la documentation ; la version du site a refusé la consultation (403). La FAQ est moins précise : traitement « entirely within the European Union », aucun sous-traitant hors UE pour ce service, et de rares partenaires américains ou canadiens pour l'ensemble des services.
+
 **Délivrabilité** : aucun chiffre indépendant et comparable lu. Elle dépend surtout du DNS, du taux de plaintes et de la qualité de la liste. Google demande un taux de spam sous 0,3 % et recommande sous 0,10 %. [vérifié]
 
 ### 3.2 Options
 
-| Option                      | Pour                                                                                                      | Contre                                                                                                                                                      |
-| --------------------------- | --------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **A (recommandée) : Brevo** | Un seul prestataire pour la confirmation, l'alerte et l'annonce de l'offre ; hébergement UE ; faible coût | Sous-traitants américains ; suivi des ouvertures à couper ; logo en Starter ; plateforme marketing plus large que le besoin                                 |
-| B : Scaleway TEM            | Tout en France, aucun pistage, le moins cher                                                              | Interdit l'annonce de l'offre (prospection) ; l'alerte, envoi identique à toute la liste, est à la limite de sa politique anti-spam ; effacement impossible |
-| C : Resend                  | API simple, suivi désactivé par défaut                                                                    | Données aux États-Unis ; plafond gratuit de 100 par jour                                                                                                    |
+| Option                      | Pour                                                                                                      | Contre                                                                                                                                                                                |
+| --------------------------- | --------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **A (recommandée) : Brevo** | Un seul prestataire pour la confirmation, l'alerte et l'annonce de l'offre ; hébergement UE ; faible coût | Sous-traitants américains ; suivi des ouvertures à couper ; logo en Starter ; plateforme marketing plus large que le besoin                                                           |
+| B : Scaleway TEM            | Tout en France, aucun pistage, le moins cher                                                              | Interdit l'annonce de l'offre (prospection) ; l'alerte, envoi identique à toute la liste, est à la limite de sa politique anti-spam [supposé] ; pas d'effacement des journaux d'envoi |
+| C : Resend                  | API simple, suivi désactivé par défaut                                                                    | Données aux États-Unis ; plafond gratuit de 100 par jour                                                                                                                              |
 
 Raison de A : la liste d'attente finit par un envoi commercial, que Scaleway refuse ; Brevo reste dans l'UE, contrairement à Resend.
 
@@ -209,7 +237,10 @@ Brevo :
 
 Scaleway :
 
-- FAQ, confidentialité, quotas, liste de blocage (dépôt public de la documentation) : https://github.com/scaleway/docs-content/tree/main/pages/transactional-email
+- Confidentialité TEM : https://github.com/scaleway/docs-content/blob/main/pages/transactional-email/reference-content/data-privacy.mdx
+- FAQ : https://github.com/scaleway/docs-content/blob/main/pages/transactional-email/faq.mdx
+- Listes de blocage : https://github.com/scaleway/docs-content/blob/main/pages/transactional-email/how-to/manage-blocklists.mdx
+- Quotas : https://github.com/scaleway/docs-content/blob/main/pages/transactional-email/reference-content/tem-capabilities-and-limits.mdx
 - Politique anti-spam : https://tem.s3.fr-par.scw.cloud/antispam_policy.pdf
 - Catalogue de prix : https://api.scaleway.com/product-catalog/v2alpha1/public-catalog/products
 
