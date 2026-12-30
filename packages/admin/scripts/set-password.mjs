@@ -10,18 +10,19 @@
  * créer un, passer `--create --role admin|moderator`.
  *
  * Usage : yarn --cwd packages/admin set-password <email> [--create --role admin]
- * DATABASE_URL lue dans le `.env` de la racine (même chargeur que next.mjs).
+ * DATABASE_URL lue comme le fait next.mjs : `packages/admin/.env` s'il existe,
+ * sinon `.env` de la racine (fusion dans env-merge.mjs, #447).
  */
-import { readFileSync } from 'node:fs';
-import { dirname, resolve } from 'node:path';
+import { dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createInterface } from 'node:readline';
 import { Writable } from 'node:stream';
 import { hash } from 'bcryptjs';
 import { neon } from '@neondatabase/serverless';
+import { loadAdminEnv } from './env-merge.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
-loadEnv(resolve(here, '..', '..', '..', '.env'));
+Object.assign(process.env, loadAdminEnv(here));
 
 const args = process.argv.slice(2);
 const email = args.find((a) => !a.startsWith('--'));
@@ -40,7 +41,9 @@ if (!['admin', 'moderator'].includes(role)) {
   process.exit(2);
 }
 if (!process.env.DATABASE_URL) {
-  console.error('DATABASE_URL absente (ni dans .env ni dans l’environnement)');
+  console.error(
+    'DATABASE_URL absente (ni dans packages/admin/.env, ni dans .env, ni dans l’environnement)',
+  );
   process.exit(2);
 }
 
@@ -77,44 +80,6 @@ if (existing.length === 0) {
   );
 }
 
-function loadEnv(file) {
-  let content;
-  try {
-    content = readFileSync(file, 'utf8');
-  } catch {
-    return;
-  }
-  for (const line of content.split('\n')) {
-    const m = line.match(
-      /^\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*)\s*$/,
-    );
-    if (!m || m[1] in process.env) continue;
-    let value = m[2];
-    if (
-      (value.startsWith('"') && value.endsWith('"')) ||
-      (value.startsWith("'") && value.endsWith("'"))
-    ) {
-      value = value.slice(1, -1);
-    }
-    process.env[m[1]] = value;
-  }
-}
-
-/**
- * Demande une ligne au clavier sans rien afficher de la frappe.
- *
- * Le flux de sortie confié à readline n'écrit jamais rien : c'est lui qui
- * porte l'écho des caractères, et le prompt est donc affiché à la main sur
- * stdout. Une version précédente coupait l'écho par un drapeau remis à faux
- * en fin de saisie ; comme `rl.close()` ne détache pas readline de stdin, la
- * première interface recevait encore la deuxième saisie et la réaffichait par
- * son flux redevenu bavard : le mot de passe de confirmation apparaissait en
- * clair. Un flux muet en permanence supprime cette fenêtre.
- *
- * stdin passe en mode « raw », où le terminal n'envoie plus SIGINT : Ctrl+C et
- * Ctrl+D sont donc traités à la main, sinon la saisie serait impossible à
- * interrompre.
- */
 function promptHidden(question) {
   return new Promise((resolvePrompt) => {
     const input = process.stdin;

@@ -5,36 +5,23 @@
  * `node --env-file` ne convient pas : Next relance node en propageant les
  * options dans NODE_OPTIONS, où `--env-file` est interdit.
  *
- * Ordre de priorité (fusion dans `env-merge.mjs`) : variable déjà présente dans
- * l'environnement, puis `packages/admin/.env`, puis `.env` de la racine. Un
- * `packages/admin/.env` absent ou lien symbolique vers la racine ne change rien.
+ * Ordre de priorité (lecture et fusion dans `env-merge.mjs`) : variable déjà
+ * présente dans l'environnement, puis `packages/admin/.env`, puis `.env` de la
+ * racine. Les processus lancés par l'admin (jobs shorts, daemon) héritent de
+ * ces variables. Next lit aussi lui-même `packages/admin/.env.local` et
+ * `.env.development`, sans pouvoir remplacer une variable déjà posée ici.
  *
  * Usage : node scripts/next.mjs dev --webpack --port 3001
  */
-import { readFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { mergeEnvFiles } from './env-merge.mjs';
+import { loadAdminEnv } from './env-merge.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 
-function readOptional(path) {
-  try {
-    return readFileSync(path, 'utf8');
-  } catch {
-    // fichier absent : pas de variables venant de ce fichier
-    return '';
-  }
-}
-
-const merged = mergeEnvFiles({
-  rootContent: readOptional(resolve(here, '..', '..', '..', '.env')),
-  packageContent: readOptional(resolve(here, '..', '.env')),
-  env: process.env,
-});
-Object.assign(process.env, merged);
+Object.assign(process.env, loadAdminEnv(here));
 
 const require = createRequire(import.meta.url);
 const nextBin = resolve(

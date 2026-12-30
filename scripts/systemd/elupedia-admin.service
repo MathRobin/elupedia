@@ -5,7 +5,7 @@
 # Le build est fait par le DAG redeploy-admin (scripts/admin-redeploy.sh) ; au premier
 # démarrage, lancer `yarn --cwd packages/admin build` avant `enable --now`.
 # Le chemin de node (ExecStart) est en dur : à mettre à jour après une montée de version de Node.
-# Le .env de la racine (DATABASE_URL, AUTH_SECRET…) est chargé par scripts/next.mjs.
+# Le .env de la racine (DATABASE_URL, AUTH_SECRET…) est chargé par scripts/next.mjs, sauf clé surchargée par packages/admin/.env de ce checkout (#447) : la base du daemon est alors celle de ce fichier.
 # AUTH_TRUST_HOST=true est posé dans l'unité : sans lui, Auth.js refuse l'hôte localhost:3001
 # (UntrustedHost, page « Server error »). Un proxy devant l'admin exige en plus AUTH_URL dans le .env.
 # Écoute sur 127.0.0.1 uniquement (--hostname) : l'admin n'est joignable que depuis la machine.
