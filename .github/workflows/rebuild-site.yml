@@ -7,7 +7,8 @@ name: Rebuild du site
 # pas connecté à Git ; la décision de mise en production reste à ce workflow.
 #
 # Séquence reprise du job deploy de ci.yml (vercel pull, build --prod, deploy
-# --prebuilt --prod). Les migrations ne tournent pas ici : elles restent dans
+# --prebuilt --prod). Avant le build, `yarn db:check` (lecture seule) s'assure
+# que le schéma est à jour ; il n'applique aucune migration : elles restent dans
 # le job deploy, sur push vers main. Le job deploy de ci.yml n'est pas modifié.
 on:
   workflow_dispatch:
@@ -42,6 +43,12 @@ jobs:
 
       - name: Install dependencies
         run: yarn install --immutable
+
+      # Lecture seule : échoue si le registre des migrations ne correspond pas
+      # à la base de production, pour ne pas reconstruire le site sur un schéma
+      # en retard. Aucune migration n'est appliquée ici.
+      - name: Contrôle des migrations (lecture seule)
+        run: yarn db:check
 
       - run: npm install --global vercel@latest
 

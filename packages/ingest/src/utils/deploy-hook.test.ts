@@ -120,9 +120,50 @@ describe('triggerSiteRebuild', () => {
     expect(existsSync(statePath)).toBe(false);
   });
 
-  it('never logs the token', async () => {
+  it.each([401, 404, 422])(
+    'returns failed on a %i answer from GitHub, without logging the token',
+    async (status) => {
+      const { logger } = await import('../logger.js');
+      vi.mocked(logger.error).mockClear();
+      writeFileSync(reportPath, JSON.stringify(report(true)));
+      const refused = vi.fn().mockResolvedValue({ ok: false, status });
+      expect(
+        await triggerSiteRebuild({
+          reportFiles: [reportPath],
+          token,
+          fetchFn: refused as unknown as typeof fetch,
+          stateFile: statePath,
+        }),
+      ).toBe('failed');
+      expect(existsSync(statePath)).toBe(false);
+      const errors = JSON.stringify(vi.mocked(logger.error).mock.calls);
+      expect(errors).toContain(String(status));
+      expect(errors).not.toContain(token);
+    },
+  );
+
+  it('never logs the token, on success or failure', async () => {
     const { logger } = await import('../logger.js');
+    const logged = () =>
+      JSON.stringify(
+        [logger.info, logger.warn, logger.error].map(
+          (fn) => vi.mocked(fn).mock.calls,
+        ),
+      );
     writeFileSync(reportPath, JSON.stringify(report(true)));
+    vi.mocked(logger.info).mockClear();
+    vi.mocked(logger.warn).mockClear();
+    vi.mocked(logger.error).mockClear();
+    const ok = vi.fn().mockResolvedValue({ ok: true, status: 204 });
+    await triggerSiteRebuild({
+      reportFiles: [reportPath],
+      token,
+      fetchFn: ok as unknown as typeof fetch,
+      stateFile: statePath,
+      now: new Date('2026-11-10T10:00:00Z'),
+    });
+    expect(logged()).not.toContain(token);
+    unlinkSync(statePath);
     const refused = vi.fn().mockResolvedValue({ ok: false, status: 401 });
     await triggerSiteRebuild({
       reportFiles: [reportPath],
@@ -130,11 +171,6 @@ describe('triggerSiteRebuild', () => {
       fetchFn: refused as unknown as typeof fetch,
       stateFile: statePath,
     });
-    const logged = JSON.stringify(
-      [logger.info, logger.warn, logger.error].map(
-        (fn) => vi.mocked(fn).mock.calls,
-      ),
-    );
-    expect(logged).not.toContain(token);
+    expect(logged()).not.toContain(token);
   });
 });

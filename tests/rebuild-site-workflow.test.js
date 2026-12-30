@@ -20,8 +20,9 @@ describe('rebuild-site.yml (#626)', () => {
     expect(existsSync(wfPath)).toBe(true);
   });
 
-  it('se lance uniquement par workflow_dispatch', () => {
+  it('se lance uniquement par workflow_dispatch, sans inputs', () => {
     expect(Object.keys(wf.on)).toEqual(['workflow_dispatch']);
+    expect(wf.on.workflow_dispatch?.inputs).toBeUndefined();
   });
 
   it('ne déploie que depuis main et sérialise les rebuilds', () => {
@@ -42,6 +43,16 @@ describe('rebuild-site.yml (#626)', () => {
     expect(pull).toBeGreaterThan(-1);
     expect(build).toBeGreaterThan(pull);
     expect(deploy).toBeGreaterThan(build);
+  });
+
+  it('contrôle les migrations en lecture seule avant le build, sans les appliquer', () => {
+    const text = runs(wf.jobs.rebuild);
+    expect(text).toContain('yarn db:check');
+    expect(text).not.toContain('db:migrate');
+    expect(text).not.toContain('db:push');
+    expect(text.indexOf('yarn db:check')).toBeLessThan(
+      text.indexOf('vercel build --prod'),
+    );
   });
 
   it("écrit l'URL de production dans le résumé d'étape", () => {

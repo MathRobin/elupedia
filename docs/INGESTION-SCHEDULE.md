@@ -191,12 +191,25 @@ interdit dans ce checkout (voir la règle plus haut) : seul `next start` y tourn
   `rebuild-site` (`yarn --cwd packages/ingest rebuild:site --report …`), qui lance le
   workflow GitHub `.github/workflows/rebuild-site.yml` (dispatch sur `main`) si un
   rapport de run signale des changements, au plus une fois par 20 min. Le workflow
-  reconstruit et déploie la production (`vercel build --prod`, `vercel deploy
---prebuilt --prod`) ; le projet Vercel n'est pas connecté à Git. L'appel passe par
-  l'API GitHub avec le jeton `GITHUB_REBUILD_TOKEN` du `.env` de la machine Dagu ; sans
-  la variable, l'étape log un avertissement et le site attend le prochain merge.
-  Jeton : fine-grained, limité à ce dépôt, permission « Actions : écriture » et rien
-  d'autre. Le job `deploy` de `ci.yml` (push sur `main`) n'est pas modifié.
+  contrôle le schéma (`yarn db:check`, lecture seule), puis reconstruit et déploie la
+  production (`vercel build --prod`, `vercel deploy --prebuilt --prod`) ; le projet
+  Vercel n'est pas connecté à Git. Il n'applique aucune migration : elles restent dans
+  le job `deploy` de `ci.yml`, sur push vers `main`, qui n'est pas modifié.
+  L'appel passe par l'API GitHub avec le jeton `GITHUB_REBUILD_TOKEN` du `.env` de la
+  machine Dagu. Jeton : fine-grained, limité à ce dépôt, permission « Actions : écriture »
+  et rien d'autre. Un échec de l'API (401, 404, 422…) ou du réseau fait sortir
+  `rebuild:site` en code 1, comme l'échec HTTP de l'ancien Deploy Hook ; l'ingestion
+  reste réussie (étape séparée).
+
+  **Ordre de transition** (dans cet ordre) :
+  1. Fusionner `rebuild-site.yml` sur `main` : un `workflow_dispatch` n'existe que sur la
+     branche par défaut, sinon l'API répond 404.
+  2. Poser `GITHUB_REBUILD_TOKEN` dans le `.env` de la machine Dagu.
+  3. Lancer un dispatch manuel de contrôle (Actions → « Rebuild du site » → Run workflow,
+     sur `main`) et vérifier le déploiement.
+
+  Tant que l'étape 2 manque, le site n'est plus reconstruit après ingestion : l'étape
+  `rebuild-site` n'émet qu'un avertissement (`no_token`), sans échec.
 
 ## Créneau haute fréquence — toutes les 5h (00:00, 05:00, 10:00, 15:00, 20:00 UTC)
 
