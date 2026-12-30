@@ -199,6 +199,6 @@ describe('Audit accessibilité de base (#74)', () => {
       .split('<span')
       .at(-1);
     expect(line).toContain('bg-white/90');
-    expect(line).toContain('text-[11px] text-slate-700');
+    expect(line).toContain('text-xs text-slate-700');
   });
 });
