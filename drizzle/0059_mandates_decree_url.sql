@@ -1,0 +1,2 @@
+ALTER TABLE "mandates" ADD COLUMN "decree_url" text;--> statement-breakpoint
+ALTER TABLE "mandates" ADD CONSTRAINT "mandates_decree_url_check" CHECK ("mandates"."decree_url" is null or "mandates"."decree_url" ~* '^https?://([a-z0-9-]+[.])*legifrance[.]gouv[.]fr([/?#]|$)');
