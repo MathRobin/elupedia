@@ -30,6 +30,11 @@
  * aucun mandat, 404 #551), la règle répond « indexable » : traitement inchangé.
  * Un type inconnu rend la fiche indexable.
  *
+ * Colonnes SQL : `mandateType` est `mandates.type` ; `erroneous` est
+ * `mandates.erroneous` ; les mandats d'une fiche sont ceux dont
+ * `mandates.official_id` = `officials.id` ; le permalien de la fiche est
+ * `officials.slug`. Traduction : `lib/sitemap-elus.ts` du site.
+ *
  * Piège : le mandat principal (`pickPrimaryMandate`) ne suffit pas à décider.
  * Un mandat en cours passe devant un mandat échu : un conseiller municipal en
  * cours, ancien maire, a `conseiller_municipal` pour mandat principal et reste

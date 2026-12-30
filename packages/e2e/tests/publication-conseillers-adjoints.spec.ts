@@ -1,14 +1,15 @@
 /**
  * Publication des conseillers municipaux et des adjoints au maire (#562, fin
- * de la garde #573) : les mandats apparaissent sur l'annuaire, le sitemap et
- * la fiche, avec leur libellé. Remplace l'ancien test de garde. Sitemaps par
+ * de la garde #573) : les mandats apparaissent sur l'annuaire et la fiche, avec
+ * leur libellé ; le sitemap ne liste que les fiches indexables (#637). Remplace l'ancien test de garde. Sitemaps par
  * famille (#552) : adresses `sitemap-elus-<famille>-N.xml`, voir
  * sitemap-elus-familles.spec.ts.
  *
  * Données : valables sur une base qui contient le run RNE (#566). Variables
  * (sans elles, le test concerné est sauté) :
  * - `E2E_CONSEILLER_SLUG` : slug d'un élu dont le seul mandat est conseiller
- *   municipal (sa fiche répond 200 et figure dans le sitemap) ;
+ *   municipal (sa fiche répond 200 et n'est dans aucun sitemap, non indexable,
+ *   #637) ;
  * - `E2E_MAIRE_ADJOINT_SLUG` : slug d'un élu maire ET adjoint, et
  *   `E2E_MAIRE_ADJOINT_COMMUNE` : son code INSEE. La fiche affiche « N adjoint
  *   au maire de X » ; l'API commune renvoie le type `adjoint_maire`.
@@ -57,7 +58,19 @@ test.describe('Publication conseillers municipaux et adjoints (#562)', () => {
     );
   });
 
-  test("le sitemap des élus liste la fiche d'un conseiller municipal seul", async ({
+  test("l'index ne liste que les parties existantes : la suivante répond 404 (#637)", async ({
+    request,
+  }) => {
+    const index = await (await request.get('/sitemap-index.xml')).text();
+    const parts = index.match(/sitemap-elus-autres-\d+\.xml<\/loc>/g) ?? [];
+    expect(parts.length).toBeGreaterThan(0);
+    const next = await request.get(
+      `/sitemap-elus-autres-${parts.length + 1}.xml`,
+    );
+    expect(next.status()).toBe(404);
+  });
+
+  test("le sitemap des élus ne liste pas la fiche d'un conseiller municipal seul", async ({
     request,
   }) => {
     const slug = process.env.E2E_CONSEILLER_SLUG;
@@ -72,17 +85,15 @@ test.describe('Publication conseillers municipaux et adjoints (#562)', () => {
       ),
     ].map((m) => m[1]!);
     expect(partLocs.length).toBeGreaterThan(0);
-    let found = false;
     for (const loc of partLocs) {
       const part = await request.get(new URL(loc).pathname);
       expect(part.status(), loc).toBe(200);
       const body = await part.text();
-      if (body.includes(`/elus/${slug}</loc>`)) {
-        found = true;
-        break;
-      }
+      expect(
+        body.includes(`/elus/${slug}</loc>`),
+        `fiche listée : ${loc}`,
+      ).toBe(false);
     }
-    expect(found, `fiche ${slug} absente du sitemap`).toBe(true);
   });
 
   test("la fiche d'un conseiller municipal seul répond 200 avec son libellé", async ({

@@ -16,6 +16,16 @@
  * mandat en cours reste `parlementaires` si son dernier mandat terminé est un
  * mandat parlementaire ; sinon il suit ce dernier mandat.
  *
+ * Fiches listées (#637) : seulement les fiches indexables, règle
+ * `isIndexableOfficial` de @elupedia/shared (#636, énoncé en tête de
+ * `mandate-labels.ts`). Une fiche qui a des mandats publics, tous d'un type de
+ * `NON_INDEXABLE_ONLY_TYPES`, n'est dans aucun sitemap ; sa page reste publique.
+ * `elusSitemapFamilyOf` est la référence, `primaryFromSql` sa traduction : la
+ * latérale calcule `indexable_type` (`bool_or` en fenêtre sur tous les mandats
+ * de la fiche, avant le `limit 1`), sans requête de plus par fiche. Le mandat
+ * principal ne suffit pas : un conseiller municipal en cours, ancien maire,
+ * reste listé (famille `autres`).
+ *
  * Source : table `officials` (fiche avec un slug) jointe, par `inner join
  * lateral`, à son mandat principal. La jointure latérale ne garde que les fiches
  * ayant au moins un mandat (erroneur compris) : c'est la règle d'exposition,
@@ -32,11 +42,8 @@
  * d'ids. Une partie est entièrement construite avant envoi : une erreur de base
  * donne une 500, pas un XML tronqué mis en cache CDN.
  *
- * Mesures sur la branche Neon de dev (lecture seule, 2026-12-27, 527 875 fiches
- * avec slug, 778 768 mandats) : répartition parlementaires 3 550, maires 45 775,
- * autres 478 550 (une partie pour les deux premières, dix pour les autres).
- * Bornes (EXPLAIN ANALYZE de la passe complète) : 2,7 s d'exécution, lecture par
- * index sur `mandates`. Page de 5 000 lignes (`autres`, début de table) : 30 ms.
+ * Mesures sur la branche Neon de dev (lecture seule) : avant et après #637 dans
+ * `docs/DOMAINS.md`, « Sitemap des élus ».
  *
  * Stabilité : ordre déterministe par famille, donc pas de trou ni de doublon tant
  * que l'ensemble ne change pas. Un ajout, un masquage ou un changement de mandat
@@ -61,7 +68,12 @@
  * Tests : lib/sitemap-elus.test.ts (source en mémoire ; SQL rendu sans connexion).
  */
 import { sql, type SQL } from 'drizzle-orm';
-import { MANDATE_TYPE_PRIORITY, pickPrimaryMandate } from '@elupedia/shared';
+import {
+  isIndexableOfficial,
+  MANDATE_TYPE_PRIORITY,
+  NON_INDEXABLE_ONLY_TYPES,
+  pickPrimaryMandate,
+} from '@elupedia/shared';
 import { getDb } from './db.js';
 
 export const SITE = 'https://www.elupedia.fr';
@@ -104,7 +116,7 @@ export function familyOfType(type: string): ElusFamily {
 /**
  * Famille d'une fiche d'après ses mandats. Référence de la règle : la requête
  * SQL (`primaryFromSql`) doit donner le même résultat, ce que les tests vérifient
- * sur des cas nommés.
+ * sur des cas nommés (voir aussi `elusSitemapFamilyOf`).
  */
 export function elusFamilyOf(
   mandates: readonly MandateForFamily[],
@@ -114,6 +126,18 @@ export function elusFamilyOf(
   );
   if (!primary) return 'autres';
   return familyOfType(primary.mandateType);
+}
+
+/**
+ * Famille sous laquelle une fiche est listée, ou `null` si elle n'est dans aucun
+ * sitemap : sans aucun mandat (404, #551) ou non indexable (#636). Référence de
+ * `primaryFromSql`.
+ */
+export function elusSitemapFamilyOf(
+  mandates: readonly MandateForFamily[],
+): ElusFamily | null {
+  if (mandates.length === 0 || !isIndexableOfficial(mandates)) return null;
+  return elusFamilyOf(mandates);
 }
 
 /** Fiche telle que lue par le sitemap. */
@@ -182,8 +206,10 @@ export function boundariesFromRows(rows: RankedElusRow[]): ElusBoundaries {
 }
 
 /**
- * Jointure latérale : une ligne par fiche avec slug et au moins un mandat, avec
- * sa famille. Ordre du mandat principal : publics d'abord, en cours avant échus
+ * Jointure latérale : une ligne par fiche listée (slug, au moins un mandat,
+ * indexable), avec sa famille. Indexable : aucun mandat public (le premier trié
+ * est alors erroné) ou `indexable_type`, vrai si un mandat public a un type hors
+ * de `NON_INDEXABLE_ONLY_TYPES`. Ordre du mandat principal : publics d'abord, en cours avant échus
  * (`end_date is null`), échus du plus récent au plus ancien, puis priorité de
  * type (MANDATE_TYPE_PRIORITY), puis début le plus récent. Même ordre que
  * `pickPrimaryMandate`. Les types inconnus passent en dernier. Les rangs sont
@@ -201,7 +227,11 @@ function primaryFromSql(): SQL {
     ELUS_PARLIAMENTARY_TYPES.map((type) => sql`${type}`),
     sql`, `,
   );
-  return sql`(select o.id as id, o.slug as slug, o.updated_at as updated_at, (case when p.erroneous then ${'autres'} when p.type in (${parliamentary}) then ${'parlementaires'} when p.type = ${'maire'} then ${'maires'} else ${'autres'} end) as family from officials o inner join lateral (select m.type as type, m.erroneous as erroneous from mandates m where m.official_id = o.id order by m.erroneous asc, (m.end_date is null) desc, m.end_date desc nulls last, ${priorityCase} asc, m.start_date desc nulls last limit 1) p on true where o.slug is not null) primary_m`;
+  const nonIndexable = sql.join(
+    NON_INDEXABLE_ONLY_TYPES.map((type) => sql`${type}`),
+    sql`, `,
+  );
+  return sql`(select o.id as id, o.slug as slug, o.updated_at as updated_at, (case when p.erroneous then ${'autres'} when p.type in (${parliamentary}) then ${'parlementaires'} when p.type = ${'maire'} then ${'maires'} else ${'autres'} end) as family from officials o inner join lateral (select m.type as type, m.erroneous as erroneous, bool_or(m.erroneous = false and m.type not in (${nonIndexable})) over () as indexable_type from mandates m where m.official_id = o.id order by m.erroneous asc, (m.end_date is null) desc, m.end_date desc nulls last, ${priorityCase} asc, m.start_date desc nulls last limit 1) p on true where o.slug is not null and (p.erroneous or p.indexable_type)) primary_m`;
 }
 
 /** Requête de bornes : rang et total par famille, filtrés sur les rangs multiples de 50 000 et le dernier rang. */
