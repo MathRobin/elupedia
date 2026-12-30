@@ -7,7 +7,9 @@
  *   #475). Valider ou refuser, avec confirmation.
  * - Mandats gouvernementaux en cours : un bouton « Information fausse » par
  *   ligne (#514, modale partagée InformationFausseModal.tsx) ; le mandat
- *   disparaît de la liste après confirmation.
+ *   disparaît de la liste après confirmation. Colonne « Décret JORF » (#538) :
+ *   saisie et enregistrement par ligne, filtre « Sans décret », compteur
+ *   « n sur N renseignés » (./DecreeUrlField.tsx).
  * - Mandats en mission (`mandate_corrections`, #487) : décisions « Mission
  *   validée », « Fin sourcée », « Information fausse », filtres, pagination,
  *   action groupée « Information fausse ». Le lien source http(s) est
@@ -53,12 +55,18 @@ import {
   type InformationFausseTarget,
 } from './InformationFausseModal';
 import {
+  DecreeUrlField,
+  DecreeUrlSummary,
+  filterWithoutDecree,
+} from './DecreeUrlField';
+import {
   decideMission,
   decideProposal,
   listGovernmentMandates,
   listMissionRows,
   listPendingProposals,
   markInformationFausse,
+  setMandateDecreeUrl,
   updateMissionValidee,
   type BatchResult,
   type GovernmentMandateRow,
@@ -342,6 +350,7 @@ function CurrentMandatesTab({ onNotice }: { onNotice: (n: Notice) => void }) {
   const [error, setError] = useState<string | null>(null);
   const [reload, setReload] = useState(0);
   const [fausse, setFausse] = useState<InformationFausseTarget | null>(null);
+  const [onlyWithoutDecree, setOnlyWithoutDecree] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -362,13 +371,20 @@ function CurrentMandatesTab({ onNotice }: { onNotice: (n: Notice) => void }) {
   if (error) return <Alert color="red">{error}</Alert>;
   if (rows === null) return <Text size="sm">Chargement…</Text>;
 
+  const visible = onlyWithoutDecree ? filterWithoutDecree(rows) : rows;
+
   return (
     <Stack gap="md">
       <Text size="sm">
         {rows.length} mandat(s) gouvernemental(aux) en cours. « Information
         fausse » retire un mandat qui n&apos;a jamais existé.
       </Text>
-      <Table.ScrollContainer minWidth={700}>
+      <DecreeUrlSummary
+        rows={rows}
+        withoutDecree={onlyWithoutDecree}
+        onChange={setOnlyWithoutDecree}
+      />
+      <Table.ScrollContainer minWidth={1100}>
         <Table striped withTableBorder>
           <Table.Thead>
             <Table.Tr>
@@ -377,11 +393,12 @@ function CurrentMandatesTab({ onNotice }: { onNotice: (n: Notice) => void }) {
               <Table.Th>Portefeuille</Table.Th>
               <Table.Th>Début</Table.Th>
               <Table.Th>Source</Table.Th>
+              <Table.Th>Décret JORF</Table.Th>
               <Table.Th>Actions</Table.Th>
             </Table.Tr>
           </Table.Thead>
           <Table.Tbody>
-            {rows.map((r) => (
+            {visible.map((r) => (
               <Table.Tr key={r.mandateId}>
                 <Table.Td>
                   <PersonLink name={r.name} officialId={r.officialId} />
@@ -390,6 +407,33 @@ function CurrentMandatesTab({ onNotice }: { onNotice: (n: Notice) => void }) {
                 <Table.Td>{r.district ?? '—'}</Table.Td>
                 <Table.Td>{dateFr(r.startDate)}</Table.Td>
                 <Table.Td>{r.source ?? '—'}</Table.Td>
+                <Table.Td>
+                  <DecreeUrlField
+                    name={r.name}
+                    typeLabel={typeLabel(r.type)}
+                    saved={r.decreeUrl}
+                    save={(decreeUrl) =>
+                      setMandateDecreeUrl({
+                        mandateId: r.mandateId,
+                        decreeUrl,
+                      })
+                    }
+                    onSaved={(decreeUrl, message) => {
+                      setRows(
+                        (prev) =>
+                          prev?.map((x) =>
+                            x.mandateId === r.mandateId
+                              ? { ...x, decreeUrl }
+                              : x,
+                          ) ?? null,
+                      );
+                      onNotice({
+                        kind: 'success',
+                        text: `${r.name} : ${message}`,
+                      });
+                    }}
+                  />
+                </Table.Td>
                 <Table.Td>
                   <Button
                     size="compact-xs"

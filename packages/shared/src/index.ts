@@ -20,6 +20,7 @@ export {
   normalizeMissionSubject,
   type MissionSubjectCheck,
 } from './mission-subject.js';
+export { normalizeDecreeUrl, type DecreeUrlCheck } from './decree-url.js';
 export { envValue, isUnresolvedEnvPlaceholder } from './env-value.js';
 export { normalizePersonName } from './person-name.js';
 export {

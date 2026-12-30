@@ -23,8 +23,8 @@
  * `decree_url` (#538) : lien du décret JORF (nomination ou mission) d'un mandat
  * gouvernemental, saisi à la main. CHECK : NULL ou URL http(s) du domaine
  * `legifrance.gouv.fr`, sans aucun caractère d'espacement (la chaîne vide est
- * refusée : enregistrer NULL). Colonne seule : rien ne l'écrit ni ne la lit avant
- * les lots 2 (admin) et 3 (site).
+ * refusée : enregistrer NULL). Saisie dans l'admin (`/gouvernement`) ; le site
+ * ne la lit pas encore.
  */
 import {
   pgTable,
@@ -80,8 +80,7 @@ export const mandates = pgTable(
     // pour tous les autres types. Colonne seule : rien ne l'écrit ni ne la lit
     // avant la PR qui l'alimente (M28).
     rank: smallint('rank'),
-    // Lien du décret au JORF d'un mandat gouvernemental (#538). Colonne seule :
-    // rien ne l'écrit ni ne la lit avant le lot 2 (admin).
+    // Lien du décret au JORF d'un mandat gouvernemental (#538).
     decreeUrl: text('decree_url'),
     updatedAt: timestamp('updated_at', { withTimezone: true })
       .defaultNow()
