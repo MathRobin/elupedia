@@ -41,11 +41,13 @@ Pas de table des communes aujourd'hui : le nom vient de `mandates.district`, le 
 
 ### Candidate A : Code officiel géographique (COG), Insee
 
-- Jeu : « Code officiel géographique (COG) » sur data.gouv.fr, millésime 2026, éditeur Insee.
-- Licence : Licence Ouverte 2.0 (Etalab), code `fr-lo` dans l'API data.gouv (vérifié sur `https://www.data.gouv.fr/api/1/datasets/code-officiel-geographique-cog/`).
-- Fichier retenu : `v_commune_2026.csv` (Insee, 3,57 Mo, séparateur `,`, encodage latin1 à vérifier). Contenu mesuré : 37 496 lignes, dont 34 875 communes (`COM`), 2 105 communes déléguées (`COMD`), 471 communes associées (`COMA`), 45 arrondissements municipaux (`ARM`), 101 départements distincts.
+- Source : page Insee « Code officiel géographique au 1er janvier 2026 », https://www.insee.fr/fr/information/8740222 (consultée le 2026-12-30). Fichier : https://www.insee.fr/fr/statistiques/fichier/8740222/v_commune_2026.csv (même date).
+- Jeu : Code officiel géographique, millésime 2026, éditeur Insee. (Une fiche data.gouv `code-officiel-geographique-cog` existe ; elle ne renvoie pas ce jeu à la revue, elle n'est plus citée comme source.)
+- Licence : non vérifiée sur la page Insee. Non reproduit : la mention « Licence Ouverte 2.0 (fr-lo) » relevée auparavant dans les métadonnées data.gouv.
+- Fichier retenu : `v_commune_2026.csv`, 3 565 935 octets (3,57 Mo), SHA-256 `7be1153de3a63df4…` (tronqué), séparateur `,`, encodage à confirmer (lu en latin1). Contenu mesuré : 37 496 lignes, dont 34 875 communes (`COM`), 2 105 communes déléguées (`COMD`), 471 communes associées (`COMA`), 45 arrondissements municipaux (`ARM`), 101 départements distincts.
+- Réserve : les chiffres qui dépendent du COG (116 communes sans maire, 1 434 homonymes, 45 arrondissements, 581 maires sur code délégué ou associé) reposent sur ce fichier téléchargé le 2026-12-30.
 - Hors de ce fichier : les 94 communes des collectivités d'outre-mer (Polynésie, Nouvelle-Calédonie, Wallis-et-Futuna, Saint-Pierre-et-Miquelon, Saint-Barthélemy, Saint-Martin). Elles sont dans un fichier séparé (« Communes des collectivités et territoires français d'outre-mer », 69,4 Ko).
-- Fréquence : annuelle (métadonnées data.gouv), dernière mise à jour le 2026-12-19. Des événements (fusions, créations) sont publiés en fichier séparé, 3,3 Mo.
+- Fréquence : non vérifiée sur la page Insee (« annuelle » et « dernière mise à jour le 2026-12-19 » relevés dans les métadonnées data.gouv, non reproduits). Des événements (fusions, créations) sont publiés en fichier séparé, 3,3 Mo (métadonnées data.gouv, non vérifiées sur Insee).
 - Données personnelles : aucune (codes et libellés de collectivités). Pas de base légale RGPD à établir.
 
 ### Candidate B : API Géo (geo.api.gouv.fr)
@@ -83,7 +85,7 @@ Candidate A pour le référentiel stocké (import annuel, versionné par millés
 
 ## 5. Liens du tableau du conseil vers les fiches
 
-- Fiches concernées : 344 304 fiches dont le seul mandat actif est conseiller municipal (sur 513 887 fiches avec un mandat actif).
+- Fiches concernées : 344 299 fiches dont le seul mandat actif est conseiller municipal (sur 513 887 fiches avec un mandat actif). Requête (dev, lecture seule, 2026-12-30) : `select count(*) from (select official_id from mandates where end_date is null group by official_id having count(*)=1 and min(type)='conseiller_municipal') x;`. Le chiffre 344 304 de la première version n'était pas reproductible.
 - Indexation actuelle : aucune balise `noindex` sur les fiches élus ; les sitemaps `autres` couvrent les fiches sans mandat principal parlementaire ni maire. Donc les fiches de conseillers sont déjà indexables.
 - Effet d'un lien : 509 479 liens possibles depuis les pages commune, à répartir sur 34 943 pages. Recommandation : lien normal pour les fiches déjà indexées, à confirmer par Mathieu (décision 4).
 

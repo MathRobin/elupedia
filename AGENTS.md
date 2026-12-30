@@ -186,6 +186,7 @@ La documentation se trouve dans `docs/` :
 - `KNOWN-ISSUES.md` — anomalies et dettes connues
 - `ADMIN-VERCEL.md` — hébergement de l'admin sur Vercel (admin.elupedia.fr), todolist de mise en place
 - `M23-revue-editoriale.md` — checklist de revue avant publication des pages présidentielle 2027 (non close)
+- `investigations/` — rapports d'investigation avant implémentation, un fichier par sujet
 
 ## Workflow d'un ticket
 
