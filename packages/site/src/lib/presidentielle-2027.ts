@@ -17,6 +17,10 @@
  * lien que si la fiche existe encore en base au rendu. Les votes par chambre
  * sont calculés par la page ; `buildVoteCoverage` met en forme les lignes.
  *
+ * Calendrier (`PRESIDENTIAL_CALENDAR`, dates du scrutin et du recueil) : les
+ * dates annoncées par l'Élysée le 23/12/2026 portent le statut « official » ; la
+ * date limite des parrainages est déduite des textes (« derived »).
+ *
  * Pur, sans accès base. Testé par `presidentielle-2027.test.ts`.
  */
 import { BALLOT_CHAMBER_LABELS, type BallotChamber } from '@elupedia/shared';
@@ -24,8 +28,11 @@ import { BALLOT_CHAMBER_LABELS, type BallotChamber } from '@elupedia/shared';
 /** Date de dernière mise à jour du contenu éditorial (ISO). */
 export const LAST_UPDATED = '2026-12-08';
 
-/** Date du 1er tour retenue (affichée aussi sur l'accueil). */
-export const FIRST_ROUND_DATE = '2027-04-18';
+/**
+ * Date du 1er tour, annoncée par l'Élysée le 23/12/2026 (affichée aussi sur
+ * l'accueil). Source : communiqué de l'Élysée du 23/12/2026.
+ */
+export const FIRST_ROUND_DATE = '2027-04-11';
 
 export interface DeclaredCandidate {
   firstName: string;
@@ -320,4 +327,78 @@ export function buildVoteCoverage(
 export function formatFrDate(isoDate: string): string {
   const [year, month, day] = isoDate.slice(0, 10).split('-');
   return `${day}/${month}/${year}`;
+}
+
+/** Date du 2d tour, annoncée par l'Élysée le 23/12/2026. */
+export const SECOND_ROUND_DATE = '2027-04-25';
+
+/**
+ * Date limite de réception des parrainages : déduite des textes (sixième
+ * vendredi avant le 1er tour, loi organique du 6/11/1962, art. 3), à
+ * confirmer par le décret de convocation.
+ */
+export const FILING_DEADLINE_DATE = '2027-03-05';
+
+/** Statut d'une date du calendrier, affiché sur la page. */
+export type CalendarStatus = 'official' | 'derived' | 'unknown';
+
+export interface CalendarStep {
+  /** Libellé affiché de la date (ou « Date non connue »). */
+  when: string;
+  what: string;
+  status: CalendarStatus;
+  detail: string;
+}
+
+/** Calendrier affiché sur la page, dans l'ordre chronologique. */
+export const PRESIDENTIAL_CALENDAR: readonly CalendarStep[] = [
+  {
+    when: 'Date non connue',
+    what: 'Ouverture du recueil des parrainages',
+    status: 'unknown',
+    detail:
+      'Le recueil commence le lendemain de la publication du décret de convocation des électeurs, attendue fin janvier 2027.',
+  },
+  {
+    when: 'Vendredi 5 mars 2027, 18 h',
+    what: 'Date limite de réception des parrainages',
+    status: 'derived',
+    detail:
+      'Le sixième vendredi avant le 1er tour, selon l’article 3 de la loi organique du 6 novembre 1962. Date déduite des textes, à confirmer par le décret de convocation.',
+  },
+  {
+    when: 'Date non connue',
+    what: 'Publication de la liste officielle des candidats',
+    status: 'unknown',
+    detail:
+      'Le Conseil constitutionnel l’arrête après examen des parrainages. En 2022, elle avait été publiée le 7 mars, pour un 1er tour le 10 avril.',
+  },
+  {
+    when: 'Dimanche 11 avril 2027',
+    what: '1er tour',
+    status: 'official',
+    detail:
+      'Date annoncée par l’Élysée le 23/12/2026. Le décret de convocation des électeurs doit la confirmer.',
+  },
+  {
+    when: 'Dimanche 25 avril 2027',
+    what: '2d tour, si aucun candidat n’a la majorité absolue',
+    status: 'official',
+    detail:
+      'Date annoncée par l’Élysée le 23/12/2026 : le quatorzième jour après le 1er tour, selon l’article 7 de la Constitution.',
+  },
+];
+
+/**
+ * Sixième vendredi avant une date ISO (jour exclu). Sert à vérifier la date
+ * limite des parrainages à partir du 1er tour.
+ */
+export function sixthFridayBefore(isoDate: string): string {
+  const d = new Date(`${isoDate}T00:00:00Z`);
+  let fridays = 0;
+  while (fridays < 6) {
+    d.setUTCDate(d.getUTCDate() - 1);
+    if (d.getUTCDay() === 5) fridays += 1;
+  }
+  return d.toISOString().slice(0, 10);
 }
