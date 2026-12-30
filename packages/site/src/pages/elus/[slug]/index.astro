@@ -26,6 +26,9 @@
  *
  * Garde #573 retirée en #562 : conseillers municipaux et adjoints publics, sans filtre.
  *
+ * Crédit de carte ou de photo (#692) : texte foncé sur pastille claire, 12 px,
+ * lisible sur une carte claire comme sur une photo sombre.
+ *
  * Pièges :
  * - La date de naissance n'est jamais lue en entier : seule son année est
  *   lue (`extract(year from …)`, colonne `birthYear`) et affichée sous le
@@ -1601,7 +1604,7 @@ for (const sp of deputySponsorships) {
                         : (mandateTypeLabels[m.type] ?? m.type)}
                   </span>
                   {!m.endDate && (
-                    <span class="rounded-full bg-green-50 px-2 py-0.5 text-[10px] font-semibold text-green-700 dark:bg-green-900/20 dark:text-green-400">En cours</span>
+                    <span class="rounded-full bg-green-50 px-2 py-0.5 text-[11px] font-semibold text-green-700 dark:bg-green-900/20 dark:text-green-400">En cours</span>
                   )}
                 </div>
                 {m.type === 'charge_de_mission' && missionSubjects.get(m.id) && (
@@ -1819,7 +1822,7 @@ for (const sp of deputySponsorships) {
                         <i class="fa-solid fa-location-dot h-4 w-4" aria-hidden="true"></i>
                       </a>
                     )}
-                    <span class="absolute bottom-1 right-2 text-[9px] text-white/70">
+                    <span class="absolute bottom-1 right-2 whitespace-nowrap rounded-full bg-white/90 px-2 py-0.5 text-xs text-slate-700 shadow-sm backdrop-blur-sm">
                       {hasMap ? '© OpenStreetMap' : fallbackImg?.credit}
                     </span>
                   </div>

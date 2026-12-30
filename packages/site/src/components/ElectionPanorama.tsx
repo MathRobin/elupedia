@@ -437,7 +437,7 @@ function CandidateCard({ candidate }: { candidate: PanoramaCandidate }) {
         <p className="truncate font-medium text-slate-800 dark:text-slate-100">
           {name}
           {candidate.sortant && (
-            <span className="ml-1.5 inline-flex items-center rounded-full bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold text-slate-600 dark:bg-slate-700 dark:text-slate-300">
+            <span className="ml-1.5 inline-flex items-center rounded-full bg-slate-100 px-1.5 py-0.5 text-[11px] font-semibold text-slate-600 dark:bg-slate-700 dark:text-slate-300">
               sortant
             </span>
           )}
