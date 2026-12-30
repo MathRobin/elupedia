@@ -56,6 +56,10 @@ describe('mandates.decree_url (#538)', () => {
     'HTTPS://WWW.LEGIFRANCE.GOUV.FR/jorf',
     'https://www.legifrance.gouv.fr',
     'https://www.legifrance.gouv.fr?id=1',
+    'https://legifrance.gouv.fr',
+    'https://legifrance.gouv.fr/',
+    'https://legifrance.gouv.fr#article',
+    'https://www.legifrance.gouv.fr/jorf?a=1&b=%20#c',
   ])('accepts %s', (url) => {
     expect(pattern.test(url)).toBe(true);
   });
@@ -72,6 +76,15 @@ describe('mandates.decree_url (#538)', () => {
     'https://www.legifrance.gouv.fr@example.org/jorf',
     'https://example.org#.legifrance.gouv.fr/',
     'https://legifranceXgouv.fr/jorf',
+    'https://legifrance.gouv.fr/jorf\n',
+    'https://legifrance.gouv.fr\n',
+    'https://legifrance.gouv.fr/jorf\nx',
+    'https://legifrance.gouv.fr/jorf\r\n',
+    'https://legifrance.gouv.fr/a b',
+    'https://legifrance.gouv.fr/jorf ',
+    'https://legifrance.gouv.fr/a\tb',
+    'https://legifrance.gouv.fr/?q=a b',
+    ' https://legifrance.gouv.fr/jorf',
   ])('rejects %j', (url) => {
     expect(pattern.test(url)).toBe(false);
   });

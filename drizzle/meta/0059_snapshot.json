@@ -1,5 +1,5 @@
 {
-  "id": "757da622-7e6a-47e0-acff-73f0daded64a",
+  "id": "f00e2440-61e8-4335-a97b-2d8768497a6e",
   "prevId": "ecc5f751-a272-47b1-96ef-30e38d1272ba",
   "version": "7",
   "dialect": "postgresql",
@@ -2544,7 +2544,7 @@
         },
         "mandates_decree_url_check": {
           "name": "mandates_decree_url_check",
-          "value": "\"mandates\".\"decree_url\" is null or \"mandates\".\"decree_url\" ~* '^https?://([a-z0-9-]+[.])*legifrance[.]gouv[.]fr([/?#]|$)'"
+          "value": "\"mandates\".\"decree_url\" is null or \"mandates\".\"decree_url\" ~* '^https?://([a-z0-9-]+[.])*legifrance[.]gouv[.]fr([/?#]\\S*)?$'"
         }
       },
       "isRLSEnabled": false

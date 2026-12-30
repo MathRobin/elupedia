@@ -22,8 +22,9 @@
  *
  * `decree_url` (#538) : lien du décret JORF (nomination ou mission) d'un mandat
  * gouvernemental, saisi à la main. CHECK : NULL ou URL http(s) du domaine
- * `legifrance.gouv.fr`. Colonne seule : rien ne l'écrit ni ne la lit avant les
- * lots 2 (admin) et 3 (site).
+ * `legifrance.gouv.fr`, sans aucun caractère d'espacement (la chaîne vide est
+ * refusée : enregistrer NULL). Colonne seule : rien ne l'écrit ni ne la lit avant
+ * les lots 2 (admin) et 3 (site).
  */
 import {
   pgTable,
@@ -98,10 +99,10 @@ export const mandates = pgTable(
       'mandates_rank_check',
       sql`${table.rank} is null or ${table.rank} between 1 and 99`,
     ),
-    // `[.]` plutôt que `\.` : pas d'échappement à perdre entre TypeScript et SQL.
+    // `\\S` : `\S` en SQL (tout sauf un espacement), même sens dans Postgres et en JS.
     check(
       'mandates_decree_url_check',
-      sql`${table.decreeUrl} is null or ${table.decreeUrl} ~* '^https?://([a-z0-9-]+[.])*legifrance[.]gouv[.]fr([/?#]|$)'`,
+      sql`${table.decreeUrl} is null or ${table.decreeUrl} ~* '^https?://([a-z0-9-]+[.])*legifrance[.]gouv[.]fr([/?#]\\S*)?$'`,
     ),
   ],
 );
