@@ -232,16 +232,6 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@astrojs/sitemap@npm:^3.7.8":
-  version: 3.7.8
-  resolution: "@astrojs/sitemap@npm:3.7.8"
-  dependencies:
-    sitemap: "npm:^10.0.0"
-    zod: "npm:^4.6.7"
-  checksum: 10c0/67d1f22008982b275d884c10e9014d9a0e01db5bdda3d00a4fb8f20eb640d4c3a72f0e70787717e3282c742a044d46ea555680900fd2b34ff396ffeaadf57f5c
-  languageName: node
-  linkType: hard
-
 "@astrojs/telemetry@npm:^3.4.2":
   version: 3.4.2
   resolution: "@astrojs/telemetry@npm:3.4.2"
@@ -1277,7 +1267,6 @@ __metadata:
   resolution: "@elupedia/site@workspace:packages/site"
   dependencies:
     "@astrojs/react": "npm:^7.1.11"
-    "@astrojs/sitemap": "npm:^3.7.8"
     "@astrojs/vercel": "npm:^12.0.3"
     "@elupedia/shared": "npm:*"
     "@resvg/resvg-js": "npm:^2.6.2"
@@ -1287,7 +1276,6 @@ __metadata:
     "@types/react-dom": "npm:^19.3.0"
     "@vercel/analytics": "npm:^2.0.1"
     astro: "npm:^7.5.3"
-    date-fns: "npm:^4.4.0"
     qrcode-generator: "npm:^2.0.4"
     react: "npm:^19.3.1"
     react-dom: "npm:^19.3.1"
@@ -5413,15 +5401,6 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@types/node@npm:^22.0.0 || ^24.0.0 || ^26.0.0":
-  version: 26.6.11
-  resolution: "@types/node@npm:26.6.11"
-  dependencies:
-    undici-types: "npm:~8.9.0"
-  checksum: 10c0/9771f1140557ee98f65de05fdc50a4da8d0e602bbbedf206b41f679f95fb52c9a39d854ad813dc3e4f1fb9a4c22f1b4d324607eb299670c515d3ab093701e815
-  languageName: node
-  linkType: hard
-
 "@types/node@npm:^26.6.12":
   version: 26.6.12
   resolution: "@types/node@npm:26.6.12"
@@ -5458,7 +5437,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@types/sax@npm:^1.2.1, @types/sax@npm:^1.2.7":
+"@types/sax@npm:^1.2.7":
   version: 1.2.7
   resolution: "@types/sax@npm:1.2.7"
   dependencies:
@@ -7180,13 +7159,6 @@ __metadata:
     "@commitlint/load":
       optional: true
   checksum: 10c0/cb66a59402d0dd659d132fbe4f5d320652214a0fdc33a5604aef812ee493d0d8ac89d804877371bbb8cd01b8d2eb5734f782afd5d5c14e3fc2f01f0150ae0b84
-  languageName: node
-  linkType: hard
-
-"date-fns@npm:^4.4.0":
-  version: 4.4.0
-  resolution: "date-fns@npm:4.4.0"
-  checksum: 10c0/988f0a13db183f5dfc85c36bbb6847a9c135a9225888bbea4005876ec15539a8613c21a07370a4e7ea543918d5a1cafb423c528b42cdbbde5fdfddb178126b21
   languageName: node
   linkType: hard
 
@@ -11020,7 +10992,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"sax@npm:1.6.1, sax@npm:^1.4.1, sax@npm:^1.6.1":
+"sax@npm:1.6.1, sax@npm:^1.6.1":
   version: 1.6.1
   resolution: "sax@npm:1.6.1"
   checksum: 10c0/c91a71043d60da50fdf1e2cee936fc7ad4c9376afb8d1022aef5655f279433640859ec06b3b49abfcbe578fc7da2828cc1661e45aaedf835f5393496193437fa
@@ -11388,19 +11360,6 @@ __metadata:
   version: 2.0.0
   resolution: "sisteransi@npm:2.0.0"
   checksum: 10c0/f33e4aa6418d2e3d66820f1fa8422c18bf7c66843cb41a891bee6a9e9821ff9179dfdfc249a34a3fae2999a030aa1c2a0ab70803130e8c46228751c3899fade3
-  languageName: node
-  linkType: hard
-
-"sitemap@npm:^10.0.0":
-  version: 10.0.0
-  resolution: "sitemap@npm:10.0.0"
-  dependencies:
-    "@types/node": "npm:^22.0.0 || ^24.0.0 || ^26.0.0"
-    "@types/sax": "npm:^1.2.1"
-    sax: "npm:^1.4.1"
-  bin:
-    sitemap: dist/cli.js
-  checksum: 10c0/9f9e5b5aa83a381c151ad6b02f043ee748c2368e0a7591d559bc6d9283b26b0745c405a814b640a0e077c617e62019f89fd8d68fce5d16163ade4fe5a1ab27b6
   languageName: node
   linkType: hard
 

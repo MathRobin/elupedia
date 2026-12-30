@@ -26,7 +26,8 @@
  * - Toutes les requêtes portent un User-Agent identifiant le projet : un
  *   client anonyme est la première chose que filtre un service public.
  *
- * Appelé par main-decorations.ts via upsert/decorations.ts.
+ * Appelé par main-decorations.ts (recherche et fiches) ; upsert/decorations.ts
+ * en importe le type `DecorationRecord`.
  */
 const BASE_URL = 'https://archives.legiondhonneur.fr';
 // Identifiants opaques du moteur Arkothèque, relevés dans le site.
@@ -286,26 +287,4 @@ export async function fetchFicheDetail(
     birthPlace,
     decorations,
   };
-}
-
-/**
- * Recherche « Nom Prénom » puis charge chaque fiche ; ne renvoie que les
- * fiches ayant au moins une décoration. Le rapprochement avec l'élu (homonymes,
- * date de naissance) est fait par l'appelant.
- */
-export async function fetchDecorationsForOfficial(
-  lastName: string,
-  firstName: string | null,
-): Promise<DecorationRecord[]> {
-  const query = firstName ? `${lastName} ${firstName}` : lastName;
-  const { results } = await searchDecorations(query);
-  const records: DecorationRecord[] = [];
-
-  for (const result of results) {
-    const detail = await fetchFicheDetail(result.refUnique);
-    if (detail && detail.decorations.length > 0) {
-      records.push(detail);
-    }
-  }
-  return records;
 }

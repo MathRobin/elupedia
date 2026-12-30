@@ -181,7 +181,6 @@ Site Astro avec composants React et Tailwind CSS. Mode hybrid : pages statiques 
 - Framework : Astro 7 (output `static` avec opt-out SSR par page via `prerender = false`)
 - Composants interactifs : React 19 (islands via `@astrojs/react`)
 - Styling : Tailwind CSS 4 (via `@tailwindcss/vite`)
-- Utilitaires date : date-fns (calcul d'âge sur la fiche élu)
 - Layout de base : `src/layouts/BaseLayout.astro` (header, footer, meta description, titre dynamique)
 - Limite de débit des endpoints de recherche (#583) : `lib/rate-limit.ts`, fenêtre fixe par IP et par instance (60 requêtes par minute, `Retry-After`, 429 sans cache), appliquée avant toute requête en base dans `pages/api/recherche-elus.ts` et `pages/api/annuaire-elus.ts`. Un plancher : la limite globale relève d'une règle WAF Vercel.
 - Recherche d'élus (#571) : `pages/api/recherche-elus.ts` (SSR, cache CDN 5 min) interroge `officials` par préfixe normalisé sur deux index d'expression (`officials_search_last_first_idx`, `officials_search_first_last_idx`, migration 0057, expression partagée `packages/shared/src/search-name.ts`). Le composant `components/HeroSearch.tsx` ne charge plus de liste d'élus à l'accueil.
