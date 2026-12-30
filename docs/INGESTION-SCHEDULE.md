@@ -155,11 +155,13 @@ curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:3001/api/auth/session 
 L'unité pose `AUTH_TRUST_HOST=true` (sans lui, Auth.js répond « Server error » sur
 `http://localhost:3001` : `UntrustedHost` dans `journalctl -u elupedia-admin`). Le `.env` n'a pas
 besoin de cette variable pour le local.
+
 Le port 3001 doit être libre : arrêter avant tout `next dev` ou autre `next start`. Le `.env`
 de la racine fournit `DATABASE_URL` (prod) et `AUTH_SECRET`. L'unité lance `next start` avec
 `--hostname 127.0.0.1` : l'admin n'est joignable que depuis la machine. Un accès distant passe par
 un proxy local, qui exige alors `AUTH_URL` dans le `.env` (voir plus haut ; `AUTH_TRUST_HOST`
-est déjà posé par l'unité). Après une modification de l'unité (ajout de `--hostname`), recopier le fichier dans
+est déjà posé par l'unité).
+Après une modification de l'unité (ajout de `--hostname`), recopier le fichier dans
 `/etc/systemd/system/` puis `sudo systemctl daemon-reload && sudo systemctl restart elupedia-admin`
 (action manuelle de Mathieu, `sudo` requis). Le DAG ne recopie pas `scripts/systemd/` : un
 changement de fichier d'unité ne prend effet qu'après cette recopie, le `daemon-reload` et le
