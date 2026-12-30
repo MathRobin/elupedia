@@ -67,6 +67,11 @@ describe('redeploy-admin', () => {
     );
   });
 
+  it("l'unité pose AUTH_TRUST_HOST pour Auth.js (sinon UntrustedHost sur localhost:3001)", () => {
+    const unit = read('scripts/systemd/elupedia-admin.service');
+    expect(unit).toMatch(/^Environment=AUTH_TRUST_HOST=true$/m);
+  });
+
   it("l'état du redéploiement est ignoré par git", () => {
     expect(read('.gitignore')).toContain('.admin-deploy/');
   });
