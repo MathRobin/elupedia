@@ -7,6 +7,7 @@
  * aucun vrai service. Le second
  * bloc lance bash, git et flock (Linux), écrit dans un dossier temporaire et tue
  * un groupe de processus pour simuler un timeout du DAG.
+ * Le DAG n'a pas de `schedule` : il ne part qu'au lancement manuel (validation).
  */
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import {
@@ -31,8 +32,8 @@ const read = (p) => readFileSync(join(root, p), 'utf-8');
 describe('redeploy-admin', () => {
   const dag = load(read('dagu-dags/redeploy-admin.yaml'));
 
-  it('DAG : git-pull puis build conditionnel, cron toutes les 5 min', () => {
-    expect(dag.schedule).toBe('*/5 * * * *');
+  it('DAG : git-pull puis build conditionnel, sans schedule (lancement manuel = validation)', () => {
+    expect(dag.schedule).toBeUndefined();
     expect(dag.steps.map((s) => s.name)).toEqual([
       'git-pull',
       'enable-corepack',
@@ -262,7 +263,7 @@ exec ${realMv} "$@"`,
     expect(readState('deployed')).toBe(head);
   });
 
-  it('build en échec : ancien .next restauré, commit noté, pas de rebuild au passage suivant', () => {
+  it('build en échec : ancien .next restauré, commit noté, pas de rebuild au lancement suivant', () => {
     const before = git('rev-parse', 'HEAD');
     const r = run({ FAKE_YARN_FAIL: 'build' });
     expect(r.code).toBe(1);
@@ -592,7 +593,7 @@ exec ${realMv} "$@"`,
     expect(existsSync(join(state, 'next-prev.tar'))).toBe(false);
   });
 
-  it('timeout (SIGKILL, sans trap) : le passage suivant restaure la sauvegarde et relance', async () => {
+  it('timeout (SIGKILL, sans trap) : le lancement suivant restaure la sauvegarde et relance', async () => {
     const { sig } = await runInterrupted('SIGKILL');
     expect(sig).toBe('SIGKILL');
     // .next est partiel, la sauvegarde est restée

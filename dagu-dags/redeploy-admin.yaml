@@ -1,11 +1,14 @@
 # Redéploiement de l'admin local (service systemd elupedia-admin, scripts/systemd/) :
-# toutes les 5 min, aligne le checkout sur origin/main, puis rebuild et redémarre
-# l'admin seulement si main a avancé sur des fichiers qui le concernent
-# (scripts/admin-redeploy.sh). La plupart des passages ne font rien.
-# Cron en UTC — voir docs/INGESTION-SCHEDULE.md, « Admin en daemon ».
+# sur lancement manuel uniquement, pas de `schedule`. Le lancement vaut validation : un
+# commit de main n'est déployé sur l'admin que lorsque quelqu'un lance ce DAG. Le DAG
+# aligne le checkout sur origin/main, puis rebuild et redémarre l'admin seulement si le
+# commit touche des fichiers qui le concernent (scripts/admin-redeploy.sh). Pas de
+# passage automatique : aucun commit n'est déployé tant que le DAG n'est pas lancé.
+# Lancement : interface Dagu, `scripts/trigger-dag.sh redeploy-admin`, ou bouton
+# « Lancer » de /ingestions (admins, machine locale). Voir docs/INGESTION-SCHEDULE.md,
+# « Admin en daemon ».
 name: redeploy-admin
-description: Deploy — redéploiement de l'admin local à chaque évolution de main (toutes les 5 min)
-schedule: '*/5 * * * *'
+description: Deploy — redéploiement de l'admin local sur lancement manuel (validation par lancement, pas de cron)
 timeout_sec: 1200
 steps:
   - name: git-pull

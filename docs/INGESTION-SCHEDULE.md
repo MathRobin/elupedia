@@ -70,11 +70,13 @@ volontairement ; `packages/admin/next.config.ts` n'est pas modifié. Restauratio
 Convention des fichiers : `name` est le slug du fichier (Dagu 2 n'accepte que
 `[A-Za-z0-9._-]`), le libellé lisible est dans `description` (affiché par l'admin).
 
-## Admin en daemon (redéploiement à chaque évolution de main)
+## Admin en daemon (redéploiement sur lancement manuel)
 
 L'admin tourne en service systemd `elupedia-admin` (`next start`, build de production,
 port 3001) depuis le checkout de Dagu `/usr/airporting/elupedia`. Le DAG
-`dagu-dags/redeploy-admin.yaml` (cron `*/5 * * * *`) enchaîne `git-pull`, `corepack enable`
+`dagu-dags/redeploy-admin.yaml` n'a pas de `schedule` : il ne part jamais seul. Un commit
+de `main` n'est donc déployé sur l'admin que lorsqu'on lance le DAG à la main, et ce
+lancement sert de validation. Il enchaîne `git-pull`, `corepack enable`
 puis `scripts/admin-redeploy.sh` : le script compare `HEAD` au dernier commit déployé
 (`.admin-deploy/deployed`, ignoré par git). Sans changement sous `packages/admin`, `shared`,
 `shorts`, `ingest`, `dagu-dags`, `yarn.lock` ou `package.json` (mêmes chemins que
@@ -87,6 +89,35 @@ qui répond. Tous les listeners du port (IPv4 et IPv6, par exemple `[::1]:3001`)
 fait échouer le déploiement, même si `/login` répond. Avant le build, `packages/admin/.next` est
 sauvegardé (sans son cache, dans `.admin-deploy/next-prev.tar`) : Next le vide au début d'un build.
 
+Lancer le déploiement (la validation, à chaque fois qu'on veut un commit de `main` sur l'admin) :
+
+- depuis l'interface Dagu (`http://127.0.0.1:8080`, DAG `redeploy-admin`) ;
+- `scripts/trigger-dag.sh redeploy-admin` (mise en file, même chemin que les autres DAG) ;
+- bouton « Lancer » de `/ingestions` dans l'admin : la page lit tous les `dagu-dags/*.yaml`
+  (pas de liste fermée), `redeploy-admin` y apparaît avec la planification « manuel ». Le
+  bouton n'apparaît que pour un admin, sur la machine locale (là où les rapports sont lisibles).
+
+Savoir qu'un commit de `main` attend d'être déployé (lecture seule, aucun outil dédié) :
+
+```bash
+cd /usr/airporting/elupedia
+git fetch -q origin main
+cat .admin-deploy/deployed          # dernier commit déployé
+git rev-parse origin/main           # tête de main
+cat .admin-deploy/failed 2>/dev/null  # commit dont le déploiement a échoué, s'il existe
+```
+
+Si les deux SHA diffèrent, des commits attendent. Un commit qui ne touche aucun chemin de
+l'admin (voir la liste plus haut) est noté sans rebuild au prochain lancement. Pour savoir si
+un rebuild est prévu : `git diff --quiet <deployed> origin/main -- packages/admin packages/shared packages/shorts packages/ingest dagu-dags yarn.lock package.json`
+(code 1 = des chemins de l'admin changent).
+
+Sans cron, deux conséquences à garder en tête. Un déploiement interrompu (timeout du DAG, voir
+plus bas) reste en l'état jusqu'au lancement manuel suivant : le service tourne alors sur la
+version chargée en mémoire, mais un redémarrage de l'unité entre-temps (reboot compris)
+démarrerait sur un `.next` partiel. Et un commit déjà publié sur `main` ne rejoint l'admin
+qu'au lancement suivant, pas avant.
+
 Dépendances du contrôle : `ss` (paquet iproute2) et `ps` doivent être dans le PATH du DAG. `ss -p`
 ne donne le PID que des processus du même utilisateur (ici `mathkr`) : un listener sans PID visible
 fait échouer le contrôle avec « port tenu par un processus sans PID visible ». Le message
@@ -96,35 +127,39 @@ processus N illisible ». Dans les trois cas le contrôle échoue (il est retent
 
 - **Échec** du build, du redémarrage ou du contrôle : le commit est noté dans
   `.admin-deploy/failed` (pas de rebuild en boucle), l'ancien `.next` est restauré, le service
-  est redémarré sur l'ancienne version et le DAG reste en échec jusqu'au prochain commit sur `main`.
+  est redémarré sur l'ancienne version et le DAG reste en échec jusqu'au prochain commit sur `main`
+  (chaque lancement sort en erreur sans build d'ici là).
 - **INT ou TERM reçu par le script** (arrêt de la machine, signal envoyé au seul script) : le build, qui tourne en arrière-plan, est tué aussitôt, puis même
-  restauration, sans noter d'échec ; le passage suivant retente.
+  restauration, sans noter d'échec ; le lancement suivant retente.
 - **Timeout du DAG** (`timeout_sec: 1200`) : Dagu 2.18.1 tue le groupe de processus d'emblée, sans
   signal que le script puisse intercepter (constaté sur un DAG d'essai) : aucune restauration sur
-  le moment, et `.next` peut rester partiel jusqu'au passage suivant, qui restaure la sauvegarde
-  avant toute autre chose et relance le service. Au bout de trois tentatives interrompues sur le
-  même commit (`.admin-deploy/attempts`), le commit est noté en échec : pas de build de
-  20 min à chaque cycle.
+  le moment, et `.next` peut rester partiel jusqu'au lancement suivant, qui restaure la sauvegarde
+  avant toute autre chose et relance le service. Sans cron, la restauration ne vient qu'avec ce
+  lancement : après un timeout, relancer le DAG sans attendre. Au bout de
+  trois tentatives interrompues sur le même commit (`.admin-deploy/attempts`, un par lancement),
+  le commit est noté en échec : plus de build pour ce commit tant qu'un nouveau commit n'arrive pas
+  sur `main`.
 - **Passage tué juste après la note du commit** (avant la suppression de la sauvegarde) : le
-  démarrage suivant reconnaît la sauvegarde périmée (`attempts` = `deployed`) et la supprime sans
+  lancement suivant reconnaît la sauvegarde périmée (`attempts` = `deployed`) et la supprime sans
   toucher au `.next` neuf.
 - **Sauvegarde illisible** : l'archive est extraite à part avant de toucher à `.next` ; le `.next`
   présent sur le disque (build du passage interrompu, partiel ou complet) n'est donc pas remplacé.
   Le script sort en erreur sans supprimer l'archive et sans redémarrer le service, qui tourne
   toujours sur la version chargée en mémoire (ou sur le build du disque s'il a déjà été relancé).
-  Le DAG reste en échec toutes les 5 min tant que l'archive est là. À la main : supprimer
+  Le DAG reste en échec à chaque lancement tant que l'archive est là. À la main : supprimer
   `.admin-deploy/next-prev.tar`, puis `yarn --cwd packages/admin build` et
-  `sudo systemctl restart elupedia-admin` (l'archive doit partir avant : sinon le passage suivant
+  `sudo systemctl restart elupedia-admin` (l'archive doit partir avant : sinon le lancement suivant
   la prendrait pour une sauvegarde et écraserait le `.next` reconstruit).
 - **Sauvegarde impossible** (disque plein) : l'archive est écrite dans un fichier temporaire puis
   renommée ; en cas d'échec, aucun build n'est lancé et `.next` reste intact.
-- **Copie `next-ecarte` laissée par un passage précédent** (mise en place de la sauvegarde
+- **Copie `next-ecarte` laissée par un lancement précédent** (mise en place de la sauvegarde
   échouée) : jamais supprimée. Elle est renommée en `.admin-deploy/next-ecarte.<horodatage>` et le
-  passage l'affiche. À nettoyer à la main une fois l'état vérifié.
+  lancement l'affiche. À nettoyer à la main une fois l'état vérifié.
 - **Premier déploiement** (aucun `.next`) : rien à sauvegarder ; un build interrompu laisse un
   `.next` partiel et rien n'est redémarré.
 
-Un verrou (`flock`) évite deux passages simultanés si un passage dure plus de 5 min ; il n'est
+Un verrou (`flock`) évite deux lancements simultanés (double clic sur « Lancer », deux
+déclenchements) : un second lancement pendant un build sort en code 0 sans rien faire. Il n'est
 pas hérité par `yarn`. Pendant le build, l'ancienne version sert encore les requêtes sur un
 `.next` en cours de réécriture : quelques erreurs sont possibles pendant environ une minute.
 
