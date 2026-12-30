@@ -130,7 +130,7 @@ yarn --cwd packages/shorts stats   # relève vues, likes et commentaires des sho
 yarn --cwd packages/book data    # écrit packages/book/out/data.json (date de gel = date du jour)
 yarn --cwd packages/book build   # data.json + texte des brouillons docs/livre/ (out/chapitres/), puis compilation de typst/main.typ en out/livre.pdf ; --sans-notes retire les sections de travail
 
-# Interface d'administration (http://localhost:3001, compte dans la table users ; webpack imposé, .env de la racine chargé par scripts/next.mjs)
+# Interface d'administration (http://localhost:3001, compte dans la table users ; webpack imposé, .env de la racine chargé par scripts/next.mjs ; un packages/admin/.env propre, s'il existe, le surcharge : utile pour pointer l'admin sur une autre base que le reste du dépôt, la variable déjà présente dans l'environnement reste prioritaire)
 yarn --cwd packages/admin dev
 yarn --cwd packages/admin set-password <email> [--create --role admin]   # (re)définit le mot de passe d'un compte, saisi au clavier sans écho
 
