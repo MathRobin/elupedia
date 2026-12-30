@@ -91,7 +91,7 @@ describe('buildVoteCoverage', () => {
 
 describe('formatFrDate', () => {
   it('formate une date ISO en JJ/MM/AAAA', () => {
-    expect(formatFrDate('2027-04-18')).toBe('18/04/2027');
+    expect(formatFrDate('2027-04-11')).toBe('11/04/2027');
     expect(formatFrDate('2026-12-08T00:00:00Z')).toBe('08/12/2026');
   });
 });

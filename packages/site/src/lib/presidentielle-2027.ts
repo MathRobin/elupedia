@@ -22,10 +22,13 @@
 import { BALLOT_CHAMBER_LABELS, type BallotChamber } from '@elupedia/shared';
 
 /** Date de dernière mise à jour du contenu éditorial (ISO). */
-export const LAST_UPDATED = '2026-12-08';
+export const LAST_UPDATED = '2026-12-30';
 
-/** Date du 1er tour retenue (affichée aussi sur l'accueil). */
-export const FIRST_ROUND_DATE = '2027-04-18';
+/**
+ * Date du 1er tour, annoncée par l'Élysée le 23/12/2026 (affichée aussi sur
+ * l'accueil). Source : communiqué de l'Élysée du 23/12/2026.
+ */
+export const FIRST_ROUND_DATE = '2027-04-11';
 
 export interface DeclaredCandidate {
   firstName: string;

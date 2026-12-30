@@ -137,14 +137,14 @@ const calendar: { when: string; what: string; status: Status; detail: string }[]
     what: 'Ouverture du recueil des parrainages',
     status: 'unknown',
     detail:
-      'Le recueil commence à la publication du décret de convocation des électeurs, qui fixe aussi officiellement la date du scrutin.',
+      'Le recueil commence le lendemain de la publication du décret de convocation des électeurs, attendue fin janvier 2027.',
   },
   {
-    when: 'Vendredi 12 mars 2027, 18 h',
+    when: 'Vendredi 5 mars 2027, 18 h',
     what: 'Date limite de réception des parrainages',
     status: 'derived',
     detail:
-      'Le sixième vendredi avant le 1er tour, selon la loi du 6 novembre 1962. À confirmer par le décret de convocation.',
+      'Le sixième vendredi avant le 1er tour, selon l’article 3 de la loi organique du 6 novembre 1962. Date déduite des textes, à confirmer par le décret de convocation.',
   },
   {
     when: 'Date non connue',
@@ -154,16 +154,16 @@ const calendar: { when: string; what: string; status: Status; detail: string }[]
       'Le Conseil constitutionnel l’arrête après examen des parrainages. En 2022, elle avait été publiée le 7 mars, pour un 1er tour le 10 avril.',
   },
   {
-    when: 'Dimanche 18 avril 2027',
+    when: 'Dimanche 11 avril 2027',
     what: '1er tour',
     status: 'official',
-    detail: 'Date retenue pour le 1er tour, à confirmer par le décret de convocation.',
+    detail: 'Date annoncée par l’Élysée le 23/12/2026. Le décret de convocation des électeurs doit la confirmer.',
   },
   {
-    when: 'Dimanche 2 mai 2027',
+    when: 'Dimanche 25 avril 2027',
     what: '2d tour, si aucun candidat n’a la majorité absolue',
-    status: 'derived',
-    detail: 'Le quatorzième jour après le 1er tour, selon l’article 7 de la Constitution.',
+    status: 'official',
+    detail: 'Date annoncée par l’Élysée le 23/12/2026 : le quatorzième jour après le 1er tour, selon l’article 7 de la Constitution.',
   },
 ];
 
@@ -183,7 +183,7 @@ const linkClass =
 
     <header class="rounded-2xl border border-blue-200/60 bg-gradient-to-br from-blue-50 to-indigo-50 p-6 sm:p-8 dark:border-blue-500/30 dark:from-blue-950/30 dark:to-indigo-950/30">
       <span class="inline-flex items-center rounded-full bg-blue-100 px-3 py-1 text-xs font-semibold text-blue-700 ring-1 ring-inset ring-blue-600/10 dark:bg-blue-900/40 dark:text-blue-300">
-        1er tour ·{' '}<time datetime={FIRST_ROUND_DATE}>18 avril 2027</time>
+        1er tour ·{' '}<time datetime={FIRST_ROUND_DATE}>11 avril 2027</time>
       </span>
       <h1 class="mt-3 text-3xl font-extrabold tracking-tight text-slate-900 sm:text-4xl dark:text-white">
         {title}
