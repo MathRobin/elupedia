@@ -13,6 +13,27 @@
  * Le fichier porte aussi l'ordre de priorité entre mandats cumulés
  * (pickPrimaryMandate) et une description courte des mandats peu connus
  * (MANDATE_TYPE_DESCRIPTIONS, affichée en infobulle).
+ *
+ * Et la règle d'indexabilité d'une fiche élu (#636) : `isIndexableOfficial`,
+ * `NON_INDEXABLE_ONLY_TYPES`. Elle dit si la fiche est proposée aux moteurs de
+ * recherche (sitemaps #637, balise robots #638), pas si elle est publique : une
+ * fiche non indexable reste consultable, dans l'annuaire, la recherche et l'API
+ * commune. Décision de Mathieu du 2026-12-29.
+ *
+ * Énoncé exact (à reproduire à l'identique en SQL) : une fiche est NON
+ * indexable si et seulement si les deux conditions sont vraies :
+ *   1. elle a au moins un mandat public (`mandates.erroneous = false`) ;
+ *   2. aucun de ses mandats publics n'a un type hors de
+ *      `NON_INDEXABLE_ONLY_TYPES`.
+ * Les mandats en cours et échus comptent pareil (`end_date` n'est pas lu), les
+ * mandats erronés ne comptent pas. Sans mandat public (tous erronés, #488, ou
+ * aucun mandat, 404 #551), la règle répond « indexable » : traitement inchangé.
+ * Un type inconnu rend la fiche indexable.
+ *
+ * Piège : le mandat principal (`pickPrimaryMandate`) ne suffit pas à décider.
+ * Un mandat en cours passe devant un mandat échu : un conseiller municipal en
+ * cours, ancien maire, a `conseiller_municipal` pour mandat principal et reste
+ * indexable. Il faut regarder tous les mandats publics.
  */
 export const MANDATE_TYPE_LABELS: Record<string, string> = {
   premier_ministre: 'Premier ministre',
@@ -139,4 +160,28 @@ export function pickPrimaryMandate<
     (a, b) =>
       (b.endDate ?? '').localeCompare(a.endDate ?? '') || byPriority(a, b),
   )[0];
+}
+
+/**
+ * Types de mandat qui, à eux seuls, ne font pas proposer une fiche aux moteurs
+ * de recherche (#636). Étendre la liste est une décision de Mathieu.
+ */
+export const NON_INDEXABLE_ONLY_TYPES: readonly string[] = [
+  'conseiller_municipal',
+];
+
+/**
+ * Vrai si la fiche est proposée aux moteurs de recherche (règle détaillée en
+ * tête de fichier). Faux seulement quand la fiche a au moins un mandat public et
+ * qu'ils sont tous d'un type de `NON_INDEXABLE_ONLY_TYPES`. `erroneous` absent
+ * vaut `false` : on peut passer des lignes déjà filtrées sur les mandats publics.
+ */
+export function isIndexableOfficial(
+  mandates: readonly { mandateType: string; erroneous?: boolean }[],
+): boolean {
+  const published = mandates.filter((mandate) => !mandate.erroneous);
+  if (published.length === 0) return true;
+  return published.some(
+    (mandate) => !NON_INDEXABLE_ONLY_TYPES.includes(mandate.mandateType),
+  );
 }

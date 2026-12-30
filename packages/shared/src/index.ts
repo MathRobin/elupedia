@@ -5,7 +5,7 @@
  * `@elupedia/shared` passe par ici : le client DB, les tables Drizzle
  * (via `schema/index.ts`) et les référentiels/helpers purs (codes
  * départements, couleurs et URLs des groupes politiques, slugs, libellés
- * de mandats). Le package est consommé directement en TypeScript source
+ * de mandats, indexabilité d'une fiche). Le package est consommé directement en TypeScript source
  * (`main: src/index.ts`), sans étape de build.
  */
 export { createDb } from './db.js';
@@ -43,6 +43,8 @@ export {
   GOVERNMENT_MANDATE_TYPES,
   mandateTypeLabel,
   pickPrimaryMandate,
+  NON_INDEXABLE_ONLY_TYPES,
+  isIndexableOfficial,
 } from './mandate-labels.js';
 export { generateHemicycleSeats } from './hemicycle-layout.js';
 export {
