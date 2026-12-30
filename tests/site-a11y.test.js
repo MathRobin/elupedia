@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 
 const root = resolve(import.meta.dirname, '..');
@@ -73,5 +73,115 @@ describe('Audit accessibilité de base (#74)', () => {
   it('ballot page uses accessible contrast for counts', () => {
     const content = readFileSync(ballotPath, 'utf-8');
     expect(content).not.toMatch(/text-sm font-normal text-gray-400/);
+  });
+
+  // Contraste slate (#693) : text-slate-400 vaut 2,6:1 sur fond clair ;
+  // dark:text-slate-500 vaut 3,7:1 sur slate-900. Toutes les sources du site
+  // sont contrôlées, les exceptions sont listées occurrence par occurrence.
+  const src = resolve(root, 'packages/site/src');
+  const read = (file) => readFileSync(resolve(src, file), 'utf-8');
+  const sources = readdirSync(src, { recursive: true }).filter(
+    (file) => /\.(astro|tsx|ts)$/.test(file) && !/\.test\.tsx?$/.test(file),
+  );
+
+  // Fonds sombres dans les deux thèmes : text-slate-400 y est lisible.
+  const darkRegions = {
+    'layouts/BaseLayout.astro': /<footer[\s\S]*?<\/footer>/g,
+    'pages/index.astro':
+      /<section class="[^"]*\bbg-slate-900\b[\s\S]*?<\/section>/g,
+  };
+
+  // [fichier, extrait de la ligne, nombre d'occurrences]. Une occurrence de
+  // plus ou de moins que prévu fait échouer le test.
+  const closeButton =
+    'rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-600';
+  const closeButtonAlt =
+    'rounded-lg p-1.5 text-slate-400 hover:text-slate-600 hover:bg-slate-100';
+  const paginationClose =
+    'rounded-lg p-1 text-slate-400 hover:text-slate-600 transition-colors';
+  const searchIcon = 'fa-solid fa-magnifying-glass';
+  const avatar =
+    'rounded-full bg-slate-100 text-slate-400 dark:bg-slate-700 dark:text-slate-500';
+  const exceptions = [
+    // Boutons à pictogramme seul (fermeture, thème).
+    ['components/BallotsList.tsx', paginationClose, 1],
+    ['components/OfficialsList.tsx', paginationClose, 1],
+    ['components/InterestDetailDrawer.tsx', closeButton, 1],
+    ['components/MadadaRequestsDrawer.tsx', closeButton, 1],
+    ['components/QuestionDetailDrawer.tsx', closeButton, 1],
+    ['components/MunicipalElectionDrawer.tsx', closeButtonAlt, 1],
+    ['components/TimelineDrawer.tsx', closeButtonAlt, 1],
+    [
+      'components/QrCodeModal.tsx',
+      'absolute right-3 top-3 rounded-lg p-1 text-slate-400',
+      1,
+    ],
+    // text-slate-400 et dark:text-slate-500 sur le même bouton.
+    ['components/ThemeToggle.tsx', closeButtonAlt, 2],
+    // Icônes décoratives.
+    ['components/ElectionPanorama.tsx', searchIcon, 1],
+    ['components/ElectionsList.tsx', searchIcon, 1],
+    ['components/GlossaryList.tsx', searchIcon, 1],
+    ['components/HeroSearch.tsx', searchIcon, 1],
+    [
+      'components/QuestionDetailDrawer.tsx',
+      'fa-solid fa-landmark text-sm shrink-0 text-slate-400',
+      1,
+    ],
+    ['components/ShareButton.tsx', 'shrink-0 text-slate-400 text-sm', 3],
+    // Pastilles qui ne contiennent qu'une icône (deux classes par ligne).
+    ['components/ElectionPanorama.tsx', avatar, 2],
+    ['pages/elections/presidentielle-2027.astro', `text-2xl text-slate-400`, 2],
+    // Bouton désactivé, exempté par WCAG.
+    [
+      'components/QuestionDetailDrawer.tsx',
+      'cursor-not-allowed items-center justify-center gap-2 rounded-lg bg-slate-100',
+      1,
+    ],
+  ];
+
+  it('no text uses a slate shade below WCAG AA, outside listed exceptions', () => {
+    const offenders = [];
+    const used = exceptions.map(() => 0);
+    for (const file of sources) {
+      const content = read(file);
+      const regions = [...content.matchAll(darkRegions[file] ?? /(?!)/g)].map(
+        (m) => [m.index, m.index + m[0].length],
+      );
+      // Variantes comprises (placeholder:, md:, dark:placeholder:…).
+      for (const match of content.matchAll(
+        /(?<![\w:-])((?:[\w-]+:)*)text-slate-(400|500)(?![\w/])/g,
+      )) {
+        const [token, variants, shade] = match;
+        const dark = variants.split(':').includes('dark');
+        if (dark ? shade !== '500' : shade !== '400') continue;
+        const at = match.index;
+        if (!dark && regions.some(([a, b]) => at >= a && at < b)) continue;
+        const start = content.lastIndexOf('\n', at) + 1;
+        const end = content.indexOf('\n', at);
+        const line = content.slice(start, end === -1 ? undefined : end);
+        const i = exceptions.findIndex(
+          ([f, fragment]) => f === file && line.includes(fragment),
+        );
+        if (i === -1) offenders.push(`${file}: ${token} : ${line.trim()}`);
+        else used[i] += 1;
+      }
+    }
+    expect(offenders).toEqual([]);
+    // Liste à jour : aucune exception périmée ou élargie.
+    expect(
+      exceptions.map(([file, fragment], i) => [file, fragment, used[i]]),
+    ).toEqual(exceptions);
+  });
+
+  it('dark regions exempted from the slate check still exist', () => {
+    for (const [file, region] of Object.entries(darkRegions)) {
+      expect(read(file).match(region), file).not.toBeNull();
+    }
+  });
+
+  it('footer text is readable on its dark background', () => {
+    const footer = read('layouts/BaseLayout.astro').split('<footer')[1];
+    expect(footer).not.toMatch(/text-slate-500/);
   });
 });

@@ -1019,7 +1019,7 @@ const positionColors: Record<string, string> = {
   for: 'text-green-700 bg-green-50 dark:text-green-400 dark:bg-green-900/20',
   against: 'text-red-700 bg-red-50 dark:text-red-400 dark:bg-red-900/20',
   abstain: 'text-yellow-700 bg-yellow-50 dark:text-yellow-400 dark:bg-yellow-900/20',
-  absent: 'text-slate-500 bg-slate-50 dark:text-slate-400 dark:bg-slate-700',
+  absent: 'text-slate-500 bg-slate-50 dark:text-slate-300 dark:bg-slate-700',
 };
 
 // --- Sources affichées en bas de section ----------------------------------
@@ -1318,9 +1318,9 @@ for (const sp of deputySponsorships) {
             href={groupUrl}
             target="_blank"
             rel="noopener noreferrer"
-            class="mt-2 inline-flex items-center gap-1.5 rounded-full border px-3 py-0.5 text-xs font-medium no-underline hover:opacity-80 transition-opacity"
+            class="mt-2 inline-flex items-center gap-1.5 rounded-full border px-3 py-0.5 text-xs font-medium text-slate-700 dark:text-slate-200 no-underline hover:opacity-80 transition-opacity"
             style={groupColor
-              ? `background-color: ${groupColor}12; border-color: ${groupColor}30; color: ${groupColor}`
+              ? `background-color: ${groupColor}12; border-color: ${groupColor}30`
               : 'background-color: #eef2ff; border-color: rgba(129,140,248,0.3); color: #4338ca'}
           >
             {groupColor && <span class="h-2 w-2 rounded-full shrink-0" style={`background-color: ${groupColor}`} />}
@@ -1328,9 +1328,9 @@ for (const sp of deputySponsorships) {
           </a>
         ) : deputy.politicalGroup ? (
           <span
-            class="mt-2 inline-flex items-center gap-1.5 rounded-full border px-3 py-0.5 text-xs font-medium"
+            class="mt-2 inline-flex items-center gap-1.5 rounded-full border px-3 py-0.5 text-xs font-medium text-slate-700 dark:text-slate-200"
             style={groupColor
-              ? `background-color: ${groupColor}12; border-color: ${groupColor}30; color: ${groupColor}`
+              ? `background-color: ${groupColor}12; border-color: ${groupColor}30`
               : 'background-color: #eef2ff; border-color: rgba(129,140,248,0.3); color: #4338ca'}
           >
             {groupColor && <span class="h-2 w-2 rounded-full shrink-0" style={`background-color: ${groupColor}`} />}
@@ -1420,7 +1420,7 @@ for (const sp of deputySponsorships) {
     </p>
 
     <nav id="toc-inline" class="mt-6 rounded-xl bg-white p-4 shadow-sm ring-1 ring-slate-900/5 dark:bg-slate-800 dark:ring-slate-700" aria-label="Sommaire">
-      <p class="text-xs font-semibold uppercase tracking-wide text-slate-400 mb-2">Sommaire</p>
+      <p class="text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400 mb-2">Sommaire</p>
       <ul class="columns-2 gap-x-6 text-sm space-y-1">
         <li><a href="#mandat" class="text-slate-600 hover:text-indigo-600 transition-colors no-underline dark:text-slate-400 dark:hover:text-indigo-400">Mandat en cours</a></li>
         <li><a href="#tous-mandats" class="text-slate-600 hover:text-indigo-600 transition-colors no-underline dark:text-slate-400 dark:hover:text-indigo-400">Tous les mandats</a></li>
@@ -1451,7 +1451,7 @@ for (const sp of deputySponsorships) {
       const total = deputyVotes.length;
       return (
         <div class="mt-6 rounded-xl bg-white p-4 shadow-sm ring-1 ring-slate-900/5 dark:bg-slate-800 dark:ring-slate-700">
-          <p class="text-xs font-semibold uppercase tracking-wide text-slate-400 mb-3" title="Calculée sur les 20 derniers scrutins affichés">Répartition des votes</p>
+          <p class="text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400 mb-3" title="Calculée sur les 20 derniers scrutins affichés">Répartition des votes</p>
           <div class="h-3 flex rounded-full overflow-hidden bg-slate-100 dark:bg-slate-700">
             {voteCounts.for > 0 && <div class="bg-emerald-500" style={`width:${(voteCounts.for / total) * 100}%`}></div>}
             {voteCounts.against > 0 && <div class="bg-rose-500" style={`width:${(voteCounts.against / total) * 100}%`}></div>}
@@ -1577,7 +1577,7 @@ for (const sp of deputySponsorships) {
           </div>
         )}
       </div>
-      <p class="mt-3 text-xs text-slate-400">Source : {nominativeUrl && <Fragment><a href={nominativeUrl} target="_blank" rel="noopener noreferrer" class="underline hover:text-slate-600">Fiche de l'élu</a>{' · '}</Fragment>}<a href={parliamentSource.url} target="_blank" rel="noopener noreferrer" class="underline hover:text-slate-600">{parliamentSource.name}</a>{fmtRetrieval(sectionDates.mandates)}</p>
+      <p class="mt-3 text-xs text-slate-500 dark:text-slate-400">Source : {nominativeUrl && <Fragment><a href={nominativeUrl} target="_blank" rel="noopener noreferrer" class="underline hover:text-slate-600">Fiche de l'élu</a>{' · '}</Fragment>}<a href={parliamentSource.url} target="_blank" rel="noopener noreferrer" class="underline hover:text-slate-600">{parliamentSource.name}</a>{fmtRetrieval(sectionDates.mandates)}</p>
       </Fragment>
       )}
     </section>
@@ -1614,7 +1614,7 @@ for (const sp of deputySponsorships) {
                     {mandateDetailText(m)}
                   </p>
                 )}
-                <p class="mt-0.5 text-xs text-slate-400 dark:text-slate-500">
+                <p class="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
                   {new Date(m.startDate).toLocaleDateString('fr-FR')}
                   {' → '}
                   {m.endDate ? new Date(m.endDate).toLocaleDateString('fr-FR') : "aujourd'hui"}
@@ -1637,9 +1637,9 @@ for (const sp of deputySponsorships) {
             ))}
           </div>
         )}
-        <p class="mt-4 text-xs italic text-slate-400 dark:text-slate-500">{openDataNote}</p>
+        <p class="mt-4 text-xs italic text-slate-500 dark:text-slate-400">{openDataNote}</p>
       </div>
-      <p class="mt-1 text-xs text-slate-400">Source : {nominativeUrl && <Fragment><a href={nominativeUrl} target="_blank" rel="noopener noreferrer" class="underline hover:text-slate-600">Fiche de l'élu</a>{' · '}</Fragment>}<a href={parliamentSource.url} target="_blank" rel="noopener noreferrer" class="underline hover:text-slate-600">{parliamentSource.name}</a>{fmtRetrieval(sectionDates.mandates)}</p>
+      <p class="mt-1 text-xs text-slate-500 dark:text-slate-400">Source : {nominativeUrl && <Fragment><a href={nominativeUrl} target="_blank" rel="noopener noreferrer" class="underline hover:text-slate-600">Fiche de l'élu</a>{' · '}</Fragment>}<a href={parliamentSource.url} target="_blank" rel="noopener noreferrer" class="underline hover:text-slate-600">{parliamentSource.name}</a>{fmtRetrieval(sectionDates.mandates)}</p>
     </section>
 
     {officialDecorations.length > 0 && (
@@ -1655,18 +1655,18 @@ for (const sp of deputySponsorships) {
               <p class="font-medium text-sm dark:text-white">{d.orderName}</p>
               <p class="text-sm text-slate-600 dark:text-slate-400">{d.grade}</p>
               {d.decreeDate && (
-                <p class="text-xs text-slate-400 dark:text-slate-500">
+                <p class="text-xs text-slate-500 dark:text-slate-400">
                   Décret du {new Date(d.decreeDate).toLocaleDateString('fr-FR')}
                   {d.journalOfficielDate && <Fragment>{' · '}<abbr title="Journal officiel de la République française" class="no-underline">JO</abbr> du {new Date(d.journalOfficielDate).toLocaleDateString('fr-FR')}</Fragment>}
                 </p>
               )}
-              {d.ministry && <p class="text-xs text-slate-400 dark:text-slate-500">{d.ministry}</p>}
-              {d.quality && <p class="text-xs text-slate-400 dark:text-slate-500">{d.quality}</p>}
+              {d.ministry && <p class="text-xs text-slate-500 dark:text-slate-400">{d.ministry}</p>}
+              {d.quality && <p class="text-xs text-slate-500 dark:text-slate-400">{d.quality}</p>}
             </div>
           </div>
         ))}
       </div>
-      <p class="mt-3 text-xs text-slate-400">Source : <a href="https://archives.legiondhonneur.fr" target="_blank" rel="noopener noreferrer" class="underline hover:text-slate-600">Grande Chancellerie de la Légion d'honneur</a></p>
+      <p class="mt-3 text-xs text-slate-500 dark:text-slate-400">Source : <a href="https://archives.legiondhonneur.fr" target="_blank" rel="noopener noreferrer" class="underline hover:text-slate-600">Grande Chancellerie de la Légion d'honneur</a></p>
     </section>
     )}
 
@@ -1700,7 +1700,7 @@ for (const sp of deputySponsorships) {
             <dt class="mt-1 text-xs text-slate-500 dark:text-slate-400">En retard</dt>
           </div>
           <div class="text-center" title="La mairie a indiqué ne pas détenir les documents demandés">
-            <dd class="text-2xl font-bold text-slate-400 dark:text-slate-500">{transparencyRow.requestsNotHeld}</dd>
+            <dd class="text-2xl font-bold text-slate-500 dark:text-slate-400">{transparencyRow.requestsNotHeld}</dd>
             <dt class="mt-1 text-xs text-slate-500 dark:text-slate-400">Non détenues</dt>
           </div>
         </dl>
@@ -1722,7 +1722,7 @@ for (const sp of deputySponsorships) {
         })()}
                 <p class="mt-3 text-xs text-indigo-500 dark:text-indigo-400">Cliquer pour voir le détail des demandes</p>
       </div>
-      <p class="mt-3 text-xs text-slate-400">Source : <a href={`https://madada.fr/body/${transparencyRow.madadaUrlName}`} target="_blank" rel="noopener noreferrer" class="underline hover:text-slate-600">MaDada.fr</a> — dernière récupération le {transparencyRow.updatedAt.toLocaleDateString('fr-FR')}</p>
+      <p class="mt-3 text-xs text-slate-500 dark:text-slate-400">Source : <a href={`https://madada.fr/body/${transparencyRow.madadaUrlName}`} target="_blank" rel="noopener noreferrer" class="underline hover:text-slate-600">MaDada.fr</a> — dernière récupération le {transparencyRow.updatedAt.toLocaleDateString('fr-FR')}</p>
     </section>
     )}
 
@@ -1764,10 +1764,10 @@ for (const sp of deputySponsorships) {
         </a>
       </div>
 
-      <p class="mt-3 text-xs italic text-slate-400 dark:text-slate-500">
+      <p class="mt-3 text-xs italic text-slate-500 dark:text-slate-400">
         Source tierce : Bursae n'est pas un producteur officiel de données. Elupedia n'en copie aucune — la fiche ci-dessus est servie et mise à jour par Bursae, à partir des comptes publiés par la DGFiP.
       </p>
-      <p class="mt-1 text-xs text-slate-400">
+      <p class="mt-1 text-xs text-slate-500 dark:text-slate-400">
         Source : <a href={bursaeEmbed.providerUrl} target="_blank" rel="noopener noreferrer" class="underline hover:text-slate-600">{bursaeEmbed.providerName}</a> — données <a href="https://www.data.gouv.fr/fr/organizations/direction-generale-des-finances-publiques/" target="_blank" rel="noopener noreferrer" class="underline hover:text-slate-600">DGFiP</a> — récupérée à l'affichage
       </p>
     </section>
@@ -1859,14 +1859,14 @@ for (const sp of deputySponsorships) {
           })}
         </div>
       )}
-      <p class="mt-3 text-xs text-slate-400">Source : {nominativeUrl && <Fragment><a href={nominativeUrl} target="_blank" rel="noopener noreferrer" class="underline hover:text-slate-600">Fiche de l'élu</a>{' · '}</Fragment>}<a href={contactSource.url} target="_blank" rel="noopener noreferrer" class="underline hover:text-slate-600">{contactSource.name}</a>{fmtRetrieval(sectionDates.addresses)}</p>
+      <p class="mt-3 text-xs text-slate-500 dark:text-slate-400">Source : {nominativeUrl && <Fragment><a href={nominativeUrl} target="_blank" rel="noopener noreferrer" class="underline hover:text-slate-600">Fiche de l'élu</a>{' · '}</Fragment>}<a href={contactSource.url} target="_blank" rel="noopener noreferrer" class="underline hover:text-slate-600">{contactSource.name}</a>{fmtRetrieval(sectionDates.addresses)}</p>
     </section>
 
     {showAffiliationsAndVotes && <section id="affiliations" class="mt-8 scroll-mt-12">
       <h2 class="text-lg font-semibold border-l-4 border-indigo-500 pl-3 dark:text-white">
         Affiliations politiques
         {deputyAffiliations.length > 0 && (
-          <span class="ml-2 text-sm font-normal text-slate-500">({deputyAffiliations.length})</span>
+          <span class="ml-2 text-sm font-normal text-slate-500 dark:text-slate-400">({deputyAffiliations.length})</span>
         )}
       </h2>
 
@@ -1877,8 +1877,8 @@ for (const sp of deputySponsorships) {
           {deputyAffiliations.map((a) => (
             <li class="flex items-baseline justify-between border-b border-slate-100 dark:border-slate-700 pb-3">
               <span class="font-medium dark:text-white">
-                {a.kind === 'european_group' && <span class="mr-2 text-xs font-normal text-slate-400">Groupe politique européen ·</span>}
-                {a.kind === 'national_party' && <span class="mr-2 text-xs font-normal text-slate-400">Parti national ·</span>}
+                {a.kind === 'european_group' && <span class="mr-2 text-xs font-normal text-slate-500 dark:text-slate-400">Groupe politique européen ·</span>}
+                {a.kind === 'national_party' && <span class="mr-2 text-xs font-normal text-slate-500 dark:text-slate-400">Parti national ·</span>}
                 {POLITICAL_GROUP_URLS[a.partyOrGroup]
                 ? <a href={POLITICAL_GROUP_URLS[a.partyOrGroup]} target="_blank" rel="noopener noreferrer" class="text-inherit hover:text-indigo-600 dark:hover:text-indigo-400 transition-colors">{a.partyOrGroup}</a>
                 : a.partyOrGroup}</span>
@@ -1891,15 +1891,15 @@ for (const sp of deputySponsorships) {
           ))}
         </ul>
       )}
-      <p class="mt-3 text-xs italic text-slate-400 dark:text-slate-500">{openDataNote}</p>
-      <p class="mt-1 text-xs text-slate-400">Source : {nominativeUrl && <Fragment><a href={nominativeUrl} target="_blank" rel="noopener noreferrer" class="underline hover:text-slate-600">Fiche de l'élu</a>{' · '}</Fragment>}<a href={parliamentSource.url} target="_blank" rel="noopener noreferrer" class="underline hover:text-slate-600">{parliamentSource.name}</a>{fmtRetrieval(sectionDates.affiliations)}</p>
+      <p class="mt-3 text-xs italic text-slate-500 dark:text-slate-400">{openDataNote}</p>
+      <p class="mt-1 text-xs text-slate-500 dark:text-slate-400">Source : {nominativeUrl && <Fragment><a href={nominativeUrl} target="_blank" rel="noopener noreferrer" class="underline hover:text-slate-600">Fiche de l'élu</a>{' · '}</Fragment>}<a href={parliamentSource.url} target="_blank" rel="noopener noreferrer" class="underline hover:text-slate-600">{parliamentSource.name}</a>{fmtRetrieval(sectionDates.affiliations)}</p>
     </section>}
 
     {isParliamentary && <section id="collaborateurs" class="mt-8 scroll-mt-12">
       <h2 class="text-lg font-semibold border-l-4 border-indigo-500 pl-3 dark:text-white" title="Assistants parlementaires déclarés auprès de l'Assemblée nationale ou du Sénat">
         Collaborateurs
         {deputyStaffers.length > 0 && (
-          <span class="ml-2 text-sm font-normal text-slate-500">({deputyStaffers.length})</span>
+          <span class="ml-2 text-sm font-normal text-slate-500 dark:text-slate-400">({deputyStaffers.length})</span>
         )}
       </h2>
 
@@ -1915,7 +1915,7 @@ for (const sp of deputySponsorships) {
                   <span class="ml-2 inline-block rounded bg-green-50 px-2 py-0.5 text-xs font-medium text-green-700 dark:bg-green-900/20 dark:text-green-400">actif</span>
                 )}
                 {s.endDate && (
-                  <span class="ml-2 inline-block rounded bg-slate-50 px-2 py-0.5 text-xs font-medium text-slate-500 dark:bg-slate-700 dark:text-slate-400">inactif</span>
+                  <span class="ml-2 inline-block rounded bg-slate-50 px-2 py-0.5 text-xs font-medium text-slate-500 dark:bg-slate-700 dark:text-slate-300">inactif</span>
                 )}
               </div>
               <span class="text-sm text-slate-500 dark:text-slate-400">
@@ -1927,15 +1927,15 @@ for (const sp of deputySponsorships) {
           ))}
         </ul>
       )}
-      <p class="mt-3 text-xs italic text-slate-400 dark:text-slate-500">{openDataCollabNote}</p>
-      <p class="mt-1 text-xs text-slate-400">Source : {nominativeUrl && <Fragment><a href={nominativeUrl} target="_blank" rel="noopener noreferrer" class="underline hover:text-slate-600">Fiche de l'élu</a>{' · '}</Fragment>}<a href={parliamentSource.url} target="_blank" rel="noopener noreferrer" class="underline hover:text-slate-600">{parliamentSource.name}</a>{fmtRetrieval(sectionDates.staffers)}</p>
+      <p class="mt-3 text-xs italic text-slate-500 dark:text-slate-400">{openDataCollabNote}</p>
+      <p class="mt-1 text-xs text-slate-500 dark:text-slate-400">Source : {nominativeUrl && <Fragment><a href={nominativeUrl} target="_blank" rel="noopener noreferrer" class="underline hover:text-slate-600">Fiche de l'élu</a>{' · '}</Fragment>}<a href={parliamentSource.url} target="_blank" rel="noopener noreferrer" class="underline hover:text-slate-600">{parliamentSource.name}</a>{fmtRetrieval(sectionDates.staffers)}</p>
     </section>}
 
     {showActivite && <section id="activite" class="mt-8 scroll-mt-12">
       <h2 class="text-lg font-semibold border-l-4 border-indigo-500 pl-3 dark:text-white">
         Activité parlementaire
         {deputyActivities.length > 0 && (
-          <span id="activity-total" class="ml-2 text-sm font-normal text-slate-500">({deputyActivities.length})</span>
+          <span id="activity-total" class="ml-2 text-sm font-normal text-slate-500 dark:text-slate-400">({deputyActivities.length})</span>
         )}
       </h2>
 
@@ -1949,7 +1949,7 @@ for (const sp of deputySponsorships) {
               return (
                 <label class="inline-flex cursor-pointer items-center gap-1.5 rounded-full bg-white px-3 py-1.5 text-sm ring-1 ring-slate-900/5 select-none transition-all has-[:checked]:bg-indigo-50 has-[:checked]:ring-indigo-400/40 dark:bg-slate-800 dark:ring-slate-700 dark:text-slate-300 dark:has-[:checked]:bg-indigo-900/30 dark:has-[:checked]:ring-indigo-500/40">
                   <input type="checkbox" value={type} checked class="accent-indigo-600 h-3.5 w-3.5" data-activity-type-filter />
-                  <span>{activityTypeLabels[type] ?? type} <span class="text-slate-400">({count})</span></span>
+                  <span>{activityTypeLabels[type] ?? type} <span class="text-slate-600 dark:text-slate-400">({count})</span></span>
                 </label>
               );
             })}
@@ -1960,7 +1960,7 @@ for (const sp of deputySponsorships) {
             return (
               <details id="activity-rubrique-filter" class="mt-3">
                 <summary class="cursor-pointer text-sm font-medium text-slate-600 hover:text-indigo-600 transition-colors select-none dark:text-slate-400 dark:hover:text-indigo-400">
-                  Rubriques <span class="text-slate-400">({rubriques.length})</span>
+                  Rubriques <span class="text-slate-500 dark:text-slate-400">({rubriques.length})</span>
                 </summary>
                 <div class="mt-2 flex flex-wrap gap-2">
                   {rubriques.map((rub) => {
@@ -1968,7 +1968,7 @@ for (const sp of deputySponsorships) {
                     return (
                       <label class="inline-flex cursor-pointer items-center gap-1.5 rounded-full bg-white px-3 py-1.5 text-xs ring-1 ring-slate-900/5 select-none transition-all has-[:checked]:bg-indigo-50 has-[:checked]:ring-indigo-400/40 dark:bg-slate-800 dark:ring-slate-700 dark:text-slate-300 dark:has-[:checked]:bg-indigo-900/30 dark:has-[:checked]:ring-indigo-500/40">
                         <input type="checkbox" value={rub} checked class="accent-indigo-600 h-3 w-3" data-activity-rubrique-filter />
-                        <span>{rub} <span class="text-slate-400">({count})</span></span>
+                        <span>{rub} <span class="text-slate-600 dark:text-slate-400">({count})</span></span>
                       </label>
                     );
                   })}
@@ -1982,7 +1982,7 @@ for (const sp of deputySponsorships) {
             return (
               <details id="activity-ministry-filter" class="mt-3">
                 <summary class="cursor-pointer text-sm font-medium text-slate-600 hover:text-indigo-600 transition-colors select-none dark:text-slate-400 dark:hover:text-indigo-400">
-                  Ministère attributaire <span class="text-slate-400">({ministries.length})</span>
+                  Ministère attributaire <span class="text-slate-500 dark:text-slate-400">({ministries.length})</span>
                 </summary>
                 <div class="mt-2 flex flex-wrap gap-2">
                   {ministries.map((ministry) => {
@@ -1990,7 +1990,7 @@ for (const sp of deputySponsorships) {
                     return (
                       <label class="inline-flex cursor-pointer items-center gap-1.5 rounded-full bg-white px-3 py-1.5 text-xs ring-1 ring-slate-900/5 select-none transition-all has-[:checked]:bg-amber-50 has-[:checked]:ring-amber-400/40 dark:bg-slate-800 dark:ring-slate-700 dark:text-slate-300 dark:has-[:checked]:bg-amber-900/30 dark:has-[:checked]:ring-amber-500/40">
                         <input type="checkbox" value={ministry} checked class="accent-amber-600 h-3 w-3" data-activity-ministry-filter />
-                        <span>{ministry} <span class="text-slate-400">({count})</span></span>
+                        <span>{ministry} <span class="text-slate-600 dark:text-slate-400">({count})</span></span>
                       </label>
                     );
                   })}
@@ -2007,13 +2007,13 @@ for (const sp of deputySponsorships) {
               au
               <input type="date" id="activity-date-to" class="rounded border border-slate-300 px-2 py-1 text-sm dark:border-slate-600 dark:bg-slate-800 dark:text-slate-200" />
             </label>
-            <button id="activity-date-reset" type="button" class="text-sm text-indigo-600 hover:text-indigo-800 transition-colors">Réinitialiser</button>
-            <span id="activity-count" class="ml-auto text-sm text-slate-500">{deputyActivities.length} résultat{deputyActivities.length > 1 ? 's' : ''}</span>
+            <button id="activity-date-reset" type="button" class="text-sm text-indigo-600 hover:text-indigo-800 dark:text-indigo-400 dark:hover:text-indigo-300 transition-colors">Réinitialiser</button>
+            <span id="activity-count" class="ml-auto text-sm text-slate-500 dark:text-slate-400">{deputyActivities.length} résultat{deputyActivities.length > 1 ? 's' : ''}</span>
           </div>
           <div class="mt-4 overflow-x-auto">
             <table id="activity-list" class="w-full text-sm border-collapse">
               <thead>
-                <tr class="border-b border-slate-200 text-left text-xs font-semibold uppercase tracking-wide text-slate-400 dark:border-slate-700">
+                <tr class="border-b border-slate-200 text-left text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400 dark:border-slate-700">
                   <th class="py-2 pr-4">Date</th>
                   <th class="py-2 pr-4">Type</th>
                   <th class="py-2 pr-4">Intitulé</th>
@@ -2049,7 +2049,7 @@ for (const sp of deputySponsorships) {
                           <i class="fa-solid fa-chevron-right ml-1.5 inline-block h-3.5 w-3.5 text-slate-300 group-hover:text-indigo-400 transition-colors" aria-hidden="true"></i>
                         )}
                         {act.governmentComments && (
-                          <span class="mt-0.5 block text-xs text-amber-600">{act.governmentComments}</span>
+                          <span class="mt-0.5 block text-xs text-amber-700 dark:text-amber-400">{act.governmentComments}</span>
                         )}
                       </td>
                       <td class="py-2">
@@ -2058,7 +2058,7 @@ for (const sp of deputySponsorships) {
                             {statusLabels[act.status] ?? act.status}
                           </span>
                         ) : (
-                          <span class="text-slate-400">—</span>
+                          <span class="text-slate-500 dark:text-slate-400">—</span>
                         )}
                       </td>
                     </tr>
@@ -2069,15 +2069,15 @@ for (const sp of deputySponsorships) {
           </div>
         </>
       )}
-      <p class="mt-3 text-xs italic text-slate-400 dark:text-slate-500">{openDataNote}</p>
-      <p class="mt-1 text-xs text-slate-400">Source : {nominativeUrl && <Fragment><a href={nominativeUrl} target="_blank" rel="noopener noreferrer" class="underline hover:text-slate-600">Fiche de l'élu</a>{' · '}</Fragment>}<a href={parliamentSource.url} target="_blank" rel="noopener noreferrer" class="underline hover:text-slate-600">{parliamentSource.name}</a>{fmtRetrieval(sectionDates.activities)}</p>
+      <p class="mt-3 text-xs italic text-slate-500 dark:text-slate-400">{openDataNote}</p>
+      <p class="mt-1 text-xs text-slate-500 dark:text-slate-400">Source : {nominativeUrl && <Fragment><a href={nominativeUrl} target="_blank" rel="noopener noreferrer" class="underline hover:text-slate-600">Fiche de l'élu</a>{' · '}</Fragment>}<a href={parliamentSource.url} target="_blank" rel="noopener noreferrer" class="underline hover:text-slate-600">{parliamentSource.name}</a>{fmtRetrieval(sectionDates.activities)}</p>
     </section>}
 
     {isParliamentary && <section id="commissions" class="mt-8 scroll-mt-12">
       <h2 class="text-lg font-semibold border-l-4 border-indigo-500 pl-3 dark:text-white">
         Commissions & groupes
         {deputyCommittees.length > 0 && (
-          <span id="committees-count" class="ml-2 text-sm font-normal text-slate-500">({deputyCommittees.length})</span>
+          <span id="committees-count" class="ml-2 text-sm font-normal text-slate-500 dark:text-slate-400">({deputyCommittees.length})</span>
         )}
       </h2>
 
@@ -2091,7 +2091,7 @@ for (const sp of deputySponsorships) {
               return (
                 <label class="inline-flex cursor-pointer items-center gap-1.5 rounded-full bg-white px-3 py-1.5 text-sm ring-1 ring-slate-900/5 select-none transition-all has-[:checked]:bg-indigo-50 has-[:checked]:ring-indigo-400/40 dark:bg-slate-800 dark:ring-slate-700 dark:text-slate-300 dark:has-[:checked]:bg-indigo-900/30 dark:has-[:checked]:ring-indigo-500/40">
                   <input type="checkbox" value={type} checked class="accent-indigo-600 h-3.5 w-3.5" data-committee-filter />
-                  <span>{committeeTypeLabels[type] ?? type} <span class="text-slate-400">({count})</span></span>
+                  <span>{committeeTypeLabels[type] ?? type} <span class="text-slate-600 dark:text-slate-400">({count})</span></span>
                 </label>
               );
             })}
@@ -2104,11 +2104,11 @@ for (const sp of deputySponsorships) {
                 <>
                   <label class="inline-flex cursor-pointer items-center gap-1.5 rounded-full bg-white px-3 py-1.5 text-sm ring-1 ring-slate-900/5 select-none transition-all has-[:checked]:bg-green-50 has-[:checked]:ring-green-400/40 dark:bg-slate-800 dark:ring-slate-700 dark:text-slate-300 dark:has-[:checked]:bg-green-900/30 dark:has-[:checked]:ring-green-500/40">
                     <input type="checkbox" value="active" checked class="accent-green-600 h-3.5 w-3.5" data-committee-status-filter />
-                    <span>En cours <span class="text-slate-400">({activeCount})</span></span>
+                    <span>En cours <span class="text-slate-600 dark:text-slate-400">({activeCount})</span></span>
                   </label>
                   <label class="inline-flex cursor-pointer items-center gap-1.5 rounded-full bg-white px-3 py-1.5 text-sm ring-1 ring-slate-900/5 select-none transition-all has-[:checked]:bg-slate-100 has-[:checked]:ring-slate-400/40 dark:bg-slate-800 dark:ring-slate-700 dark:text-slate-300 dark:has-[:checked]:bg-slate-700 dark:has-[:checked]:ring-slate-500/40">
                     <input type="checkbox" value="ended" checked class="accent-slate-500 h-3.5 w-3.5" data-committee-status-filter />
-                    <span>Terminé <span class="text-slate-400">({endedCount})</span></span>
+                    <span>Terminé <span class="text-slate-600 dark:text-slate-300">({endedCount})</span></span>
                   </label>
                 </>
               );
@@ -2117,7 +2117,7 @@ for (const sp of deputySponsorships) {
           <div class="mt-4 overflow-x-auto">
             <table id="committees-list" class="w-full text-sm border-collapse">
               <thead>
-                <tr class="border-b border-slate-200 text-left text-xs font-semibold uppercase tracking-wide text-slate-400 dark:border-slate-700">
+                <tr class="border-b border-slate-200 text-left text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400 dark:border-slate-700">
                   <th class="py-2 pr-4">Nom</th>
                   <th class="py-2 pr-4">Type</th>
                   <th class="py-2 pr-4">Rôle</th>
@@ -2140,7 +2140,7 @@ for (const sp of deputySponsorships) {
                         </span>
                       )}
                     </td>
-                    <td class="py-2 pr-4">{c.role ?? <span class="text-slate-400">—</span>}</td>
+                    <td class="py-2 pr-4">{c.role ?? <span class="text-slate-500 dark:text-slate-400">—</span>}</td>
                     <td class="py-2 pr-4 whitespace-nowrap">{new Date(c.startDate).toLocaleDateString('fr-FR')}</td>
                     <td class="py-2 whitespace-nowrap">
                       {c.endDate ? new Date(c.endDate).toLocaleDateString('fr-FR') : (
@@ -2154,15 +2154,15 @@ for (const sp of deputySponsorships) {
           </div>
         </>
       )}
-      <p class="mt-3 text-xs italic text-slate-400 dark:text-slate-500">{openDataNote}</p>
-      <p class="mt-1 text-xs text-slate-400">Source : {nominativeUrl && <Fragment><a href={nominativeUrl} target="_blank" rel="noopener noreferrer" class="underline hover:text-slate-600">Fiche de l'élu</a>{' · '}</Fragment>}<a href={parliamentSource.url} target="_blank" rel="noopener noreferrer" class="underline hover:text-slate-600">{parliamentSource.name}</a>{fmtRetrieval(sectionDates.committees)}</p>
+      <p class="mt-3 text-xs italic text-slate-500 dark:text-slate-400">{openDataNote}</p>
+      <p class="mt-1 text-xs text-slate-500 dark:text-slate-400">Source : {nominativeUrl && <Fragment><a href={nominativeUrl} target="_blank" rel="noopener noreferrer" class="underline hover:text-slate-600">Fiche de l'élu</a>{' · '}</Fragment>}<a href={parliamentSource.url} target="_blank" rel="noopener noreferrer" class="underline hover:text-slate-600">{parliamentSource.name}</a>{fmtRetrieval(sectionDates.committees)}</p>
     </section>}
 
     <section id="electoral" class="mt-8 scroll-mt-12">
       <h2 class="text-lg font-semibold border-l-4 border-indigo-500 pl-3 dark:text-white">
         Historique électoral
         {deputyElectoralResults.length > 0 && (
-          <span class="ml-2 text-sm font-normal text-slate-500">({deputyElectoralResults.length})</span>
+          <span class="ml-2 text-sm font-normal text-slate-500 dark:text-slate-400">({deputyElectoralResults.length})</span>
         )}
       </h2>
 
@@ -2172,7 +2172,7 @@ for (const sp of deputySponsorships) {
         <div class="mt-4 overflow-x-auto">
           <table class="w-full text-sm">
             <thead>
-              <tr class="border-b border-slate-200 text-left text-xs font-semibold uppercase tracking-wide text-slate-400 dark:border-slate-700">
+              <tr class="border-b border-slate-200 text-left text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400 dark:border-slate-700">
                 <th class="py-2 pr-4">Date</th>
                 <th class="py-2 pr-4">Élection</th>
                 <th class="py-2 pr-4">Tour</th>
@@ -2200,19 +2200,19 @@ for (const sp of deputySponsorships) {
           </table>
         </div>
       )}
-      {openDataElectoralNote && <p class="mt-3 text-xs italic text-slate-400 dark:text-slate-500">{openDataElectoralNote}</p>}
-      <p class={`${openDataElectoralNote ? 'mt-1' : 'mt-3'} text-xs text-slate-400`}>Source : {nominativeUrl && <Fragment><a href={nominativeUrl} target="_blank" rel="noopener noreferrer" class="underline hover:text-slate-600">Fiche de l'élu</a>{' · '}</Fragment>}<a href={parliamentSource.url} target="_blank" rel="noopener noreferrer" class="underline hover:text-slate-600">{parliamentSource.name}</a>{fmtRetrieval(sectionDates.electoral)}</p>
+      {openDataElectoralNote && <p class="mt-3 text-xs italic text-slate-500 dark:text-slate-400">{openDataElectoralNote}</p>}
+      <p class={`${openDataElectoralNote ? 'mt-1' : 'mt-3'} text-xs text-slate-500 dark:text-slate-400`}>Source : {nominativeUrl && <Fragment><a href={nominativeUrl} target="_blank" rel="noopener noreferrer" class="underline hover:text-slate-600">Fiche de l'élu</a>{' · '}</Fragment>}<a href={parliamentSource.url} target="_blank" rel="noopener noreferrer" class="underline hover:text-slate-600">{parliamentSource.name}</a>{fmtRetrieval(sectionDates.electoral)}</p>
     </section>
 
     {municipalElectionsData.length > 0 && (
       <section id="electoral-municipal" class="mt-8 scroll-mt-12">
         <h2 class="text-lg font-semibold border-l-4 border-indigo-500 pl-3 dark:text-white">
           Résultats municipaux
-          <span class="ml-2 text-sm font-normal text-slate-500">({municipalElectionsData.length} tours)</span>
+          <span class="ml-2 text-sm font-normal text-slate-500 dark:text-slate-400">({municipalElectionsData.length} tours)</span>
         </h2>
         <MunicipalElectionSection elections={municipalElectionsData} client:load />
-        <p class="mt-3 text-xs italic text-slate-400 dark:text-slate-500">{openDataMunicipalNote}</p>
-        <p class="mt-1 text-xs text-slate-400">Source : <a href="https://www.data.gouv.fr/fr/datasets/elections-municipales-2020-resultats/" target="_blank" rel="noopener noreferrer" class="underline hover:text-slate-600">Municipales 2020</a>{' · '}<a href="https://www.data.gouv.fr" target="_blank" rel="noopener noreferrer" class="underline hover:text-slate-600">data.gouv.fr</a> — Licence Ouverte 2.0{fmtRetrieval(sectionDates.municipal)}</p>
+        <p class="mt-3 text-xs italic text-slate-500 dark:text-slate-400">{openDataMunicipalNote}</p>
+        <p class="mt-1 text-xs text-slate-500 dark:text-slate-400">Source : <a href="https://www.data.gouv.fr/fr/datasets/elections-municipales-2020-resultats/" target="_blank" rel="noopener noreferrer" class="underline hover:text-slate-600">Municipales 2020</a>{' · '}<a href="https://www.data.gouv.fr" target="_blank" rel="noopener noreferrer" class="underline hover:text-slate-600">data.gouv.fr</a> — Licence Ouverte 2.0{fmtRetrieval(sectionDates.municipal)}</p>
       </section>
     )}
 
@@ -2220,7 +2220,7 @@ for (const sp of deputySponsorships) {
       <section id="financement" class="mt-8 scroll-mt-12">
         <h2 class="text-lg font-semibold border-l-4 border-indigo-500 pl-3 dark:text-white">
           Financement de campagne
-          <span class="ml-2 text-sm font-normal text-slate-500">({deputyCampaignAccounts.length})</span>
+          <span class="ml-2 text-sm font-normal text-slate-500 dark:text-slate-400">({deputyCampaignAccounts.length})</span>
         </h2>
 
         <div class="mt-4 grid grid-cols-1 gap-6 lg:grid-cols-2">
@@ -2229,8 +2229,8 @@ for (const sp of deputySponsorships) {
           ))}
         </div>
 
-        <p class="mt-3 text-xs italic text-slate-400 dark:text-slate-500">{openDataCnccfpNote}</p>
-        <p class="mt-1 text-xs text-slate-400">Source : <a href="https://www.data.gouv.fr/fr/organizations/commission-nationale-des-comptes-de-campagne-et-des-financements-politiques-cnccfp/" target="_blank" rel="noopener noreferrer" class="underline hover:text-slate-600" title="Commission nationale des comptes de campagne et des financements politiques">CNCCFP</a> via <a href="https://www.data.gouv.fr" target="_blank" rel="noopener noreferrer" class="underline hover:text-slate-600">data.gouv.fr</a> — Licence Ouverte 2.0{fmtRetrieval(sectionDates.campaigns)}</p>
+        <p class="mt-3 text-xs italic text-slate-500 dark:text-slate-400">{openDataCnccfpNote}</p>
+        <p class="mt-1 text-xs text-slate-500 dark:text-slate-400">Source : <a href="https://www.data.gouv.fr/fr/organizations/commission-nationale-des-comptes-de-campagne-et-des-financements-politiques-cnccfp/" target="_blank" rel="noopener noreferrer" class="underline hover:text-slate-600" title="Commission nationale des comptes de campagne et des financements politiques">CNCCFP</a> via <a href="https://www.data.gouv.fr" target="_blank" rel="noopener noreferrer" class="underline hover:text-slate-600">data.gouv.fr</a> — Licence Ouverte 2.0{fmtRetrieval(sectionDates.campaigns)}</p>
       </section>
     )}
 
@@ -2238,13 +2238,13 @@ for (const sp of deputySponsorships) {
       <section id="parrainages" class="mt-8 scroll-mt-12">
         <h2 class="text-lg font-semibold border-l-4 border-indigo-500 pl-3 dark:text-white">
           Parrainages et engagements
-          <span class="ml-2 text-sm font-normal text-slate-500">({deputySponsorships.length})</span>
+          <span class="ml-2 text-sm font-normal text-slate-500 dark:text-slate-400">({deputySponsorships.length})</span>
         </h2>
 
         <div class="mt-4 overflow-x-auto">
           <table class="w-full text-sm">
             <thead>
-              <tr class="border-b border-slate-200 text-left text-xs font-semibold uppercase tracking-wide text-slate-400 dark:border-slate-700">
+              <tr class="border-b border-slate-200 text-left text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400 dark:border-slate-700">
                 <th class="py-2 pr-4">Année</th>
                 <th class="py-2 pr-4">Type</th>
                 <th class="py-2 pr-4">Objet</th>
@@ -2268,7 +2268,7 @@ for (const sp of deputySponsorships) {
           </table>
         </div>
 
-        <p class="mt-3 text-xs text-slate-400">Source : <a href="https://www.conseil-constitutionnel.fr/les-parrainages" target="_blank" rel="noopener noreferrer" class="underline hover:text-slate-600">Conseil constitutionnel (parrainages)</a> via <a href="https://www.data.gouv.fr" target="_blank" rel="noopener noreferrer" class="underline hover:text-slate-600">data.gouv.fr</a> — Domaine public{fmtRetrieval(sectionDates.sponsorships)}</p>
+        <p class="mt-3 text-xs text-slate-500 dark:text-slate-400">Source : <a href="https://www.conseil-constitutionnel.fr/les-parrainages" target="_blank" rel="noopener noreferrer" class="underline hover:text-slate-600">Conseil constitutionnel (parrainages)</a> via <a href="https://www.data.gouv.fr" target="_blank" rel="noopener noreferrer" class="underline hover:text-slate-600">data.gouv.fr</a> — Domaine public{fmtRetrieval(sectionDates.sponsorships)}</p>
       </section>
     )}
 
@@ -2276,7 +2276,7 @@ for (const sp of deputySponsorships) {
       <h2 class="text-lg font-semibold border-l-4 border-indigo-500 pl-3 dark:text-white" title="Intérêts et activités déclarés auprès de la Haute Autorité pour la transparence de la vie publique (HATVP)">
         Intérêts déclarés
         {deputyInterests.length > 0 && (
-          <span class="ml-2 text-sm font-normal text-slate-500">({deputyInterests.length})</span>
+          <span class="ml-2 text-sm font-normal text-slate-500 dark:text-slate-400">({deputyInterests.length})</span>
         )}
       </h2>
 
@@ -2302,7 +2302,7 @@ for (const sp of deputySponsorships) {
                 <span class={`inline-block rounded px-2 py-0.5 text-xs font-medium ${interestCategoryColors[group.category] ?? ''}`}>
                   {group.label}
                 </span>
-                <span class="text-slate-400 font-normal">({group.items.length})</span>
+                <span class="text-slate-500 dark:text-slate-400 font-normal">({group.items.length})</span>
               </h3>
               <ul class="mt-2 space-y-2">
                 {group.items.map((i) => (
@@ -2332,11 +2332,11 @@ for (const sp of deputySponsorships) {
                     <div>
                       <span class="font-medium text-sm group-hover/interest:text-indigo-600 transition-colors">{i.entityName}</span>
                       {i.roleDescription && (
-                        <span class="ml-2 text-sm text-slate-500">{i.roleDescription}</span>
+                        <span class="ml-2 text-sm text-slate-500 dark:text-slate-400">{i.roleDescription}</span>
                       )}
                     </div>
                     <div class="flex items-center gap-2 shrink-0 ml-4">
-                      <span class="text-xs text-slate-400 whitespace-nowrap">
+                      <span class="text-xs text-slate-500 dark:text-slate-400 whitespace-nowrap">
                         {new Date(i.declaredDate).toLocaleDateString('fr-FR')}
                       </span>
                       <i class="fa-solid fa-chevron-right h-3.5 w-3.5 text-slate-300 group-hover/interest:text-indigo-400 transition-colors" aria-hidden="true"></i>
@@ -2349,11 +2349,11 @@ for (const sp of deputySponsorships) {
         </div>
       )}
       {deputyInterests.length === 0 && europarlDeclarationUrl ? (
-        <p class="mt-1 text-xs text-slate-400">Source : <a href={europarlDeclarationUrl} target="_blank" rel="noopener noreferrer" class="underline hover:text-slate-600">Parlement européen — déclarations</a></p>
+        <p class="mt-1 text-xs text-slate-500 dark:text-slate-400">Source : <a href={europarlDeclarationUrl} target="_blank" rel="noopener noreferrer" class="underline hover:text-slate-600">Parlement européen — déclarations</a></p>
       ) : (
         <Fragment>
-          <p class="mt-3 text-xs italic text-slate-400 dark:text-slate-500">{openDataHatvpNote}</p>
-          <p class="mt-1 text-xs text-slate-400">Source : <a href={buildHatvpUrl(deputy.firstName, deputy.lastName)} target="_blank" rel="noopener noreferrer" class="underline hover:text-slate-600" title="Haute Autorité pour la transparence de la vie publique">Fiche HATVP</a>{' · '}<a href="https://www.hatvp.fr/open-data/" target="_blank" rel="noopener noreferrer" class="underline hover:text-slate-600" title="Haute Autorité pour la transparence de la vie publique — données ouvertes">HATVP (open data)</a>{fmtRetrieval(sectionDates.interests)}</p>
+          <p class="mt-3 text-xs italic text-slate-500 dark:text-slate-400">{openDataHatvpNote}</p>
+          <p class="mt-1 text-xs text-slate-500 dark:text-slate-400">Source : <a href={buildHatvpUrl(deputy.firstName, deputy.lastName)} target="_blank" rel="noopener noreferrer" class="underline hover:text-slate-600" title="Haute Autorité pour la transparence de la vie publique">Fiche HATVP</a>{' · '}<a href="https://www.hatvp.fr/open-data/" target="_blank" rel="noopener noreferrer" class="underline hover:text-slate-600" title="Haute Autorité pour la transparence de la vie publique — données ouvertes">HATVP (open data)</a>{fmtRetrieval(sectionDates.interests)}</p>
         </Fragment>
       )}
     </section>
@@ -2362,7 +2362,7 @@ for (const sp of deputySponsorships) {
       <h2 class="text-lg font-semibold border-l-4 border-indigo-500 pl-3 dark:text-white">
         Historique des votes
         {deputyVotes.length > 0 && (
-          <span class="ml-2 text-sm font-normal text-slate-500">({deputyVotes.length})</span>
+          <span class="ml-2 text-sm font-normal text-slate-500 dark:text-slate-400">({deputyVotes.length})</span>
         )}
       </h2>
 
@@ -2372,7 +2372,7 @@ for (const sp of deputySponsorships) {
         <div class="mt-4 overflow-x-auto">
           <table class="w-full text-sm">
             <thead>
-              <tr class="border-b border-slate-200 text-left text-xs font-semibold uppercase tracking-wide text-slate-400 dark:border-slate-700">
+              <tr class="border-b border-slate-200 text-left text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400 dark:border-slate-700">
                 <th class="py-2 pr-4">Date</th>
                 <th class="py-2 pr-4">Scrutin</th>
                 <th class="py-2">Position</th>
@@ -2398,8 +2398,8 @@ for (const sp of deputySponsorships) {
           </table>
         </div>
       )}
-      <p class="mt-3 text-xs italic text-slate-400 dark:text-slate-500">{openDataVotesNote}</p>
-      <p class="mt-1 text-xs text-slate-400">Source : {nominativeUrl && <Fragment><a href={nominativeUrl} target="_blank" rel="noopener noreferrer" class="underline hover:text-slate-600">Fiche de l'élu</a>{' · '}</Fragment>}<a href={parliamentSource.url} target="_blank" rel="noopener noreferrer" class="underline hover:text-slate-600">{parliamentSource.name}</a>{fmtRetrieval(sectionDates.votes)}</p>
+      <p class="mt-3 text-xs italic text-slate-500 dark:text-slate-400">{openDataVotesNote}</p>
+      <p class="mt-1 text-xs text-slate-500 dark:text-slate-400">Source : {nominativeUrl && <Fragment><a href={nominativeUrl} target="_blank" rel="noopener noreferrer" class="underline hover:text-slate-600">Fiche de l'élu</a>{' · '}</Fragment>}<a href={parliamentSource.url} target="_blank" rel="noopener noreferrer" class="underline hover:text-slate-600">{parliamentSource.name}</a>{fmtRetrieval(sectionDates.votes)}</p>
     </section>}
 
     {europarlGap && <section id="participation" class="mt-8 scroll-mt-12">
@@ -2428,19 +2428,19 @@ for (const sp of deputySponsorships) {
         </dl>
       )}
 
-      <p class="mt-3 text-xs italic text-slate-400 dark:text-slate-500">{europarlGapNote}</p>
-      <p class="mt-1 text-xs text-slate-400">Source : {europarlGap.pvUrl && <Fragment><a href={europarlGap.pvUrl} target="_blank" rel="noopener noreferrer" class="underline hover:text-slate-600">Liste de présence (annexe au procès-verbal)</a>{' · '}</Fragment>}<a href="https://data.europarl.europa.eu" target="_blank" rel="noopener noreferrer" class="underline hover:text-slate-600">Parlement européen - Open Data</a>{fmtRetrieval(sectionDates.participation)}</p>
+      <p class="mt-3 text-xs italic text-slate-500 dark:text-slate-400">{europarlGapNote}</p>
+      <p class="mt-1 text-xs text-slate-500 dark:text-slate-400">Source : {europarlGap.pvUrl && <Fragment><a href={europarlGap.pvUrl} target="_blank" rel="noopener noreferrer" class="underline hover:text-slate-600">Liste de présence (annexe au procès-verbal)</a>{' · '}</Fragment>}<a href="https://data.europarl.europa.eu" target="_blank" rel="noopener noreferrer" class="underline hover:text-slate-600">Parlement européen - Open Data</a>{fmtRetrieval(sectionDates.participation)}</p>
     </section>}
 
     <section id="presse" class="mt-8 scroll-mt-12">
       <h2 class="text-lg font-semibold border-l-4 border-indigo-500 pl-3 dark:text-white">
         Dans la presse
         {deputyPress.length > 0 && (
-          <span class="ml-2 text-sm font-normal text-slate-500">({deputyPress.length})</span>
+          <span class="ml-2 text-sm font-normal text-slate-500 dark:text-slate-400">({deputyPress.length})</span>
         )}
       </h2>
       {deputy.pressCheckedAt && (
-        <p class="mt-1 text-xs text-slate-400 dark:text-slate-500" title="Date à laquelle l'ingestion presse a vérifié cet élu pour la dernière fois, qu'un nouvel article ait été trouvé ou non">
+        <p class="mt-1 text-xs text-slate-500 dark:text-slate-400" title="Date à laquelle l'ingestion presse a vérifié cet élu pour la dernière fois, qu'un nouvel article ait été trouvé ou non">
           <i class="fa-regular fa-clock mr-1" aria-hidden="true"></i>{fmtCheckedAt(deputy.pressCheckedAt)}
         </p>
       )}
@@ -2502,7 +2502,7 @@ for (const sp of deputySponsorships) {
                   </div>
                   <div class="mt-auto flex items-center gap-2 pt-4 pl-11">
                     <span class="inline-flex items-center rounded-full bg-orange-50 px-2.5 py-0.5 text-xs font-semibold text-orange-700 ring-1 ring-inset ring-orange-600/10 dark:bg-orange-900/20 dark:text-orange-300 dark:ring-orange-400/20">{p.sourceName}</span>
-                    <span class="text-xs text-slate-400 dark:text-slate-500">{dateLabel}</span>
+                    <span class="text-xs text-slate-500 dark:text-slate-400">{dateLabel}</span>
                     <i class="fa-solid fa-arrow-up-right-from-square ml-auto h-4 w-4 text-slate-300 opacity-0 transition-all group-hover:opacity-100 group-hover:text-orange-500 dark:text-slate-600" aria-hidden="true"></i>
                   </div>
                 </a>
@@ -2520,7 +2520,7 @@ for (const sp of deputySponsorships) {
           )}
         </>
       )}
-      <p class="mt-3 text-xs text-slate-400">Source : <a href={`https://news.google.com/search?q=${encodeURIComponent(deputy.firstName + ' ' + deputy.lastName)}&hl=fr&gl=FR&ceid=FR:fr`} target="_blank" rel="noopener noreferrer" class="underline hover:text-slate-600">Recherche Google Actualités</a>{' · '}<a href="https://news.google.com" target="_blank" rel="noopener noreferrer" class="underline hover:text-slate-600">Google Actualités</a> (flux RSS){fmtRetrieval(sectionDates.press)}</p>
+      <p class="mt-3 text-xs text-slate-500 dark:text-slate-400">Source : <a href={`https://news.google.com/search?q=${encodeURIComponent(deputy.firstName + ' ' + deputy.lastName)}&hl=fr&gl=FR&ceid=FR:fr`} target="_blank" rel="noopener noreferrer" class="underline hover:text-slate-600">Recherche Google Actualités</a>{' · '}<a href="https://news.google.com" target="_blank" rel="noopener noreferrer" class="underline hover:text-slate-600">Google Actualités</a> (flux RSS){fmtRetrieval(sectionDates.press)}</p>
     </section>
 
     {(deputyFactChecks.length > 0 || deputy.factchecksCheckedAt) && (
@@ -2528,11 +2528,11 @@ for (const sp of deputySponsorships) {
       <h2 class="text-lg font-semibold border-l-4 border-indigo-500 pl-3 dark:text-white" title="Déclarations de cet élu vérifiées par des organisations de fact-checking indépendantes">
         Vérification des faits
         {deputyFactChecks.length > 0 && (
-          <span class="ml-2 text-sm font-normal text-slate-500">({deputyFactChecks.length})</span>
+          <span class="ml-2 text-sm font-normal text-slate-500 dark:text-slate-400">({deputyFactChecks.length})</span>
         )}
       </h2>
       {deputy.factchecksCheckedAt && (
-        <p class="mt-1 text-xs text-slate-400 dark:text-slate-500" title="Date à laquelle l'ingestion fact-checks a interrogé cet élu pour la dernière fois, qu'un signalement ait été trouvé ou non">
+        <p class="mt-1 text-xs text-slate-500 dark:text-slate-400" title="Date à laquelle l'ingestion fact-checks a interrogé cet élu pour la dernière fois, qu'un signalement ait été trouvé ou non">
           <i class="fa-regular fa-clock mr-1" aria-hidden="true"></i>{fmtCheckedAt(deputy.factchecksCheckedAt)}
         </p>
       )}
@@ -2562,7 +2562,7 @@ for (const sp of deputySponsorships) {
                 )}
                 <span class="text-xs text-slate-500 dark:text-slate-400">{fc.reviewerName}</span>
                 {fc.datePublished && (
-                  <span class="text-xs text-slate-400 dark:text-slate-500">
+                  <span class="text-xs text-slate-500 dark:text-slate-400">
                     {new Date(fc.datePublished).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short', year: 'numeric' })}
                   </span>
                 )}
@@ -2572,7 +2572,7 @@ for (const sp of deputySponsorships) {
           </a>
         ))}
       </div>
-      <p class="mt-3 text-xs text-slate-400">Source : <a href="https://toolbox.google.com/factcheck/explorer" target="_blank" rel="noopener noreferrer" class="underline hover:text-slate-600">Google Fact Check Explorer</a>{' · '}<a href="https://factcheck.afp.com" target="_blank" rel="noopener noreferrer" class="underline hover:text-slate-600">AFP Factuel</a> et autres{fmtRetrieval(sectionDates.factchecks)}</p>
+      <p class="mt-3 text-xs text-slate-500 dark:text-slate-400">Source : <a href="https://toolbox.google.com/factcheck/explorer" target="_blank" rel="noopener noreferrer" class="underline hover:text-slate-600">Google Fact Check Explorer</a>{' · '}<a href="https://factcheck.afp.com" target="_blank" rel="noopener noreferrer" class="underline hover:text-slate-600">AFP Factuel</a> et autres{fmtRetrieval(sectionDates.factchecks)}</p>
     </section>
     )}
 
@@ -2773,7 +2773,7 @@ for (const sp of deputySponsorships) {
           </>
         );
       })()}
-      <p class="mt-3 text-xs text-slate-400">Source : {nominativeUrl && <Fragment><a href={nominativeUrl} target="_blank" rel="noopener noreferrer" class="underline hover:text-slate-600">Fiche de l'élu</a>{' · '}</Fragment>}<a href={parliamentSource.url} target="_blank" rel="noopener noreferrer" class="underline hover:text-slate-600">{parliamentSource.name}</a>{fmtRetrieval(sectionDates.links)}</p>
+      <p class="mt-3 text-xs text-slate-500 dark:text-slate-400">Source : {nominativeUrl && <Fragment><a href={nominativeUrl} target="_blank" rel="noopener noreferrer" class="underline hover:text-slate-600">Fiche de l'élu</a>{' · '}</Fragment>}<a href={parliamentSource.url} target="_blank" rel="noopener noreferrer" class="underline hover:text-slate-600">{parliamentSource.name}</a>{fmtRetrieval(sectionDates.links)}</p>
     </section>
   </div>
 

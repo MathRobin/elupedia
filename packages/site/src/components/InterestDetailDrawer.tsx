@@ -251,7 +251,7 @@ export default function InterestDetailDrawer() {
                         <span className="text-slate-700 dark:text-slate-300">
                           {formatDate(snapshot.declarationDate)}
                         </span>
-                        <span className="text-xs text-slate-400">
+                        <span className="text-xs text-slate-500 dark:text-slate-400">
                           {DECLARATION_TYPE_LABELS[snapshot.declarationType] ??
                             snapshot.declarationType}
                         </span>

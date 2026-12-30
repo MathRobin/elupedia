@@ -159,7 +159,7 @@ export default function QrCodeModal({ url, onClose }: QrCodeModalProps) {
           />
         </div>
 
-        <p className="mt-3 truncate text-center text-xs text-slate-400 dark:text-slate-500">
+        <p className="mt-3 truncate text-center text-xs text-slate-500 dark:text-slate-400">
           {url}
         </p>
 

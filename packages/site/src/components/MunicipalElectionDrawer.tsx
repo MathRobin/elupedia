@@ -198,7 +198,7 @@ function DrawerContent({
               <p className="text-xl font-bold text-slate-900 dark:text-white">
                 {formatNumber(election.votants)}
               </p>
-              <p className="text-xs text-slate-400">
+              <p className="text-xs text-slate-500 dark:text-slate-400">
                 {participationRate.replace('.', ',')} %
               </p>
             </div>
@@ -209,7 +209,7 @@ function DrawerContent({
               <p className="text-xl font-bold text-slate-900 dark:text-white">
                 {formatNumber(election.abstentions)}
               </p>
-              <p className="text-xs text-slate-400">
+              <p className="text-xs text-slate-500 dark:text-slate-400">
                 {election.inscrits > 0
                   ? formatPercent(
                       (election.abstentions / election.inscrits) * 100,
@@ -314,7 +314,7 @@ function DrawerContent({
                         <span className="font-bold text-sm text-slate-900 dark:text-white">
                           {formatNumber(candidate.voix)} voix
                         </span>
-                        <span className="ml-2 text-xs text-slate-500">
+                        <span className="ml-2 text-xs text-slate-500 dark:text-slate-400">
                           ({formatPercent(percent)})
                         </span>
                       </div>
@@ -422,7 +422,7 @@ export default function MunicipalElectionSection({ elections }: Props) {
                                 className={`h-2 w-2 rounded-full ${candidateColor(idx)}`}
                               />
                               {candidate.prenom} {candidate.nom}{' '}
-                              <span className="text-slate-400">
+                              <span className="text-slate-500 dark:text-slate-400">
                                 {formatPercent(
                                   votePercent(candidate, election),
                                 )}
@@ -430,7 +430,7 @@ export default function MunicipalElectionSection({ elections }: Props) {
                             </span>
                           ))}
                         {election.candidates.length > MAX_LEGEND_CANDIDATES && (
-                          <span className="text-slate-400">
+                          <span className="text-slate-500 dark:text-slate-400">
                             +
                             {election.candidates.length - MAX_LEGEND_CANDIDATES}{' '}
                             autres

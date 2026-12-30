@@ -48,7 +48,7 @@ const rowColors = [
               <span class={`mt-1.5 h-2.5 w-2.5 shrink-0 rounded-full ${rowColors[idx % rowColors.length]}`} aria-hidden="true"></span>
               <span>
                 {row.label}
-                {row.detail && <span class="block text-xs font-normal text-slate-400">{row.detail}</span>}
+                {row.detail && <span class="block text-xs font-normal text-slate-500 dark:text-slate-400">{row.detail}</span>}
               </span>
             </span>
             <span class="shrink-0 text-right font-semibold text-slate-900 dark:text-white whitespace-nowrap">{row.value}</span>
@@ -67,7 +67,7 @@ const rowColors = [
     <p class="mt-4 text-xs italic text-slate-500 dark:text-slate-400">{example.note}</p>
   )}
 
-  <p class="mt-4 text-xs text-slate-400 dark:text-slate-500">
+  <p class="mt-4 text-xs text-slate-500 dark:text-slate-400">
     Source :{' '}
     <a href={example.sourceUrl} target="_blank" rel="noopener noreferrer" class="underline hover:text-slate-600 dark:hover:text-slate-300">
       {example.sourceName}

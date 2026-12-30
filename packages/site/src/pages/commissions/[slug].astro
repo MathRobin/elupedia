@@ -197,7 +197,7 @@ Astro.response.headers.set('Cache-Control', 'public, s-maxage=3600, stale-while-
       <section class="mt-8">
         <h2 class="text-lg font-semibold border-l-4 border-indigo-500 pl-3 dark:text-white">
           Membres actuels
-          <span class="ml-2 text-sm font-normal text-slate-500">({activeMembers.length})</span>
+          <span class="ml-2 text-sm font-normal text-slate-500 dark:text-slate-400">({activeMembers.length})</span>
         </h2>
         <div class="mt-4 space-y-3">
           {activeMembers.map((m) => (
@@ -224,7 +224,7 @@ Astro.response.headers.set('Cache-Control', 'public, s-maxage=3600, stale-while-
       <section class="mt-8">
         <h2 class="text-lg font-semibold border-l-4 border-slate-300 pl-3 dark:text-white dark:border-slate-600">
           Anciens membres
-          <span class="ml-2 text-sm font-normal text-slate-500">({pastMembers.length})</span>
+          <span class="ml-2 text-sm font-normal text-slate-500 dark:text-slate-400">({pastMembers.length})</span>
         </h2>
         <div class="mt-4 space-y-3">
           {pastMembers.map((m) => (
@@ -249,7 +249,7 @@ Astro.response.headers.set('Cache-Control', 'public, s-maxage=3600, stale-while-
       </section>
     )}
 
-    <p class="mt-6 text-xs text-slate-400">
+    <p class="mt-6 text-xs text-slate-500 dark:text-slate-400">
       Source : <a href="https://data.assemblee-nationale.fr" target="_blank" rel="noopener noreferrer" class="underline hover:text-slate-600">Assemblée nationale</a> · <a href="https://data.senat.fr" target="_blank" rel="noopener noreferrer" class="underline hover:text-slate-600">Sénat</a>
     </p>
   </div>

@@ -221,7 +221,7 @@ export default function QuestionDetailDrawer() {
                 <h4 className="text-lg font-semibold text-slate-900 leading-snug dark:text-white">
                   {question.title}
                 </h4>
-                <p className="mt-2 text-sm text-slate-500">
+                <p className="mt-2 text-sm text-slate-500 dark:text-slate-400">
                   {formatDate(question.date)}
                 </p>
               </div>
@@ -278,7 +278,7 @@ export default function QuestionDetailDrawer() {
                     </div>
                     <div className="px-4 py-4">
                       {loading ? (
-                        <p className="text-sm text-slate-400 animate-pulse">
+                        <p className="text-sm text-slate-500 dark:text-slate-400 animate-pulse">
                           Chargement…
                         </p>
                       ) : question.questionText ? (
@@ -286,7 +286,7 @@ export default function QuestionDetailDrawer() {
                           {stripHtml(question.questionText)}
                         </p>
                       ) : (
-                        <p className="text-sm italic text-slate-400">
+                        <p className="text-sm italic text-slate-500 dark:text-slate-400">
                           Texte non disponible.
                         </p>
                       )}
@@ -306,7 +306,7 @@ export default function QuestionDetailDrawer() {
                     </div>
                     <div className="px-4 py-4">
                       {loading ? (
-                        <p className="text-sm text-slate-400 animate-pulse">
+                        <p className="text-sm text-slate-500 dark:text-slate-400 animate-pulse">
                           Chargement…
                         </p>
                       ) : question.responseText ? (
@@ -314,7 +314,7 @@ export default function QuestionDetailDrawer() {
                           {stripHtml(question.responseText)}
                         </p>
                       ) : (
-                        <p className="text-sm italic text-slate-400">
+                        <p className="text-sm italic text-slate-500 dark:text-slate-400">
                           Pas encore de réponse publiée.
                         </p>
                       )}
@@ -327,7 +327,7 @@ export default function QuestionDetailDrawer() {
                 question.teteAnalyse ||
                 question.questionNumber) && (
                 <div className="border-t border-slate-200 pt-5 dark:border-slate-700">
-                  <h4 className="text-xs font-semibold uppercase tracking-wide text-slate-400">
+                  <h4 className="text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
                     Métadonnées
                   </h4>
                   <div className="mt-3 flex flex-wrap gap-2">
@@ -343,7 +343,7 @@ export default function QuestionDetailDrawer() {
                     )}
                   </div>
                   {question.questionNumber && (
-                    <p className="mt-3 text-xs text-slate-400">
+                    <p className="mt-3 text-xs text-slate-500 dark:text-slate-400">
                       Question n°{question.questionNumber}
                     </p>
                   )}
