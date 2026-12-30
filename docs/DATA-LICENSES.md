@@ -88,7 +88,7 @@ Inventaire des sources de données utilisées par Elupedia et de leurs condition
 - **Données personnelles** : une photo est une donnée personnelle (image d'une personne identifiable). La base légale, le droit d'opposition et la procédure de retrait ne sont pas traités ici. La copie S3 n'est jamais rafraîchie (`docs/KNOWN-ISSUES.md`).
 - **À valider par Mathieu** :
   - accord écrit ou licence à demander à l'AN (dim@assemblee-nationale.fr, relevée sur la photothèque libre ; communication@assemblee-nationale.fr, relevée sur les mentions légales) et au Sénat (cellule-internet@senat.fr), au regard de la copie S3 et du recadrage des cartes OG ;
-  - la section Wikidata ci-dessus affirme qu'Élupedia n'héberge pas les images Commons, ce que contredit le code : `upload-photos.ts` copie aussi les photos de maires (`mayor-photos.ts`) et du Parlement européen (`meps.ts`). À corriger ici ou par un ticket de restriction de `upload-photos`.
+  - `upload-photos.ts` copie sur S3 les photos de maires issues de Commons (`mayor-photos.ts`) et celles du Parlement européen (`meps.ts`) ; la section Wikidata ci-dessus décrit ce que fait le code. La question « restreindre ou garder la copie » reste ouverte (décision de Mathieu).
 
 ### Google Actualités (presse)
 
@@ -123,13 +123,22 @@ Inventaire des sources de données utilisées par Elupedia et de leurs condition
 ### Wikidata / Wikimedia Commons (photos maires)
 
 - **Éditeur** : Fondation Wikimedia et contributeurs
-- **Licence** : CC0 (données Wikidata), licences variées par fichier sur Commons (majoritairement CC BY-SA)
-- **Obligations** :
-  - Les données Wikidata sont sous CC0 (domaine public)
-  - Les images Wikimedia Commons ont des licences individuelles — vérifier chaque fichier si redistribution directe. Elupedia utilise les URLs de Commons (hotlinking via `Special:FilePath`) sans héberger les images.
-- **URL** : https://www.wikidata.org / https://commons.wikimedia.org
+- **Licence** : CC0 pour les données Wikidata. Pour les images Commons, la licence est propre à chaque fichier ; le code ne la conserve pas (voir « Attribution » ci-dessous).
+- **Ce que fait le code** :
+  - Lecture : requête SPARQL sur Wikidata (`packages/ingest/src/sources/wikidata-mayor-photos.ts`, `fetchWikidataMayorPhotos`). Sont lus le libellé, la date de naissance (P569), le code INSEE de la commune (P374) et l'URL de l'image (P18).
+  - Pose de la photo : `packages/ingest/src/upsert/mayor-photos.ts` écrit dans `officials.photo_url` l'URL de l'image Commons suffixée de `?width=400`, uniquement sur les fiches sans photo (une photo existante n'est jamais écrasée).
+  - Copie S3 : `packages/ingest/src/upsert/upload-photos.ts` copie toutes les `officials.photo_url`, sans distinguer leur origine (Commons compris), vers `elus/pp/<id>.jpg` du bucket `MAPS_S3_BUCKET`, et écrit `officials.s3_photo_url`. Le site sert `s3_photo_url`.
+  - Hôtes autorisés : `fetchAllowedPhoto` (`packages/shared/src/photo-url.ts`) accepte `commons.wikimedia.org` et `upload.wikimedia.org`.
+- **Identifiant de fichier** : `officials.photo_url` garde l'URL Commons, donc le nom du fichier (dernier segment de l'URL). La copie S3 n'en garde aucune trace : son nom est `<id>.jpg`.
+- **Attribution** : le code ne lit ni l'auteur ni la licence par fichier. `fetchCommonsLicense` (même fichier) interroge l'API Commons et lit `LicenseShortName` et `LicenseUrl` : la licence sert au log de `mayor-photos.ts`, elle n'est pas stockée. Aucune mention d'auteur ou de licence n'est écrite en base ni dans l'objet S3 (seuls `ContentType` et `CacheControl` sont envoyés).
+- **Photos du Parlement européen** : celles de `packages/ingest/src/upsert/meps.ts` (`https://www.europarl.europa.eu/mepphoto/…`) ne viennent pas de Commons. Elles passent par la même copie S3 que les photos Commons.
 - **Données collectées** :
-  - Photos de maires français via requête SPARQL (propriétés P39, P18, P569)
+  - Photos de maires français via requête SPARQL (propriétés P39, P18, P569, P374 et P1001 ou P768)
+  - Libellé, date de naissance et code INSEE : servent au rattachement à la fiche (`mayor-photos.ts`) et ne sont pas écrits en base
+- **Questions ouvertes (décisions de Mathieu, non tranchées ici)** :
+  - restreindre ou garder la copie S3 des images Commons ; si la restriction est retenue, un ticket séparé la décrira ;
+  - collecter ou non l'auteur et la licence de chaque fichier pour l'attribution ;
+  - base légale de la copie des photos : ticket #482.
 - **Endpoint SPARQL** : https://query.wikidata.org/sparql
 
 ### OpenStreetMap (cartes statiques)
@@ -301,30 +310,30 @@ Inventaire des sources de données utilisées par Elupedia et de leurs condition
 
 ## Résumé des obligations
 
-| Source                      | Licence                                      | Attribution         | Usage commercial      | Statut                   |
-| --------------------------- | -------------------------------------------- | ------------------- | --------------------- | ------------------------ |
-| Assemblée nationale         | Licence Ouverte 2.0                          | Oui                 | Autorisé              | ✅ active                |
-| HATVP                       | Licence Ouverte 2.0                          | Oui                 | Autorisé              | ✅ active                |
-| Sénat                       | Licence Ouverte 2.0                          | Oui                 | Autorisé              | ✅ active                |
-| Google Actualités           | RSS public                                   | N/A                 | Titres + liens        | ✅ active                |
-| Wikidata/Commons            | CC0 / CC BY-SA                               | Non / Oui           | Autorisé              | ✅ active                |
-| OpenStreetMap               | ODbL / CC BY-SA 2.0                          | Oui                 | Autorisé              | ✅ active                |
-| API Adresse                 | Licence Ouverte 2.0                          | Oui                 | Autorisé              | ✅ active                |
-| CNCCFP                      | Licence Ouverte 2.0                          | Oui                 | Autorisé              | ✅ active                |
-| Conseil constit.            | Domaine Public                               | Non                 | Autorisé              | ✅ active                |
-| INSEE                       | Licence Ouverte 2.0                          | Oui                 | Autorisé              | ✅ active                |
-| data.gouv.fr (résultats AN) | Licence Ouverte 2.0                          | Oui                 | Autorisé              | ✅ active                |
-| Légion d'honneur            | Données publiques                            | Oui                 | Non précisé           | ✅ active                |
-| MaDada.fr                   | Données publiques                            | Oui                 | Non précisé           | ✅ active                |
-| Google Fact Check           | Google APIs ToS                              | N/A                 | Métadonnées only      | ✅ active                |
-| Parlement européen          | CC BY 4.0                                    | Oui                 | Autorisé              | ✅ active                |
-| Annuaires de groupes        | Aucune (pages publiques)                     | Oui (page source)   | Liens + nom seulement | ✅ active (mensuel)      |
-| Font Awesome                | CC BY 4.0 (icônes)                           | Oui                 | Autorisé              | ✅ active                |
-| Places du Sénat (senat.fr)  | Licence Ouverte (Etalab), validée 18/12/2026 | Oui                 | Autorisé              | ✅ active                |
-| Bursae                      | Intégration oEmbed, rien stocké en base      | Oui (provider_name) | N/A                   | ✅ active (site)         |
-| RNE (data.gouv.fr)          | Licence Ouverte 2.0                          | Oui                 | Autorisé              | ✅ active                |
-| Photos élus AN/Sénat        | Non trouvée (aucune licence nommée)          | Non trouvée         | Non trouvé            | ⚠️ à valider par Mathieu |
-| Sites de campagne           | Droit d'auteur                               | Oui (extrait daté)  | Courte citation       | ⏸ investigation M23T1    |
+| Source                      | Licence                                        | Attribution                    | Usage commercial        | Statut                   |
+| --------------------------- | ---------------------------------------------- | ------------------------------ | ----------------------- | ------------------------ |
+| Assemblée nationale         | Licence Ouverte 2.0                            | Oui                            | Autorisé                | ✅ active                |
+| HATVP                       | Licence Ouverte 2.0                            | Oui                            | Autorisé                | ✅ active                |
+| Sénat                       | Licence Ouverte 2.0                            | Oui                            | Autorisé                | ✅ active                |
+| Google Actualités           | RSS public                                     | N/A                            | Titres + liens          | ✅ active                |
+| Wikidata/Commons            | CC0 (Wikidata) / licence par fichier (Commons) | Question ouverte (par fichier) | Non vérifié par fichier | ✅ active (copie S3)     |
+| OpenStreetMap               | ODbL / CC BY-SA 2.0                            | Oui                            | Autorisé                | ✅ active                |
+| API Adresse                 | Licence Ouverte 2.0                            | Oui                            | Autorisé                | ✅ active                |
+| CNCCFP                      | Licence Ouverte 2.0                            | Oui                            | Autorisé                | ✅ active                |
+| Conseil constit.            | Domaine Public                                 | Non                            | Autorisé                | ✅ active                |
+| INSEE                       | Licence Ouverte 2.0                            | Oui                            | Autorisé                | ✅ active                |
+| data.gouv.fr (résultats AN) | Licence Ouverte 2.0                            | Oui                            | Autorisé                | ✅ active                |
+| Légion d'honneur            | Données publiques                              | Oui                            | Non précisé             | ✅ active                |
+| MaDada.fr                   | Données publiques                              | Oui                            | Non précisé             | ✅ active                |
+| Google Fact Check           | Google APIs ToS                                | N/A                            | Métadonnées only        | ✅ active                |
+| Parlement européen          | CC BY 4.0                                      | Oui                            | Autorisé                | ✅ active                |
+| Annuaires de groupes        | Aucune (pages publiques)                       | Oui (page source)              | Liens + nom seulement   | ✅ active (mensuel)      |
+| Font Awesome                | CC BY 4.0 (icônes)                             | Oui                            | Autorisé                | ✅ active                |
+| Places du Sénat (senat.fr)  | Licence Ouverte (Etalab), validée 18/12/2026   | Oui                            | Autorisé                | ✅ active                |
+| Bursae                      | Intégration oEmbed, rien stocké en base        | Oui (provider_name)            | N/A                     | ✅ active (site)         |
+| RNE (data.gouv.fr)          | Licence Ouverte 2.0                            | Oui                            | Autorisé                | ✅ active                |
+| Photos élus AN/Sénat        | Non trouvée (aucune licence nommée)            | Non trouvée                    | Non trouvé              | ⚠️ à valider par Mathieu |
+| Sites de campagne           | Droit d'auteur                                 | Oui (extrait daté)             | Courte citation         | ⏸ investigation M23T1    |
 
 ## Licence du code source
 
