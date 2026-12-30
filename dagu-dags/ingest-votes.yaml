@@ -19,7 +19,7 @@
 # hiver, 14:10 UTC en été) alors que les autres DAGs sont écrits en UTC. Chevauche
 # le tick `ingest-press-maires` de 15:00 UTC en hiver — voir
 # docs/INGESTION-SCHEDULE.md.
-# Les variables optionnelles (VERCEL_DEPLOY_HOOK_URL, ELEVENLABS_MODEL_ID,
+# Les variables optionnelles (ELEVENLABS_MODEL_ID,
 # ELEVENLABS_SPEED, SHORTS_OUTPUT_DIR) ne sont pas déclarées ici, comme dans
 # publish-shorts.yaml : Dagu laisse « ${VAR} » littéral quand la variable manque
 # au .env, et cette valeur du shell prime sur le --env-file de tsx. Les scripts
@@ -29,6 +29,7 @@ description: Ingest — Votes AN + Sénat, puis short du jour
 schedule: 'CRON_TZ=Europe/Paris 10 16 * * *'
 env:
   - DATABASE_URL: ${DATABASE_URL}
+  - GITHUB_REBUILD_TOKEN: ${GITHUB_REBUILD_TOKEN}
   - ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY}
   - ELEVENLABS_API_KEY: ${ELEVENLABS_API_KEY}
   - ELEVENLABS_VOICE_ID: ${ELEVENLABS_VOICE_ID}
@@ -67,8 +68,8 @@ steps:
     command: yarn --cwd packages/shorts render
     depends:
       - voiceover-shorts
-  # Rebuild Vercel des pages statiques si l'ingestion a changé quelque chose
-  # (utils/deploy-hook.ts : hook VERCEL_DEPLOY_HOOK_URL, 20 min minimum entre deux).
+  # Rebuild du site (workflow GitHub rebuild-site) : pages statiques si l'ingestion a changé quelque chose
+  # (utils/deploy-hook.ts : dispatch GitHub de rebuild-site.yml, jeton GITHUB_REBUILD_TOKEN, 20 min minimum entre deux).
   - name: rebuild-site
     command: yarn --cwd packages/ingest rebuild:site --report ingest-report-an.json --report ingest-report-senat.json
     depends:

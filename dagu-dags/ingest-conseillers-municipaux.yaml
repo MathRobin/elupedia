@@ -12,6 +12,7 @@ schedule: '0 12 15 1,4,7,10 *'
 timeout_sec: 1800
 env:
   - DATABASE_URL: ${DATABASE_URL}
+  - GITHUB_REBUILD_TOKEN: ${GITHUB_REBUILD_TOKEN}
 steps:
   - name: git-pull
     command: bash scripts/dagu-git-pull.sh
@@ -28,7 +29,7 @@ steps:
     command: yarn --cwd packages/ingest ingest:conseillers-municipaux
     depends:
       - install-dependencies
-  # Rebuild Vercel des pages statiques si l'ingestion a changé quelque chose
+  # Rebuild du site (workflow GitHub rebuild-site) : pages statiques si l'ingestion a changé quelque chose
   # (garde #573 retirée en #562 : les conseillers et adjoints sont publics).
   - name: rebuild-site
     command: yarn --cwd packages/ingest rebuild:site --report ingest-report-conseillers-municipaux.json
