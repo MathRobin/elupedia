@@ -45,7 +45,9 @@ export {
   mandateTypeLabel,
   pickPrimaryMandate,
   NON_INDEXABLE_ONLY_TYPES,
+  NO_INDEXABILITY_EXCEPTIONS,
   isIndexableOfficial,
+  type IndexabilityExceptions,
 } from './mandate-labels.js';
 export { generateHemicycleSeats } from './hemicycle-layout.js';
 export {

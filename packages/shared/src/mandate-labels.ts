@@ -14,17 +14,20 @@
  * (pickPrimaryMandate) et une description courte des mandats peu connus
  * (MANDATE_TYPE_DESCRIPTIONS, affichée en infobulle).
  *
- * Et la règle d'indexabilité d'une fiche élu (#636) : `isIndexableOfficial`,
- * `NON_INDEXABLE_ONLY_TYPES`. Elle dit si la fiche est proposée aux moteurs de
- * recherche (sitemaps #637, balise robots #638), pas si elle est publique : une
- * fiche non indexable reste consultable, dans l'annuaire, la recherche et l'API
- * commune. Décision de Mathieu du 2026-12-29.
+ * Et la règle d'indexabilité d'une fiche élu (#636, élargie en #728) :
+ * `isIndexableOfficial`, `NON_INDEXABLE_ONLY_TYPES`, `IndexabilityExceptions`.
+ * Elle dit si la fiche est proposée aux moteurs de recherche (sitemaps #637,
+ * balise robots #638, annuaire #728), pas si elle est publique : une fiche non
+ * indexable reste consultable, dans l'annuaire (recherche par nom comprise) et
+ * l'API commune. Décision de Mathieu du 2026-12-29 (#636) ; élargissement et
+ * exceptions : décision du 2026-12-31 (#728).
  *
  * Énoncé exact (à reproduire à l'identique en SQL) : une fiche est NON
- * indexable si et seulement si les deux conditions sont vraies :
+ * indexable si et seulement si les trois conditions sont vraies :
  *   1. elle a au moins un mandat public (`mandates.erroneous = false`) ;
- *   2. aucun de ses mandats publics n'a un type hors de
- *      `NON_INDEXABLE_ONLY_TYPES`.
+ *   2. tous ses mandats publics ont un type de `NON_INDEXABLE_ONLY_TYPES` ;
+ *   3. elle n'a aucune exception : ni déclaration HATVP, ni parrainage ou
+ *      signature RIP rattaché, ni article de presse.
  * Les mandats en cours et échus comptent pareil (`end_date` n'est pas lu), les
  * mandats erronés ne comptent pas. Sans mandat public (tous erronés, #488, ou
  * aucun mandat, 404 #551), la règle répond « indexable » : traitement inchangé.
@@ -33,7 +36,9 @@
  * Colonnes SQL : `mandateType` est `mandates.type` ; `erroneous` est
  * `mandates.erroneous` ; les mandats d'une fiche sont ceux dont
  * `mandates.official_id` = `officials.id` ; le permalien de la fiche est
- * `officials.slug`. Traduction : `lib/sitemap-elus.ts` du site.
+ * `officials.slug`. Exceptions : `interests` et `declaration_snapshots` (HATVP),
+ * `sponsorships` (parrainage, `official_id` non nul), `press_mentions` (presse).
+ * Traduction SQL : `lib/indexability.ts` et `lib/sitemap-elus.ts` du site.
  *
  * Piège : le mandat principal (`pickPrimaryMandate`) ne suffit pas à décider.
  * Un mandat en cours passe devant un mandat échu : un conseiller municipal en
@@ -169,24 +174,55 @@ export function pickPrimaryMandate<
 
 /**
  * Types de mandat qui, à eux seuls, ne font pas proposer une fiche aux moteurs
- * de recherche (#636). Étendre la liste est une décision de Mathieu.
+ * de recherche (#636, élargie en #728 aux adjoints, conseillers communautaires
+ * et d'arrondissement). Une fiche n'est non indexable que si tous ses mandats
+ * publics sont de ces types et qu'aucune exception ne s'applique. Étendre la
+ * liste est une décision de Mathieu.
  */
 export const NON_INDEXABLE_ONLY_TYPES: readonly string[] = [
   'conseiller_municipal',
+  'adjoint_maire',
+  'conseiller_communautaire',
+  'conseiller_arrondissement',
 ];
 
 /**
+ * Faits qui gardent une fiche indexable même si ses mandats publics sont tous
+ * de `NON_INDEXABLE_ONLY_TYPES` (#728) : déclaration HATVP (`interests` ou
+ * `declaration_snapshots`), parrainage ou signature RIP rattaché (`sponsorships`),
+ * au moins un article de presse (`press_mentions`). Lus en base, jamais stockés
+ * ici : une fiche qui gagne ou perd une exception change d'état tout de suite.
+ */
+export interface IndexabilityExceptions {
+  hatvp: boolean;
+  sponsorship: boolean;
+  press: boolean;
+}
+
+/** Aucune exception : la règle se réduit à la liste de types. */
+export const NO_INDEXABILITY_EXCEPTIONS: IndexabilityExceptions = {
+  hatvp: false,
+  sponsorship: false,
+  press: false,
+};
+
+/**
  * Vrai si la fiche est proposée aux moteurs de recherche (règle détaillée en
- * tête de fichier). Faux seulement quand la fiche a au moins un mandat public et
- * qu'ils sont tous d'un type de `NON_INDEXABLE_ONLY_TYPES`. `erroneous` absent
- * vaut `false` : on peut passer des lignes déjà filtrées sur les mandats publics.
+ * tête de fichier). Faux seulement quand la fiche a au moins un mandat public,
+ * que tous ses mandats publics sont d'un type de `NON_INDEXABLE_ONLY_TYPES`,
+ * et qu'aucune exception ne s'applique. `erroneous` absent vaut `false` : on
+ * peut passer des lignes déjà filtrées sur les mandats publics. Sans
+ * `exceptions`, seule la liste de types compte.
  */
 export function isIndexableOfficial(
   mandates: readonly { mandateType: string; erroneous?: boolean }[],
+  exceptions: IndexabilityExceptions = NO_INDEXABILITY_EXCEPTIONS,
 ): boolean {
   const published = mandates.filter((mandate) => !mandate.erroneous);
   if (published.length === 0) return true;
-  return published.some(
+  const hasOtherType = published.some(
     (mandate) => !NON_INDEXABLE_ONLY_TYPES.includes(mandate.mandateType),
   );
+  if (hasOtherType) return true;
+  return exceptions.hatvp || exceptions.sponsorship || exceptions.press;
 }

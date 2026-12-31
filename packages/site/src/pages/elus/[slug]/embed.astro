@@ -15,13 +15,15 @@
  *
  * Mandats (#487) : les mandats `erroneous` (information fausse) sont exclus.
  *
- * Indexabilité (#638) : même règle et même balise `noindex, follow` que la
- * fiche (`isIndexableOfficial` sur toutes les lignes lues).
+ * Indexabilité (#638, élargie en #728) : même règle, exceptions comprises, et même
+ * balise `noindex, follow` que la fiche (`isIndexableOfficial` sur toutes les
+ * lignes lues, `loadIndexabilityExceptions`).
  *
  * Garde #573 retirée en #562 : conseillers municipaux et adjoints publics, sans filtre.
  */
 import { getDb } from '../../../lib/db.js';
 import { resolveRenamedOfficialSlug } from '../../../lib/official-slug-redirect.js';
+import { loadIndexabilityExceptions } from '../../../lib/indexability.js';
 import { officials, mandates, mandateTypeLabel, pickPrimaryMandate, isIndexableOfficial, } from '@elupedia/shared'
 import { and, eq, or, desc } from 'drizzle-orm';
 import PortraitSilhouette from '../../../components/PortraitSilhouette.tsx';
@@ -71,7 +73,13 @@ const row = pickPrimaryMandate(officialMandateRows);
 // 404 nue (pas de redirection) : la carte est destinée à une iframe.
 if (!row) return new Response(null, { status: 404 });
 
-const noindex = !isIndexableOfficial(officialMandateRows);
+// #728 : exceptions lues seulement si la règle sans elles dit « non indexable ».
+const noindex =
+  !isIndexableOfficial(officialMandateRows) &&
+  !isIndexableOfficial(
+    officialMandateRows,
+    await loadIndexabilityExceptions(officialMandateRows[0]!.id, db),
+  );
 const fullName = `${row.firstName} ${row.lastName}`;
 const photo = row.s3PhotoUrl ?? row.photoUrl;
 const officialSlug = row.slug ?? row.id;

@@ -113,9 +113,22 @@ Cartographie des domaines couverts par Elupedia, avec les tables DB et sources a
 
 ## Indexabilité d'une fiche élu (#636)
 
-- **Règle** : `isIndexableOfficial(mandates)` (`@elupedia/shared`, `mandate-labels.ts`). Une fiche est non indexable quand elle a au moins un mandat public (`erroneous = false`) et que tous ses mandats publics, en cours ou échus, sont d'un type de `NON_INDEXABLE_ONLY_TYPES` (`conseiller_municipal`). Colonnes SQL : `mandates.type` (paramètre `mandateType`), `mandates.erroneous`, jointure `mandates.official_id` → `officials.id`, permalien `officials.slug`. Une fiche sans mandat public garde son traitement actuel (#488, #551). Décision de Mathieu du 2026-12-29.
+- **Règle** (#728, élargit #636) : `isIndexableOfficial(mandates, exceptions)` (`@elupedia/shared`, `mandate-labels.ts`). Une fiche est non indexable quand elle a au moins un mandat public (`erroneous = false`), que tous ses mandats publics, en cours ou échus, sont d'un type de `NON_INDEXABLE_ONLY_TYPES` (`conseiller_municipal`, `adjoint_maire`, `conseiller_communautaire`, `conseiller_arrondissement`), et qu'elle n'a aucune exception. Une fiche sans mandat public garde son traitement actuel (#488, #551). Décision de Mathieu du 2026-12-29 (#636), élargissement et exceptions du 2026-12-31 (#728).
+- **Exceptions** (#728) : une fiche reste indexable si elle a une déclaration HATVP (`interests` ou `declaration_snapshots`), un parrainage ou une signature RIP rattaché (`sponsorships.official_id` non nul), ou au moins un article de presse (`press_mentions`). Traduction SQL : `packages/site/src/lib/indexability.ts` (`indexableOfficialSql`, `indexabilityExceptionSql`), dérivée des mêmes constantes. Les tables `interests`, `declaration_snapshots` et `sponsorships` n'ont pas d'index sur `official_id` : elles sont lues en `in (select …)` non corrélé ; `press_mentions` (index `press_mentions_official_source_idx`) en `exists` corrélé. Rien n'est stocké : un premier article ou une nouvelle déclaration change l'état à la requête suivante.
+- **Application** : sitemaps (#637, ci-dessous), fiche et embed (#638, balise `noindex`, même règle), annuaire `/elus` (#728) : la liste par défaut et son JSON-LD ne montrent que les fiches indexables ; une recherche par nom ou une case de type décochée, un département, un groupe ou une photo renvoient toutes les fiches. Le total de la liste par défaut est mis en cache une heure par instance (`countListedOfficials`).
+- **Comptages sur la branche Neon de dev** (lecture seule, 2026-12-31, 527 873 fiches avec slug ; agrégats seuls, aucun identifiant) :
+
+  | Périmètre (fiches non indexables)                                                                        | Avant #728 (`conseiller_municipal` seul) |                                                   Après #728 (quatre types, exceptions) |
+  | -------------------------------------------------------------------------------------------------------- | ---------------------------------------: | --------------------------------------------------------------------------------------: |
+  | Fiches non indexables                                                                                    |                                  341 811 |                                                                                 402 362 |
+  | Quatre types seuls, avant exceptions                                                                     |                                        — |                                                                                 470 689 |
+  | Fiches rattrapées par exception (quatre types)                                                           |                                        — | 68 327 (HATVP 166, parrainage 895, presse 67 642, union 68 327, chevauchements compris) |
+  | Pour mémoire, conseillers municipaux seuls : HATVP 99, parrainage 475, presse 27 164, au moins un 27 685 |                                          |                                                                                         |
+
+  Les quatre types sont ceux de `NON_INDEXABLE_ONLY_TYPES` ; un chiffre « rattrapé » compte les fiches du périmètre qui ont l'exception, qu'elles aient ou non une autre exception. Comptages de #636 retrouvés à l'identique avant élargissement.
+
+- **Annuaire (#728)** : liste par défaut, pagination, JSON-LD et total. Mesures sur dev : page par défaut ~0,1 à 0,3 s ; total de la liste par défaut ~5 s à froid (mis en cache 1 h), contre ~1 s sans la clause d'indexabilité.
 - **Portée** : indexation par les moteurs de recherche seulement. La fiche reste publique (fiche, annuaire, recherche, API commune).
-- **Application** : sitemaps des élus (#637, voir ci-dessous) ; fiche et embed (#638) portent `<meta name="robots" content="noindex, follow">` (prop `noindex` de `BaseLayout.astro`), sur la même règle. Réponse 200, contenu, canonique et JSON-LD inchangés ; `robots.txt` n'interdit pas ces fiches, sinon la balise ne serait pas lue. L'annuaire `/elus` continue de les lier.
 
 ## Sitemap des élus (#570, #552)
 
@@ -144,6 +157,26 @@ Cartographie des domaines couverts par Elupedia, avec les tables DB et sources a
   - Une partie à froid coûte les bornes plus sa lecture. Les parties `autres` sont plus lentes qu'avant : pour 50 000 fiches listées, la lecture parcourt les fiches écartées.
   - Contrôle : 186 062 URLs distinctes, soit les 527 873 fiches moins les 341 811 non indexables ; aucune non indexable listée.
   - Vercel n'a pas été mesuré.
+
+- **Sitemap après #728** (exceptions et quatre types, base de dev, 2026-12-31, une passe à froid par mesure) :
+
+  | Famille          | URLs avant #728 | Parties avant | URLs après | Parties après |
+  | ---------------- | --------------: | ------------: | ---------: | ------------: |
+  | `parlementaires` |           3 549 |             1 |      3 549 |             1 |
+  | `maires`         |          45 776 |             1 |     45 776 |             1 |
+  | `autres`         |         136 737 |             3 |     76 186 |             2 |
+  | Total            |         186 062 |             5 |    125 511 |             4 |
+
+  | Durée à froid (une passe)            | Avant #728 | Après #728                     |
+  | ------------------------------------ | ---------- | ------------------------------ |
+  | Bornes                               | 3,0 s      | 9,4 s (9,3 s en seconde passe) |
+  | Partie 1 de `autres` (50 000 fiches) | 2,4 s      | 6,1 s                          |
+  | Partie 1 de `maires`                 | 4,0 s      | 4,0 s                          |
+  | Partie 1 de `parlementaires`         | 2,9 s      | 3,0 s                          |
+  | Exceptions d'une fiche (id inconnu)  | —          | 0,1 s                          |
+  - Le coût vient de la sonde `press_mentions` (`exists` corrélé) : elle est faite pour chaque fiche non indexable, soit 402 362 fiches. Une partie froide passe donc d'environ 5 s à environ 15 s. Une variante « `in (select …)` » sur `press_mentions` a dépassé le délai du driver HTTP et n'a pas été retenue. Pistes sans migration : aucune trouvée à ce stade ; une table ou une vue regroupée des fiches avec presse serait un changement de schéma, à décider par Mathieu.
+  - Le total de la liste par défaut de l'annuaire (`countListedOfficials`) porte le même coût : 5 s à froid, une fois par heure et par instance.
+  - Les mesures ont été faites hors route (requêtes `loadOfficialsPage`, `countOfficials` et `createDrizzleElusSource`) ; la passe « avant » rejoue le SQL d'avant #728 (un type, pas d'exception).
 
 - **Stabilité** : ordre déterministe ; un changement de l'ensemble public entre deux générations (cache CDN 24 h) peut décaler quelques URLs d'une partie à l'autre, ou d'une famille à l'autre.
 - **Limites assumées** :

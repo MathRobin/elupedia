@@ -6,7 +6,9 @@
  * ANNUAIRE_TEST_DATABASE_URL »). La CI ne la définit pas : ces tests se lancent
  * à la main, en local, sur la branche Neon de dev :
  * `ANNUAIRE_TEST_DATABASE_URL='<url de la branche de dev>' yarn --cwd packages/site vitest run lib/annuaire-elus.db.test.ts`.
- * Lecture seule ; ne jamais pointer sur la prod.
+ * Lecture seule ; ne jamais pointer sur la prod. Le test « liste par défaut »
+ * (#728) vérifie qu'aucune fiche non indexable (oracle en clair) n'apparaît dans
+ * les premières pages de la liste par défaut.
  *
  * Oracle indépendant : le SQL attendu est écrit ici en clair (filtre et tri),
  * puis comparé à la suite de pages obtenue par curseur (jeton encodé puis
@@ -36,6 +38,7 @@ if (!DB_URL) {
 }
 
 type Db = ReturnType<typeof createDb>;
+const db = (DB_URL ? createDb(DB_URL) : undefined) as Db;
 
 /** Élus attendus, oracle SQL en clair : filtre `where` sur les mandats, tri `orderBy`,
  * fenêtre `suffix` (ex. `limit 200`, `limit 30 offset 1000`). */
@@ -169,8 +172,40 @@ const SLOW = 60_000;
 /** Pages lues depuis le début de chaque tri. */
 const PREFIX_PAGES = 5;
 
+describe.skipIf(!DB_URL)(
+  'annuaire : liste par défaut et indexabilité (#728)',
+  () => {
+    it(
+      'liste par défaut : aucune fiche non indexable (oracle en clair)',
+      async () => {
+        const got = await firstPagesIds(db, DEFAULT_FILTERS, 2);
+        expect(got.length).toBeGreaterThan(0);
+        // Oracle : une fiche avec un mandat public, tous d'un type non indexable seul,
+        // et sans HATVP, parrainage ni presse, est non indexable.
+        const rows = await db.execute(
+          sql.raw(`
+        select o.id from officials o
+        where o.id in (${got.map((id) => `'${id}'`).join(', ')})
+          and exists (select 1 from mandates m where m.official_id = o.id and m.erroneous = false)
+          and not exists (select 1 from mandates m where m.official_id = o.id
+            and m.erroneous = false
+            and m.type not in ('conseiller_municipal', 'adjoint_maire', 'conseiller_communautaire', 'conseiller_arrondissement'))
+          and o.id not in (select official_id from interests)
+          and o.id not in (select official_id from declaration_snapshots)
+          and o.id not in (select official_id from sponsorships where official_id is not null)
+          and not exists (select 1 from press_mentions p where p.official_id = o.id)`),
+        );
+        const list = (Array.isArray(rows) ? rows : rows.rows) as {
+          id: string;
+        }[];
+        expect(list).toEqual([]);
+      },
+      SLOW,
+    );
+  },
+);
+
 describe.skipIf(!DB_URL)('annuaire : pagination contre la base (#572)', () => {
-  const db = (DB_URL ? createDb(DB_URL) : undefined) as Db;
   const NAME_ORDER = 'o.last_name, o.first_name, o.id';
   const DEPARTMENT_ORDER = `${DEPARTMENT_OF_CARD}, o.last_name, o.first_name, o.id`;
 

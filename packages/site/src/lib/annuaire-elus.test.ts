@@ -8,7 +8,11 @@
  */
 import { describe, it, expect } from 'vitest';
 import { PgDialect } from 'drizzle-orm/pg-core';
-import { mandateMatchSql, nameSearchSql } from './annuaire-elus.js';
+import {
+  isDefaultListing,
+  mandateMatchSql,
+  nameSearchSql,
+} from './annuaire-elus.js';
 import { DEFAULT_FILTERS, type Filters } from './annuaire-filters.js';
 
 const dialect = new PgDialect();
@@ -91,5 +95,39 @@ describe('nameSearchSql (#583, recherche par préfixe du nom)', () => {
 
   it('échappe les caractères joker LIKE de la saisie', () => {
     expect(renderName('ma%rt')?.params).toContain('ma\\%rt%');
+  });
+});
+
+describe('isDefaultListing : seule la liste par défaut masque les fiches non indexables (#728)', () => {
+  it('les filtres par défaut sont la liste par défaut', () => {
+    expect(isDefaultListing(DEFAULT_FILTERS)).toBe(true);
+  });
+
+  it('le tri et le mandat en cours ne changent pas la liste par défaut', () => {
+    expect(isDefaultListing({ ...DEFAULT_FILTERS, sort: 'department' })).toBe(
+      true,
+    );
+    expect(isDefaultListing({ ...DEFAULT_FILTERS, mandatActif: false })).toBe(
+      true,
+    );
+  });
+
+  it('une recherche (au moins trois caractères) n’est plus la liste par défaut', () => {
+    expect(isDefaultListing({ ...DEFAULT_FILTERS, search: 'dup' })).toBe(false);
+  });
+
+  it('une saisie trop courte est ignorée : toujours la liste par défaut', () => {
+    expect(isDefaultListing({ ...DEFAULT_FILTERS, search: 'du' })).toBe(true);
+  });
+
+  it('une case de type décochée, un département, un groupe ou une photo ne sont pas la liste par défaut', () => {
+    expect(isDefaultListing({ ...DEFAULT_FILTERS, maire: false })).toBe(false);
+    expect(isDefaultListing({ ...DEFAULT_FILTERS, department: '75' })).toBe(
+      false,
+    );
+    expect(isDefaultListing({ ...DEFAULT_FILTERS, group: 'X' })).toBe(false);
+    expect(isDefaultListing({ ...DEFAULT_FILTERS, photoFilter: 'with' })).toBe(
+      false,
+    );
   });
 });
