@@ -48,7 +48,7 @@
  * `MissionPage`, c'est-à-dire la page plus `startYears`, les années proposées.
  * Aucune donnée n'est envoyée à un tiers depuis cette action.
  */
-import { and, asc, eq, inArray, isNull, or, sql } from 'drizzle-orm';
+import { and, asc, eq, inArray, or, sql } from 'drizzle-orm';
 import {
   createDb,
   dataProvenance,
@@ -130,11 +130,17 @@ export interface GovernmentMandateRow {
   district: string | null;
   startDate: string;
   source: string | null;
+  /** Fin du mandat, null tant qu'il est en cours (#538, lot 3). */
+  endDate: string | null;
   /** Lien du décret JORF (#538), null s'il n'est pas renseigné. */
   decreeUrl: string | null;
 }
 
-/** Mandats gouvernementaux en cours (fin nulle, non erronés). */
+/**
+ * Mandats gouvernementaux non erronés, en cours et terminés (#538, lot 3) : le
+ * filtre par portée se fait côté client (./government-scope.ts), la liste
+ * complète tient en une lecture.
+ */
 export async function listGovernmentMandates(): Promise<
   Result<GovernmentMandateRow[]>
 > {
@@ -153,6 +159,7 @@ async function readGovernmentMandates(): Promise<GovernmentMandateRow[]> {
       type: mandates.type,
       district: mandates.district,
       startDate: mandates.startDate,
+      endDate: mandates.endDate,
       source: dataProvenance.sourceName,
       decreeUrl: mandates.decreeUrl,
     })
@@ -168,7 +175,6 @@ async function readGovernmentMandates(): Promise<GovernmentMandateRow[]> {
     .where(
       and(
         inArray(mandates.type, [...GOVERNMENT_MANDATE_TYPES]),
-        isNull(mandates.endDate),
         eq(mandates.erroneous, false),
       ),
     )
@@ -185,6 +191,7 @@ async function readGovernmentMandates(): Promise<GovernmentMandateRow[]> {
     type: r.type,
     district: r.district,
     startDate: r.startDate,
+    endDate: r.endDate,
     source: r.source,
     decreeUrl: r.decreeUrl,
   }));

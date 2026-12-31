@@ -263,17 +263,33 @@ describe('mergeDuplicateOfficials', () => {
     await mergeDuplicateOfficials(db as never, { dryRun: false });
 
     const writes = statements.filter((s) => /^\s*(delete|update)/.test(s));
-    // D'abord la reprise des dates de fin, que la suppression des mandats
-    // en doublon rendrait impossible ensuite.
+    // D'abord la reprise des dates de fin et des liens de décret, que la
+    // suppression des mandats en doublon rendrait impossible ensuite.
     expect(writes[0]).toMatch(/^\s*update mandates kept\s+set end_date/);
+    expect(writes[1]).toMatch(/^\s*update mandates kept\s+set decree_url/);
     // Puis, par table : un delete (doublons) puis un update (réaffectation).
-    expect(writes[1]).toMatch(/^\s*delete from "mandates"/);
-    expect(writes[2]).toMatch(/^\s*update "mandates"/);
+    expect(writes[2]).toMatch(/^\s*delete from "mandates"/);
+    expect(writes[3]).toMatch(/^\s*update "mandates"/);
     // Fin : libération de l'an_id, pose sur la fiche conservée, suppression.
     const last = writes.slice(-3);
     expect(last[0]).toMatch(/update officials set "an_id" = null/);
     expect(last[1]).toMatch(/update officials set "an_id" = \$\d/);
     expect(last[2]).toMatch(/delete from officials where id = \$\d/);
+  });
+
+  it('reprend le lien du décret du mandat en doublon avant de le supprimer (#538)', async () => {
+    const { db, statements } = createMockDb();
+    await mergeDuplicateOfficials(db as never, { dryRun: false });
+    const decreeIndex = statements.findIndex((s) =>
+      /^\s*update mandates kept\s+set decree_url\s*=\s*dup\.decree_url/.test(s),
+    );
+    const deleteIndex = statements.findIndex((s) =>
+      /^\s*delete from "mandates"/.test(s),
+    );
+    expect(decreeIndex).toBeGreaterThanOrEqual(0);
+    expect(decreeIndex).toBeLessThan(deleteIndex);
+    expect(statements[decreeIndex]).toMatch(/kept\.decree_url is null/);
+    expect(statements[decreeIndex]).toMatch(/dup\.decree_url is not null/);
   });
 
   it('transfers the europarl_id of the deleted official', async () => {

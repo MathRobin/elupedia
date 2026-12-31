@@ -27,7 +27,8 @@
  * conservée (même clé naturelle, voir NATURAL_KEYS) est supprimée plutôt que
  * déplacée : les deux sources ont souvent ingéré le même mandat ou le même
  * article — à une exception près, la date de fin d'un mandat, reprise quand
- * la fiche conservée l'a laissée vide (voir fillKeptMandateEndDates). La
+ * la fiche conservée l'a laissée vide (voir fillKeptMandateEndDates), et le lien
+ * du décret JORF repris de même (#538, fillKeptMandateDecreeUrls). La
  * fiche AN est ensuite supprimée ; son slug (URL publique) cesse
  * d'exister, sauf s'il est la forme canonique du slug conservé
  * (`marie-pierre-mouton` vs `marie-pierre-mouton-1`) : la fiche conservée le
@@ -475,6 +476,30 @@ async function fillKeptMandateEndDates(
 }
 
 /**
+ * Avant la suppression des mandats en doublon (#538, lot 3) : la fiche conservée
+ * reprend le lien du décret JORF (`mandates.decree_url`) de son doublon quand
+ * elle n'en a pas. Sans cela, un lien saisi sur le mandat supprimé serait perdu.
+ * Si les deux fiches ont chacune un lien différent, celui de la fiche conservée
+ * reste ; l'écart n'est pas tranché ici. Idempotent.
+ */
+async function fillKeptMandateDecreeUrls(
+  db: NeonHttpDatabase,
+  pair: DuplicatePair,
+): Promise<void> {
+  await db.execute(sql`
+    update mandates kept
+    set decree_url = dup.decree_url, updated_at = now()
+    from mandates dup
+    where kept.official_id = ${pair.keptId}
+      and dup.official_id = ${pair.dupId}
+      and dup.type = kept.type
+      and dup.start_date = kept.start_date
+      and kept.decree_url is null
+      and dup.decree_url is not null
+  `);
+}
+
+/**
  * Slug final de la fiche conservée : celui de la fiche AN quand le slug
  * conservé n'en est qu'une variante suffixée (`-1`, `-2`...), sinon inchangé.
  */
@@ -587,6 +612,7 @@ export async function mergeDuplicateOfficials(
       // Avant toute suppression de ligne : les mandats en doublon ne seront
       // plus là pour livrer leur date de fin.
       await fillKeptMandateEndDates(db, pair);
+      await fillKeptMandateDecreeUrls(db, pair);
       for (const table of Object.keys(NATURAL_KEYS)) {
         await applyTableMerge(db, pair, table);
       }
