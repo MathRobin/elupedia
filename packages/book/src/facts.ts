@@ -4,11 +4,10 @@
  * formatées : le gabarit Typst n'a plus qu'à les afficher.
  *
  * Appelants : `main-data.ts`.
- * Pièges : `FUNCTION_CATEGORIES` reprend celles de
- * `packages/shorts/src/topics/sponsorships-2022.ts` (à garder alignées, pour
- * que le livre et la vidéo donnent les mêmes chiffres) ; les totaux officiels
- * viennent des communiqués du Conseil constitutionnel (14 296 en 2017,
- * 13 427 en 2022).
+ * Pièges : `FUNCTION_CATEGORIES` est propre à ce fichier (l'ancienne copie
+ * dans `packages/shorts/src/topics/sponsorships-2022.ts` a été supprimée en
+ * 016ad9b) ; les totaux officiels viennent des communiqués du Conseil
+ * constitutionnel (14 296 en 2017, 13 427 en 2022).
  */
 
 import {
