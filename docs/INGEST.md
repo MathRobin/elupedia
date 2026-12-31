@@ -373,6 +373,18 @@ Demander le titre de l'article (`schema:name`) ou le libellé Wikidata (`rdfs:la
 
 Rendement attendu : faible. Le périmètre restant est surtout composé de maires de petites communes et de conseillers communautaires, qui n'ont pas d'article — 9 correspondances pour 79 289 élus sans lien au 3 décembre 2026 (run à blanc de 9 min 36 s, 0 ambiguïté, 1 élu sans date de naissance). Un run qui trouve peu n'est donc pas une panne. `--dry-run` interroge et rapproche sans écrire ni liens ni rapport de changements : c'est la façon de relire les correspondances avant de les poser en base.
 
+### `ingest:photos:credits` — crédit des photos Commons (#727)
+
+```bash
+DATABASE_URL=<url de dev> yarn --cwd packages/ingest ingest:photos:credits                                  # dry-run (défaut) : rien n'est écrit
+DATABASE_URL=<url de dev> yarn --cwd packages/ingest ingest:photos:credits --limit 200 --apply --backup <fichier hors dépôt>
+DATABASE_URL=<url de dev> yarn --cwd packages/ingest ingest:photos:credits --restore <fichier de sauvegarde>
+```
+
+Lit, dans l'API Commons par lots de 50 titres (une pause de 1 s entre lots, trois tentatives par lot), l'auteur, la licence et son adresse, et la page du fichier de chaque fiche dont `photo_url` est Commons. Écrit `officials.photo_credit_*` seulement. La photo et la copie S3 ne sont pas touchées. Toutes les fiches Commons sont relues : une valeur déjà à jour n'est pas réécrite, une valeur fausse (auteur supposé par Commons) est corrigée. `--limit n` borne l'échantillon lu (dry-run et apply ; sans effet sur `--restore`). `--apply` exige `--backup` : valeurs avant écriture, fichier neuf hors du dépôt. `--restore` remet ces valeurs. Un lot en échec ou un fichier absent de Commons ne touche pas sa fiche : relancer le script la reprend. Le User-Agent est générique (`Elupedia/1.0 (https://www.elupedia.fr)`), sans contact personnel. La liste des fiches n'est jamais journalisée, seuls les compteurs. Le script ne lit pas `.env` : `DATABASE_URL` doit venir de l'environnement. La même lecture est faite à l'ingestion des maires (`upsert/mayor-photos.ts`).
+
+Application en prod faite par Mathieu, après un dry-run et un apply sur dev : `DATABASE_URL=<url de prod> yarn --cwd packages/ingest ingest:photos:credits --apply --backup <fichier hors dépôt>`. Durée attendue : quelques secondes de lecture Commons et une écriture par fiche (moins d'une minute pour les 218 photos Commons de la base de dev du 2026-12-31).
+
 ### `ballot-themes` — classification thématique des scrutins (M23T4)
 
 ```bash

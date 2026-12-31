@@ -1,0 +1,58 @@
+---
+/**
+ * Crédit de la photo d'une fiche élu, en bas de fiche (#727).
+ *
+ * Reçoit la vue calculée par `photoCreditView` (packages/shared/src/photo-credit.ts) :
+ * Commons (auteur, licence, page du fichier) ou institution (AN, Sénat,
+ * Parlement européen, lien vers la photo d'origine). Aucune vue, aucun rendu.
+ *
+ * Tout le texte est du texte brut (Astro l'échappe) ; une adresse n'est un
+ * lien que si elle est en https (fait par photoCreditView). Texte de 12 px au
+ * moins (`text-xs`), liens soulignés : rien n'est porté par la couleur seule.
+ *
+ * Appelant : `pages/elus/[slug]/index.astro`.
+ *
+ * Pièges : la photo affichée est `s3_photo_url` ou `photo_url`, mais le crédit
+ * suit toujours l'origine, donc `photo_url`.
+ */
+import type { PhotoCreditView } from '@elupedia/shared';
+
+interface Props {
+  credit: PhotoCreditView;
+}
+
+const { credit } = Astro.props;
+const linkClass =
+  'font-medium text-indigo-700 underline underline-offset-2 hover:text-indigo-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600 focus-visible:ring-offset-2 rounded-sm dark:text-indigo-300 dark:hover:text-indigo-200 dark:focus-visible:ring-indigo-300 dark:focus-visible:ring-offset-slate-900';
+---
+
+<p id="photo-credit" class="mt-8 text-xs leading-5 text-slate-600 dark:text-slate-300">
+  {credit.kind === 'commons' ? (
+    <>
+      <span>{credit.author ? `Photo de ${credit.author}` : 'Photo : Wikimedia Commons'}</span>
+      {credit.license && (
+        <>
+          <span aria-hidden="true"> · </span>
+          <span>Licence : </span>
+          {credit.licenseUrl ? (
+            <a href={credit.licenseUrl} class={linkClass} rel="noopener noreferrer">{credit.license}</a>
+          ) : (
+            <span>{credit.license}</span>
+          )}
+        </>
+      )}
+      {credit.sourceUrl && (
+        <>
+          <span aria-hidden="true"> · </span>
+          <a href={credit.sourceUrl} class={linkClass} rel="noopener noreferrer">Voir le fichier sur Wikimedia Commons</a>
+        </>
+      )}
+    </>
+  ) : (
+    <>
+      <span>{`Photo : ${credit.institution}`}</span>
+      <span aria-hidden="true"> · </span>
+      <a href={credit.url} class={linkClass} rel="noopener noreferrer">Voir la photo d'origine</a>
+    </>
+  )}
+</p>

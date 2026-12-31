@@ -32,6 +32,21 @@ export {
   type AllowedPhoto,
   type FetchAllowedPhotoOptions,
 } from './photo-url.js';
+export {
+  PHOTO_CREDIT_INSTITUTIONS,
+  PHOTO_CREDIT_COMMONS_HOSTS,
+  stripHtmlToText,
+  isHttpsUrl,
+  isCommonsPhotoUrl,
+  commonsFileNameFromUrl,
+  commonsFilePageUrl,
+  commonsCreditFromMetadata,
+  photoCreditView,
+  type CommonsExtMetadata,
+  type CommonsCredit,
+  type PhotoCreditInput,
+  type PhotoCreditView,
+} from './photo-credit.js';
 export { officialAliasKey } from './official-alias-key.js';
 export {
   normalizeExternalLinkUrl,

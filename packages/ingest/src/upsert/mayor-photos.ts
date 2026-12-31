@@ -14,23 +14,25 @@
  * Jamais écrasé : une fiche qui a déjà une photo (quelle qu'en soit la
  * source) n'est pas modifiée — le cas est listé dans `report.conflicts`
  * pour arbitrage manuel. Un maire apparaissant plusieurs fois côté Wikidata
- * n'est traité qu'une fois. La licence Commons est récupérée (appel
- * réseau) pour le log uniquement, elle n'est pas stockée.
+ * n'est traité qu'une fois. Le crédit Commons (auteur, licence, page du
+ * fichier) est lu par lots après le rattachement et posé avec la photo
+ * (colonnes `photo_credit_*`, #727). Un lot en échec laisse le crédit vide :
+ * `ingest:photos:credits` le complète.
  */
 import { type NeonHttpDatabase } from 'drizzle-orm/neon-http';
-import { officials, mandates } from '@elupedia/shared';
+import {
+  officials,
+  mandates,
+  commonsFileNameFromUrl,
+  type CommonsCredit,
+} from '@elupedia/shared';
 import { eq, and, isNull } from 'drizzle-orm';
-import type {
-  WikidataMayorPhoto,
-  CommonsLicense,
-} from '../sources/wikidata-mayor-photos.js';
-import { fetchCommonsLicense } from '../sources/wikidata-mayor-photos.js';
+import type { WikidataMayorPhoto } from '../sources/wikidata-mayor-photos.js';
+import { fetchCommonsCredits } from '../sources/commons-credits.js';
 import { logger } from '../logger.js';
 
 // Largeur de la miniature demandée à Commons.
 const THUMBNAIL_WIDTH = 400;
-// Pause entre deux appels à l'API Commons (licence).
-const COMMONS_REQUEST_DELAY_MS = 300;
 // Nombre d'entrées non rattachées / en conflit détaillées dans le log.
 const UNMATCHED_LOG_LIMIT = 20;
 const CONFLICTS_LOG_LIMIT = 10;
@@ -160,6 +162,14 @@ export async function upsertMayorPhotos(
   );
 
   const processed = new Set<string>();
+  // Photos retenues, écrites après la lecture des crédits par lots.
+  const pending: Array<{
+    id: string;
+    name: string;
+    communeName: string;
+    thumbUrl: string;
+    fileName: string | null;
+  }> = [];
 
   for (const photo of photos) {
     const nameParts = photo.name.split(' ');
@@ -247,30 +257,55 @@ export async function upsertMayorPhotos(
       continue;
     }
 
-    let license: CommonsLicense | null = null;
-    try {
-      license = await fetchCommonsLicense(photo.imageUrl);
-      if (license) report.licenseFetched++;
-    } catch {
-      logger.warn(`  License fetch failed for ${photo.name}`);
-    }
+    pending.push({
+      id: mayor.id,
+      name: photo.name,
+      communeName: photo.communeName,
+      thumbUrl: `${photo.imageUrl}?width=${THUMBNAIL_WIDTH}`,
+      fileName: commonsFileNameFromUrl(photo.imageUrl),
+    });
+  }
 
-    const thumbUrl = `${photo.imageUrl}?width=${THUMBNAIL_WIDTH}`;
+  // Crédits par lots (#727) : une seule passe Commons pour toutes les photos
+  // retenues. Un échec de lot ne bloque pas la pose de la photo : le crédit
+  // reste vide et le rattrapage (`ingest:photos:credits`) le complète.
+  const fileNames = pending
+    .map((p) => p.fileName)
+    .filter((n): n is string => n !== null);
+  let credits = new Map<string, CommonsCredit>();
+  try {
+    const result = await fetchCommonsCredits(fileNames);
+    credits = result.credits;
+    if (result.failedFiles.length > 0) {
+      logger.warn(
+        `  Crédits Commons non lus pour ${result.failedFiles.length} photo(s) : rattrapage à lancer`,
+      );
+    }
+  } catch {
+    logger.warn('  Crédits Commons indisponibles : rattrapage à lancer');
+  }
+
+  for (const entry of pending) {
+    const credit = entry.fileName ? credits.get(entry.fileName) : undefined;
+    if (credit) report.licenseFetched++;
 
     await db
       .update(officials)
-      .set({ photoUrl: thumbUrl, updatedAt: new Date() })
-      .where(eq(officials.id, mayor.id));
+      .set({
+        photoUrl: entry.thumbUrl,
+        photoCreditAuthor: credit?.author ?? null,
+        photoCreditLicense: credit?.license ?? null,
+        photoCreditLicenseUrl: credit?.licenseUrl ?? null,
+        photoCreditSourceUrl: credit?.sourceUrl ?? null,
+        updatedAt: new Date(),
+      })
+      .where(eq(officials.id, entry.id));
 
     summary.updated++;
     report.photosUpdated++;
 
     logger.info(
-      `  + ${photo.name} (${photo.communeName}): photo set${license ? ` [${license.name}]` : ''}`,
-    );
-
-    await new Promise((resolve) =>
-      setTimeout(resolve, COMMONS_REQUEST_DELAY_MS),
+      `  + ${entry.name} (${entry.communeName}): photo set${credit?.license ? ` [${credit.license}]` : ''}`,
     );
   }
 

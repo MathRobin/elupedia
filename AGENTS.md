@@ -100,6 +100,11 @@ yarn --cwd packages/ingest ingest:conseillers-arr
 yarn --cwd packages/ingest ingest:conseillers-municipaux --dry-run
 yarn --cwd packages/ingest ingest:conseillers-municipaux
 
+# Crédit des photos Commons (#727) : relit auteur, licence et page du fichier des fiches à photo Commons ; dry-run par défaut, --limit <n> pour un échantillon, --apply exige --backup (hors dépôt), --restore <fichier> ; DATABASE_URL explicite (voir docs/INGEST.md)
+DATABASE_URL=<url de dev> yarn --cwd packages/ingest ingest:photos:credits --dry-run
+DATABASE_URL=<url de dev> yarn --cwd packages/ingest ingest:photos:credits --limit 200 --apply --backup <fichier hors dépôt>
+DATABASE_URL=<url de dev> yarn --cwd packages/ingest ingest:photos:credits --restore <fichier de sauvegarde>
+
 # Ingestion membres des assemblées à statut particulier (RNE, Corse/Guyane/DOM-TOM/Métropole de Lyon, voir docs/DOMAINS.md)
 yarn --cwd packages/ingest ingest:membres-assemblee
 
