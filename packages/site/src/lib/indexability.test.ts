@@ -1,6 +1,7 @@
 /**
  * Tests de lib/indexability.ts (#728) : traduction SQL de la règle d'indexabilité
- * (quatre types, trois exceptions) et forme des sous-requêtes. Le SQL est rendu
+ * (quatre types, trois exceptions), forme des sous-requêtes et forme `set` de la
+ * presse (sitemaps, #728). Le SQL est rendu
  * sans connexion ; la comparaison SQL / référence sur des cas fictifs n'a lieu
  * que si `ELUS_SQL_TEST_DATABASE_URL` est posée (lecture seule : tables masquées
  * par des CTE `values`, aucune table lue ni écrite).
@@ -17,6 +18,7 @@ import {
   indexabilityExceptionSql,
   indexableOfficialSql,
   nonIndexableTypesSql,
+  pressOfficialIdsSql,
 } from './indexability.js';
 import {
   caseExceptions,
@@ -31,6 +33,18 @@ describe('nonIndexableTypesSql : liste dérivée de la constante (#728)', () => 
     const { sql, params } = dialect.sqlToQuery(nonIndexableTypesSql());
     expect(params).toEqual([...NON_INDEXABLE_ONLY_TYPES]);
     expect(sql).toBe('$1, $2, $3, $4');
+  });
+});
+
+describe('forme set de la presse (sitemaps, #728)', () => {
+  const { sql } = dialect.sqlToQuery(
+    indexabilityExceptionSql(sqlTag`o.id`, 'set'),
+  );
+
+  it("lit les élus à mention par saut d'index, en sous-requête non corrélée", () => {
+    expect(sql).toMatch(/o\.id in \(with recursive press_ids/);
+    expect(sql).not.toMatch(/exists \(select 1 from press_mentions/);
+    expect(dialect.sqlToQuery(pressOfficialIdsSql()).sql).not.toMatch(/\bo\./);
   });
 });
 

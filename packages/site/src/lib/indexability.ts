@@ -9,9 +9,17 @@
  * Forme des sous-requêtes : les tables `interests`, `declaration_snapshots` et
  * `sponsorships` n'ont pas d'index sur `official_id` (sans migration, décision
  * de #728). Elles sont donc lues en `in (select official_id …)`, non corrélées :
- * PostgreSQL les calcule une fois par requête (sous-plan haché). `press_mentions`
- * a l'index `press_mentions_official_source_idx` (official_id en tête) : elle est
- * lue en `exists` corrélé, une sonde d'index par fiche.
+ * PostgreSQL les calcule une fois par requête (sous-plan haché).
+ *
+ * `press_mentions` a l'index `press_mentions_official_source_idx` (official_id en
+ * tête). Deux formes, même résultat :
+ * - `probe` (défaut) : `exists` corrélé, une sonde d'index par fiche. Suffit pour
+ *   une fiche, une page de quelques lignes (annuaire, fiche) ou une page keyset.
+ * - `set` : liste des élus ayant une mention, lue par saut d'index (loose index
+ *   scan, `pressOfficialIdsSql`) une seule fois par requête, puis `in`. Utile
+ *   quand la condition porte sur beaucoup de fiches : bornes des sitemaps et
+ *   total de la liste par défaut de `/elus` (#728, mesures dans docs/DOMAINS.md).
+ *   Les pages keyset des sitemaps restent en `probe`, plus rapides par page.
  *
  * Les expressions prennent l'expression SQL de l'id de l'élu en paramètre :
  * `officials.id` dans l'annuaire, `o.id` dans la latérale des sitemaps, un
@@ -40,12 +48,34 @@ export function nonIndexableTypesSql(): SQL {
   );
 }
 
+/** Forme de la condition presse (voir l'en-tête : `probe` ou `set`). */
+export type PressProbe = 'probe' | 'set';
+
+/**
+ * Élus ayant au moins une mention de presse, en sous-requête non corrélée.
+ * Saut d'index : chaque itération lit le plus petit `official_id` supérieur au
+ * précédent sur `press_mentions_official_source_idx`, sans parcourir la table
+ * (2,6 M de lignes sur dev). Sans migration, sans changement de résultat : la
+ * liste est la même que `select official_id from press_mentions`.
+ */
+export function pressOfficialIdsSql(): SQL {
+  return sql`(with recursive press_ids(pid) as (select (select p.official_id from press_mentions p where p.official_id is not null order by p.official_id limit 1) union all select (select p.official_id from press_mentions p where p.official_id > s.pid order by p.official_id limit 1) from press_ids s where s.pid is not null) select pid from press_ids where pid is not null)`;
+}
+
 /**
  * Vrai si la fiche a une exception : HATVP, parrainage ou presse. Alias `h*`
  * pour ne pas entrer en collision avec les tables de la requête englobante.
+ * `press` choisit la forme de la condition presse (défaut `probe`).
  */
-export function indexabilityExceptionSql(officialId: SQL): SQL {
-  return sql`(${officialId} in (select hi.official_id from interests hi) or ${officialId} in (select hd.official_id from declaration_snapshots hd) or ${officialId} in (select hs.official_id from sponsorships hs where hs.official_id is not null) or exists (select 1 from press_mentions hp where hp.official_id = ${officialId}))`;
+export function indexabilityExceptionSql(
+  officialId: SQL,
+  press: PressProbe = 'probe',
+): SQL {
+  const pressCondition =
+    press === 'set'
+      ? sql`${officialId} in ${pressOfficialIdsSql()}`
+      : sql`exists (select 1 from press_mentions hp where hp.official_id = ${officialId})`;
+  return sql`(${officialId} in (select hi.official_id from interests hi) or ${officialId} in (select hd.official_id from declaration_snapshots hd) or ${officialId} in (select hs.official_id from sponsorships hs where hs.official_id is not null) or ${pressCondition})`;
 }
 
 /**
@@ -53,8 +83,11 @@ export function indexabilityExceptionSql(officialId: SQL): SQL {
  * public hors `NON_INDEXABLE_ONLY_TYPES`, ou une exception. Même énoncé que
  * `isIndexableOfficial`.
  */
-export function indexableOfficialSql(officialId: SQL): SQL {
-  return sql`(not exists (select 1 from mandates im where im.official_id = ${officialId} and im.erroneous = false) or exists (select 1 from mandates io where io.official_id = ${officialId} and io.erroneous = false and io.type not in (${nonIndexableTypesSql()})) or ${indexabilityExceptionSql(officialId)})`;
+export function indexableOfficialSql(
+  officialId: SQL,
+  press: PressProbe = 'probe',
+): SQL {
+  return sql`(not exists (select 1 from mandates im where im.official_id = ${officialId} and im.erroneous = false) or exists (select 1 from mandates io where io.official_id = ${officialId} and io.erroneous = false and io.type not in (${nonIndexableTypesSql()})) or ${indexabilityExceptionSql(officialId, press)})`;
 }
 
 /**

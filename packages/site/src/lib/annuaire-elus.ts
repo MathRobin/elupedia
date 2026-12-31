@@ -44,6 +44,10 @@
  * Le total de la liste par défaut est donc celui des fiches indexables (cache
  * CDN de la page : 5 min). Seul le total de la liste par défaut est mis en cache
  * (une heure par instance, `countListedOfficials`).
+ * Presse (#728) : le total de la liste par défaut lit la presse en forme `set`
+ * (liste d'élus à mention lue une fois : 3,5 s contre 13 s en `probe` sur dev).
+ * Les pages restent en `probe` (sonde par fiche, condition évaluée sur les seules
+ * lignes renvoyées) : le même coût ne s'y applique pas, et le total ne sert qu'une fois.
  *
  * Index : `officials_search_*_idx` (0057) pour `q` ; l'index de tri
  * `officials_name_order_idx` (0058, `officials(last_name, first_name, id)`) pour
@@ -68,7 +72,7 @@ import { mandates, officialSearchKeySql, officials } from '@elupedia/shared';
 import { getDb } from './db.js';
 import { SEARCH_MAX_LENGTH } from './search-constants.js';
 import { normalizeSearchQuery, prefixPattern } from './search-elus.js';
-import { indexableOfficialSql } from './indexability.js';
+import { indexableOfficialSql, type PressProbe } from './indexability.js';
 import {
   groupMandatesByOfficial,
   type OfficialMandateRow,
@@ -200,10 +204,17 @@ export function isDefaultListing(filters: Filters): boolean {
   );
 }
 
-/** Condition de la liste par défaut : seulement les fiches indexables (#728), sinon rien. */
-function indexableOnlySql(filters: Filters): SQL | undefined {
+/**
+ * Condition de la liste par défaut : seulement les fiches indexables (#728), sinon
+ * rien (recherche, filtre : aucune condition d'indexabilité, `noindex` compris).
+ * `press` : forme de la condition presse (`set` pour le total, `probe` pour les pages).
+ */
+export function indexableOnlySql(
+  filters: Filters,
+  press: PressProbe = 'probe',
+): SQL | undefined {
   return isDefaultListing(filters)
-    ? indexableOfficialSql(sql`${officials.id}`)
+    ? indexableOfficialSql(sql`${officials.id}`, press)
     : undefined;
 }
 
@@ -344,7 +355,16 @@ export async function loadOfficialsPage(
   return { officials: pageOfficials, nextCursor };
 }
 
-/** Nombre d'élus qui passent les filtres (toutes pages). Un scalaire. */
+/** Clause du total : filtres, plus l'indexabilité de la liste par défaut (presse en `set`). */
+export function countWhereSql(filters: Filters): SQL | undefined {
+  return and(matchingOfficialSql(filters), indexableOnlySql(filters, 'set'));
+}
+
+/**
+ * Nombre d'élus qui passent les filtres (toutes pages). Un scalaire. Liste par
+ * défaut : presse en forme `set` (3,5 s contre 13 s en `probe` sur dev, #728).
+ * Les pages ne changent pas (`indexableOnlySql`, forme `probe`).
+ */
 export async function countOfficials(
   db: Db,
   filters: Filters,
@@ -352,7 +372,7 @@ export async function countOfficials(
   const [row] = await db
     .select({ n: sql<number>`count(*)::int` })
     .from(officials)
-    .where(and(matchingOfficialSql(filters), indexableOnlySql(filters)));
+    .where(countWhereSql(filters));
   return row?.n ?? 0;
 }
 

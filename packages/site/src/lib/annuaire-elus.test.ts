@@ -9,6 +9,8 @@
 import { describe, it, expect } from 'vitest';
 import { PgDialect } from 'drizzle-orm/pg-core';
 import {
+  countWhereSql,
+  indexableOnlySql,
   isDefaultListing,
   mandateMatchSql,
   nameSearchSql,
@@ -129,5 +131,55 @@ describe('isDefaultListing : seule la liste par défaut masque les fiches non in
     expect(isDefaultListing({ ...DEFAULT_FILTERS, photoFilter: 'with' })).toBe(
       false,
     );
+  });
+});
+
+describe("forme de la condition d'indexabilité (#728)", () => {
+  const renderOrNone = (filters: Filters, press?: 'probe' | 'set') => {
+    const condition = press
+      ? indexableOnlySql(filters, press)
+      : indexableOnlySql(filters);
+    return condition === undefined
+      ? undefined
+      : dialect.sqlToQuery(condition).sql;
+  };
+
+  it('le total par défaut lit la presse en forme set', () => {
+    const text = renderOrNone(DEFAULT_FILTERS, 'set')!;
+    expect(text).toContain('with recursive press_ids');
+    expect(text).not.toMatch(/from press_mentions hp/);
+  });
+
+  it('la page par défaut garde la sonde exists par fiche', () => {
+    const text = renderOrNone(DEFAULT_FILTERS)!;
+    expect(text).toMatch(/exists \(select 1 from press_mentions hp/);
+    expect(text).not.toContain('press_ids');
+  });
+
+  it('le total (countWhereSql) prend la forme set pour la liste par défaut', () => {
+    const text = dialect.sqlToQuery(countWhereSql(DEFAULT_FILTERS)!).sql;
+    expect(text).toContain('with recursive press_ids');
+    expect(text).not.toMatch(/from press_mentions hp/);
+  });
+
+  it("le total d'une recherche ou d'un filtre n'a aucune condition presse", () => {
+    for (const filters of [
+      { ...DEFAULT_FILTERS, search: 'dup' },
+      { ...DEFAULT_FILTERS, department: '75' },
+    ]) {
+      const text = dialect.sqlToQuery(countWhereSql(filters)!).sql;
+      expect(text).not.toContain('press_ids');
+      expect(text).not.toContain('press_mentions');
+    }
+  });
+
+  it("une recherche ou un filtre n'a aucune condition d'indexabilité, presse comprise", () => {
+    expect(
+      renderOrNone({ ...DEFAULT_FILTERS, search: 'dup' }, 'set'),
+    ).toBeUndefined();
+    expect(
+      renderOrNone({ ...DEFAULT_FILTERS, department: '75' }, 'set'),
+    ).toBeUndefined();
+    expect(renderOrNone({ ...DEFAULT_FILTERS, maire: false })).toBeUndefined();
   });
 });

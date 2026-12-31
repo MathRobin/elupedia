@@ -554,19 +554,26 @@ describe('requêtes SQL réelles (rendues sans connexion)', () => {
   });
 
   it('les requêtes écartent les fiches non indexables, sur tous les mandats de la latérale (#637)', () => {
-    for (const query of [
-      elusBoundariesSql(),
-      elusPageSql('autres', null, null, 10),
-    ]) {
+    const bounds = elusBoundariesSql();
+    for (const query of [bounds, elusPageSql('autres', null, null, 10)]) {
       const { sql, params } = dialect.sqlToQuery(query);
       expect(sql).toMatch(
         /bool_or\(m\.erroneous = false and m\.type not in \(\$\d+(, \$\d+)*\)\) over \(\) as indexable_type/,
       );
       expect(sql).toContain('and (p.erroneous or p.indexable_type or ');
       expect(sql).toMatch(/hi\.official_id from interests hi/);
-      expect(sql).toMatch(
-        /from press_mentions hp where hp\.official_id = o\.id/,
-      );
+      // Presse (#728) : forme `set` dans les bornes, `probe` dans les pages.
+      if (query === bounds) {
+        expect(sql).toMatch(/o\.id in \(with recursive press_ids/);
+        expect(sql).not.toMatch(
+          /from press_mentions hp where hp\.official_id = o\.id/,
+        );
+      } else {
+        expect(sql).toMatch(
+          /from press_mentions hp where hp\.official_id = o\.id/,
+        );
+        expect(sql).not.toMatch(/press_ids/);
+      }
       expect(params).toEqual(
         expect.arrayContaining([...NON_INDEXABLE_ONLY_TYPES]),
       );

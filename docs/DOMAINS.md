@@ -142,7 +142,7 @@ Cartographie des domaines couverts par Elupedia, avec les tables DB et sources a
 
   Une fiche compte dans chaque type qu'elle porte, d'où des totaux par type supérieurs à 470 689. « Rattrapées » = avant − après, par type. Pour mémoire, conseillers municipaux seuls (#636) : HATVP 99, parrainage 475, presse 27 164, au moins une 27 685 ; ces chiffres sont retrouvés à l'identique.
 
-- **Annuaire (#728)** : liste par défaut, pagination, JSON-LD et total. Mesures sur dev : page par défaut ~0,1 à 0,3 s ; total de la liste par défaut ~5 s à froid (mis en cache 1 h), contre ~1 s sans la clause d'indexabilité.
+- **Annuaire (#728)** : liste par défaut, pagination, JSON-LD et total. Mesures sur dev (série #733) : page par défaut ~0,1 à 0,3 s ; total de la liste par défaut mis en cache 1 h (mesure de la forme `set` et de la forme `probe` : voir « Sitemap à froid, correctif » ci-dessous).
 - **API** : `/api/annuaire-elus` renvoie un champ `indexable` (booléen) par élu. La liste par défaut n'en renvoie que de vrais ; une recherche ou un filtre peut en renvoyer de faux.
 
 ## Sitemap des élus (#570, #552)
@@ -162,13 +162,13 @@ Cartographie des domaines couverts par Elupedia, avec les tables DB et sources a
   | `maires`         |     45 776 |             1 |     45 776 |             1 |
   | `autres`         |    478 548 |            10 |    136 737 |             3 |
 
-  | Durée (depuis un poste local, une à deux mesures)    | Avant       | Après       |
-  | ---------------------------------------------------- | ----------- | ----------- |
-  | Bornes (EXPLAIN ANALYZE, exécution, 3 passes)        | 3,2 à 3,5 s | 3,1 à 3,2 s |
-  | Lecture de `parlementaires`, partie 1                | 3,7 s       | 3,1 s       |
-  | Lecture de `maires`, partie 1                        | 4,0 s       | 4,3 à 4,5 s |
-  | Lecture de `autres`, première partie (50 000 fiches) | 0,9 s       | 1,9 à 2,1 s |
-  | Lecture de `autres`, dernière partie                 | 0,5 s       | 1,3 à 1,5 s |
+  | Durée (série #637, depuis un poste local, non comparable à #728) | Avant       | Après       |
+  | ---------------------------------------------------------------- | ----------- | ----------- |
+  | Bornes (EXPLAIN ANALYZE, exécution, 3 passes)                    | 3,2 à 3,5 s | 3,1 à 3,2 s |
+  | Lecture de `parlementaires`, partie 1                            | 3,7 s       | 3,1 s       |
+  | Lecture de `maires`, partie 1                                    | 4,0 s       | 4,3 à 4,5 s |
+  | Lecture de `autres`, première partie (50 000 fiches)             | 0,9 s       | 1,9 à 2,1 s |
+  | Lecture de `autres`, dernière partie                             | 0,5 s       | 1,3 à 1,5 s |
   - Une partie à froid coûte les bornes plus sa lecture. Les parties `autres` sont plus lentes qu'avant : pour 50 000 fiches listées, la lecture parcourt les fiches écartées.
   - Contrôle : 186 062 URLs distinctes, soit les 527 873 fiches moins les 341 811 non indexables ; aucune non indexable listée.
   - Vercel n'a pas été mesuré.
@@ -182,22 +182,43 @@ Cartographie des domaines couverts par Elupedia, avec les tables DB et sources a
   | `autres`         |         136 737 |             3 |     76 186 |             2 |
   | Total            |         186 062 |             5 |    125 511 |             4 |
 
-  | Durée à froid (une passe)            | Avant #728 | Après #728                     |
-  | ------------------------------------ | ---------- | ------------------------------ |
-  | Bornes                               | 3,0 s      | 9,4 s (9,3 s en seconde passe) |
-  | Partie 1 de `autres` (50 000 fiches) | 2,4 s      | 6,1 s                          |
-  | Partie 1 de `maires`                 | 4,0 s      | 4,0 s                          |
-  | Partie 1 de `parlementaires`         | 2,9 s      | 3,0 s                          |
-  | Exceptions d'une fiche (id inconnu)  | —          | 0,1 s                          |
-  - Une partie à froid enchaîne les bornes puis la partie, dans la même requête (`elusPartResponse` appelle `elusBoundaries`, puis `buildElusPartXml`). Partie 1 de `autres` à froid : environ 9,4 s de bornes + 6,1 s de lecture, soit environ 15,5 s, contre environ 5,4 s avant #728. Le premier appel de `sitemap-index` à froid coûte environ 9,4 s (bornes). Le total à froid de la liste par défaut ajoute environ 5 s à la première requête de `/elus` par instance et par heure.
+  | Durée à froid (série #733, une passe) | Avant #728 | Après #728                     |
+  | ------------------------------------- | ---------- | ------------------------------ |
+  | Bornes                                | 3,0 s      | 9,4 s (9,3 s en seconde passe) |
+  | Partie 1 de `autres` (50 000 fiches)  | 2,4 s      | 6,1 s                          |
+  | Partie 1 de `maires`                  | 4,0 s      | 4,0 s                          |
+  | Partie 1 de `parlementaires`          | 2,9 s      | 3,0 s                          |
+  | Exceptions d'une fiche (id inconnu)   | —          | 0,1 s                          |
+  - Une partie à froid enchaîne les bornes puis la partie, dans la même requête (`elusPartResponse` appelle `elusBoundaries`, puis `buildElusPartXml`). Série #733 : partie 1 de `autres` à froid, environ 9,4 s de bornes + 6,1 s de lecture, soit environ 15,5 s, contre environ 5,4 s avant #728. Le premier appel de `sitemap-index` à froid coûte environ 9,4 s (bornes). Le total à froid de la liste par défaut, dans la même série, ajoutait environ 5 s à la première requête de `/elus` par instance et par heure.
   - Cause : la sonde `press_mentions` (`exists` corrélé) est faite pour chaque fiche non indexable, soit 402 362 fiches.
-  - Essayé : une variante « `in (select …)` » sur `press_mentions` a dépassé le délai du driver HTTP, écartée. Une anti-jointure, essayée par la revue, donne 6,1 s, sans gain. Aucune piste sans changement de schéma n'a donné de gain : une table ou une vue regroupée des fiches avec presse, ou un index adapté, serait une migration, à décider par Mathieu.
+  - Essayé : une variante « `in (select …)` » sur `press_mentions` a dépassé le délai du driver HTTP, écartée. Une anti-jointure, essayée par la revue (série #733), donne 6,1 s, sans gain. Aucune piste sans changement de schéma n'a donné de gain : une table ou une vue regroupée des fiches avec presse, ou un index adapté, serait une migration, à décider par Mathieu.
   - Les mesures ont été faites hors route (requêtes `loadOfficialsPage`, `countOfficials` et `createDrizzleElusSource`) ; la passe « avant » rejoue le SQL d'avant #728 (un type, pas d'exception).
+
+- **Sitemap à froid, correctif sans migration (#728, branche `fix/728-sitemaps-a-froid`, PR #734)** :
+  - Production, après le merge de #733 : `sitemap-index.xml` à froid 62,1 s, 70,4 s et 39,1 s (6,7 s avant #733) ; parties suivantes 3,4 à 5,5 s ; premier appel de `/elus` 6,5 s. Mesures relevées par le chef de projet, non reproduites ici (dev n'est pas la production).
+  - Condition presse, forme choisie par requête (même règle, même résultat ; `indexabilityExceptionSql`, lib/indexability.ts) :
+    - Bornes des sitemaps : forme `set` (`pressOfficialIdsSql` : liste des élus à mention lue une fois par requête, par saut d'index sur `press_mentions_official_source_idx`, environ 124 500 élus, puis `in`).
+    - Pages keyset des sitemaps : forme `probe` (`exists` par fiche). La liste `set` est recalculée à chaque page, plus lente (mesure ci-dessous).
+    - Total de la liste par défaut de `/elus` (`countOfficials`) : forme `set`. Les pages de l'annuaire restent en `probe`.
+  - Mesures sur dev, passes alternées (probe, set, set, probe), une passe à chaud. La colonne « Avant #728 » vient d'une autre série de mesures (#733) : non comparable.
+
+    | Requête                                  | `probe`       | `set`         | Avant #728 (série distincte) |
+    | ---------------------------------------- | ------------- | ------------- | ---------------------------- |
+    | Bornes des sitemaps                      | 14,4 à 16,3 s | 4,7 à 4,9 s   | 3,0 s                        |
+    | Page keyset de 5 000 fiches (`autres`)   | 0,9 à 1,2 s   | 1,8 s         | —                            |
+    | Partie 1 de `autres` (10 pages de 5 000) | 9,0 à 10,1 s  | 17,3 à 17,7 s | 2,4 s (6,1 s en série #733)  |
+    | Total de la liste par défaut de `/elus`  | 12,6 à 13,2 s | 3,5 s         | —                            |
+
+    Le total donne 125 511 dans les deux formes. Les bornes en `set` lisent 165 k pages, contre 577 k en `probe` ; à froid, une passe antérieure (`EXPLAIN (ANALYZE, BUFFERS)`) donnait 10 s contre 104 s.
+
+  - Équivalence sur dev (`sitemap-elus.equiv.test.ts`, gardé par `ELUS_EQUIV_DATABASE_URL`) : `except` dans les deux sens entre les deux formes, sur la liste complète des fiches listées (`id`, `family`) : 0 et 0, mêmes effectifs. Oracle de l'annuaire (`annuaire-elus.db.test.ts`) passé sur dev.
+  - Reste : les mesures d'avant #728 ne sont pas de la même série ; un écart net reste à confirmer en production. Le cache CDN des sitemaps (24 h, `stale-while-revalidate`) limite la fréquence des passes à froid. Comportement du cache Vercel non vérifié.
+  - Option avec migration, non faite : une colonne booléenne ou une table `official_press_flags` alimentée à l'ingestion presse, avec backfill sur 2,6 M de lignes ; écritures et risque sur le pipeline presse. À décider par Mathieu.
 
 - **Stabilité** : ordre déterministe ; un changement de l'ensemble public entre deux générations (cache CDN 24 h) peut décaler quelques URLs d'une partie à l'autre, ou d'une famille à l'autre.
 - **Limites assumées** :
   - Cache des bornes de 5 min : une partie peut être relue après recalcul des bornes (voir « Partie trop grande »).
-  - Coût à froid : une instance serveur sans bornes en cache paie la passe complète des bornes (3,2 s mesurés sur dev). Non mesuré en production.
+  - Coût à froid : une instance serveur sans bornes en cache paie la passe complète des bornes (3,2 s mesurés sur dev, série #637). Non mesuré en production.
 
 ## Robots d'exploration (`robots.txt`, #652)
 
