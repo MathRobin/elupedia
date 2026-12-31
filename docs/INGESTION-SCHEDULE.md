@@ -223,7 +223,7 @@ interdit dans ce checkout (voir la règle plus haut) : seul `next start` y tourn
   du pipeline générique (CNCCFP — publié une fois par cycle électoral, pas de rythme
   récurrent pertinent ; à relancer manuellement quand un nouveau cycle est publié).
 - **Rebuild du site en fin de DAG** : chaque `ingest-*.yaml` se termine par l'étape
-  `rebuild-site` (`yarn --cwd packages/ingest rebuild:site --report …`), qui lance le
+  `rebuild-site` (sauf `ingest-group-directories`, sans rebuild, voir plus bas ; `yarn --cwd packages/ingest rebuild:site --report …`), qui lance le
   workflow GitHub `.github/workflows/rebuild-site.yml` (dispatch sur `main`) si un
   rapport de run signale des changements, au plus une fois par 20 min. Le workflow
   contrôle le schéma (`yarn db:check`, lecture seule), puis reconstruit et déploie la
@@ -509,8 +509,11 @@ pull` sont sérialisés par le flock. Le même chevauchement à 00 h existait av
 
 ## Secrets requis
 
-Chaque DAG lit `DATABASE_URL` et `GITHUB_REBUILD_TOKEN` (rebuild du site en fin
-de DAG) dans le `.env` de la racine via `base.yaml` ; `ingest-votes` y lit aussi
+Les DAG qui lisent la base déclarent `DATABASE_URL` (tous sauf `redeploy-admin`), et
+`GITHUB_REBUILD_TOKEN` (rebuild du site en fin de DAG) seulement ceux qui finissent par
+`rebuild-site` (pas `visual-regression`, `collect-shorts-stats`, `publish-shorts`,
+`review-shorts`, `ingest-group-directories`, `redeploy-admin`). Tout est lu dans le `.env`
+de la racine via `base.yaml` ; `ingest-votes` y lit aussi
 `ANTHROPIC_API_KEY` et `ELEVENLABS_API_KEY` / `ELEVENLABS_VOICE_ID` (short du jour). `review-shorts` lit `ANTHROPIC_API_KEY` (vocabulaire) ; `publish-shorts` et `collect-shorts-stats` lisent les `YOUTUBE_*`. Les DAGs touchant S3 (`ingest-photos.yaml`, `ingest-maps.yaml`)
 attendent en plus `MAPS_S3_BUCKET`, `MAPS_S3_REGION`, `AWS_ACCESS_KEY_ID`,
 `AWS_SECRET_ACCESS_KEY` (et `MAPS_BASE_URL` pour les cartes). Tout est lu dans le
