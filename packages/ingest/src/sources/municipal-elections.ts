@@ -35,7 +35,10 @@ const ELECTION_DATES: Record<string, string> = {
 /** Sous-chaîne de l'identifiant d'élection qui sélectionne les municipales. */
 const ELECTION_ID_FILTER = '_muni_';
 
-/** En-tête attendu de candidats_results.csv : les deux colonnes de liste lues ci-dessous. */
+/**
+ * En-tête attendu de candidats_results.csv : les deux colonnes de nom de liste
+ * sont vérifiées (15 lue en priorité, 14 en repli si 15 est vide).
+ */
 const MUNICIPAL_CANDIDATES_EXPECTED_COLUMNS: Readonly<Record<number, string>> =
   {
     ...CANDIDATES_EXPECTED_COLUMNS,
@@ -63,7 +66,7 @@ const CANDIDATE_COL_NUANCE = 9;
 const CANDIDATE_COL_SEXE = 10;
 const CANDIDATE_COL_NOM = 11;
 const CANDIDATE_COL_PRENOM = 12;
-/** Nom de liste : deux colonnes possibles selon les millésimes. */
+/** Nom de liste : lu en 15, à défaut en 14 (repli). */
 const CANDIDATE_COL_LISTE_ALT = 14;
 const CANDIDATE_COL_LISTE = 15;
 

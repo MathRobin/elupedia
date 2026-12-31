@@ -23,8 +23,15 @@
  *   aux positions attendues fait échouer le run (au lieu d'une lecture
  *   silencieusement décalée).
  * - Pas de gestion des champs entre guillemets contenant « ; ».
- * - Les URL data.gouv.fr redirigent vers un stockage S3 : Node `fetch` suit
- *   la redirection.
+ * - Les URL data.gouv.fr redirigent (302) vers un stockage S3 : `fetch` suit
+ *   la redirection (redirect: 'follow') ; un échec HTTP après redirection lève
+ *   « HTTP <code> ».
+ * - Un fichier tronqué fait lever `fetch` (« terminated ») pendant la lecture
+ *   du flux : aucune ligne partielle n'atteint l'appelant sans erreur.
+ * - Un échec ici est capturé par runStep (run-helpers.ts) : l'étape est en
+ *   ERROR dans le résumé, mais le processus sort en 0 (comme pour toute
+ *   autre étape en erreur). Aucune écriture n'a lieu avant la fin des deux
+ *   lectures.
  */
 
 export const GENERAL_RESULTS_URL =
@@ -68,8 +75,26 @@ export const CANDIDATES_EXPECTED_COLUMNS: Readonly<Record<number, string>> = {
 };
 
 /**
- * Vérifie que les colonnes attendues sont aux positions attendues.
- * Lève une erreur listant chaque écart. Effets : aucun.
+ * Rend visibles les caractères invisibles (BOM, espace insécable, zéro-largeur)
+ * d'une valeur d'en-tête, pour que l'erreur ne paraisse pas identique à l'attendu.
+ */
+function visible(value: string): string {
+  return [...value]
+    .map((c) => {
+      const code = c.charCodeAt(0);
+      const hidden =
+        code < 0x20 ||
+        (code >= 0x7f && code <= 0x9f) ||
+        (code >= 0x200b && code <= 0x200f) ||
+        [0xa0, 0xad, 0x2028, 0x2029, 0xfeff].includes(code);
+      return hidden ? `\\u${code.toString(16).padStart(4, '0')}` : c;
+    })
+    .join('');
+}
+
+/**
+ * Vérifie que les colonnes attendues sont aux positions attendues (casse et
+ * BOM compris). Lève une erreur listant chaque écart. Effets : aucun.
  */
 export function assertColumns(
   header: string[],
@@ -81,7 +106,7 @@ export function assertColumns(
     const found = header[Number(index)];
     if (found !== name) {
       mismatches.push(
-        `colonne ${index} : attendu « ${name} », lu « ${found ?? ''} »`,
+        `colonne ${index} : attendu « ${name} », lu « ${visible(found ?? '')} »`,
       );
     }
   }
@@ -107,6 +132,7 @@ export async function streamCsv(
 ): Promise<void> {
   const response = await fetch(url, {
     headers: { 'Accept-Encoding': 'gzip, deflate' },
+    redirect: 'follow',
   });
   if (!response.ok) throw new Error(`HTTP ${response.status} fetching ${url}`);
   if (!response.body) throw new Error(`No body in response from ${url}`);

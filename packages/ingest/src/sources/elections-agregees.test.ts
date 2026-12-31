@@ -1,6 +1,8 @@
 // Tests des lecteurs des CSV « Données des élections agrégées » (data.gouv.fr) :
 // en-têtes réels (schéma du 04/02/2026, fichier du 07/07/2026), fichiers
 // fictifs construits en mémoire (communes et candidats inventés).
+import { createServer, type Server } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   assertColumns,
@@ -161,6 +163,115 @@ describe('assertColumns', () => {
     ).toThrow(
       /general_results\.csv.*colonne 0 : attendu « id_election », lu « nouvelle_colonne »/,
     );
+  });
+});
+
+describe('assertColumns (variantes d’en-tête)', () => {
+  const headerFields = CANDIDATES_HEADER.split(';');
+
+  it('échoue sur un en-tête réordonné, en nommant la colonne', () => {
+    const swapped = [...headerFields];
+    [swapped[0], swapped[1]] = [swapped[1], swapped[0]];
+    expect(() =>
+      assertColumns(swapped, CANDIDATES_EXPECTED_COLUMNS, 'candidats'),
+    ).toThrow(/colonne 0 : attendu « id_election », lu « id_brut_miom »/);
+  });
+
+  it('échoue sur une colonne manquante, en nommant le premier écart', () => {
+    const missing = headerFields.filter((name) => name !== 'code_commune');
+    expect(() =>
+      assertColumns(missing, CANDIDATES_EXPECTED_COLUMNS, 'candidats'),
+    ).toThrow(/colonne 3 : attendu « code_commune », lu « code_bv »/);
+  });
+
+  it('échoue sur une différence de casse', () => {
+    const cased = [...headerFields];
+    cased[0] = 'Id_election';
+    expect(() =>
+      assertColumns(cased, CANDIDATES_EXPECTED_COLUMNS, 'candidats'),
+    ).toThrow(/attendu « id_election », lu « Id_election »/);
+  });
+
+  it('échoue sur un BOM en tête, rendu visible dans le message', () => {
+    const bom = ['\ufeffid_election', ...headerFields.slice(1)];
+    expect(() =>
+      assertColumns(bom, CANDIDATES_EXPECTED_COLUMNS, 'candidats'),
+    ).toThrow(/attendu « id_election », lu « \\ufeffid_election »/);
+  });
+});
+
+/** Serveur HTTP local (127.0.0.1) : une route par chemin, sans réseau externe. */
+async function localServer(
+  handler: Parameters<typeof createServer>[1],
+): Promise<{ url: (path: string) => string; close: () => void }> {
+  const server: Server = createServer(handler);
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const { port } = server.address() as AddressInfo;
+  return {
+    url: (path) => `http://127.0.0.1:${port}${path}`,
+    close: () => server.close(),
+  };
+}
+
+describe('streamCsv (réseau réel, serveur local)', () => {
+  const candidateLine = candidateRow({
+    electionId: '2022_legi_t1',
+    commune: '99001',
+    bv: '0001',
+    panneau: 1,
+    voix: 4,
+    nuance: 'DIV',
+    nom: 'Redirige',
+    prenom: 'Epsilon',
+  });
+  const body = `${CANDIDATES_HEADER}\n${candidateLine}\n`;
+
+  it('suit une redirection 302 vers le fichier', async () => {
+    const server = await localServer((req, res) => {
+      if (req.url === '/ressource') {
+        res.writeHead(302, { Location: '/stockage/fichier.csv' });
+        res.end();
+        return;
+      }
+      res.writeHead(200, { 'Content-Length': String(Buffer.byteLength(body)) });
+      res.end(body);
+    });
+    try {
+      const lines: string[][] = [];
+      await streamCsv(
+        server.url('/ressource'),
+        '_legi_',
+        CANDIDATES_EXPECTED_COLUMNS,
+        (f) => lines.push(f),
+      );
+      expect(lines).toHaveLength(1);
+      expect(lines[0][11]).toBe('Redirige');
+    } finally {
+      server.close();
+    }
+  });
+
+  it('lève une erreur si la réponse est tronquée en cours de flux', async () => {
+    const server = await localServer((_req, res) => {
+      res.writeHead(200, {
+        'Content-Length': String(Buffer.byteLength(body)),
+      });
+      res.write(body.slice(0, 120));
+      setTimeout(() => res.destroy(), 50);
+    });
+    try {
+      const lines: string[][] = [];
+      await expect(
+        streamCsv(
+          server.url('/tronque'),
+          '_legi_',
+          CANDIDATES_EXPECTED_COLUMNS,
+          (f) => lines.push(f),
+        ),
+      ).rejects.toThrow();
+    } finally {
+      server.close();
+    }
   });
 });
 
@@ -437,5 +548,21 @@ describe('fetchMunicipalElections', () => {
       voix: 14,
       liste: 'Liste Maire étendu',
     });
+  });
+});
+
+describe('fetchMunicipalElections', () => {
+  it('échoue si la colonne de repli du nom de liste (15) manque dans candidats_results.csv', async () => {
+    const candidatesWithoutEtendu = CANDIDATES_HEADER.split(';')
+      .filter((name) => name !== 'libelle_etendu_liste')
+      .join(';');
+    stubFiles({
+      [GENERAL_RESULTS_URL]: GENERAL_HEADER + '\n',
+      [CANDIDATES_RESULTS_URL]: candidatesWithoutEtendu + '\n',
+    });
+
+    await expect(fetchMunicipalElections()).rejects.toThrow(
+      /colonne 15 : attendu « libelle_etendu_liste »/,
+    );
   });
 });

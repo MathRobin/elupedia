@@ -22,7 +22,8 @@
  *   format amont fait donc échouer le run.
  * - Pas de gestion des champs entre guillemets contenant « ; ».
  * - Les lignes d'une élection absente d'ELECTION_DATES sont ignorées.
- * - Utilise le `fetch` global (pas d'injection : non testé unitairement).
+ * - Utilise le `fetch` global : les tests le remplacent par un stub
+ *   (elections-agregees.test.ts).
  * - municipal-elections.ts est une copie quasi identique pour les
  *   municipales.
  *
