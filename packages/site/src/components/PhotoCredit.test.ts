@@ -9,9 +9,14 @@ import { experimental_AstroContainer as AstroContainer } from 'astro/container';
 import PhotoCredit from './PhotoCredit.astro';
 import type { PhotoCreditView } from '@elupedia/shared';
 
-async function render(credit: PhotoCreditView): Promise<string> {
+async function render(
+  credit: PhotoCreditView,
+  officialUrl: string | null = null,
+): Promise<string> {
   const container = await AstroContainer.create();
-  return container.renderToString(PhotoCredit, { props: { credit } });
+  return container.renderToString(PhotoCredit, {
+    props: { credit, officialUrl },
+  });
 }
 
 describe('PhotoCredit', () => {
@@ -80,6 +85,37 @@ describe('PhotoCredit', () => {
     expect(html).toContain(
       'href="https://www.senat.fr/senimg/exemple_carre.jpg"',
     );
-    expect(html).toContain("Voir la photo d'origine");
+    expect(html).toContain('Voir la photo d&#39;origine');
+  });
+
+  it("mène à la fiche officielle de l'élu quand elle est connue", async () => {
+    const html = await render(
+      {
+        kind: 'institution',
+        institution: 'Assemblée nationale',
+        url: 'https://www.assemblee-nationale.fr/dyn/static/tribun/17/photos/carre/1.jpg',
+      },
+      'https://www.assemblee-nationale.fr/dyn/deputes/PA1',
+    );
+    expect(html).toContain(
+      'href="https://www.assemblee-nationale.fr/dyn/deputes/PA1"',
+    );
+    expect(html).toContain('Fiche de l&#39;élu');
+    expect(html).not.toContain('/tribun/');
+  });
+
+  it('garde la photo si la fiche officielle est inconnue ou non https', async () => {
+    const photo = 'https://www.senat.fr/senimg/exemple_carre.jpg';
+    const none = await render(
+      { kind: 'institution', institution: 'Sénat', url: photo },
+      null,
+    );
+    expect(none).toContain(`href="${photo}"`);
+    const http = await render(
+      { kind: 'institution', institution: 'Sénat', url: photo },
+      'http://www.senat.fr/senateur/x.html',
+    );
+    expect(http).not.toContain('http://www.senat.fr');
+    expect(http).toContain(`href="${photo}"`);
   });
 });

@@ -10,18 +10,27 @@
  * lien que si elle est en https (fait par photoCreditView). Texte de 12 px au
  * moins (`text-xs`), liens soulignés : rien n'est porté par la couleur seule.
  *
+ * Institution : le lien va à la page officielle de l'élu (`officialUrl`, la même
+ * adresse que « Fiche de l'élu » sur la fiche) si elle est connue, sinon à la photo.
+ *
  * Appelant : `pages/elus/[slug]/index.astro`.
  *
  * Pièges : la photo affichée est `s3_photo_url` ou `photo_url`, mais le crédit
  * suit toujours l'origine, donc `photo_url`.
  */
-import type { PhotoCreditView } from '@elupedia/shared';
+import { isHttpsUrl, type PhotoCreditView } from '@elupedia/shared';
 
 interface Props {
   credit: PhotoCreditView;
+  /** Page officielle de l'élu (même adresse que « Fiche de l'élu » ailleurs sur la fiche), ou null. */
+  officialUrl?: string | null;
 }
 
-const { credit } = Astro.props;
+const { credit, officialUrl = null } = Astro.props;
+// Institution : lien vers la page officielle de l'élu si la fiche la connaît (https), sinon vers la photo.
+const institutionLink = isHttpsUrl(officialUrl)
+  ? { href: officialUrl, label: "Fiche de l'élu" }
+  : { href: credit.kind === 'institution' ? credit.url : '', label: "Voir la photo d'origine" };
 const linkClass =
   'font-medium text-indigo-700 underline underline-offset-2 hover:text-indigo-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600 focus-visible:ring-offset-2 rounded-sm dark:text-indigo-300 dark:hover:text-indigo-200 dark:focus-visible:ring-indigo-300 dark:focus-visible:ring-offset-slate-900';
 ---
@@ -52,7 +61,7 @@ const linkClass =
     <>
       <span>{`Photo : ${credit.institution}`}</span>
       <span aria-hidden="true"> · </span>
-      <a href={credit.url} class={linkClass} rel="noopener noreferrer">Voir la photo d'origine</a>
+      <a href={institutionLink.href} class={linkClass} rel="noopener noreferrer">{institutionLink.label}</a>
     </>
   )}
 </p>

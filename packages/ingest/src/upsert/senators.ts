@@ -50,6 +50,7 @@ import type { Senateur } from '../sources/senat.js';
 import { logger } from '../logger.js';
 import { withRetry, describeError } from '../utils/retry.js';
 import { writeProvenance } from './provenance.js';
+import { photoCreditResetFor } from './photo-credit-reset.js';
 import { loadRedirectSlugs, uniqueSlugInDb } from './slug-pool.js';
 
 /** Table logique de provenance du JSON Sénat (clé : matricule). */
@@ -149,6 +150,7 @@ async function processSenateurRecord(
         lastName: senateur.nom,
         birthDate: senateur.date_naissance,
         photoUrl: senateur.photo_url,
+        ...photoCreditResetFor(senateur.photo_url),
         slug: existing[0].slug ?? (await newSlug()),
         // Fiche AN+Sénat : `full` reste le JSON AN (#486).
         ...(existing[0].anId ? {} : { full: senateur.full }),
@@ -184,6 +186,7 @@ async function processSenateurRecord(
         .set({
           senatId: senateur.matricule,
           photoUrl: senateur.photo_url ?? anMatch[0].photoUrl,
+          ...photoCreditResetFor(senateur.photo_url ?? anMatch[0].photoUrl),
           ...(anMatch[0].anId ? {} : { full: senateur.full }),
           updatedAt: new Date(),
         })
@@ -227,6 +230,7 @@ async function processSenateurRecord(
           .set({
             senatId: senateur.matricule,
             photoUrl: senateur.photo_url ?? bySlug[0].photoUrl,
+            ...photoCreditResetFor(senateur.photo_url ?? bySlug[0].photoUrl),
             ...(bySlug[0].anId ? {} : { full: senateur.full }),
             updatedAt: new Date(),
           })
