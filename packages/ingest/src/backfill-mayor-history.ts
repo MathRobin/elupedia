@@ -1,5 +1,5 @@
 /**
- * Script temporaire — backfill des mandats de maires antérieurs à la
+ * Script ponctuel (hors DAG) — backfill des mandats de maires antérieurs à la
  * création de la base (22/08/2026).
  *
  * La base n'a jamais observé l'état du RNE avant cette date : les maires
@@ -20,9 +20,11 @@
  * l'ingestion normale). Idempotent : une ligne déjà présente est simplement
  * ignorée (contrainte unique officialId+type+startDate).
  *
- * Usage: npx tsx --env-file=../../.env src/backfill-mayor-history.ts [--apply]
- *   (pas de script yarn ni de main-*.ts : script ponctuel, hors convention
- *   main/run du package)
+ * Usage, depuis packages/ingest (lancement à la main) :
+ *   DATABASE_URL=<url explicite> npx tsx src/backfill-mayor-history.ts [--apply]
+ *   DATABASE_URL doit être passée explicitement : le .env racine pointe vers la
+ *   production et ne doit pas être chargé par ce script (voir AGENTS.md).
+ *   Pas de script yarn ni de main-*.ts : hors convention main/run du package.
  *
  * Par défaut le script tourne en dry-run. Passer --apply pour écrire en base.
  *
