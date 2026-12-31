@@ -7,7 +7,7 @@
  * La table `ballots` mélange les trois assemblées. La chambre se lit sur le
  * préfixe de `ballots.an_id`, posé par chaque ingestion (voir le commentaire
  * de la colonne dans schema/ballots.ts) :
- * - AN : `scrutin-{uid}` (upsert/an-votes.ts, upsert/votes.ts) ;
+ * - AN : `scrutin-{uid}` (upsert/an-votes.ts) ;
  * - Sénat : `senat-scrutin-{session}-{numéro}` (upsert/senat-votes.ts) ;
  * - Parlement européen : `europarl-vote-{id}` (upsert/europe-votes.ts).
  * Le préfixe prime sur `ballots.type`, qui est un libellé source (« ordinaire »
