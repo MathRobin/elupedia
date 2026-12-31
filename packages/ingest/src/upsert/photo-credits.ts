@@ -65,11 +65,15 @@ export interface CreditPlan {
   withoutLicense: number;
 }
 
-/** Fichier de sauvegarde écrit avant `--apply`, lu par `--restore`. */
+/**
+ * Fichier de sauvegarde écrit avant `--apply`, lu par `--restore`. `previous` :
+ * valeurs avant écriture ; `next` : valeurs écrites par `--apply`. `--restore`
+ * ne remet `previous` que si la fiche porte encore `next`.
+ */
 export interface CreditBackup {
   kind: 'photo-credits';
   createdAt: string;
-  entries: Array<{ id: string; previous: CreditValues }>;
+  entries: Array<{ id: string; previous: CreditValues; next: CreditValues }>;
 }
 
 const EMPTY_VALUES: CreditValues = {
@@ -167,15 +171,26 @@ export function parseCreditBackup(raw: string): CreditBackup {
     throw new Error('Sauvegarde inattendue : kind « photo-credits » attendu');
   }
   for (const entry of backup.entries) {
-    if (!entry || typeof entry.id !== 'string' || !entry.previous) {
-      throw new Error('Sauvegarde inattendue : entrée sans id ou sans valeurs');
+    if (
+      !entry ||
+      typeof entry.id !== 'string' ||
+      !entry.previous ||
+      !entry.next
+    ) {
+      throw new Error(
+        'Sauvegarde inattendue : entrée sans id, sans valeurs avant ou sans valeurs écrites',
+      );
     }
-    for (const key of Object.keys(EMPTY_VALUES) as Array<keyof CreditValues>) {
-      const value = entry.previous[key];
-      if (value !== null && typeof value !== 'string') {
-        throw new Error(
-          `Sauvegarde inattendue : ${key} n'est ni texte ni null`,
-        );
+    for (const values of [entry.previous, entry.next]) {
+      for (const key of Object.keys(EMPTY_VALUES) as Array<
+        keyof CreditValues
+      >) {
+        const value = values[key];
+        if (value !== null && typeof value !== 'string') {
+          throw new Error(
+            `Sauvegarde inattendue : ${key} n'est ni texte ni null`,
+          );
+        }
       }
     }
   }
@@ -211,7 +226,11 @@ export function writeCreditBackup(
   const backup: CreditBackup = {
     kind: 'photo-credits',
     createdAt: now.toISOString(),
-    entries: entries.map((u) => ({ id: u.id, previous: u.previous })),
+    entries: entries.map((u) => ({
+      id: u.id,
+      previous: u.previous,
+      next: u.next,
+    })),
   };
   writeFileSync(file, JSON.stringify(backup, null, 2), { flag: 'wx' });
 }
@@ -267,13 +286,64 @@ export async function writeCredit(
     .where(eq(officials.id, id));
 }
 
-/** Remet les valeurs d'une sauvegarde. Retourne le nombre de fiches écrites. */
+/** Valeurs de crédit actuelles d'une fiche, ou null si la fiche n'existe plus. */
+export async function readCredit(
+  db: NeonHttpDatabase,
+  id: string,
+): Promise<CreditValues | null> {
+  const [row] = await db
+    .select({
+      photoCreditAuthor: officials.photoCreditAuthor,
+      photoCreditLicense: officials.photoCreditLicense,
+      photoCreditLicenseUrl: officials.photoCreditLicenseUrl,
+      photoCreditSourceUrl: officials.photoCreditSourceUrl,
+    })
+    .from(officials)
+    .where(eq(officials.id, id))
+    .limit(1);
+  return row ?? null;
+}
+
+export interface RestorePlan {
+  /** Fiches à remettre dans leur état d'avant `--apply`. */
+  writes: Array<{ id: string; values: CreditValues }>;
+  /** Fiches laissées telles quelles : valeur changée depuis `--apply`, ou fiche absente. */
+  changedSince: number;
+}
+
+/**
+ * Ce que `--restore` écrit. Une fiche n'est remise à `previous` que si son crédit
+ * actuel est encore celui écrit par `--apply` (`next`) : une valeur modifiée
+ * depuis n'est jamais écrasée.
+ */
+export function planRestore(
+  backup: CreditBackup,
+  current: Map<string, CreditValues | null>,
+): RestorePlan {
+  const plan: RestorePlan = { writes: [], changedSince: 0 };
+  for (const entry of backup.entries) {
+    const now = current.get(entry.id);
+    if (!now || !sameValues(now, entry.next)) {
+      plan.changedSince++;
+      continue;
+    }
+    plan.writes.push({ id: entry.id, values: entry.previous });
+  }
+  return plan;
+}
+
+/** Remet les valeurs d'une sauvegarde, sauf celles changées depuis `--apply`. */
 export async function restoreCredits(
   db: NeonHttpDatabase,
   backup: CreditBackup,
-): Promise<number> {
+): Promise<{ restored: number; changedSince: number }> {
+  const current = new Map<string, CreditValues | null>();
   for (const entry of backup.entries) {
-    await writeCredit(db, entry.id, entry.previous);
+    current.set(entry.id, await readCredit(db, entry.id));
   }
-  return backup.entries.length;
+  const plan = planRestore(backup, current);
+  for (const write of plan.writes) {
+    await writeCredit(db, write.id, write.values);
+  }
+  return { restored: plan.writes.length, changedSince: plan.changedSince };
 }

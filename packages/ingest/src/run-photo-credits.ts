@@ -6,7 +6,9 @@
  * - dry-run (défaut) : compte ce qui changerait, n'écrit rien ;
  * - `--apply --backup <fichier>` : écrit d'abord la sauvegarde (valeurs
  *   avant écriture, fichier neuf hors du dépôt), puis pose le crédit ;
- * - `--restore <fichier>` : remet les valeurs de la sauvegarde.
+ * - `--restore <fichier>` : remet les valeurs d'avant `--apply`, fiche par fiche,
+ *   seulement si la fiche porte encore la valeur écrite par `--apply` (une
+ *   valeur changée depuis n'est pas écrasée) ;
  * `--limit <n>` borne le nombre de fiches lues (échantillon) dans les trois modes.
  *
  * Commande : `yarn --cwd packages/ingest ingest:photos:credits` (main-photo-credits.ts).
@@ -41,6 +43,8 @@ export interface PhotoCreditsReport {
   mode: 'dry-run' | 'apply' | 'restore';
   candidates: number;
   creditsRead: number;
+  /** Restauration : fiches laissées telles quelles (valeur changée depuis --apply, ou fiche absente). */
+  changedSince?: number;
   plan?: Pick<CreditPlan, 'skipped' | 'withoutAuthor' | 'withoutLicense'> & {
     updates: number;
   };
@@ -77,11 +81,20 @@ export async function runPhotoCredits(
 
   if (options.restoreFile) {
     const backup = readCreditBackup(options.restoreFile);
-    const count = await restoreCredits(db, backup);
+    const { restored, changedSince } = await restoreCredits(db, backup);
     logger.info(
-      `Restauration : ${count} fiche(s) remise(s) dans l'état de la sauvegarde.`,
+      `Restauration : ${restored} fiche(s) remise(s) dans l'état de la sauvegarde.`,
     );
-    return { mode: 'restore', candidates: 0, creditsRead: 0, written: count };
+    logger.info(
+      `  laissées : valeur changée depuis --apply ou fiche absente ${changedSince}`,
+    );
+    return {
+      mode: 'restore',
+      candidates: 0,
+      creditsRead: 0,
+      changedSince,
+      written: restored,
+    };
   }
 
   const candidates = await selectCommonsCreditRows(db, options.limit);
