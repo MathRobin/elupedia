@@ -25,7 +25,7 @@ Mémoire du chef de projet Claude Code. Lu au démarrage, mis à jour par `/clot
 - #542 (portraits des membres du gouvernement) : lot 2 livré ; le lot 3 attend une autorisation écrite (ticket manuel #544, sans suivi actif).
 - #546 (objet de la mission) : lot 1 livré ; lot 2 (textes à fournir par Mathieu) et lot 3 (affichage public) à faire.
 - #504 : lots 1 et 2 mergés ; exécution en prod du script de correction des slugs encore à faire (la table `official_slug_redirects` était vide en prod au 2026-12-27 ; #617 y a créé 2 redirections le 2026-12-28). #608 est livré, et `planSlugRepairs` laisse désormais « à trancher » une cible ou un slug courant déjà redirigé : relancer le dry-run sur dev avant application.
-- Projet Vercel de l'admin en pause depuis le 2026-12-22 : `admin.elupedia.fr` répond 503, les déploiements de l'admin sont bloqués et le contrôle « Vercel » échoue sur toutes les PR (sans rapport avec leur contenu). Les changements d'admin fusionnés depuis (#593, #606) ne sont pas en ligne.
+- Projet Vercel de l'admin en pause depuis le 2026-12-22 : `admin.elupedia.fr` répond 503, les déploiements de l'admin sont bloqués et le contrôle « Vercel » échouait sur toutes les PR (sans rapport avec leur contenu) : depuis la PR de chore/vercel-admin-sans-deploiement-git, `packages/admin/vercel.json` coupe les déploiements Git de ce seul projet (à retirer à la réactivation, voir `docs/ADMIN-VERCEL.md`). Les changements d'admin fusionnés depuis (#593, #606) ne sont pas en ligne.
 
 ## PR en attente de merge
 

@@ -6,7 +6,8 @@ dans les consoles Vercel, DNS et Neon.
 
 ## Fait dans le dépôt
 
-- [x] `packages/admin/vercel.json` : installation Yarn 4 depuis la racine, build `next build --webpack`, `ignoreCommand` (build sauté si `packages/admin`, `shared`, `shorts`, `ingest`, `dagu-dags`, `yarn.lock` ou `package.json` racine n'ont pas changé).
+- [x] `packages/admin/vercel.json` : installation Yarn 4 depuis la racine, build `next build --webpack`, `ignoreCommand` (build sauté si `packages/admin`, `shared`, `shorts`, `ingest`, `dagu-dags`, `yarn.lock` ou `package.json` racine n'ont pas changé), et `git.deploymentEnabled: false` (aucun déploiement Git de ce projet : le projet est en pause, chaque PR recevait un contrôle « Vercel » en échec « Deployment was blocked »). Le projet `elupedia-site` n'a pas de dépôt Git connecté et ne lit pas ce fichier : il est déployé par le job `deploy` de la CI sur push vers `main`.
+- [ ] Réactivation de l'admin : retirer le bloc `git` de `packages/admin/vercel.json` (ou le remplacer par `"deploymentEnabled": { "main": true }`) dans la même PR que la remise en service ; sans cela, plus aucun déploiement Git de l'admin.
 - [x] `next.config.ts` : `outputFileTracingRoot` = racine du monorepo, `dagu-dags/*.yaml` embarqués pour la page Ingestions, en-têtes `X-Robots-Tag: noindex, nofollow`, `X-Frame-Options: DENY`, `Referrer-Policy: same-origin`.
 - [x] `src/lib/runtime.ts` : détection de l'hébergement sans disque (`VERCEL`, ou `ADMIN_LOCAL_MACHINE=0|1` pour forcer). Pages dégradées proprement au lieu d'échouer :
   - Ingestions : DAGs listés, rapports de run absents (bandeau).
