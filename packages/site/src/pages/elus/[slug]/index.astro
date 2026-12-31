@@ -127,11 +127,17 @@
  * mandats » et dans la carte du mandat en cours (`buildMissionSubjects`, même
  * requête que le lien). Sans objet : rien d'ajouté. La ligne « lieu · groupe »
  * passe par `mandateDetailText` : plus de « — » orphelin.
+ *
+ * Indexabilité (#638) : `isIndexableOfficial` sur toutes les lignes de
+ * `mandateRows` (mandats publics, sans `limit` : même périmètre que le SQL des
+ * sitemaps, lib/sitemap-elus.ts). Non indexable : balise `noindex, follow`,
+ * rien d'autre ne change. Liste vide (tous les mandats erronés) : indexable.
+ * Ne pas filtrer ni tronquer `mandateRows`.
  */
 import BaseLayout from '../../../layouts/BaseLayout.astro';
 import { getDb } from '../../../lib/db.js';
 import { resolveRenamedOfficialSlug } from '../../../lib/official-slug-redirect.js';
-import { officials, mandates, votes, ballots, affiliations, staffers, interests, pressMentions, addresses, externalLinks, parliamentaryActivity, committees, electoralResults, declarationSnapshots, mandateCorrections, campaignAccounts, sponsorships, municipalElections, municipalCandidates, decorations, factChecks, communeTransparency, madadaRequests, europarlAttendance, DEPARTMENT_CODES, POLITICAL_GROUP_COLORS, POLITICAL_GROUP_URLS, buildHatvpUrl, slugifyText, MANDATE_TYPE_LABELS, MANDATE_TYPE_DESCRIPTIONS, GOVERNMENT_MANDATE_TYPES, pickPrimaryMandate, computeMepGap, isMandateCoveredByAttendance, MIN_ROLLCALL_DAYS, } from '@elupedia/shared'
+import { officials, mandates, votes, ballots, affiliations, staffers, interests, pressMentions, addresses, externalLinks, parliamentaryActivity, committees, electoralResults, declarationSnapshots, mandateCorrections, campaignAccounts, sponsorships, municipalElections, municipalCandidates, decorations, factChecks, communeTransparency, madadaRequests, europarlAttendance, DEPARTMENT_CODES, POLITICAL_GROUP_COLORS, POLITICAL_GROUP_URLS, buildHatvpUrl, slugifyText, MANDATE_TYPE_LABELS, MANDATE_TYPE_DESCRIPTIONS, GOVERNMENT_MANDATE_TYPES, pickPrimaryMandate, isIndexableOfficial, computeMepGap, isMandateCoveredByAttendance, MIN_ROLLCALL_DAYS, } from '@elupedia/shared'
 import { eq, isNull, desc, and, isNotNull, or, inArray, gte, lte, sql, count } from 'drizzle-orm';
 import { createHash } from 'node:crypto';
 import PortraitSilhouette from '../../../components/PortraitSilhouette.tsx';
@@ -228,6 +234,8 @@ const mandateRows = await db
 // ses votes et son activité. Un élu sans aucun mandat n'a pas de fiche :
 // 404 (#551).
 const publicPrimaryMandateRow = pickPrimaryMandate(mandateRows);
+// #638 : sur tous les mandats publics, pas sur le seul mandat principal.
+const noindex = !isIndexableOfficial(mandateRows);
 
 // Élu dont tous les mandats sont erronés (#488) : la fiche reste publique,
 // sans mandat affiché. L'élu doit porter au moins un mandat erroné ; sinon
@@ -1269,7 +1277,7 @@ for (const sp of deputySponsorships) {
 
 ---
 
-<BaseLayout title={fullName} description={metaDescription} image={noPublicMandate ? undefined : new URL(`/api/og/official/${deputy.slug ?? deputy.id}.png`, Astro.site).href} jsonLd={personJsonLd} ogType="profile">
+<BaseLayout title={fullName} description={metaDescription} image={noPublicMandate ? undefined : new URL(`/api/og/official/${deputy.slug ?? deputy.id}.png`, Astro.site).href} jsonLd={personJsonLd} ogType="profile" noindex={noindex}>
   <Fragment slot="head">
     {photo && <link rel="preload" as="image" href={photo} fetchpriority="high" />}
     <meta property="profile:first_name" content={deputy.firstName} />

@@ -109,13 +109,13 @@ Cartographie des domaines couverts par Elupedia, avec les tables DB et sources a
 - **Publication** : les conseillers municipaux (`conseiller_municipal`, ~509 000 mandats, ~437 000 fiches) et les adjoints (`adjoint_maire`, `mandates.rank`, ~116 000 mandats) sont publics : annuaire (case dédiée), recherche, sitemap, fiche, API commune.
 - **Année de naissance seule (#563, décision de Mathieu)** : la fiche affiche « Né en 1968 » (« Née en » selon le genre), jamais la date complète de naissance (`packages/site/src/lib/birth-year.ts`). L'année de décès n'apparaît que dans le JSON-LD de la fiche.
 - **Filtre de l'annuaire** : `?type=` liste les types cochés ; 14 cases de type (`TYPE_FILTER_KEY`, `packages/site/src/lib/annuaire-filters.ts`). Dès qu'une case est décochée, les types sans case (`charge_de_mission`, `president`) sont exclus aussi (`KEYLESS_MANDATE_TYPES`).
-- **Tests e2e** (`packages/e2e/tests/publication-conseillers-adjoints.spec.ts`) : `E2E_CONSEILLER_SLUG` (fiche 200, absente des sitemaps, #637), `E2E_MAIRE_ADJOINT_SLUG` (défaut `jerome-loubet`) et `E2E_MAIRE_ADJOINT_COMMUNE` (défaut `32221`).
+- **Tests e2e** (`packages/e2e/tests/publication-conseillers-adjoints.spec.ts`) : `E2E_CONSEILLER_SLUG` (fiche 200, absente des sitemaps, #637, `noindex, follow` sur la fiche et l'embed, #638), fiche et embed d'un député, d'un sénateur et d'un maire pris dans l'annuaire sans balise robots (#638, sautés si l'annuaire n'en renvoie aucun), `E2E_MAIRE_ADJOINT_SLUG` (défaut `jerome-loubet`) et `E2E_MAIRE_ADJOINT_COMMUNE` (défaut `32221`).
 
 ## Indexabilité d'une fiche élu (#636)
 
 - **Règle** : `isIndexableOfficial(mandates)` (`@elupedia/shared`, `mandate-labels.ts`). Une fiche est non indexable quand elle a au moins un mandat public (`erroneous = false`) et que tous ses mandats publics, en cours ou échus, sont d'un type de `NON_INDEXABLE_ONLY_TYPES` (`conseiller_municipal`). Colonnes SQL : `mandates.type` (paramètre `mandateType`), `mandates.erroneous`, jointure `mandates.official_id` → `officials.id`, permalien `officials.slug`. Une fiche sans mandat public garde son traitement actuel (#488, #551). Décision de Mathieu du 2026-12-29.
 - **Portée** : indexation par les moteurs de recherche seulement. La fiche reste publique (fiche, annuaire, recherche, API commune).
-- **Application** : sitemaps des élus (#637, voir ci-dessous). La balise robots (#638) n'est pas encore branchée.
+- **Application** : sitemaps des élus (#637, voir ci-dessous) ; fiche et embed (#638) portent `<meta name="robots" content="noindex, follow">` (prop `noindex` de `BaseLayout.astro`), sur la même règle. Réponse 200, contenu, canonique et JSON-LD inchangés ; `robots.txt` n'interdit pas ces fiches, sinon la balise ne serait pas lue. L'annuaire `/elus` continue de les lier.
 
 ## Sitemap des élus (#570, #552)
 

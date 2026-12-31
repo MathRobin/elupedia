@@ -43,6 +43,10 @@ import {
   type MandateForFamily,
   type RankedElusRow,
 } from './sitemap-elus.js';
+import {
+  caseMandates,
+  INDEXABILITY_CASES,
+} from './indexability-cases.fixture.js';
 
 const mandate = (
   mandateType: string,
@@ -272,63 +276,6 @@ describe('familles : mandat principal (pickPrimaryMandate) et famille', () => {
     expect(familyOfType('type_inconnu')).toBe('autres');
   });
 });
-
-/**
- * Cas nommés de la règle d'indexabilité (#636), les mêmes que ceux de
- * `isIndexableOfficial` : famille attendue, ou `null` si la fiche n'est pas
- * listée. `[type, échu, erroné]`.
- */
-type Case = [string, [string, boolean?, boolean?][], ElusFamily | null];
-const INDEXABILITY_CASES: Case[] = [
-  ['conseiller municipal seul', [['conseiller_municipal']], null],
-  ['conseiller municipal échu seul', [['conseiller_municipal', true]], null],
-  [
-    'plusieurs mandats de conseiller municipal',
-    [['conseiller_municipal'], ['conseiller_municipal', true]],
-    null,
-  ],
-  [
-    'conseiller municipal et ancien maire',
-    [['conseiller_municipal'], ['maire', true]],
-    'autres',
-  ],
-  [
-    'conseiller municipal et conseiller communautaire',
-    [['conseiller_municipal'], ['conseiller_communautaire']],
-    'autres',
-  ],
-  ['adjoint au maire', [['adjoint_maire']], 'autres'],
-  ['député', [['depute']], 'parlementaires'],
-  ['type inconnu', [['type_inconnu']], 'autres'],
-  ['maire', [['maire'], ['conseiller_municipal']], 'maires'],
-  [
-    'tous les mandats erronés',
-    [['conseiller_municipal', false, true]],
-    'autres',
-  ],
-  [
-    'mandat de maire erroné, conseiller municipal public',
-    [['conseiller_municipal'], ['maire', false, true]],
-    null,
-  ],
-  [
-    'conseiller municipal erroné, maire public',
-    [['conseiller_municipal', false, true], ['maire']],
-    'maires',
-  ],
-  ['aucun mandat', [], null],
-];
-
-/** Mandats d'un cas ; les dates de début diffèrent d'une ligne à l'autre. */
-const caseMandates = (rows: Case[1]): MandateForFamily[] =>
-  rows.map(([type, ended, erroneous], i) =>
-    mandate(
-      type,
-      `20${10 + i}-03-15`,
-      ended ? '2019-06-01' : null,
-      erroneous ?? false,
-    ),
-  );
 
 describe('fiches listées : indexabilité (#637)', () => {
   it.each(INDEXABILITY_CASES)('%s', (_name, rows, expected) => {

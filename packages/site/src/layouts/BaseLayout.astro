@@ -10,7 +10,9 @@
  * `image` (OG, sinon `/api/og/default.png`), `jsonLd` (bloc additionnel
  * propre à la page), `ogType`, `hideShare`, `canonicalSearch` (query de la
  * canonique, ex. `?apres=…` sur /elus, #554 ; vide sinon). Le pied de page
- * liste aussi /deputes, /senateurs et /eurodeputes (#554). Le slot `head` permet d'ajouter
+ * liste aussi /deputes, /senateurs et /eurodeputes (#554). `noindex` (#638,
+ * absent par défaut) ajoute `<meta name="robots" content="noindex, follow">` :
+ * la page reste publique et ses liens suivis. Le slot `head` permet d'ajouter
  * des balises au <head>. Tous les blocs JSON-LD passent par
  * `serializeJsonLd` (lib/json-ld.ts, #555), jamais par un `JSON.stringify` nu.
  *
@@ -37,6 +39,8 @@ interface Props {
   ogType?: string;
   /** Query string canonique (ex. `?apres=…`), vide par défaut (#554). */
   canonicalSearch?: string;
+  /** Page non proposée aux moteurs de recherche (`noindex, follow`, #638). */
+  noindex?: boolean;
 }
 
 const {
@@ -47,6 +51,7 @@ const {
   ogType = 'website',
   hideShare = false,
   canonicalSearch = '',
+  noindex = false,
 } = Astro.props;
 
 const fullTitle = title === 'Elupedia' ? title : `${title} — Elupedia`;
@@ -80,6 +85,7 @@ const websiteJsonLd = {
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="description" content={description} />
+    {noindex && <meta name="robots" content="noindex, follow" />}
     <link rel="icon" type="image/png" sizes="16x16" href="/img/favicon-16x16.png" />
     <link rel="icon" type="image/png" sizes="32x32" href="/img/favicon-32x32.png" />
     <link rel="icon" type="image/png" sizes="48x48" href="/img/favicon-48x48.png" />
