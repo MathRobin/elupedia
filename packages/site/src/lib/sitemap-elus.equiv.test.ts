@@ -6,7 +6,7 @@
  * seule : deux `select` et des `except`, aucune écriture).
  *
  * Ne sort que des compteurs : aucun identifiant ni nom d'élu n'est affiché.
- * Durée : plusieurs dizaines de secondes sur dev ; le délai est porté à 10 min.
+ * Durée : environ 40 s sur dev (une passe, mesure de la forme finale) ; délai 10 min.
  * Appelants : aucun (test). Source : lib/sitemap-elus.ts (`primaryFromSql`).
  */
 import { describe, it, expect } from 'vitest';

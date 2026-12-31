@@ -355,16 +355,16 @@ export async function loadOfficialsPage(
   return { officials: pageOfficials, nextCursor };
 }
 
-/**
- * Nombre d'élus qui passent les filtres (toutes pages). Un scalaire. Liste par
- * défaut : presse en forme `set` (3,5 s contre 13 s en `probe` sur dev, #728).
- * Les pages ne changent pas (`indexableOnlySql`, forme `probe`).
- */
 /** Clause du total : filtres, plus l'indexabilité de la liste par défaut (presse en `set`). */
 export function countWhereSql(filters: Filters): SQL | undefined {
   return and(matchingOfficialSql(filters), indexableOnlySql(filters, 'set'));
 }
 
+/**
+ * Nombre d'élus qui passent les filtres (toutes pages). Un scalaire. Liste par
+ * défaut : presse en forme `set` (3,5 s contre 13 s en `probe` sur dev, #728).
+ * Les pages ne changent pas (`indexableOnlySql`, forme `probe`).
+ */
 export async function countOfficials(
   db: Db,
   filters: Filters,
