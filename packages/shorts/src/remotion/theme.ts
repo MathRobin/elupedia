@@ -1,3 +1,13 @@
+/**
+ * Couleurs, police et libellé de groupe de la composition Remotion des shorts.
+ * Constantes d'affichage, aucune source de données.
+ *
+ * Appelants : remotion/Short.tsx, components.tsx, vote-icons.tsx (COLORS, FONT) et
+ * scenes.tsx (`shortGroupName`, qui garde le sigle entre parenthèses d'un libellé
+ * de groupe, sinon le libellé entier).
+ * Piège : `POSITION_LABELS` n'est importé par aucun fichier ; script-facts.ts a sa
+ * propre copie.
+ */
 export const COLORS = {
   bgTop: '#0f172a',
   bgBottom: '#1e293b',

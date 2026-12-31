@@ -1,3 +1,14 @@
+/**
+ * CLI `render` de packages/shorts : rend la vidéo et la vignette des shorts au
+ * statut draft (render.ts, Remotion via `renderShorts`) et écrit le rapport
+ * `render` (report.ts). Options : --id, --force, --draft, --silent, --out,
+ * --dry-run ; `--help` affiche l'aide. Sortie 1 si au moins un rendu échoue.
+ *
+ * Appelants : `yarn --cwd packages/shorts render`, lancé par les DAG
+ * dagu-dags/shorts-votes.yaml et dagu-dags/ingest-votes.yaml.
+ * Connexion : `createDb()` (DATABASE_URL). Le dossier de sortie vient de --out,
+ * puis SHORTS_OUTPUT_DIR, puis DEFAULT_OUTPUT_DIR (voiceover.ts).
+ */
 import { parseArgs } from 'node:util';
 import { createDb, envValue } from '@elupedia/shared';
 import { logger } from './logger.js';

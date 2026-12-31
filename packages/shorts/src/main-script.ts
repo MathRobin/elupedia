@@ -1,3 +1,17 @@
+/**
+ * CLI `script` de packages/shorts : génère le script (scènes, voix off, textes)
+ * des shorts au statut candidate via l'API Claude (generate-script.ts), puis
+ * écrit le rapport `script` (report.ts). Options : --id, --force, --model,
+ * --dry-run ; `--help` affiche l'aide. Nécessite ANTHROPIC_API_KEY (sans elle,
+ * sortie 1 avant tout appel).
+ *
+ * Appelants : `yarn --cwd packages/shorts script`, lancé par les DAG
+ * dagu-dags/shorts-votes.yaml et dagu-dags/ingest-votes.yaml.
+ * Connexion : `createDb()` (DATABASE_URL).
+ * Piège : un script d'un scrutin ancien non retenu (`archiveFailed`) ne stoppe
+ * pas le lot, il n'émet qu'un avertissement ; le code de sortie vient de
+ * `scriptBatchExitCode`.
+ */
 import { parseArgs } from 'node:util';
 import Anthropic from '@anthropic-ai/sdk';
 import { createDb, envValue } from '@elupedia/shared';

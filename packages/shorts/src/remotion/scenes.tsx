@@ -1,3 +1,18 @@
+/**
+ * Visuels des scènes d'un short, un composant par `visual` du script : titre
+ * (avec photo de l'auteur si le bandeau le désigne), hémicycle (AN : sièges
+ * génériques par groupe ; Sénat : 348 sièges placés d'après les places connues),
+ * barres des groupes (deux temps : position majoritaire puis détail des votes),
+ * focus sur un groupe, source (logo, URL, licence), graphique « thème ». Sources :
+ * `ShortFacts` (script-facts.ts), `Scene` (script-schema.ts), placements du Sénat
+ * (@elupedia/shared, senate-layout) et des hémicycles (hemicycle-layout).
+ *
+ * Appelants : remotion/Short.tsx.
+ * Pièges : certains textes sont en dur dans le rendu : mention « licence ouverte »
+ * de la scène source, et message « avant le renouvellement d'octobre 2026 » quand
+ * les places du Sénat sont indisponibles. Les barres des groupes sont limitées à
+ * 12 et triées par sigle, pas par effectif.
+ */
 import React from 'react';
 import {
   Img,

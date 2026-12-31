@@ -1,3 +1,15 @@
+/**
+ * Composition principale d'un short : une `Sequence` par scène de la timeline, et
+ * dans chacune le fond, l'en-tête, le visuel de la scène (scenes.tsx), le bandeau
+ * nom, la voix, les sous-titres et le pied de page (components.tsx). Le visuel
+ * de scrutin prend le premier scrutin des faits (`ballots[0]`) ; un short « thème »
+ * sans scrutin retombe sur la scène titre.
+ *
+ * Appelants : remotion/Root.tsx. Props : `ShortProps` (props.ts).
+ * Pièges : la voix est lue par `staticFile` sous le seul nom de fichier
+ * (`basename`) : render.ts doit avoir copié la prise dans le dossier du short. Les
+ * images de b-roll sont choisies par index de scène, modulo leur nombre.
+ */
 import React from 'react';
 import { AbsoluteFill, Audio, Sequence, staticFile } from 'remotion';
 import { POLITICAL_GROUP_COLORS } from '@elupedia/shared/src/political-group-colors.js';

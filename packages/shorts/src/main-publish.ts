@@ -1,3 +1,16 @@
+/**
+ * CLI `publish` de packages/shorts : met en ligne sur YouTube les shorts au statut
+ * approved, les plus anciens d'abord (publish.ts, YouTube via youtube.ts), puis
+ * écrit le rapport `publish` (report.ts). Options : --id, --max (1 par défaut,
+ * `all` pour tous), --privacy (défaut : YOUTUBE_PRIVACY_STATUS, sinon public),
+ * --out, --no-comment, --dry-run ; `--help` affiche l'aide.
+ *
+ * Appelants : `yarn --cwd packages/shorts publish`, lancé par dagu-dags/publish-shorts.yaml
+ * (`--max 1`). Connexion : `createDb()` (DATABASE_URL).
+ * Pièges : hors --dry-run, les trois variables YOUTUBE_* sont requises, sinon
+ * rapport d'échec et sortie 1. Le --dry-run n'appelle pas l'API et n'écrit aucun
+ * rapport. Sortie 1 dès qu'un short échoue.
+ */
 import { parseArgs } from 'node:util';
 import { createDb, envValue } from '@elupedia/shared';
 import { logger } from './logger.js';

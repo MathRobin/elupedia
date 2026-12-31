@@ -1,3 +1,20 @@
+/**
+ * Génère une image de partage (1200 × 630, PNG) : une fiche d'élu tirée au hasard
+ * parmi les mandats actifs, ou le dernier scrutin, rendue par satori puis resvg
+ * (polices Inter dans scripts/fonts/). Outil local, à lancer à la main : il ne
+ * modifie pas la base.
+ *
+ * Source : lecture seule de la base (DATABASE_URL). La photo n'est reprise que si
+ * `safePhotoUrl` (packages/shared/src/photo-url.ts) accepte son hôte ; sinon
+ * silhouette neutre.
+ * Appelants : `tsx scripts/generate-social-image.ts <official|vote> [sortie.png]
+ * [data.json]`, tests/generate-social-image.test.ts, et scripts/publish-to-postiz.ts
+ * (types `OfficialData` et `VoteData`).
+ * Pièges : la carte « scrutin » affiche toujours « Assemblée nationale », même pour
+ * un scrutin du Sénat ; le scrutin retenu est le plus récent, toutes chambres
+ * confondues. Le fichier data.json optionnel contient le nom et la photo de l'élu
+ * tiré au hasard.
+ */
 import satori from 'satori';
 import { Resvg } from '@resvg/resvg-js';
 import { readFileSync } from 'node:fs';
