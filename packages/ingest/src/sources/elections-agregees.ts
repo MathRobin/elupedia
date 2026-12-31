@@ -27,7 +27,8 @@
  *   la redirection (redirect: 'follow') ; un échec HTTP après redirection lève
  *   « HTTP <code> ».
  * - Un fichier tronqué fait lever `fetch` (« terminated ») pendant la lecture
- *   du flux : aucune ligne partielle n'atteint l'appelant sans erreur.
+ *   du flux. Les lignes lues avant la coupure ont été passées à onLine, mais
+ *   l'erreur interrompt l'étape : rien n'est écrit (voir plus bas).
  * - Un échec ici est capturé par runStep (run-helpers.ts) : l'étape est en
  *   ERROR dans le résumé, mais le processus sort en 0 (comme pour toute
  *   autre étape en erreur). Aucune écriture n'a lieu avant la fin des deux
