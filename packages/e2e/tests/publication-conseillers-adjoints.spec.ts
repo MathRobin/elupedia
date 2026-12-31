@@ -8,8 +8,8 @@
  * Données : valables sur une base qui contient le run RNE (#566). Variables
  * (sans elles, le test concerné est sauté) :
  * - `E2E_CONSEILLER_SLUG` : slug d'un élu dont le seul mandat est conseiller
- *   municipal (sa fiche répond 200 et n'est dans aucun sitemap, non indexable,
- *   #637) ;
+ *   municipal (sa fiche répond 200, n'est dans aucun sitemap, #637, et porte
+ *   `noindex, follow`, comme son embed, #638) ;
  * - `E2E_MAIRE_ADJOINT_SLUG` : slug d'un élu maire ET adjoint, et
  *   `E2E_MAIRE_ADJOINT_COMMUNE` : son code INSEE. La fiche affiche « N adjoint
  *   au maire de X » ; l'API commune renvoie le type `adjoint_maire`.
@@ -24,6 +24,7 @@ const ADJOINT_TITLE = /(1er|1re|\d+e) adjoint(e)? au maire de /i;
 // Élu maire ET adjoint de la base de dev, par défaut (surchargeable).
 const DEFAULT_ADJOINT_SLUG = 'jerome-loubet';
 const DEFAULT_ADJOINT_COMMUNE = '32221';
+const NOINDEX_META = '<meta name="robots" content="noindex, follow">';
 
 test.describe('Publication conseillers municipaux et adjoints (#562)', () => {
   test("l'annuaire /elus répond et se pagine sans charger la liste complète", async ({
@@ -106,8 +107,29 @@ test.describe('Publication conseillers municipaux et adjoints (#562)', () => {
     );
     const response = await request.get(`/elus/${slug}`);
     expect(response.status()).toBe(200);
-    expect(await response.text()).toContain('Conseiller municipal');
+    const html = await response.text();
+    expect(html).toContain('Conseiller municipal');
+    expect(html).toContain(NOINDEX_META);
+    const embed = await request.get(`/elus/${slug}/embed`);
+    expect(await embed.text()).toContain(NOINDEX_META);
   });
+
+  // #638 : élus pris dans l'annuaire, sans slug en dur.
+  for (const type of ['depute', 'senateur', 'maire']) {
+    test(`la fiche et l'embed (${type}) n'ont pas de balise robots`, async ({
+      request,
+    }) => {
+      const body = (await (
+        await request.get(`/api/annuaire-elus?type=${type}`)
+      ).json()) as { officials: { slug: string }[] };
+      const slug = body.officials[0]!.slug;
+      for (const path of [`/elus/${slug}`, `/elus/${slug}/embed`]) {
+        const response = await request.get(path);
+        expect(response.status()).toBe(200);
+        expect(await response.text()).not.toContain('name="robots"');
+      }
+    });
+  }
 });
 
 /** Vrai si la fiche répond 200 : sinon les tests de fiche sautent avec un motif. */

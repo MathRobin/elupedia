@@ -114,7 +114,7 @@ Cartographie des domaines couverts par Elupedia, avec les tables DB et sources a
 
 - **Règle** : `isIndexableOfficial(mandates)` (`@elupedia/shared`, `mandate-labels.ts`). Une fiche est non indexable quand elle a au moins un mandat public (`erroneous = false`) et que tous ses mandats publics, en cours ou échus, sont d'un type de `NON_INDEXABLE_ONLY_TYPES` (`conseiller_municipal`). Colonnes SQL : `mandates.type` (paramètre `mandateType`), `mandates.erroneous`, jointure `mandates.official_id` → `officials.id`, permalien `officials.slug`. Une fiche sans mandat public garde son traitement actuel (#488, #551). Décision de Mathieu du 2026-12-29.
 - **Portée** : indexation par les moteurs de recherche seulement. La fiche reste publique (fiche, annuaire, recherche, API commune).
-- **Application** : sitemaps des élus (#637, voir ci-dessous). La balise robots (#638) n'est pas encore branchée.
+- **Application** : sitemaps des élus (#637, voir ci-dessous) ; fiche et embed (#638) portent `<meta name="robots" content="noindex, follow">` (prop `noindex` de `BaseLayout.astro`), sur la même règle. Réponse 200, contenu, canonique et JSON-LD inchangés ; `robots.txt` n'interdit pas ces fiches, sinon la balise ne serait pas lue. L'annuaire `/elus` continue de les lier.
 
 ## Sitemap des élus (#570, #552)
 

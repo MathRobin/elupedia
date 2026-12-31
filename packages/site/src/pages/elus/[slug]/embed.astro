@@ -15,11 +15,14 @@
  *
  * Mandats (#487) : les mandats `erroneous` (information fausse) sont exclus.
  *
+ * Indexabilité (#638) : même règle et même balise `noindex, follow` que la
+ * fiche (`isIndexableOfficial` sur toutes les lignes lues).
+ *
  * Garde #573 retirée en #562 : conseillers municipaux et adjoints publics, sans filtre.
  */
 import { getDb } from '../../../lib/db.js';
 import { resolveRenamedOfficialSlug } from '../../../lib/official-slug-redirect.js';
-import { officials, mandates, mandateTypeLabel, pickPrimaryMandate, } from '@elupedia/shared'
+import { officials, mandates, mandateTypeLabel, pickPrimaryMandate, isIndexableOfficial, } from '@elupedia/shared'
 import { and, eq, or, desc } from 'drizzle-orm';
 import PortraitSilhouette from '../../../components/PortraitSilhouette.tsx';
 
@@ -68,6 +71,7 @@ const row = pickPrimaryMandate(officialMandateRows);
 // 404 nue (pas de redirection) : la carte est destinée à une iframe.
 if (!row) return new Response(null, { status: 404 });
 
+const noindex = !isIndexableOfficial(officialMandateRows);
 const fullName = `${row.firstName} ${row.lastName}`;
 const photo = row.s3PhotoUrl ?? row.photoUrl;
 const officialSlug = row.slug ?? row.id;
@@ -88,6 +92,7 @@ const startFormatted = new Date(row.startDate).toLocaleDateString('fr-FR', {
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
+  {noindex && <meta name="robots" content="noindex, follow" />}
   <title>{fullName} — {mandateLabel}</title>
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.7.2/css/all.min.css" integrity="sha512-Evv84Mr4kqVGRNSgIGL/F/aIDqQb7xQ2vcrdIwxfjThSH8CSR7PBEakCr51Ck+w+/U6swU2Im1vVX0SVk9ABhg==" crossorigin="anonymous" referrerpolicy="no-referrer" />
   <style>
