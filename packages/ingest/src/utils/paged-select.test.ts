@@ -18,11 +18,23 @@ function table(n: number): Array<{ id: string; v: number }> {
 function fakeFetch(rows: Array<{ id: string }>) {
   const calls: Array<{ after: string | null; limit: number }> = [];
   const sorted = [...rows].sort((a, b) => (a.id < b.id ? -1 : 1));
+  // Première position dont l'id est > after (dichotomie sur le tableau trié) :
+  // un filtre linéaire par page coûtait 26 × 510 000 comparaisons sur le test
+  // des 510 000 lignes (~0,7 s, la cause du dépassement de délai sous charge).
+  const firstAfter = (after: string): number => {
+    let lo = 0;
+    let hi = sorted.length;
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1;
+      if (sorted[mid]!.id > after) hi = mid;
+      else lo = mid + 1;
+    }
+    return lo;
+  };
   const fetchPage = async (after: string | null, limit: number) => {
     calls.push({ after, limit });
-    const filtered =
-      after === null ? sorted : sorted.filter((r) => r.id > after);
-    return filtered.slice(0, limit);
+    const start = after === null ? 0 : firstAfter(after);
+    return sorted.slice(start, start + limit);
   };
   return { fetchPage, calls };
 }

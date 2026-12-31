@@ -93,8 +93,15 @@ function sortKey(maire: RneMaire): string {
  * Crée les officials manquants puis synchronise les mandats de maire avec le
  * RNE (écriture DB, checkpoint fichier). Retourne les compteurs officials
  * créés / mandates upsertés / ended / reelected / skipped.
+ * `options.batchPauseMs` : pause entre deux lots (1200 ms par défaut, débit Neon) ;
+ * les tests la mettent à 0 pour ne pas attendre réellement.
  */
-export async function upsertMayors(db: NeonHttpDatabase, maires: RneMaire[]) {
+export async function upsertMayors(
+  db: NeonHttpDatabase,
+  maires: RneMaire[],
+  options: { batchPauseMs?: number } = {},
+) {
+  const batchPauseMs = options.batchPauseMs ?? BATCH_PAUSE_MS;
   const summary = {
     officials: 0,
     mandates: 0,
@@ -371,7 +378,7 @@ export async function upsertMayors(db: NeonHttpDatabase, maires: RneMaire[]) {
     }
 
     saveCheckpoint(CHECKPOINT_NAME, sortKey(batch[batch.length - 1]));
-    await new Promise((resolve) => setTimeout(resolve, BATCH_PAUSE_MS));
+    await new Promise((resolve) => setTimeout(resolve, batchPauseMs));
   }
 
   clearCheckpoint(CHECKPOINT_NAME);

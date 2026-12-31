@@ -4,6 +4,7 @@
  * Le téléchargement INSEE et unzipper sont mockés.
  */
 import { describe, it, expect, vi } from 'vitest';
+import { upsertHatvpStatuses } from './hatvp-status.js';
 
 vi.mock('../logger.js', () => ({
   logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() },
@@ -84,7 +85,6 @@ describe('upsertHatvpStatuses — résilience aux blips réseau (incident du 02/
   it('retries an isolated transient failure on the upfront interests query and still completes', async () => {
     const { db, getSelectDistinctCalls } = createMockDb(1); // échoue une seule fois : absorbé par le retry
 
-    const { upsertHatvpStatuses } = await import('./hatvp-status.js');
     const summary = await upsertHatvpStatuses(db as never, inseeFetch as never);
 
     expect(summary).toEqual({ checked: 0, pending: 0, skipped: 0 });
@@ -93,8 +93,6 @@ describe('upsertHatvpStatuses — résilience aux blips réseau (incident du 02/
 
   it('still propagates after exhausting retries on a persistent failure, instead of silently continuing with wrong data', async () => {
     const { db } = createMockDb(Infinity); // échoue en continu : panne persistante, pas un blip isolé
-
-    const { upsertHatvpStatuses } = await import('./hatvp-status.js');
 
     await expect(
       upsertHatvpStatuses(db as never, inseeFetch as never),

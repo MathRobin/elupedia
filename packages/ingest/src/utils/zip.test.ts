@@ -23,9 +23,13 @@ afterEach(async () => {
 });
 
 describe('extractZipBuffer', () => {
+  // 300 entrées : l'ancienne extraction en flux (unzipper.Extract) perdait déjà
+  // des fichiers dès 50 entrées (25 écrits sur 50 mesurés avant le passage à
+  // Open.buffer). 2 500 entrées ajoutaient ~0,8 s d'écritures disque sans rien
+  // prouver de plus, et dépassaient le délai de 5 s sous charge.
   it('écrit tous les fichiers, sous-dossiers compris', async () => {
     const zip = new AdmZip();
-    for (let i = 0; i < 2500; i++) {
+    for (let i = 0; i < 300; i++) {
       zip.addFile(`json/organe/PO${i}.json`, Buffer.from(`{"i":${i}}`));
     }
     zip.addFile('racine.json', Buffer.from('{"ok":true}'));
@@ -33,8 +37,8 @@ describe('extractZipBuffer', () => {
 
     const written = await extractZipBuffer(zip.toBuffer(), dir);
 
-    expect(written).toBe(2501);
-    expect(await readdir(join(dir, 'json', 'organe'))).toHaveLength(2500);
+    expect(written).toBe(301);
+    expect(await readdir(join(dir, 'json', 'organe'))).toHaveLength(300);
     expect(await readFile(join(dir, 'racine.json'), 'utf-8')).toBe(
       '{"ok":true}',
     );
