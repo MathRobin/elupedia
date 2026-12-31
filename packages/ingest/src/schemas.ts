@@ -159,21 +159,3 @@ export const DeclarationSchema = z.object({
 
 export type InterestItem = z.infer<typeof InterestItemSchema>;
 export type Declaration = z.infer<typeof DeclarationSchema>;
-
-// ── Élections (data.gouv.fr) ──
-// Résultat d'un candidat identifié par son id AN (sources/datagouv-elections.ts).
-
-export const ElectionResultSchema = z.object({
-  id_an: z.string(),
-  election_type: z.string(),
-  election_date: z.string(),
-  round: z.number().int(),
-  score_percent: z.number(),
-  opponent_count: z.number().int(),
-});
-
-export const ElectionsResponseSchema = z.object({
-  results: z.array(ElectionResultSchema),
-});
-
-export type ElectionResult = z.infer<typeof ElectionResultSchema>;

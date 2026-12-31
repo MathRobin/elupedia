@@ -299,7 +299,7 @@ Relevé Vercel du 2026-11-29 au 2026-12-28 (UTC), requêtes reçues par le proje
 
 - **Tables** : `electoral_results`
 - **Sources** :
-  - AN : `datagouv-elections.ts` → `upsert/electoral-results.ts` (⏸ prévu, source à câbler)
+  - AN : pas de source câblée (l'upsert data.gouv.fr `upsert/electoral-results.ts` a été retiré, #712)
   - Sénat : `senat-elections.ts` (API JSON) → `upsert/senat-electoral-results.ts`
   - Européennes 2024 : `sources/europeennes-2024.ts` → `upsert/europe-electoral-results.ts`, étape `europeennes-resultats` de `run-europe.ts`
 - **Description** : Résultats des élections par circonscription : pourcentage, tour, nombre d'opposants.

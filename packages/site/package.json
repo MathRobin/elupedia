@@ -11,19 +11,16 @@
   },
   "dependencies": {
     "@astrojs/react": "^7.1.11",
-    "@astrojs/sitemap": "^3.7.8",
     "@astrojs/vercel": "^12.0.3",
     "@elupedia/shared": "*",
     "@resvg/resvg-js": "^2.6.2",
     "@tailwindcss/typography": "^0.5.20",
     "@vercel/analytics": "^2.0.1",
     "astro": "^7.5.3",
-    "date-fns": "^4.4.0",
     "qrcode-generator": "^2.0.4",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
-    "satori": "^0.67.1",
-    "tarteaucitronjs": "^1.40.0"
+    "satori": "^0.67.1"
   },
   "devDependencies": {
     "@tailwindcss/vite": "^4.3.5",

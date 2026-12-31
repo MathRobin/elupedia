@@ -6,8 +6,8 @@
  *
  * Deux ingestions écrivent dans ces tables, en ciblant la même clé unique
  * (election_year, departement_code, round) :
- * - rétrospective : `sources/datagouv-elections.ts` →
- *   `upsert/senatorial-elections.ts` (CSV data.gouv.fr) ;
+ * - rétrospective : `sources/senat-elections.ts` →
+ *   `upsert/senatorial-elections.ts` (open data Sénat) ;
  * - scrutin 2026 : `senat-candidacies-2026.ts` crée les lignes dès la
  *   publication des candidatures (résultats null), puis
  *   `senat-resultats-2026.ts` les complète après le scrutin.
