@@ -33,7 +33,7 @@ describe('Décret : mandats terminés (#538)', () => {
   });
 
   it('les liens sont construits depuis cette liste, sans filtre', () => {
-    expect(page).toContain('buildDecreeLinks(\n  deputyMandates.map(');
+    expect(page).toMatch(/buildDecreeLinks\(\s*deputyMandates\.map\(/);
     expect(page).not.toMatch(/deputyMandates\.filter\([^)]*endDate/);
   });
 
@@ -41,5 +41,11 @@ describe('Décret : mandats terminés (#538)', () => {
     const section = page.slice(page.indexOf('id="tous-mandats"'));
     expect(section).toContain('decreeLinks.get(m.id)');
     expect(section).toContain('<DecreeLink ');
+    // Boucle du gabarit : la liste complète, sans filtre ni autre appel sur
+    // `deputyMandates` (hors `.length`) avant le `.map` de la section.
+    expect(section).toMatch(/deputyMandates\s*\.map\(\s*\(m\)\s*=>/);
+    expect(section).not.toMatch(
+      /deputyMandates\s*\.(?!length\b|map\b)\w+\s*\(/,
+    );
   });
 });
