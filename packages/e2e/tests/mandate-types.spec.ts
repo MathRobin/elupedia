@@ -114,9 +114,11 @@ test.describe('Eurodéputée RN — France Jamet', () => {
   test('n’affiche pas les sections propres aux parlementaires nationaux (isParliamentary)', async ({
     page,
   }) => {
-    await expect(page.locator('#activite')).toHaveCount(0);
-    await expect(page.locator('#votes')).toHaveCount(0);
-    await expect(page.locator('#affiliations')).toHaveCount(0);
+    // #activite, #votes et #affiliations sont affichées aux eurodéputés depuis
+    // M24T5 (site : showAffiliationsAndVotes et showActivite incluent
+    // isEurodepute) : seules les sections réservées aux parlementaires
+    // nationaux (isParliamentary) doivent rester absentes.
+    await expect(page.locator('#collaborateurs')).toHaveCount(0);
     await expect(page.locator('#commissions')).toHaveCount(0);
   });
 });
@@ -136,12 +138,20 @@ test.describe('Conseiller départemental écologiste — Benoît Bordat (Côte-d
     await expect(mandatSection.getByText('Dijon-4')).toBeVisible();
   });
 
-  test('n’affiche qu’un seul mandat en cours (l’ancien mandat de député est terminé)', async ({
+  test('l’ancien mandat de député, terminé, n’est pas marqué « En cours »', async ({
     page,
   }) => {
+    // Le RNE ajoute des mandats locaux en cours (conseiller communautaire,
+    // conseiller municipal) : on compte donc les « En cours » par mandat, pas
+    // en absolu. Le test vérifie la ligne du mandat de député terminé.
+    const ligneDepute = page
+      .locator('#tous-mandats div.relative')
+      .filter({ has: page.getByText('Député', { exact: true }) });
+    await expect(ligneDepute).toHaveCount(1);
+    await expect(ligneDepute).toContainText('09/06/2024');
     await expect(
-      page.locator('#tous-mandats').getByText('En cours', { exact: true }),
-    ).toHaveCount(1);
+      ligneDepute.getByText('En cours', { exact: true }),
+    ).toHaveCount(0);
   });
 
   test('signale l’étiquette écologiste via le parrainage à Yannick Jadot', async ({

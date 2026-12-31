@@ -59,7 +59,11 @@ test.describe('Limite de débit des recherches d’élus (#583)', () => {
     expect(await limited.json()).toMatchObject({ error: 'rate_limited' });
   });
 
+  // Le délai par défaut (30 s) coupait la boucle avant le garde SAFE_LOOP_MS
+  // (45 s) sur une machine chargée : 60 requêtes séquentielles peuvent dépasser
+  // 30 s. Le délai doit couvrir la boucle et la 61e requête.
   test('l’annuaire applique la même limite, par IP', async ({ request }) => {
+    test.setTimeout(70_000);
     const headers = testHeaders();
     const started = Date.now();
     for (let i = 0; i < LIMIT; i++) {
