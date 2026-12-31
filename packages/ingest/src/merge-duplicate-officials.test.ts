@@ -450,11 +450,18 @@ describe('liens de décret différents lors d’une fusion (#538, lot 3)', () =>
     warn.mockRestore();
   });
 
-  it('ne signale rien quand les liens sont identiques ou absents', async () => {
-    const { db } = createMockDb(cadicPair, 0, []);
+  it('ne signale aucun conflit quand le mock n’en renvoie pas, et émet le filtre SQL des liens non vides et différents', async () => {
+    const { db, statements } = createMockDb(cadicPair, 0, []);
     const summary = await mergeDuplicateOfficials(db as never, {
       dryRun: true,
     });
     expect(summary.decreeConflicts).toBe(0);
+    // Le mock ne l'évalue pas : on vérifie la requête émise.
+    const query = statements.find((s) =>
+      s.includes('kept.decree_url <> dup.decree_url'),
+    );
+    expect(query).toBeDefined();
+    expect(query).toMatch(/kept\.decree_url is not null/);
+    expect(query).toMatch(/dup\.decree_url is not null/);
   });
 });

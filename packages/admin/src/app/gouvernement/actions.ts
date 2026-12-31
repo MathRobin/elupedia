@@ -29,7 +29,7 @@
  * N'écrit que `mandates.decree_url` et, dans le même `db.batch`, la trace
  * `data_provenance` (source « Admin Elupedia », avant, après, auteur), lue par
  * la fiche /elus/[id]. Une valeur inchangée n'écrit rien. La colonne vient de
- * la migration 0059 : avant son application, la liste des mandats en cours
+ * la migration 0059 : avant son application, la liste des mandats gouvernementaux
  * renvoie le message d'erreur générique.
  *
  * `markMandateInformationFausse` (#514) : « Information fausse » sur un seul
