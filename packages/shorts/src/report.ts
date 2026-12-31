@@ -1,8 +1,3 @@
-import { writeFileSync } from 'node:fs';
-import path from 'node:path';
-import { fileURLToPath } from 'node:url';
-import { logger } from './logger.js';
-
 /**
  * Rapport de fin de run des commandes shorts planifiées par Dagu (`select`,
  * `script`, `voiceover generate`, `render`, `publish`, `stats`), pour la page
@@ -21,6 +16,11 @@ import { logger } from './logger.js';
  * Appelants : main-select.ts, main-script.ts, main-voiceover.ts,
  * main-render.ts, main-publish.ts, main-stats.ts.
  */
+
+import { writeFileSync } from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { logger } from './logger.js';
 
 export type ShortsStep =
   'select' | 'script' | 'voiceover' | 'render' | 'publish' | 'stats';

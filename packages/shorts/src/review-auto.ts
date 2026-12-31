@@ -1,3 +1,24 @@
+/**
+ * Revue automatique des shorts `draft` (`yarn --cwd packages/shorts review
+ * auto`, DAG `review-shorts`, toutes les 4 h, décalée de 30 min après la
+ * publication). Un short passe en `approved` seulement si tous les contrôles
+ * sont ok ; au moindre doute, il reste `draft` avec le motif dans `notes`. Ce
+ * module n'écrit jamais `rejected` : le rejet reste humain.
+ *
+ * Contrôles, tous bloquants : faits figés et scrutin lié toujours présents
+ * (`facts-drift.ts`, `script-facts.ts`), validation mécanique du script
+ * (`script-validate.ts`), description construite sans erreur, vidéo et
+ * miniature présentes sur disque, vocabulaire relu par un modèle selon
+ * `review-grid.ts`. Le modèle n'est appelé que si les contrôles précédents
+ * passent. Toute erreur de modèle ou réponse illisible = doute.
+ *
+ * Traçabilité : un bloc daté, une empreinte du contenu et un verdict par
+ * contrôle, écrits à la suite de `video_shorts.notes` (format dans
+ * `packages/shared/src/video-review-trace.ts`). Une empreinte identique à celle
+ * d'un brouillon déjà relu n'est pas relue de nouveau (pas de dépense en
+ * boucle). Un short remis en brouillon à la main n'est jamais repris.
+ */
+
 import { createHash } from 'node:crypto';
 import { stat } from 'node:fs/promises';
 import path from 'node:path';
@@ -26,27 +47,6 @@ import {
   reviewVerdictSchema,
   type ReviewVerdict,
 } from './review-grid.js';
-
-/**
- * Revue automatique des shorts `draft` (`yarn --cwd packages/shorts review
- * auto`, DAG `review-shorts`, toutes les 4 h, décalée de 30 min après la
- * publication). Un short passe en `approved` seulement si tous les contrôles
- * sont ok ; au moindre doute, il reste `draft` avec le motif dans `notes`. Ce
- * module n'écrit jamais `rejected` : le rejet reste humain.
- *
- * Contrôles, tous bloquants : faits figés et scrutin lié toujours présents
- * (`facts-drift.ts`, `script-facts.ts`), validation mécanique du script
- * (`script-validate.ts`), description construite sans erreur, vidéo et
- * miniature présentes sur disque, vocabulaire relu par un modèle selon
- * `review-grid.ts`. Le modèle n'est appelé que si les contrôles précédents
- * passent. Toute erreur de modèle ou réponse illisible = doute.
- *
- * Traçabilité : un bloc daté, une empreinte du contenu et un verdict par
- * contrôle, écrits à la suite de `video_shorts.notes` (format dans
- * `packages/shared/src/video-review-trace.ts`). Une empreinte identique à celle
- * d'un brouillon déjà relu n'est pas relue de nouveau (pas de dépense en
- * boucle). Un short remis en brouillon à la main n'est jamais repris.
- */
 
 export const REVIEW_MODEL = 'claude-opus-5-5';
 export const REVIEW_MAX_OUTPUT_TOKENS = 2000;

@@ -1,3 +1,12 @@
+/**
+ * CLI : lit la base (lecture seule) et écrit `out/data.json`, les tableaux
+ * du livre déjà formatés, que le gabarit Typst (`typst/main.typ`) affiche.
+ *
+ * Usage : yarn --cwd packages/book data [--out <fichier>]
+ * Le fichier porte la date de génération (`asOf`) : c'est la date de gel des
+ * données à rappeler en tête du livre.
+ */
+
 import { mkdir, writeFile } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
@@ -23,15 +32,6 @@ import {
   loadStaffersByGroup,
   loadWrittenQuestionsByGroup,
 } from './queries.js';
-
-/**
- * CLI : lit la base (lecture seule) et écrit `out/data.json`, les tableaux
- * du livre déjà formatés, que le gabarit Typst (`typst/main.typ`) affiche.
- *
- * Usage : yarn --cwd packages/book data [--out <fichier>]
- * Le fichier porte la date de génération (`asOf`) : c'est la date de gel des
- * données à rappeler en tête du livre.
- */
 
 const DEFAULT_OUT = 'out/data.json';
 

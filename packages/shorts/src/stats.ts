@@ -1,10 +1,3 @@
-import { type NeonHttpDatabase } from 'drizzle-orm/neon-http';
-import { asc, isNotNull } from 'drizzle-orm';
-import { videoShorts, videoShortStats } from '@elupedia/shared';
-import { logger } from './logger.js';
-import type { StoredScript } from './generate-script.js';
-import type { StatsFetcher } from './youtube-stats.js';
-
 /**
  * Collecte et lecture de l'audience des shorts publiés (table
  * `video_short_stats`, relevés via youtube-stats.ts).
@@ -26,6 +19,13 @@ import type { StatsFetcher } from './youtube-stats.js';
  *
  * Appelants : main-stats.ts.
  */
+
+import { type NeonHttpDatabase } from 'drizzle-orm/neon-http';
+import { asc, isNotNull } from 'drizzle-orm';
+import { videoShorts, videoShortStats } from '@elupedia/shared';
+import { logger } from './logger.js';
+import type { StoredScript } from './generate-script.js';
+import type { StatsFetcher } from './youtube-stats.js';
 
 export interface CollectOptions {
   /** Un short précis, sinon tous ceux qui ont un identifiant YouTube. */

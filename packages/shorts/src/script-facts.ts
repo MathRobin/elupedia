@@ -1,3 +1,13 @@
+/**
+ * Faits d'un scrutin, seule matière autorisée pour le script. Tout ce que le
+ * modèle écrit doit pouvoir être retrouvé ici (voir `script-validate.ts`).
+ *
+ * Sénat (#511) : `senateSeating` pose chaque vote sur la place de son sénateur
+ * (`senate_seats`) pour la scène hémicycle ; c'est du visuel, la voix ne dit
+ * jamais une place et la dérive des faits (`facts-drift.ts`) l'ignore. Les
+ * votes sans place connue sont comptés (`unplaced`), jamais placés d'office.
+ */
+
 import { type NeonHttpDatabase } from 'drizzle-orm/neon-http';
 import { eq, inArray, sql } from 'drizzle-orm';
 import {
@@ -17,16 +27,6 @@ import {
   type BallotSourceLink,
 } from '@elupedia/shared';
 import { CHAMBER_SIZE_FALLBACK, chamberOf } from './select-candidates.js';
-
-/**
- * Faits d'un scrutin, seule matière autorisée pour le script. Tout ce que le
- * modèle écrit doit pouvoir être retrouvé ici (voir `script-validate.ts`).
- *
- * Sénat (#511) : `senateSeating` pose chaque vote sur la place de son sénateur
- * (`senate_seats`) pour la scène hémicycle ; c'est du visuel, la voix ne dit
- * jamais une place et la dérive des faits (`facts-drift.ts`) l'ignore. Les
- * votes sans place connue sont comptés (`unplaced`), jamais placés d'office.
- */
 
 export const SITE_URL = 'https://www.elupedia.fr';
 

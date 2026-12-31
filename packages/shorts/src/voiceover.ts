@@ -1,3 +1,14 @@
+/**
+ * Voix off d'un short : une prise audio par scène dans `recordings/`, soit
+ * enregistrée par l'équipe (fiche de lecture `voiceover sheet`), soit
+ * synthétisée par ElevenLabs (`voiceover generate`, tts.ts) ; puis importée
+ * (recadrée, normalisée, horodatée) dans `video_shorts.voiceover`. Le rendu
+ * cale ensuite chaque scène sur son audio. Une prise synthétisée est
+ * accompagnée d'un `scene-<id>.words.json` (horodatage exact des mots) que
+ * l'import préfère à l'estimation par pauses. Elle porte les mots du texte
+ * écrit, pas ceux de la version phonétique envoyée à la synthèse.
+ */
+
 import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { type NeonHttpDatabase } from 'drizzle-orm/neon-http';
@@ -11,17 +22,6 @@ import { processRecording, type ProcessedRecording } from './audio.js';
 import type { TtsProvider } from './tts.js';
 import type { WordTiming } from './words.js';
 import { spokenText, toSegments, writtenWords } from './pronunciation.js';
-
-/**
- * Voix off d'un short : une prise audio par scène dans `recordings/`, soit
- * enregistrée par l'équipe (fiche de lecture `voiceover sheet`), soit
- * synthétisée par ElevenLabs (`voiceover generate`, tts.ts) ; puis importée
- * (recadrée, normalisée, horodatée) dans `video_shorts.voiceover`. Le rendu
- * cale ensuite chaque scène sur son audio. Une prise synthétisée est
- * accompagnée d'un `scene-<id>.words.json` (horodatage exact des mots) que
- * l'import préfère à l'estimation par pauses. Elle porte les mots du texte
- * écrit, pas ceux de la version phonétique envoyée à la synthèse.
- */
 
 export interface VoiceoverScene {
   sceneId: string;

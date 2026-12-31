@@ -1,5 +1,3 @@
-import { z } from 'zod';
-
 /**
  * Grille de relecture du vocabulaire, appliquée par le modèle à chaque short
  * avant la revue automatique (`review-auto.ts`). Une seule source : le prompt
@@ -9,6 +7,8 @@ import { z } from 'zod';
  * Périmètre : pas de classement ni de comparaison d'élus, pas de notation,
  * pas de commentaire citoyen (voir CLAUDE.md, « Périmètre »).
  */
+
+import { z } from 'zod';
 
 export const REVIEW_CONTROLS = [
   {

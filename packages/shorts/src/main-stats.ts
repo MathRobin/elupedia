@@ -1,11 +1,3 @@
-import { parseArgs } from 'node:util';
-import { createDb, envValue } from '@elupedia/shared';
-import { logger } from './logger.js';
-import { collectStats, formatStats, listStats } from './stats.js';
-import { createStatsFetcher } from './youtube-stats.js';
-import { refreshAccessToken } from './youtube.js';
-import { writeShortsFailureReport, writeShortsReport } from './report.js';
-
 /**
  * CLI du relevé d'audience : `stats` écrit un relevé par short publié (un par
  * jour UTC), `stats --list` relit la série et affiche score et vues côte à
@@ -13,6 +5,14 @@ import { writeShortsFailureReport, writeShortsReport } from './report.js';
  * (voir youtube-stats.ts). `--list` ne touche ni au réseau ni à l'écriture :
  * ni clé YouTube ni rapport de run.
  */
+
+import { parseArgs } from 'node:util';
+import { createDb, envValue } from '@elupedia/shared';
+import { logger } from './logger.js';
+import { collectStats, formatStats, listStats } from './stats.js';
+import { createStatsFetcher } from './youtube-stats.js';
+import { refreshAccessToken } from './youtube.js';
+import { writeShortsFailureReport, writeShortsReport } from './report.js';
 
 const { values } = parseArgs({
   options: {

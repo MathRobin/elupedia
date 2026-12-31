@@ -1,15 +1,3 @@
-import { sql } from 'drizzle-orm';
-import type { createDb } from '@elupedia/shared';
-import type {
-  AgeRow,
-  CampaignRow,
-  DirectoryRow,
-  GroupCountRow,
-  SenateElectionRow,
-  SenateNuanceRow,
-  SponsorshipFunctionRow,
-} from './facts.js';
-
 /**
  * Lectures en base du livre : requêtes agrégées en lecture seule (aucune
  * écriture), une par tableau. Les chiffres sont ceux de `docs/livre/`.
@@ -22,6 +10,18 @@ import type {
  * `db.execute` renvoie les nombres Postgres sous forme de chaînes (cast
  * explicite ici).
  */
+
+import { sql } from 'drizzle-orm';
+import type { createDb } from '@elupedia/shared';
+import type {
+  AgeRow,
+  CampaignRow,
+  DirectoryRow,
+  GroupCountRow,
+  SenateElectionRow,
+  SenateNuanceRow,
+  SponsorshipFunctionRow,
+} from './facts.js';
 
 type Db = ReturnType<typeof createDb>;
 

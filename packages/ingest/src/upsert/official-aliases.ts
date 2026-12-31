@@ -1,7 +1,3 @@
-import { type NeonHttpDatabase } from 'drizzle-orm/neon-http';
-import { officialAliases } from '@elupedia/shared';
-import { logger } from '../logger.js';
-
 /**
  * Alias de fiches élus pour les upserts qui rapprochent par clé
  * nom + prénom + date de naissance (RNE). Chargés une fois par ingestion et
@@ -12,6 +8,11 @@ import { logger } from '../logger.js';
  * alors un doublon recréé avant l'alias (à fusionner), et on ne veut pas
  * continuer à l'alimenter. Le cas est signalé dans le journal.
  */
+
+import { type NeonHttpDatabase } from 'drizzle-orm/neon-http';
+import { officialAliases } from '@elupedia/shared';
+import { logger } from '../logger.js';
+
 export async function loadOfficialAliases(
   db: NeonHttpDatabase,
 ): Promise<Map<string, string>> {

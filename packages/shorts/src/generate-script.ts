@@ -1,14 +1,3 @@
-import Anthropic from '@anthropic-ai/sdk';
-import { zodOutputFormat } from '@anthropic-ai/sdk/helpers/zod';
-import { type NeonHttpDatabase } from 'drizzle-orm/neon-http';
-import { and, eq, isNull } from 'drizzle-orm';
-import { videoShorts } from '@elupedia/shared';
-import { logger } from './logger.js';
-import { loadShortFacts, type ShortFacts } from './script-facts.js';
-import { canonicalHashtags } from './hashtags.js';
-import { shortScriptSchema, type ShortScript } from './script-schema.js';
-import { validateScript, type ValidationIssue } from './script-validate.js';
-
 /**
  * Génération du script d'un short par le modèle, à partir des seuls faits de
  * la base (`script-facts.ts`), puis validation mécanique (`script-validate.ts`).
@@ -24,6 +13,17 @@ import { validateScript, type ValidationIssue } from './script-validate.js';
  * ne sort pas le lot en erreur (`scriptBatchExitCode`) : les étapes suivantes
  * (voix, rendu) ignorent un candidat sans script, déjà filtré par leurs requêtes.
  */
+
+import Anthropic from '@anthropic-ai/sdk';
+import { zodOutputFormat } from '@anthropic-ai/sdk/helpers/zod';
+import { type NeonHttpDatabase } from 'drizzle-orm/neon-http';
+import { and, eq, isNull } from 'drizzle-orm';
+import { videoShorts } from '@elupedia/shared';
+import { logger } from './logger.js';
+import { loadShortFacts, type ShortFacts } from './script-facts.js';
+import { canonicalHashtags } from './hashtags.js';
+import { shortScriptSchema, type ShortScript } from './script-schema.js';
+import { validateScript, type ValidationIssue } from './script-validate.js';
 
 export const DEFAULT_MODEL = 'claude-opus-5-5';
 export const MAX_ATTEMPTS = 2;

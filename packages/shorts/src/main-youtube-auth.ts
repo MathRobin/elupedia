@@ -1,8 +1,3 @@
-import http from 'node:http';
-import { logger } from './logger.js';
-import { buildAuthUrl, exchangeCode } from './youtube.js';
-import { envValue } from '@elupedia/shared';
-
 /**
  * Autorisation YouTube, à faire une seule fois : ouvre une URL Google dans le
  * navigateur, reçoit le code sur un serveur local (redirection loopback,
@@ -13,6 +8,11 @@ import { envValue } from '@elupedia/shared';
  * activée, écran de consentement OAuth, identifiant client de type
  * « Application de bureau » → YOUTUBE_CLIENT_ID / YOUTUBE_CLIENT_SECRET.
  */
+
+import http from 'node:http';
+import { logger } from './logger.js';
+import { buildAuthUrl, exchangeCode } from './youtube.js';
+import { envValue } from '@elupedia/shared';
 
 const clientId = envValue('YOUTUBE_CLIENT_ID');
 const clientSecret = envValue('YOUTUBE_CLIENT_SECRET');

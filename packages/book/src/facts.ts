@@ -1,11 +1,3 @@
-import {
-  formatDecimal,
-  formatEuros,
-  formatInt,
-  formatMillions,
-  formatPercent,
-} from './format.js';
-
 /**
  * Construction pure des tableaux du livre à partir des lignes lues en base
  * (`queries.ts`). Chaque tableau est une liste de lignes de texte déjà
@@ -18,6 +10,14 @@ import {
  * viennent des communiqués du Conseil constitutionnel (14 296 en 2017,
  * 13 427 en 2022).
  */
+
+import {
+  formatDecimal,
+  formatEuros,
+  formatInt,
+  formatMillions,
+  formatPercent,
+} from './format.js';
 
 export interface Table {
   headers: string[];

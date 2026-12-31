@@ -1,8 +1,3 @@
-import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
-import { dirname, join, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
-import { markdownToTypst } from './markdown-typst.js';
-
 /**
  * Texte des chapitres : convertit les brouillons `docs/livre/NN-*.md` en
  * fichiers Typst `out/chapitres/NN-*.typ`, inclus par `typst/main.typ`.
@@ -17,6 +12,11 @@ import { markdownToTypst } from './markdown-typst.js';
  * Markdown ; ils ne sont pas régénérés depuis la base (contrairement à ceux de
  * `data.json`).
  */
+
+import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
+import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { markdownToTypst } from './markdown-typst.js';
 
 const DRAFTS_DIR = resolve(
   dirname(fileURLToPath(import.meta.url)),
