@@ -360,6 +360,11 @@ export async function loadOfficialsPage(
  * défaut : presse en forme `set` (3,5 s contre 13 s en `probe` sur dev, #728).
  * Les pages ne changent pas (`indexableOnlySql`, forme `probe`).
  */
+/** Clause du total : filtres, plus l'indexabilité de la liste par défaut (presse en `set`). */
+export function countWhereSql(filters: Filters): SQL | undefined {
+  return and(matchingOfficialSql(filters), indexableOnlySql(filters, 'set'));
+}
+
 export async function countOfficials(
   db: Db,
   filters: Filters,
@@ -367,7 +372,7 @@ export async function countOfficials(
   const [row] = await db
     .select({ n: sql<number>`count(*)::int` })
     .from(officials)
-    .where(and(matchingOfficialSql(filters), indexableOnlySql(filters, 'set')));
+    .where(countWhereSql(filters));
   return row?.n ?? 0;
 }
 

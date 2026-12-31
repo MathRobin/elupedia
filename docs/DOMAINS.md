@@ -204,7 +204,7 @@ Cartographie des domaines couverts par Elupedia, avec les tables DB et sources a
 
     | Requête                                  | `probe`       | `set`         | Avant #728 (série distincte) |
     | ---------------------------------------- | ------------- | ------------- | ---------------------------- |
-    | Bornes des sitemaps                      | 9,4 s         | 4,4 s         | 3,0 s                        |
+    | Bornes des sitemaps                      | 14,4 à 16,3 s | 4,7 à 4,9 s   | 3,0 s                        |
     | Page keyset de 5 000 fiches (`autres`)   | 0,9 à 1,2 s   | 1,8 s         | —                            |
     | Partie 1 de `autres` (10 pages de 5 000) | 9,0 à 10,1 s  | 17,3 à 17,7 s | 2,4 s (6,1 s en série #733)  |
     | Total de la liste par défaut de `/elus`  | 12,6 à 13,2 s | 3,5 s         | —                            |
