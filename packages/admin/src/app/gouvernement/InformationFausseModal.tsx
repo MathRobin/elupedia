@@ -2,7 +2,7 @@
 
 /**
  * Modale « Information fausse » d'un mandat gouvernemental en cours (#514),
- * partagée par l'onglet « Mandats gouvernementaux en cours » de /gouvernement
+ * partagée par l'onglet « Mandats gouvernementaux » de /gouvernement
  * et par la fiche /elus/[id]. Confirmation écrite (le mandat reste en base,
  * marqué erroné, sort de /gouvernement et de la fiche publique ; pas
  * d'annulation dans l'admin), lien source http(s) obligatoire sans exception

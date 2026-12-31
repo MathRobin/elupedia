@@ -1,7 +1,7 @@
 'use server';
 
 /**
- * Actions serveur de /gouvernement (#484) : mandats gouvernementaux en cours,
+ * Actions serveur de /gouvernement (#484) : mandats gouvernementaux (en cours et terminés),
  * propositions en attente (`mandate_proposals`, #475) et mandats « en
  * mission » (`mandate_corrections`, #487). Réservé au rôle admin : chaque
  * action revérifie `auth()` (`requireAdmin`). L'auteur d'une décision est
@@ -34,7 +34,7 @@
  *
  * `markMandateInformationFausse` (#514) : « Information fausse » sur un seul
  * mandat gouvernemental en cours, appelée par l'onglet « Mandats
- * gouvernementaux en cours » et par la fiche /elus/[id] (modale partagée
+ * gouvernementaux » et par la fiche /elus/[id] (modale partagée
  * InformationFausseModal.tsx). Elle relit le mandat (type gouvernemental, sans
  * fin, pas déjà erroné), puis passe par `applyMandateCorrection` : même trace
  * (`mandate_corrections`, email de l'admin) que l'action groupée. Note
