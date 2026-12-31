@@ -2,7 +2,12 @@
  * Tests de parrainages.ts : CSV en ligne au format data.gouv (2022).
  */
 import { describe, it, expect, vi } from 'vitest';
-import { fetchParrainages, type ParrainageElection } from './parrainages.js';
+import {
+  fetchParrainages,
+  PARRAINAGES_ELECTIONS,
+  ParrainageNotPublishedError,
+  type ParrainageElection,
+} from './parrainages.js';
 
 const CSV_2022 = `Civilité;Nom;Prénom;Mandat;Circonscription;Département;Candidat;"Date de publication"
 M.;CORDIVAL;Gilles;Maire;Mont-Saint-Père;Aisne;"ARTHAUD Nathalie";01/02/2022
@@ -63,5 +68,30 @@ M.;TEST;Jean;Maire;Ville;Dept;"X Y";01/01/2022
     await expect(
       fetchParrainages(ELECTION_2022, mockFetch as never),
     ).rejects.toThrow('Parrainages fetch error: 404 Not Found');
+  });
+});
+
+describe('élection 2027 sans adresse', () => {
+  it('est configurée sans url, avec une adresse absente explicite', () => {
+    const election2027 = PARRAINAGES_ELECTIONS.find((e) => e.year === 2027);
+    expect(election2027).toEqual({
+      year: 2027,
+      url: null,
+      candidateColumn: null,
+    });
+  });
+
+  it('lève ParrainageNotPublishedError sans télécharger quoi que ce soit', async () => {
+    const mockFetch = vi.fn();
+    const election2027: ParrainageElection = {
+      year: 2027,
+      url: null,
+      candidateColumn: null,
+    };
+
+    await expect(
+      fetchParrainages(election2027, mockFetch as never),
+    ).rejects.toBeInstanceOf(ParrainageNotPublishedError);
+    expect(mockFetch).not.toHaveBeenCalled();
   });
 });

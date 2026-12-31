@@ -30,7 +30,7 @@ Les maires fournissent plus des deux tiers des parrainages. Il y a environ 35 00
 
 - Les noms de parrains sont publics (publication officielle). Dans le livre, on s'en tient aux agrégats : aucun maire cité nominativement, sauf contexte documentaire neutre.
 - Les totaux de la base et du communiqué du Conseil constitutionnel sont identiques depuis la correction de l'ingestion (novembre 2026) : 50 lignes d'élus homonymes avaient été écartées. À mentionner en note de méthode.
-- Les catégories sont un regroupement sur le libellé de fonction, le même que celui de la vidéo (`categoryOf` dans `sponsorships-2022.ts`). « Autres élus » inclut par exemple les conseillers de Paris et les présidents d'EPCI.
+- Les catégories sont un regroupement sur le libellé de fonction, le même que celui de la vidéo (`FUNCTION_CATEGORIES` dans `packages/book/src/facts.ts`). « Autres élus » inclut par exemple les conseillers de Paris et les présidents d'EPCI.
 
 ## À rédiger
 

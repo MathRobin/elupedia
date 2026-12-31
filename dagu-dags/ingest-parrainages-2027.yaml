@@ -1,0 +1,45 @@
+# DAG parrainages présidentielle 2027 (M32T6, #660). Écrit sans planification :
+# la machine de production lit les DAG de main, donc rien ne tourne tant que
+# cette ligne n'est pas posée.
+#
+# ACTIVATION (décision de Mathieu, à prendre seulement après les deux points ci-dessous) :
+#   1. l'adresse du CSV 2027 est renseignée dans PARRAINAGES_ELECTIONS
+#      (packages/ingest/src/sources/parrainages.ts), colonnes contrôlées ;
+#   2. ajouter la ligne `schedule:` suivante, en UTC, pendant le recueil
+#      (fin janvier 2027 au 5 mars 2027 à 18 h Paris), par exemple :
+#        schedule: '30 6 * * 2,4'   # mardi et jeudi, rythme « deux fois par semaine » annoncé
+#      Le rythme réel est à vérifier sur les premières publications : le fichier
+#      n'est pas encore publié à la rédaction.
+#
+# Sans adresse (état actuel), la commande sort en avertissement avec le code 0,
+# sans écrire, et le rapport marque `notPublished: true` : pas de rebuild.
+#
+# Attention : `DATABASE_URL` vient de l'environnement de la machine de
+# production. Un lancement manuel de ce DAG écrit en production.
+#
+# Cron en UTC (voir docs/INGESTION-SCHEDULE.md).
+name: ingest-parrainages-2027
+description: Ingest — Parrainages présidentielle 2027 (Conseil constitutionnel), non planifié
+env:
+  - DATABASE_URL: ${DATABASE_URL}
+  - GITHUB_REBUILD_TOKEN: ${GITHUB_REBUILD_TOKEN}
+steps:
+  - name: git-pull
+    command: bash scripts/dagu-git-pull.sh
+  - name: enable-corepack
+    command: corepack enable
+    depends:
+      - git-pull
+  - name: install-dependencies
+    command: yarn install --immutable
+    depends:
+      - enable-corepack
+  - name: ingestion-parrainages-2027
+    command: yarn --cwd packages/ingest ingest:parrainages 2027 --report ingest-report-parrainages-2027.json
+    depends:
+      - install-dependencies
+  # Rebuild du site seulement si le rapport signale des créations (hasChanges).
+  - name: rebuild-site
+    command: yarn --cwd packages/ingest rebuild:site --report ingest-report-parrainages-2027.json
+    depends:
+      - ingestion-parrainages-2027

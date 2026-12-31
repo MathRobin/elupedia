@@ -218,6 +218,8 @@ interdit dans ce checkout (voir la règle plus haut) : seul `next start` y tourn
   est déjà large), pas un rythme arbitraire.
 - **Exclus du cron** (one-shot ou maintenance manuelle, voir `docs/DOMAINS.md`) :
   `ingest:parrainages`, `ingest:rip` (élection présidentielle, figé après coup),
+  le DAG `ingest-parrainages-2027` (écrit mais sans `schedule` : à activer par Mathieu
+  une fois l'adresse 2027 publiée, cf. `docs/DOMAINS.md`, « Présidentielle 2027 »),
   `dedupe:committees` (outil de maintenance à lancer en `--dry-run` avant d'appliquer),
   `ingest:an:partial` (variante manuelle de `ingest:an`), l'étape `campaign-accounts`
   du pipeline générique (CNCCFP — publié une fois par cycle électoral, pas de rythme

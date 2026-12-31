@@ -184,6 +184,8 @@ Inventaire des sources de données utilisées par Elupedia et de leurs condition
 - **Jeux de données utilisés** :
   - **Parrainages 2022** : CSV (13 427 parrainages, publication finale 7 mars 2022)
   - **Parrainages 2017** : CSV (14 296 parrainages, publication finale 18 mars 2017)
+  - **Parrainages 2027** : pas encore publié (vérifié le 31/12/2026 : aucun jeu 2027 sur data.gouv.fr, aucune page 2027 trouvée sur conseil-constitutionnel.fr). Licence non annoncée ; à vérifier à la première publication, à la place de la licence 2022 ci-dessus
+  - Licence 2022 affichée sur data.gouv.fr : « Other (Public Domain) », jeu https://www.data.gouv.fr/datasets/parrainages-des-candidats-a-lelection-presidentielle-francaise-de-2022
 
 ### INSEE (populations communales)
 

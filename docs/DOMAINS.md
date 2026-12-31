@@ -418,17 +418,24 @@ Relevé Vercel du 2026-11-29 au 2026-12-28 (UTC), requêtes reçues par le proje
 - **Points d'entrée** :
   - `main-parrainages.ts` — `yarn --cwd packages/ingest ingest:parrainages [année]`
   - `main-rip-signatures.ts` — `yarn --cwd packages/ingest ingest:rip`
-- **Procédure pour une nouvelle élection présidentielle (ex. 2027)** :
-  1. Vérifier la publication du jeu de données sur data.gouv.fr (Conseil constitutionnel). Le fichier est publié deux fois par semaine pendant la période de recueil (~6 semaines avant l'élection), puis figé.
-  2. Identifier l'URL du CSV final et le nom de la colonne candidat (peut changer : `Candidat` en 2022, `Candidat-e parrainé-e` en 2017).
-  3. Ajouter l'entrée dans `PARRAINAGES_ELECTIONS` de `sources/parrainages.ts` :
+- **Présidentielle 2027 : état au 31/12/2026** (M32T6, #660)
+  - Aucun jeu 2027 publié : ni sur data.gouv.fr (organisation Conseil constitutionnel, seuls 2017 et 2022), ni sur conseil-constitutionnel.fr (aucune page trouvée). Adresse non connue : `PARRAINAGES_ELECTIONS` contient `{ year: 2027, url: null, candidateColumn: null }`, l'ingestion 2027 sort sans écrire.
+  - Recueil : clôture le vendredi 5 mars 2027 à 18 h (réception, pas envoi). Tours annoncés les 11 et 25 avril 2027 (sources secondaires, à confirmer par le Conseil constitutionnel).
+  - Téléservice : décret n° 2026-1137 du 9 décembre 2026, en vigueur le 1er janvier 2027 (transmission électronique par le téléservice du Conseil constitutionnel, FranceConnect+ ; voie postale maintenue). Effet sur le fichier publié : inconnu à ce jour.
+  - Publication annoncée (AMF et cabinets d'avocats, non vérifié sur le site du Conseil) : liste intégrale au moins deux fois par semaine ; parrainages invalidés non publiés ; liste définitive 8 jours au moins avant le premier tour.
+  - DAG `dagu-dags/ingest-parrainages-2027.yaml` : écrit, sans `schedule`. Activation par Mathieu seulement, après renseignement de l'adresse et le contrôle des colonnes (voir le commentaire du DAG).
+- **Procédure pour une nouvelle élection présidentielle** :
+  1. Vérifier la publication du jeu de données sur data.gouv.fr (Conseil constitutionnel) et sur conseil-constitutionnel.fr. Le fichier est publié au moins deux fois par semaine pendant la période de recueil, puis figé.
+  2. Identifier l'URL du CSV final (le fichier « parrainagestotal.csv » du jeu, comme en 2017 et 2022) et le nom de la colonne candidat (peut changer : `Candidat` en 2022, `Candidat-e parrainé-e` en 2017). Ne pas deviner l'adresse.
+  3. Renseigner l'entrée de `PARRAINAGES_ELECTIONS` dans `sources/parrainages.ts` :
      ```ts
      { year: 2027, url: 'https://...', candidateColumn: '...' }
      ```
-  4. Vérifier que le format CSV n'a pas changé (séparateur `;`, ordre des colonnes). Si le format diffère, adapter `fetchParrainages()`.
-  5. Lancer l'ingestion : `yarn --cwd packages/ingest ingest:parrainages 2027`
-  6. Vérifier les logs de matching (taux d'officials matchés) et les données en base.
-  7. Rebuild le site pour que les fiches élus affichent les nouveaux parrainages.
+  4. Vérifier que le format CSV n'a pas changé (séparateur `;`, ordre des colonnes, date en JJ/MM/AAAA). Si le format diffère, adapter `fetchParrainages()`, puis licence à vérifier (`docs/DATA-LICENSES.md`) avant toute écriture.
+  5. Contrôle à blanc contre la base de dev : `yarn --cwd packages/ingest ingest:parrainages 2027 --dry-run --report <fichier> --list <fichier hors dépôt>`. Le taux de rattachement et la liste des non-rattachés sortent du rapport et du fichier hors dépôt.
+  6. Lancer l'ingestion : `yarn --cwd packages/ingest ingest:parrainages 2027 --report <fichier>`. Idempotente : relancer n'ajoute que les lignes nouvelles ; une ligne déjà en base n'est jamais réécrite (rattachement compris). Les lignes sans fiche restent à `official_id` null ; `yarn --cwd packages/ingest reconcile` (`reconcile-elections.ts`) les rattache ensuite quand la fiche existe.
+  7. Rebuild le site pour que les fiches élus affichent les nouveaux parrainages (le DAG le fait si le rapport signale des créations).
+  8. Activer la planification du DAG 2027 (décision de Mathieu).
 
 ## Programmes présidentielle 2027 (M23T1, investigation)
 

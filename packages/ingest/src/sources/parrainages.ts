@@ -14,7 +14,11 @@
  *
  * Pièges : les guillemets ne sont retirés qu'en début/fin de champ ; un
  * champ contenant « ; » décalerait les colonnes. Une date illisible est
- * conservée telle quelle.
+ * conservée telle quelle. Une élection sans adresse (2027 avant publication)
+ * lève ParrainageNotPublishedError au lieu de tenter un téléchargement. Le
+ * téléservice en vigueur le 1er janvier 2027 (décret 2026-1137) ne change pas
+ * le fichier publié à notre connaissance : à contrôler à la première
+ * publication 2027 (colonnes, séparateur).
  *
  * Appelé par main-parrainages.ts via upsert/sponsorships.ts.
  */
@@ -22,9 +26,24 @@ import { logger } from '../logger.js';
 
 export interface ParrainageElection {
   year: number;
-  url: string;
-  /** Intitulé de la colonne « candidat » dans l'en-tête de ce millésime. */
-  candidateColumn: string;
+  /** Adresse du CSV final publié par le Conseil constitutionnel ; null tant qu'elle n'est pas publiée. */
+  url: string | null;
+  /** Intitulé de la colonne « candidat » dans l'en-tête de ce millésime ; null tant que le fichier n'existe pas. */
+  candidateColumn: string | null;
+}
+
+/**
+ * Levée quand une élection est configurée sans adresse de fichier (2027
+ * avant la première publication). Ce n'est pas une erreur de collecte : le
+ * run sort sans rien lire ni écrire.
+ */
+export class ParrainageNotPublishedError extends Error {
+  constructor(public readonly year: number) {
+    super(
+      `[Parrainages] ${year} : aucune adresse de fichier configurée (url null dans PARRAINAGES_ELECTIONS). Rien lu, rien écrit. Renseigner l'adresse du CSV publié par le Conseil constitutionnel une fois disponible.`,
+    );
+    this.name = 'ParrainageNotPublishedError';
+  }
 }
 
 export const PARRAINAGES_ELECTIONS: ParrainageElection[] = [
@@ -38,6 +57,11 @@ export const PARRAINAGES_ELECTIONS: ParrainageElection[] = [
     url: 'https://static.data.gouv.fr/resources/parrainages/20170320-103202/parrainagestotal.csv',
     candidateColumn: 'Candidat-e parrainé-e',
   },
+  // 2027 : aucun jeu publié à la date de vérification (31/12/2026), adresse
+  // non devinée. Renseigner url et candidateColumn dès la première
+  // publication, après contrôle du format (voir docs/DOMAINS.md, procédure
+  // présidentielle). Tant que url est null, l'ingestion sort sans écrire.
+  { year: 2027, url: null, candidateColumn: null },
 ];
 
 export interface ParrainageRow {
@@ -77,13 +101,17 @@ function stripQuotes(value: string): string {
 }
 
 /**
- * Télécharge et parse le CSV d'un scrutin. Lève si le téléchargement échoue
+ * Télécharge et parse le CSV d'un scrutin. Lève `ParrainageNotPublishedError`
+ * si l'élection n'a pas d'adresse, et une erreur si le téléchargement échoue
  * ou si le fichier n'a pas au moins une ligne après l'en-tête.
  */
 export async function fetchParrainages(
   election: ParrainageElection,
   fetchFn: typeof fetch = fetch,
 ): Promise<ParrainageRow[]> {
+  if (election.url === null) {
+    throw new ParrainageNotPublishedError(election.year);
+  }
   logger.info(`[Parrainages] Fetching ${election.year} from ${election.url}`);
   const response = await fetchFn(election.url);
   if (!response.ok) {
