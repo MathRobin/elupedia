@@ -331,6 +331,22 @@ export interface RepairOptions {
 }
 
 /** Dry-run par défaut ; avec `apply`, sauvegarde puis application. */
+/**
+ * Ligne de bilan affichée en fin de commande. En dry-run, les mandats sont
+ * "à retirer" ; en apply, ils sont retirés. Les cas intacts = règles qui ont
+ * laissé la fiche ou le mandat en place.
+ */
+export function bilanLine(
+  report: Pick<RepairReport, 'mode' | 'mandatesDeleted' | 'merges' | 'skipped'>,
+): string {
+  const retires = report.mode === 'apply' ? 'retiré(s)' : 'à retirer';
+  const intacts = Object.values(report.skipped.byRule).reduce(
+    (a, b) => a + b,
+    0,
+  );
+  return `Bilan (${report.mode}) : ${report.mandatesDeleted} mandat(s) ${retires}, ${report.merges} fusion(s), ${intacts} cas intact(s).`;
+}
+
 export async function runSenatRepairHomonymes(
   options: RepairOptions,
 ): Promise<RepairReport> {
