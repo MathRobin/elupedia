@@ -3,7 +3,8 @@
  * rebuild-site.yml n'a que workflow_dispatch comme déclencheur, ne déploie que
  * depuis main et reprend la séquence du job deploy de ci.yml. Les DAG passent
  * par GITHUB_REBUILD_TOKEN, plus par le Deploy Hook Vercel. Lit uniquement les
- * fichiers du dépôt : aucun appel réseau, aucun secret.
+ * fichiers du dépôt : aucun appel réseau, aucun secret. Vérifie aussi que les
+ * workflows installent la même version exacte de la CLI Vercel (#709).
  */
 import { describe, it, expect } from 'vitest';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
@@ -105,4 +106,21 @@ describe('dagu-dags : rebuild par GITHUB_REBUILD_TOKEN', () => {
       }
     },
   );
+});
+
+describe('CLI Vercel épinglée (#709)', () => {
+  const wfDir = join(root, '.github/workflows');
+  const versions = readdirSync(wfDir).flatMap((f) =>
+    [
+      ...readFileSync(join(wfDir, f), 'utf-8').matchAll(
+        /npm install --global vercel(?:@(\S+))?/g,
+      ),
+    ].map((m) => m[1] ?? ''),
+  );
+
+  it('installe partout la même version exacte', () => {
+    expect(versions).toHaveLength(2);
+    for (const v of versions) expect(v).toMatch(/^\d+\.\d+\.\d+$/);
+    expect(new Set(versions).size).toBe(1);
+  });
 });

@@ -218,6 +218,8 @@ Site Astro avec composants React et Tailwind CSS. Mode hybrid : pages statiques 
 
 Le site est déployé sur Vercel. Chaque push sur `main` déclenche le job `deploy` de la CI, qui construit et déploie via le CLI Vercel (`vercel build --prod` puis `vercel deploy --prebuilt --prod`) : les déploiements de production portent `source: "cli"`, pas `git`. Un déploiement qui échoue se diagnostique donc dans GitHub Actions, pas dans les déploiements Git du tableau de bord Vercel. Les pages SSR sont servies via Vercel Functions.
 
+La CLI Vercel est épinglée à une version exacte dans `.github/workflows/ci.yml` (job `deploy`) et `.github/workflows/rebuild-site.yml`. Dependabot ne la monte pas : pour la monter, changer le numéro dans les deux fichiers (un test de `tests/rebuild-site-workflow.test.js` exige la même version) et surveiller le premier déploiement sur `main`, seul endroit où ces étapes tournent.
+
 - Hébergement : Vercel (CDN mondial + serverless functions pour SSR)
 - Mode : hybrid (statique par défaut, SSR pour les pages dynamiques via `@astrojs/vercel`)
 - Configuration : `vercel.json` à la racine — `installCommand` appelle la release Yarn 4 épinglée (`node .yarn/releases/yarn-4.18.0.cjs install`, pas corepack), `buildCommand` lance `node scripts/check-migrations.mjs --db`, puis `yarn db:migrate`, puis `astro build` depuis `packages/site`, output dans `packages/site/dist`

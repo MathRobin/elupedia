@@ -50,7 +50,10 @@ jobs:
       - name: Contrôle des migrations (lecture seule)
         run: yarn db:check
 
-      - run: npm install --global vercel@latest
+      # Version épinglée (#709). La monter ici et dans ci.yml en même
+      # temps (tests/rebuild-site-workflow.test.js l'exige) ; voir
+      # docs/ARCHITECTURE.md, « Déploiement (Vercel) ».
+      - run: npm install --global vercel@69.11.1
 
       - name: Récupérer la configuration du projet
         run: vercel pull --yes --environment=production --token="$VERCEL_TOKEN"

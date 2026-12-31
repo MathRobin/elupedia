@@ -52,6 +52,9 @@ jobs:
     # jour sur le serveur Dagu (dagu-dags/visual-regression.yaml), pour limiter
     # la consommation des minutes Actions.
     container:
+      # En retard d'un correctif sur @playwright/test (1.65.2), laissé tel quel :
+      # mêmes navigateurs, mais changer d'image peut changer le rendu des
+      # baselines. Alignement avec #619 (docs/KNOWN-ISSUES.md).
       image: mcr.microsoft.com/playwright:v1.65.1-noble
     permissions:
       pull-requests: write
@@ -178,7 +181,10 @@ jobs:
           yarn db:check
           yarn db:migrate
 
-      - run: npm install --global vercel@latest
+      # Version épinglée (#709). La monter ici et dans rebuild-site.yml en même
+      # temps (tests/rebuild-site-workflow.test.js l'exige) ; voir
+      # docs/ARCHITECTURE.md, « Déploiement (Vercel) ».
+      - run: npm install --global vercel@69.11.1
 
       - name: Récupérer la configuration du projet
         run: vercel pull --yes --environment=production --token="$VERCEL_TOKEN"
