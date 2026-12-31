@@ -454,16 +454,20 @@ describe('fiche élu : note corrective (#488)', () => {
     expect(page).toContain('eq(mandates.erroneous, false)');
   });
 
-  it('lien « Décret de mission » : seulement pour charge_de_mission, externe et sûr (#536)', () => {
-    expect(page).toContain(
-      "m.type === 'charge_de_mission' && missionDecreeLinks.get(m.id)",
-    );
-    expect(page).toContain('Décret de mission');
-    expect(page).toContain('fa-arrow-up-right-from-square');
-    expect(page).toContain("(s'ouvre dans un nouvel onglet)");
-    // Lien souligné : pas de couleur seule pour distinguer un lien (daltonisme).
-    expect(page).toContain('text-indigo-600 underline hover:text-indigo-800');
-    expect(page).toMatch(/target="_blank"\s+rel="noopener noreferrer"/);
+  it('lien de décret (#536, #538) : rendu par DecreeLink, un lien par mandat, sans couleur seule', () => {
+    // Le choix du lien (decree_url, puis repli #536) est fait par lib/decree-link.ts.
+    expect(page).toContain('buildDecreeLinks(');
+    expect(page).toContain('decreeLinks.get(m.id)');
+    expect(page).toContain('decreeUrl: mandates.decreeUrl');
+    expect(page).toContain('<DecreeLink ');
+    expect(page).not.toContain('Décret de mission</span>');
+    // Attributs du lien : externe, sûr, souligné, nouvel onglet annoncé (#693).
+    const link = read('components/DecreeLink.astro');
+    expect(link).toContain('fa-arrow-up-right-from-square');
+    expect(link).toContain("(s'ouvre dans un nouvel onglet)");
+    expect(link).toContain('text-indigo-600 underline hover:text-indigo-800');
+    expect(link).toMatch(/target="_blank"\s+rel="noopener noreferrer"/);
+    expect(link).toContain('text-xs');
   });
 });
 
