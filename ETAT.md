@@ -30,13 +30,13 @@ Mémoire du chef de projet Claude Code. Lu au démarrage, mis à jour par `/clot
 - #542 (portraits des membres du gouvernement) : lot 2 livré ; le lot 3 attend une autorisation écrite (ticket manuel #544, sans suivi actif).
 - #546 (objet de la mission) : lot 1 livré ; lot 2 (textes à fournir par Mathieu) et lot 3 (affichage public) à faire.
 - #504 : lots 1 et 2 mergés ; exécution en prod du script de correction des slugs encore à faire (la table `official_slug_redirects` était vide en prod au 2026-12-27 ; #617 y a créé 2 redirections le 2026-12-28). #608 est livré, et `planSlugRepairs` laisse désormais « à trancher » une cible ou un slug courant déjà redirigé : relancer le dry-run sur dev avant application.
-- Projet Vercel de l'admin en pause depuis le 2026-12-22 : `admin.elupedia.fr` répond 503, les déploiements de l'admin sont bloqués et le contrôle « Vercel » échouait sur toutes les PR (sans rapport avec leur contenu) : depuis la PR de chore/vercel-admin-sans-deploiement-git, `packages/admin/vercel.json` coupe les déploiements Git de ce seul projet (à retirer à la réactivation, voir `docs/ADMIN-VERCEL.md`). Le contrôle rouge persiste pourtant sur #734 et #735, dont les branches portent ce réglage (commit ea698347 sur `main`) : cause non établie. Pour l'arrêter : déconnecter le dépôt Git du projet `elupedia-admin` dans Vercel (Settings, Git), par Mathieu. Les changements d'admin fusionnés depuis (#593, #606) ne sont pas en ligne.
+- Projet Vercel de l'admin en pause depuis le 2026-12-22 : `admin.elupedia.fr` répond 503, les déploiements de l'admin sont bloqués et le contrôle « Vercel » échouait sur toutes les PR (sans rapport avec leur contenu) : depuis la PR de chore/vercel-admin-sans-deploiement-git, `packages/admin/vercel.json` coupe les déploiements Git de ce seul projet (à retirer à la réactivation, voir `docs/ADMIN-VERCEL.md`). Le contrôle rouge est pourtant revenu sur #735, dont la branche porte ce réglage, alors qu'il est absent de #734 et de #736 qui le portent aussi : cause non établie. Pour l'arrêter : déconnecter le dépôt Git du projet `elupedia-admin` dans Vercel (Settings, Git), par Mathieu. Les changements d'admin fusionnés depuis (#593, #606) ne sont pas en ligne.
 
 ## PR en attente de merge
 
 - #605 : #540, brouillon, gelé (Bursae). Ne pas fusionner.
 - #700 : #595, brouillon, document incomplet (portail de l'Assemblée en maintenance). Pas encore relue par `revue`.
-- Aucune PR à fusionner en dehors de celle de cette clôture.
+- #737 : feuille de route de la page « À propos ». Seule PR à fusionner en dehors de celle de cette clôture.
 
 ## Décisions
 
@@ -96,7 +96,7 @@ Mémoire du chef de projet Claude Code. Lu au démarrage, mis à jour par `/clot
 - Sondages (#629), à trancher par Mathieu : la source (un agrégat sous Licence Ouverte 2.0 après contrôle de dix sondages, un jeu sous licence à partage à l'identique, un simple lien vers la Commission des sondages, ou aucune) et l'affichage (rien, liste chronologique sans chiffres, ou chiffres par sondage sans agrégat). Non vérifié dans l'investigation : contenu des fichiers, contrôle des dix sondages, texte de la loi de 1977.
 - Pages commune (#641), à trancher par Mathieu : référentiel (COG Insee annuel ou API Géo), forme de l'adresse, communes déléguées incluses ou non, liens du tableau du conseil, index sur `mandates (commune_code)` et découpage T8 à T13. La licence du COG n'est pas confirmée à la source : à vérifier avant tout import (M31T8).
 - #692 : les badges de mandat de l'annuaire sont plus hauts de quelques pixels (marge élargie avec le passage à 11 px) ; réserve de `revue`, à garder ou resserrer.
-- Feuille de route de la page « À propos » : elle ne cite que la présidentielle 2027 ; les milestones ouvertes M28 (adjoints), M29 (dossiers législatifs), M30 (sondages) et M31 (pages commune) n'y figurent pas. À décider par Mathieu.
+- Feuille de route de la page « À propos » : PR #737, sur décision de Mathieu du 2026-12-31. Elle ajoute les adjoints au maire et les conseillers municipaux à ce qui est couvert, et annonce les dossiers législatifs (M29) et les pages par commune (M31). Les sondages (M30) n'y figurent pas tant que la source n'est pas choisie.
 - Branche Neon de dev : recopiée le 2026-12-30 à 23:17 UTC ; à refaire au démarrage de la prochaine session.
 - Suite e2e complète contre la base de dev : quelques échecs présents aussi sur `main` (`mandate-types.spec.ts` lignes 114 et 139, `decret-mission.spec.ts` ligne 13, un test instable de la fiche élu), non analysés ; à traiter avec #565.
 - Tests à délai de 5 s instables quand toute la suite tourne ou que la machine est chargée (`packages/ingest` : `zip.test.ts`, `hatvp-status.test.ts`, parfois `mayors.test.ts` et `paged-select.test.ts` ; racine : `site-info-pages-523.test.js`) : ils passent seuls, sauf `zip.test.ts` par moments.
