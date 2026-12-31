@@ -8,9 +8,10 @@
  * lui-même lancé par dagu-dags/ingest-conseillers-epci.yaml, et `run.ts`
  * (orchestrateur du run complet, `yarn --cwd packages/ingest ingest`, lancé par main.ts).
  * Piège : le bilan range dans `created` les officials créés ET les mandats
- * créés (`r.officials + r.mandates`) ; `updated` vaut 0 : les mises à jour en
- * place, fins de mandat et réélections (`updated`, `ended`, `reelected` de
- * l'upsert) ne remontent pas ici, par choix (voir le commentaire du run).
+ * créés (`r.officials + r.mandates`, réélections comprises : elles insèrent un
+ * mandat) ; `updated` vaut 0 : les mises à jour en place et les fins de mandat
+ * (`updated`, `ended` de l'upsert) ne remontent pas ici, par choix (voir le
+ * commentaire du run).
  */
 import { createDb } from '@elupedia/shared';
 
@@ -37,9 +38,10 @@ export async function runConseillersEpci(
           source: 'rne-conseillers-epci',
         });
         const r = await upsertConseillersEpci(db, conseillers);
-        // created = fiches officials créées + mandats créés. updated reste à 0 :
-        // les mises à jour en place, fins et réélections ne sont pas comptées ici
-        // (sinon hasChanges changerait de sens, voir utils/change-detector.ts).
+        // created = fiches officials créées + mandats créés (réélections
+        // comprises). updated reste à 0 : les mises à jour en place et les fins
+        // ne sont pas comptées ici (sinon hasChanges changerait de sens, voir
+        // utils/change-detector.ts).
         return {
           source: 'conseillers-epci',
           created: r.officials + r.mandates,

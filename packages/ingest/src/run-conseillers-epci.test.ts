@@ -1,8 +1,9 @@
 /**
  * Tests de run-conseillers-epci.ts : source et upsert mockés, aucune base ni
  * réseau. Vérifie que le bilan range les officials et les mandats créés dans
- * `created` (sans les compter dans `updated`), et que hasChanges reste vrai
- * dès qu'une ligne est créée.
+ * `created` (sans les compter dans `updated`), que les mises à jour en place
+ * et les fins ne sont pas comptées, et que hasChanges reste vrai dès qu'une
+ * ligne est créée.
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
@@ -56,18 +57,32 @@ describe('runConseillersEpci : bilan', () => {
     });
   });
 
-  it('ne compte pas les mises à jour, fins et réélections (hasChanges inchangé)', async () => {
+  it('ne compte pas les mises à jour en place ni les fins (hasChanges inchangé)', async () => {
     vi.mocked(upsertConseillersEpci).mockResolvedValue({
       ...emptySummary,
       updated: 4,
       ended: 1,
-      reelected: 2,
     });
 
     const [result] = await runConseillersEpci(new Set(['conseillers-epci']));
 
     expect(result).toMatchObject({ created: 0, updated: 0 });
     expect(detectChanges([result]).hasChanges).toBe(false);
+  });
+
+  it('range une réélection dans created : elle insère un mandat', async () => {
+    // Une réélection clôt l'ancien mandat et insère le nouveau : l'upsert
+    // incrémente `reelected` ET `mandates`, donc le bilan la compte une fois.
+    vi.mocked(upsertConseillersEpci).mockResolvedValue({
+      ...emptySummary,
+      reelected: 2,
+      mandates: 2,
+    });
+
+    const [result] = await runConseillersEpci(new Set(['conseillers-epci']));
+
+    expect(result).toMatchObject({ created: 2, updated: 0 });
+    expect(detectChanges([result]).hasChanges).toBe(true);
   });
 
   it("signale un changement dès qu'un mandat est créé seul", async () => {

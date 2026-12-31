@@ -14,6 +14,8 @@
  *   rapportées avec leur raison ;
  * - `--restore <fichier>` : remet l'état de la sauvegarde (redirections créées
  *   supprimées, lignes upsertées par identifiant).
+ * - `bilanLine` : ligne de bilan de main-senat-repair-homonymes.ts, « à retirer »
+ *   en dry-run, « retiré(s) » seulement après un `--apply`.
  *
  * Commande : `yarn --cwd packages/ingest ingest:senat:repair-homonymes`
  * (main-senat-repair-homonymes.ts, docs/INGEST.md).
@@ -330,7 +332,6 @@ export interface RepairOptions {
   fetchFn?: typeof fetch;
 }
 
-/** Dry-run par défaut ; avec `apply`, sauvegarde puis application. */
 /**
  * Ligne de bilan affichée en fin de commande. En dry-run, les mandats sont
  * "à retirer" ; en apply, ils sont retirés. Les cas intacts = règles qui ont
@@ -347,6 +348,7 @@ export function bilanLine(
   return `Bilan (${report.mode}) : ${report.mandatesDeleted} mandat(s) ${retires}, ${report.merges} fusion(s), ${intacts} cas intact(s).`;
 }
 
+/** Dry-run par défaut ; avec `apply`, sauvegarde puis application. */
 export async function runSenatRepairHomonymes(
   options: RepairOptions,
 ): Promise<RepairReport> {
