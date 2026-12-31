@@ -1,8 +1,3 @@
-import { spawnSync } from 'node:child_process';
-import { parseArgs } from 'node:util';
-import { writeChapters } from './chapters.js';
-import { writeBookData } from './main-data.js';
-
 /**
  * CLI : génère `out/data.json` et `out/chapitres/*.typ` (texte des brouillons
  * de `docs/livre/`) puis compile le gabarit Typst en PDF (`out/livre.pdf`).
@@ -12,6 +7,11 @@ import { writeBookData } from './main-data.js';
  * Usage : yarn --cwd packages/book build [--sans-notes]
  * `--sans-notes` omet les sections de travail (angles, précautions, à rédiger).
  */
+
+import { spawnSync } from 'node:child_process';
+import { parseArgs } from 'node:util';
+import { writeChapters } from './chapters.js';
+import { writeBookData } from './main-data.js';
 
 const DATA = 'out/data.json';
 const CHAPTERS = 'out/chapitres';

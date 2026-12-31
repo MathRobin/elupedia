@@ -5,10 +5,13 @@
  * retrouvent la bonne fiche quand une source écrit la personne autrement
  * (année de naissance erronée dans un fichier RNE, prénom composé tronqué…).
  *
- * Alimentée par les fusions de doublons (admin « Doublons », fusion CLI) et
- * à la main depuis la fiche élu de l'admin. `alias_key` est la clé normalisée
- * des upserts (`officialAliasKey` dans `official-alias-key.ts`) ; une clé ne
- * peut pointer que vers une fiche. Supprimée avec la fiche (cascade).
+ * Alimentée par les fusions de doublons faites dans l'admin (« Doublons »,
+ * source `admin_merge`) et à la main depuis la fiche élu de l'admin
+ * (`admin_manual`). La valeur `cli_merge` n'est écrite par aucun code à ce jour.
+ * `alias_key` est la clé prénom|nom|date calculée par `officialAliasKey`
+ * (`official-alias-key.ts`, appelée par l'admin) ; les upserts RNE calculent la
+ * même clé avec leur copie locale `officialKey`. Une clé ne peut pointer que
+ * vers une fiche. Supprimée avec la fiche (cascade).
  */
 import {
   pgTable,
@@ -38,7 +41,7 @@ export const officialAliases = pgTable(
     firstName: varchar('first_name', { length: 255 }).notNull(),
     lastName: varchar('last_name', { length: 255 }).notNull(),
     birthDate: date('birth_date'),
-    /** Clé normalisée prénom|nom|date, celle des upserts (`officialAliasKey`). */
+    /** Clé normalisée prénom|nom|date, calculée par `officialAliasKey`. */
     aliasKey: text('alias_key').notNull().unique(),
     source: varchar('source', { length: 50 }).notNull(),
     note: text('note'),

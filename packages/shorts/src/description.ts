@@ -1,6 +1,3 @@
-import type { ShortFacts } from './script-facts.js';
-import type { ShortScript } from './script-schema.js';
-
 /**
  * Texte d'accompagnement de la vidéo (description YouTube, puis TikTok et
  * Instagram). Le résumé factuel vient du script ; tout le reste est construit
@@ -15,6 +12,9 @@ import type { ShortScript } from './script-schema.js';
  * ceux écrits avant la mi-octobre 2026 n'ont pas de `sources`, d'où les
  * `?? []` (le lien Elupedia, lui, est toujours présent).
  */
+
+import type { ShortFacts } from './script-facts.js';
+import type { ShortScript } from './script-schema.js';
 
 const YOUTUBE_DESCRIPTION_MAX = 5000;
 

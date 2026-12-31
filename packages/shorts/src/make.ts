@@ -1,3 +1,9 @@
+/**
+ * Commande unique pour un short : script → voix → rendu, en sautant ce qui est
+ * déjà à jour. La revue (`review approve`) et la publication restent des
+ * étapes à part : c'est le gate humain.
+ */
+
 import { readdir, stat } from 'node:fs/promises';
 import path from 'node:path';
 import { type NeonHttpDatabase } from 'drizzle-orm/neon-http';
@@ -7,12 +13,6 @@ import type { StoredScript } from './generate-script.js';
 import { findRecording, spokenScenes } from './voiceover.js';
 import type { ShortScript } from './script-schema.js';
 import type { StoredVoiceover } from './voiceover.js';
-
-/**
- * Commande unique pour un short : script → voix → rendu, en sautant ce qui est
- * déjà à jour. La revue (`review approve`) et la publication restent des
- * étapes à part : c'est le gate humain.
- */
 
 export interface MakeState {
   hasScript: boolean;

@@ -1,3 +1,16 @@
+/**
+ * Outils audio des shorts : localise ffmpeg et ffprobe, mesure les prises (durée,
+ * silences) et produit la prise normalisée (recadrage du silence de tête et de
+ * queue, mono 44,1 kHz, loudnorm -16 LUFS, WAV 16 bits). Les horodatages des mots
+ * viennent de `audio-align.ts` (estimation par pauses) ou, si la synthèse les a
+ * fournis, sont simplement décalés du recadrage. Aucune source de données.
+ *
+ * Appelants : voiceover.ts (`processRecording`, à chaque import de prise).
+ * Pièges : `findFfTools` met en cache le premier résultat ; sans FFMPEG_PATH et
+ * FFPROBE_PATH, il prend le premier dossier `compositor-*` embarqué par
+ * Remotion, sans choix si plusieurs existent. Une prise de moins de 0,3 s de
+ * parole est refusée.
+ */
 import { execFile } from 'node:child_process';
 import { readdirSync } from 'node:fs';
 import { createRequire } from 'node:module';

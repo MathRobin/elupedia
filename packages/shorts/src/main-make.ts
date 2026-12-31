@@ -1,3 +1,18 @@
+/**
+ * CLI `make <id>` de packages/shorts : pour un short, enchaîne script (s'il
+ * manque, ou avec --rescript), voix (prises ElevenLabs si configurées, sinon
+ * prises enregistrées) et rendu, en sautant ce qui est à jour (planMake dans
+ * make.ts). N'écrit aucun rapport de run. Ne publie rien et ne valide rien : la
+ * revue (`review approve`) reste un gate humain.
+ *
+ * Appelants : `yarn --cwd packages/shorts make <id>` ; l'admin (lib/shorts-jobs.ts)
+ * lance cette même commande. Connexion : `createDb()` (DATABASE_URL).
+ * Codes de sortie : 0 succès ; 2 attente humaine (prises à enregistrer d'après
+ * la fiche de lecture, ou nouveau script à lire) ; 1 erreur.
+ * Pièges : un script régénéré refait toutes les prises ElevenLabs ; `--silent` et `--recorded`
+ * n'appellent pas ElevenLabs ; une dérive des faits depuis le script est
+ * signalée en avertissement seulement.
+ */
 import { parseArgs } from 'node:util';
 import path from 'node:path';
 import Anthropic from '@anthropic-ai/sdk';

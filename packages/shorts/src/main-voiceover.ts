@@ -1,3 +1,18 @@
+/**
+ * CLI `voiceover` de packages/shorts, trois sous-commandes : `sheet` écrit la fiche
+ * de lecture et crée `recordings/` ; `import` recadre et horodate les prises
+ * (voiceover.ts) puis enregistre la voix off ; `generate` synthétise les prises
+ * ElevenLabs (tts.ts) puis les importe. Aucune source de données externe hors
+ * ElevenLabs pour `generate`.
+ *
+ * Appelants : `yarn --cwd packages/shorts voiceover <sheet|import|generate>` ;
+ * `generate` est lancé par dagu-dags/ingest-votes.yaml et shorts-votes.yaml.
+ * Connexion : `createDb()` (DATABASE_URL). Dossier de sortie : --out, puis
+ * SHORTS_OUTPUT_DIR, puis DEFAULT_OUTPUT_DIR.
+ * Pièges : `generate` exige ELEVENLABS_API_KEY et ELEVENLABS_VOICE_ID, sinon
+ * erreur ; un échec sur un short ne stoppe pas le lot mais fait sortir en erreur
+ * à la fin. Seul `generate` écrit un rapport. `sheet` et `import` sont manuels.
+ */
 import { parseArgs } from 'node:util';
 import { createDb, envValue } from '@elupedia/shared';
 import { logger } from './logger.js';

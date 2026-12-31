@@ -1,8 +1,3 @@
-import type { Scene, ShortScript } from '../script-schema.js';
-import type { StoredVoiceover, VoiceoverScene } from '../voiceover.js';
-import type { WordTiming } from '../words.js';
-import { politicalGroupRank } from '@elupedia/shared/src/political-group-order.js';
-
 /**
  * Découpage temporel du short : une entrée par scène, en frames.
  *
@@ -13,6 +8,11 @@ import { politicalGroupRank } from '@elupedia/shared/src/political-group-order.j
  * - Sans voix (démo, sous-titres estimés), la durée prévue par le script sert
  *   de base, allongée si les sous-titres estimés dépassent.
  */
+
+import type { Scene, ShortScript } from '../script-schema.js';
+import type { StoredVoiceover, VoiceoverScene } from '../voiceover.js';
+import type { WordTiming } from '../words.js';
+import { politicalGroupRank } from '@elupedia/shared/src/political-group-order.js';
 
 export const SCENE_TAIL_SEC = 0.6;
 

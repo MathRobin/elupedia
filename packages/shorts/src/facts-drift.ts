@@ -1,5 +1,3 @@
-import type { BallotFacts, ShortFacts } from './script-facts.js';
-
 /**
  * Dérive entre les faits figés avec le script (ceux que la voix énonce) et les
  * faits actuels de la base. L'Assemblée corrige parfois un scrutin après coup
@@ -9,6 +7,9 @@ import type { BallotFacts, ShortFacts } from './script-facts.js';
  * affirme : résultat, voix, effectif, non-participants, position majoritaire
  * des groupes.
  */
+
+import type { BallotFacts, ShortFacts } from './script-facts.js';
+
 export interface FactsDrift {
   ballotId: string;
   field: string;

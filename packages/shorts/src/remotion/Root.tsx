@@ -1,3 +1,12 @@
+/**
+ * Racine de composition Remotion des shorts : déclare la composition `Short` (1080 ×
+ * 1920, 30 fps) et calcule sa durée à partir de la timeline (timeline.ts). Aucune
+ * source de données.
+ *
+ * Appelants : remotion/index.ts (`registerRoot`). Le rendu (render.ts) passe ses
+ * propres props ; `defaultProps` (script de démonstration « Aperçu ») ne sert qu'à Remotion
+ * Studio (`yarn --cwd packages/shorts preview`).
+ */
 import React from 'react';
 import { Composition } from 'remotion';
 import { Short } from './Short.js';

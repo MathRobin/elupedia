@@ -1,14 +1,3 @@
-import { type NeonHttpDatabase } from 'drizzle-orm/neon-http';
-import { and, desc, eq, inArray } from 'drizzle-orm';
-import {
-  videoShorts,
-  videoShortBallots,
-  ballots,
-  formatReopenLine,
-} from '@elupedia/shared';
-import type { StoredScript } from './generate-script.js';
-import type { StoredVoiceover } from './voiceover.js';
-
 /**
  * Revue humaine. Un short passe de `draft` (script, voix off et vidéo générés)
  * à `approved` (publiable) ou `rejected`. La revue automatique
@@ -19,6 +8,17 @@ import type { StoredVoiceover } from './voiceover.js';
  * Piège : `reviewShort` remplace `notes` ; la trace de la revue automatique
  * disparaît alors avec la décision humaine (voulu).
  */
+
+import { type NeonHttpDatabase } from 'drizzle-orm/neon-http';
+import { and, desc, eq, inArray } from 'drizzle-orm';
+import {
+  videoShorts,
+  videoShortBallots,
+  ballots,
+  formatReopenLine,
+} from '@elupedia/shared';
+import type { StoredScript } from './generate-script.js';
+import type { StoredVoiceover } from './voiceover.js';
 
 export interface ReviewRow {
   id: string;

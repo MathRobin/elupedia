@@ -1,25 +1,3 @@
-import { type NeonHttpDatabase } from 'drizzle-orm/neon-http';
-import {
-  and,
-  eq,
-  gte,
-  inArray,
-  lt,
-  ne,
-  notInArray,
-  sql,
-  type SQL,
-  type SQLWrapper,
-} from 'drizzle-orm';
-import {
-  ballots,
-  votes,
-  ballotGroupPositions,
-  videoShorts,
-  videoShortBallots,
-} from '@elupedia/shared';
-import { logger } from './logger.js';
-
 /**
  * Sélection des scrutins candidats à un short vidéo.
  *
@@ -93,6 +71,28 @@ import { logger } from './logger.js';
  * Ce short porte `ageRule` « sans limite d'âge » dans `score_details.selection`.
  * Les vacances parlementaires laissaient sinon une semaine sans vidéo.
  */
+
+import { type NeonHttpDatabase } from 'drizzle-orm/neon-http';
+import {
+  and,
+  eq,
+  gte,
+  inArray,
+  lt,
+  ne,
+  notInArray,
+  sql,
+  type SQL,
+  type SQLWrapper,
+} from 'drizzle-orm';
+import {
+  ballots,
+  votes,
+  ballotGroupPositions,
+  videoShorts,
+  videoShortBallots,
+} from '@elupedia/shared';
+import { logger } from './logger.js';
 
 /** Effectif de référence quand la source ne donne pas la taille de l'assemblée. */
 export const CHAMBER_SIZE_FALLBACK: Record<'an' | 'senat', number> = {

@@ -1,12 +1,3 @@
-import {
-  PRONOUNCEABLE_ACRONYMS,
-  groupAcronym,
-  type ShortFacts,
-} from './script-facts.js';
-import type { ShortScript } from './script-schema.js';
-import { termPattern } from './pronunciation.js';
-import { hashtagKey } from './hashtags.js';
-
 /**
  * Garde-fous mécaniques sur le script généré. Le modèle n'est pas cru sur
  * parole : tout chiffre doit exister dans les faits, le ton doit rester
@@ -17,6 +8,15 @@ import { hashtagKey } from './hashtags.js';
  * sauf citée à l'identique dans l'intitulé ; l'année du vote dans l'accroche ou
  * le titre. C'est la garantie mécanique : la revue auto appelle cette fonction.
  */
+
+import {
+  PRONOUNCEABLE_ACRONYMS,
+  groupAcronym,
+  type ShortFacts,
+} from './script-facts.js';
+import type { ShortScript } from './script-schema.js';
+import { termPattern } from './pronunciation.js';
+import { hashtagKey } from './hashtags.js';
 
 export const MIN_TOTAL_SEC = 35;
 /**

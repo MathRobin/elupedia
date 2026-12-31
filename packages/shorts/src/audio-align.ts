@@ -1,10 +1,10 @@
-import type { WordTiming } from './words.js';
-
 /**
  * Logique pure (sans ffmpeg) de traitement des enregistrements : lecture de la
  * sortie de `silencedetect`, recadrage, et horodatage des mots du script sur
  * l'audio enregistré, pour les sous-titres.
  */
+
+import type { WordTiming } from './words.js';
 
 export interface Silence {
   start: number;

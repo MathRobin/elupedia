@@ -1,7 +1,3 @@
-import { type NeonHttpDatabase } from 'drizzle-orm/neon-http';
-import { sql } from 'drizzle-orm';
-import { logger } from './logger.js';
-
 /**
  * Jusqu'à septembre 2026, l'ingestion AN nommait les commissions
  * `libellé (libellé abrégé)`, alors que des ingestions plus anciennes ne
@@ -19,6 +15,10 @@ import { logger } from './logger.js';
  * la suppression des lignes redondantes. Non transactionnel (driver HTTP) :
  * relançable sans dommage, les requêtes sont idempotentes.
  */
+
+import { type NeonHttpDatabase } from 'drizzle-orm/neon-http';
+import { sql } from 'drizzle-orm';
+import { logger } from './logger.js';
 
 /**
  * Motif du dernier groupe parenthésé fermant un nom, un niveau d'imbrication

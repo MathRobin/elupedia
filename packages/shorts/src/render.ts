@@ -1,3 +1,11 @@
+/**
+ * Rendu vidéo d'un short avec Remotion : bundle de la composition (une fois
+ * par exécution), puis pour chaque short une vidéo 1080×1920 H.264 + une
+ * vignette PNG dans `<outputDir>/<shortId>/`. Le dossier du short sert de
+ * dossier « public » du bundle : la composition y lit les MP3 de la voix off
+ * (`staticFile`) et les éventuelles images de b-roll (`broll/`).
+ */
+
 import { mkdir, readdir, copyFile, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -20,14 +28,6 @@ import type { ShortProps } from './remotion/props.js';
 import { FPS } from './remotion/props.js';
 import { buildTimeline, estimateWordTimings } from './remotion/timeline.js';
 import type { ShortScript } from './script-schema.js';
-
-/**
- * Rendu vidéo d'un short avec Remotion : bundle de la composition (une fois
- * par exécution), puis pour chaque short une vidéo 1080×1920 H.264 + une
- * vignette PNG dans `<outputDir>/<shortId>/`. Le dossier du short sert de
- * dossier « public » du bundle : la composition y lit les MP3 de la voix off
- * (`staticFile`) et les éventuelles images de b-roll (`broll/`).
- */
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 

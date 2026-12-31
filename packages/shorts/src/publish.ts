@@ -1,3 +1,12 @@
+/**
+ * Publication YouTube des shorts `approved` (`--max 1` par défaut, `all`
+ * dans le DAG horaire). L'identifiant YouTube est enregistré dès l'upload
+ * réussi, pour ne jamais republier une vidéo déjà en ligne si la suite
+ * échoue. Pas de vignette personnalisée : YouTube choisit une image de la
+ * vidéo (une vignette envoyée exigerait un compte vérifié, choix abandonné
+ * le 10/11/2026) ; `thumbnail.png` reste produite au rendu pour l'admin.
+ */
+
 import { stat } from 'node:fs/promises';
 import path from 'node:path';
 import { type NeonHttpDatabase } from 'drizzle-orm/neon-http';
@@ -14,15 +23,6 @@ import type {
   VideoMetadata,
   YoutubeUploader,
 } from './youtube.js';
-
-/**
- * Publication YouTube des shorts `approved` (`--max 1` par défaut, `all`
- * dans le DAG horaire). L'identifiant YouTube est enregistré dès l'upload
- * réussi, pour ne jamais republier une vidéo déjà en ligne si la suite
- * échoue. Pas de vignette personnalisée : YouTube choisit une image de la
- * vidéo (une vignette envoyée exigerait un compte vérifié, choix abandonné
- * le 10/11/2026) ; `thumbnail.png` reste produite au rendu pour l'admin.
- */
 
 export interface PublishOptions {
   shortId?: string;

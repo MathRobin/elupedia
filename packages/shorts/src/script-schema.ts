@@ -1,5 +1,3 @@
-import { z } from 'zod';
-
 /**
  * Script structuré d'un short, tel que produit par le modèle (sortie
  * structurée) puis relu par un humain avant rendu.
@@ -7,6 +5,8 @@ import { z } from 'zod';
  * Tous les champs sont obligatoires (ou `nullable`) : les sorties structurées
  * exigent un schéma strict sans champ optionnel.
  */
+
+import { z } from 'zod';
 
 export const SCENE_KINDS = [
   'hook',

@@ -1,7 +1,3 @@
-import { type NeonHttpDatabase } from 'drizzle-orm/neon-http';
-import { sql } from 'drizzle-orm';
-import { logger } from './logger.js';
-
 /**
  * Contrôles de cohérence « métier » sur des données déjà en base, au-delà de
  * ce que les contraintes SQL peuvent vérifier (chevauchements de dates,
@@ -27,6 +23,10 @@ import { logger } from './logger.js';
  * entrée dans `checks` (clé stable, description, requête limitée à
  * SAMPLE_LIMIT, formateur d'exemple).
  */
+
+import { type NeonHttpDatabase } from 'drizzle-orm/neon-http';
+import { sql } from 'drizzle-orm';
+import { logger } from './logger.js';
 
 // Nombre maximal de lignes remontées par contrôle ; au-delà, `truncated`.
 const SAMPLE_LIMIT = 200;

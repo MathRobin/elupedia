@@ -1,6 +1,3 @@
-import { stat, open } from 'node:fs/promises';
-import { Readable } from 'node:stream';
-
 /**
  * Client minimal YouTube Data API v3 (fetch natif, pas de SDK) : OAuth 2.0
  * (application installée, redirection loopback), upload « resumable » d'une
@@ -18,6 +15,9 @@ import { Readable } from 'node:stream';
  * redonné. L'épinglage n'existe pas dans l'API (action manuelle dans
  * Studio) : le commentaire est posté, pas épinglé.
  */
+
+import { stat, open } from 'node:fs/promises';
+import { Readable } from 'node:stream';
 
 export const YOUTUBE_SCOPES = [
   'https://www.googleapis.com/auth/youtube.upload',

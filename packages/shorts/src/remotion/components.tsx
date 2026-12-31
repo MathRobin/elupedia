@@ -1,3 +1,14 @@
+/**
+ * Composants partagés de la composition Remotion : fond (dégradé et b-roll en
+ * zoom), en-tête (chambre, date), sous-titres synchronisés au mot, bandeau nom
+ * façon JT, titre, compteur animé, logo, pied de page, et `useReveal` (apparition
+ * progressive). Aucune source de données : les valeurs viennent des props.
+ *
+ * Appelants : remotion/Short.tsx et remotion/scenes.tsx. Mots horodatés : type
+ * `WordTiming` (words.ts).
+ * Pièges : le logo lit public/logo.png ; render.ts copie les fichiers du dossier
+ * public dans le dossier du short avant le rendu.
+ */
 import React from 'react';
 import {
   AbsoluteFill,

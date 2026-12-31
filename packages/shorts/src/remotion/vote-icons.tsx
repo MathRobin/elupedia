@@ -1,7 +1,3 @@
-import React from 'react';
-import { COLORS } from './theme.js';
-import type { SeatPosition } from './timeline.js';
-
 /**
  * Codage des positions de vote par forme et motif, en plus de la couleur,
  * pour rester lisible par les daltoniens : coche = pour, croix = contre,
@@ -9,6 +5,10 @@ import type { SeatPosition } from './timeline.js';
  * de légende, de puces devant les chiffres, de motif dans les barres et de
  * forme de siège dans l'hémicycle.
  */
+
+import React from 'react';
+import { COLORS } from './theme.js';
+import type { SeatPosition } from './timeline.js';
 
 export const VOTE_COLORS: Record<SeatPosition, string> = {
   for: COLORS.for,
