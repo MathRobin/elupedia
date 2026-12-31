@@ -19,7 +19,6 @@
   "dependencies": {
     "@anthropic-ai/sdk": "^1.25.0",
     "@elupedia/shared": "*",
-    "@neondatabase/serverless": "^1.2.2",
     "@remotion/bundler": "4.0.551",
     "@remotion/renderer": "4.0.551",
     "drizzle-orm": "^0.45.4",

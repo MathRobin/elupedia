@@ -1209,7 +1209,6 @@ __metadata:
   dependencies:
     "@aws-sdk/client-s3": "npm:^3.1197.0"
     "@elupedia/shared": "npm:*"
-    "@neondatabase/serverless": "npm:^1.2.2"
     "@types/adm-zip": "npm:^0.6.0"
     "@types/sax": "npm:^1.2.7"
     "@types/staticmaps": "npm:^1.12.5"
@@ -1245,7 +1244,6 @@ __metadata:
   dependencies:
     "@anthropic-ai/sdk": "npm:^1.25.0"
     "@elupedia/shared": "npm:*"
-    "@neondatabase/serverless": "npm:^1.2.2"
     "@remotion/bundler": "npm:4.0.551"
     "@remotion/cli": "npm:4.0.551"
     "@remotion/renderer": "npm:4.0.551"
