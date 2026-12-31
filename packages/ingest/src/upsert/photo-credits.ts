@@ -14,6 +14,7 @@
  * - Écritures non transactionnelles (driver HTTP Neon), une fiche après l'autre.
  *   Une interruption laisse des fiches créditées et d'autres non : relancer
  *   l'apply reprend là où il s'est arrêté, sans toucher aux fiches déjà faites.
+ * - `--restore` n'écrase pas une valeur changée depuis `--apply` (`planRestore`).
  * - La sauvegarde contient des identifiants d'élus : fichier neuf, hors du dépôt
  *   (`assertBackupOutsideRepo`).
  * - Un fichier absent de Commons ou un lot en échec n'écrit rien pour cette
