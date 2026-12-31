@@ -122,6 +122,7 @@ describe('upsertConseillersArr — historisation des remplacements', () => {
 
     expect(summary.replaced).toBe(1);
     expect(summary.mandates).toBe(1);
+    expect(summary.mandatesUpdated).toBe(0);
     expect(updates).toHaveLength(1);
     expect(updates[0]).toMatchObject({
       table: 'mandates',

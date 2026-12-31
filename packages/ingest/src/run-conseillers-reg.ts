@@ -37,11 +37,11 @@ export async function runConseillersReg(
           source: 'rne-conseillers-reg',
         });
         const upsert = await upsertConseillersReg(db, conseillers);
-        // created = fiches officials touchées, updated = mandats touchés.
+        // created = officials créés + mandats créés ; updated = mandats mis à jour en place.
         return {
           source: 'conseillers-reg',
-          created: upsert.officials,
-          updated: upsert.mandates,
+          created: upsert.officials + upsert.mandates - upsert.mandatesUpdated,
+          updated: upsert.mandatesUpdated,
           durationMs: 0,
         };
       }),

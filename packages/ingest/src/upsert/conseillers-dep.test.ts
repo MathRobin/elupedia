@@ -121,6 +121,7 @@ describe('upsertConseillersDep — historisation des remplacements', () => {
 
     expect(summary.replaced).toBe(1);
     expect(summary.mandates).toBe(1);
+    expect(summary.mandatesUpdated).toBe(0);
     expect(updates).toHaveLength(1);
     expect(updates[0]).toMatchObject({
       table: 'mandates',
@@ -153,6 +154,7 @@ describe('upsertConseillersDep — historisation des remplacements', () => {
 
     expect(summary.replaced).toBe(0);
     expect(summary.mandates).toBe(1);
+    expect(summary.mandatesUpdated).toBe(1);
     expect(store.mandates).toHaveLength(0);
     expect(updates).toHaveLength(1);
     expect(updates[0].set).toMatchObject({

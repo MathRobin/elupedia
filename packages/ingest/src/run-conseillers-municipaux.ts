@@ -189,18 +189,19 @@ export async function runConseillersMunicipaux(
           rejected,
           targetId: targetFingerprint(databaseUrl),
         });
-        // created = fiches officials créées, updated = mandats touchés
-        // (conseillers et adjoints, #561).
-        const adjointWrites =
-          upsert.adjointCreated +
-          upsert.adjointHistorized +
-          upsert.adjointReopened +
-          upsert.adjointUpdated +
-          upsert.adjointEnded;
+        // created = officials créés + mandats et adjoints créés (insertions,
+        // historisations incluses) ; updated = mandats et adjoints touchés en
+        // place, réouverts ou clos (conseillers et adjoints, #561). La somme
+        // created + updated reste celle d'avant : hasChanges ne change pas.
+        const createdMandates = upsert.mandates - upsert.mandatesUpdated;
+        const createdAdjoints =
+          upsert.adjointCreated + upsert.adjointHistorized;
+        const updatedAdjoints =
+          upsert.adjointReopened + upsert.adjointUpdated + upsert.adjointEnded;
         return {
           source: 'conseillers-municipaux',
-          created: upsert.officials,
-          updated: upsert.mandates + adjointWrites,
+          created: upsert.officials + createdMandates + createdAdjoints,
+          updated: upsert.mandatesUpdated + updatedAdjoints,
           durationMs: 0,
         };
       }),
