@@ -3,7 +3,8 @@
  * pages statiques, chaque partie des sitemaps des élus (une famille après
  * l'autre : `sitemap-elus-<famille>-N.xml`, 50 000 URLs au plus) et les scrutins.
  * C'est l'URL déclarée dans `public/robots.txt`. Les totaux viennent des bornes
- * (une requête, cache 5 min, `lib/sitemap-elus.ts`). Cache CDN 24 h.
+ * (une requête ; cache mémoire des bornes 5 min, `lib/sitemap-elus.ts`).
+ * Cache CDN de la réponse : 24 h.
  */
 import type { APIRoute } from 'astro';
 import {
