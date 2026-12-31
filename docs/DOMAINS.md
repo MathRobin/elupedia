@@ -111,24 +111,39 @@ Cartographie des domaines couverts par Elupedia, avec les tables DB et sources a
 - **Filtre de l'annuaire** : `?type=` liste les types cochés ; 14 cases de type (`TYPE_FILTER_KEY`, `packages/site/src/lib/annuaire-filters.ts`). Dès qu'une case est décochée, les types sans case (`charge_de_mission`, `president`) sont exclus aussi (`KEYLESS_MANDATE_TYPES`).
 - **Tests e2e** (`packages/e2e/tests/publication-conseillers-adjoints.spec.ts`) : `E2E_CONSEILLER_SLUG` (fiche 200, absente des sitemaps, #637, `noindex, follow` sur la fiche et l'embed, #638), fiche et embed d'un député, d'un sénateur et d'un maire pris dans l'annuaire sans balise robots (#638, sautés si l'annuaire n'en renvoie aucun), `E2E_MAIRE_ADJOINT_SLUG` (défaut `jerome-loubet`) et `E2E_MAIRE_ADJOINT_COMMUNE` (défaut `32221`).
 
-## Indexabilité d'une fiche élu (#636)
+## Indexabilité d'une fiche élu (#636, élargie en #728)
 
-- **Règle** (#728, élargit #636) : `isIndexableOfficial(mandates, exceptions)` (`@elupedia/shared`, `mandate-labels.ts`). Une fiche est non indexable quand elle a au moins un mandat public (`erroneous = false`), que tous ses mandats publics, en cours ou échus, sont d'un type de `NON_INDEXABLE_ONLY_TYPES` (`conseiller_municipal`, `adjoint_maire`, `conseiller_communautaire`, `conseiller_arrondissement`), et qu'elle n'a aucune exception. Une fiche sans mandat public garde son traitement actuel (#488, #551). Décision de Mathieu du 2026-12-29 (#636), élargissement et exceptions du 2026-12-31 (#728).
-- **Exceptions** (#728) : une fiche reste indexable si elle a une déclaration HATVP (`interests` ou `declaration_snapshots`), un parrainage ou une signature RIP rattaché (`sponsorships.official_id` non nul), ou au moins un article de presse (`press_mentions`). Traduction SQL : `packages/site/src/lib/indexability.ts` (`indexableOfficialSql`, `indexabilityExceptionSql`), dérivée des mêmes constantes. Les tables `interests`, `declaration_snapshots` et `sponsorships` n'ont pas d'index sur `official_id` : elles sont lues en `in (select …)` non corrélé ; `press_mentions` (index `press_mentions_official_source_idx`) en `exists` corrélé. Rien n'est stocké : un premier article ou une nouvelle déclaration change l'état à la requête suivante.
-- **Application** : sitemaps (#637, ci-dessous), fiche et embed (#638, balise `noindex`, même règle), annuaire `/elus` (#728) : la liste par défaut et son JSON-LD ne montrent que les fiches indexables ; une recherche par nom ou une case de type décochée, un département, un groupe ou une photo renvoient toutes les fiches. Le total de la liste par défaut est mis en cache une heure par instance (`countListedOfficials`).
+- **Règle** : `isIndexableOfficial(mandates, exceptions)` (`@elupedia/shared`, `mandate-labels.ts`). Une fiche est non indexable quand elle a au moins un mandat public (`erroneous = false`), que tous ses mandats publics, en cours ou échus, sont d'un type de `NON_INDEXABLE_ONLY_TYPES` (`conseiller_municipal`, `adjoint_maire`, `conseiller_communautaire`, `conseiller_arrondissement`), et qu'elle n'a aucune exception. Colonnes SQL : `mandates.type` (paramètre `mandateType`), `mandates.erroneous`, jointure `mandates.official_id` → `officials.id`, permalien `officials.slug`. Une fiche sans mandat public garde son traitement actuel (#488, #551). Décision de Mathieu du 2026-12-29 (#636), élargissement et exceptions du 2026-12-31 (#728).
+- **Exceptions** (#728) : une fiche reste indexable si elle a une déclaration HATVP (`interests` ou `declaration_snapshots`), un parrainage ou une signature RIP rattaché (`sponsorships.official_id` non nul), ou au moins un article de presse (`press_mentions`). Périmètre tel que le code l'applique : « parrainage » compte toutes les lignes `sponsorships` rattachées à l'élu, y compris `rip_signature` ; « presse » compte toute ligne de `press_mentions`, sans statut de modération ni contrôle d'homonymie (source Google Actualités, homonymes possibles).
+- **Traduction SQL** : `packages/site/src/lib/indexability.ts` (`indexableOfficialSql`, `indexabilityExceptionSql`, `loadIndexabilityExceptions`), dérivée des mêmes constantes. Les tables `interests`, `declaration_snapshots` et `sponsorships` n'ont pas d'index sur `official_id` : elles sont lues en `in (select …)` non corrélé ; `press_mentions` (index `press_mentions_official_source_idx`) en `exists` corrélé.
+- **Pas de stockage** : rien n'est stocké. Une fiche qui gagne ou perd une exception change d'état au calcul suivant, sous réserve des caches : sitemaps 24 h au CDN (`s-maxage=86400`) et bornes 5 min en mémoire ; fiche 1 h au CDN (`s-maxage=3600`) ; `/elus` et `/api/annuaire-elus` 5 min au CDN (`s-maxage=300`) ; total de la liste par défaut 1 h en mémoire par instance (`countListedOfficials`).
+- **Application** : sitemaps des élus (#637, voir ci-dessous) ; fiche et embed (#638) portent `<meta name="robots" content="noindex, follow">` (prop `noindex` de `BaseLayout.astro`), sur la même règle. Réponse 200, contenu, canonique et JSON-LD inchangés ; `robots.txt` n'interdit pas ces fiches, sinon la balise ne serait pas lue. Annuaire `/elus` (#728) : la liste par défaut et son JSON-LD ne montrent que les fiches indexables ; une recherche par nom les trouve toujours, comme les filtres (case de type décochée, département, groupe, photo). Le total de la liste par défaut est mis en cache une heure par instance.
+- **Portée** : indexation par les moteurs de recherche seulement. La fiche reste publique (fiche, annuaire, recherche, API commune).
 - **Comptages sur la branche Neon de dev** (lecture seule, 2026-12-31, 527 873 fiches avec slug ; agrégats seuls, aucun identifiant) :
 
-  | Périmètre (fiches non indexables)                                                                        | Avant #728 (`conseiller_municipal` seul) |                                                   Après #728 (quatre types, exceptions) |
-  | -------------------------------------------------------------------------------------------------------- | ---------------------------------------: | --------------------------------------------------------------------------------------: |
-  | Fiches non indexables                                                                                    |                                  341 811 |                                                                                 402 362 |
-  | Quatre types seuls, avant exceptions                                                                     |                                        — |                                                                                 470 689 |
-  | Fiches rattrapées par exception (quatre types)                                                           |                                        — | 68 327 (HATVP 166, parrainage 895, presse 67 642, union 68 327, chevauchements compris) |
-  | Pour mémoire, conseillers municipaux seuls : HATVP 99, parrainage 475, presse 27 164, au moins un 27 685 |                                          |                                                                                         |
+  | Périmètre (fiches non indexables)    | Avant #728 (`conseiller_municipal` seul) | Après #728 (quatre types, exceptions) |
+  | ------------------------------------ | ---------------------------------------: | ------------------------------------: |
+  | Fiches non indexables                |                                  341 811 |                               402 362 |
+  | Quatre types seuls, avant exceptions |                                        — |                               470 689 |
 
-  Les quatre types sont ceux de `NON_INDEXABLE_ONLY_TYPES` ; un chiffre « rattrapé » compte les fiches du périmètre qui ont l'exception, qu'elles aient ou non une autre exception. Comptages de #636 retrouvés à l'identique avant élargissement.
+  | Par type de mandat public (fiches ayant ce type) | Quatre types, avant exceptions | Non indexables après exceptions | Rattrapées par exception |
+  | ------------------------------------------------ | -----------------------------: | ------------------------------: | -----------------------: |
+  | `conseiller_municipal`                           |                        469 677 |                         402 348 |                   67 329 |
+  | `adjoint_maire`                                  |                        115 448 |                          88 083 |                   27 365 |
+  | `conseiller_communautaire`                       |                         32 298 |                             258 |                   32 040 |
+  | `conseiller_arrondissement`                      |                            945 |                               9 |                      936 |
+
+  | Exception (parmi les quatre types, avant exceptions) | Fiches |
+  | ---------------------------------------------------- | -----: |
+  | HATVP                                                |    166 |
+  | Parrainage ou RIP                                    |    895 |
+  | Presse                                               | 67 642 |
+  | Au moins une des trois                               | 68 327 |
+
+  Une fiche compte dans chaque type qu'elle porte, d'où des totaux par type supérieurs à 470 689. « Rattrapées » = avant − après, par type. Pour mémoire, conseillers municipaux seuls (#636) : HATVP 99, parrainage 475, presse 27 164, au moins une 27 685 ; ces chiffres sont retrouvés à l'identique.
 
 - **Annuaire (#728)** : liste par défaut, pagination, JSON-LD et total. Mesures sur dev : page par défaut ~0,1 à 0,3 s ; total de la liste par défaut ~5 s à froid (mis en cache 1 h), contre ~1 s sans la clause d'indexabilité.
-- **Portée** : indexation par les moteurs de recherche seulement. La fiche reste publique (fiche, annuaire, recherche, API commune).
+- **API** : `/api/annuaire-elus` renvoie un champ `indexable` (booléen) par élu. La liste par défaut n'en renvoie que de vrais ; une recherche ou un filtre peut en renvoyer de faux.
 
 ## Sitemap des élus (#570, #552)
 
@@ -174,8 +189,9 @@ Cartographie des domaines couverts par Elupedia, avec les tables DB et sources a
   | Partie 1 de `maires`                 | 4,0 s      | 4,0 s                          |
   | Partie 1 de `parlementaires`         | 2,9 s      | 3,0 s                          |
   | Exceptions d'une fiche (id inconnu)  | —          | 0,1 s                          |
-  - Le coût vient de la sonde `press_mentions` (`exists` corrélé) : elle est faite pour chaque fiche non indexable, soit 402 362 fiches. Une partie froide passe donc d'environ 5 s à environ 15 s. Une variante « `in (select …)` » sur `press_mentions` a dépassé le délai du driver HTTP et n'a pas été retenue. Pistes sans migration : aucune trouvée à ce stade ; une table ou une vue regroupée des fiches avec presse serait un changement de schéma, à décider par Mathieu.
-  - Le total de la liste par défaut de l'annuaire (`countListedOfficials`) porte le même coût : 5 s à froid, une fois par heure et par instance.
+  - Une partie à froid enchaîne les bornes puis la partie, dans la même requête (`elusPartResponse` appelle `elusBoundaries`, puis `buildElusPartXml`). Partie 1 de `autres` à froid : environ 9,4 s de bornes + 6,1 s de lecture, soit environ 15,5 s, contre environ 5,4 s avant #728. Le premier appel de `sitemap-index` à froid coûte environ 9,4 s (bornes). Le total à froid de la liste par défaut ajoute environ 5 s à la première requête de `/elus` par instance et par heure.
+  - Cause : la sonde `press_mentions` (`exists` corrélé) est faite pour chaque fiche non indexable, soit 402 362 fiches.
+  - Essayé : une variante « `in (select …)` » sur `press_mentions` a dépassé le délai du driver HTTP, écartée. Une anti-jointure, essayée par la revue, donne 6,1 s, sans gain. Aucune piste sans changement de schéma n'a donné de gain : une table ou une vue regroupée des fiches avec presse, ou un index adapté, serait une migration, à décider par Mathieu.
   - Les mesures ont été faites hors route (requêtes `loadOfficialsPage`, `countOfficials` et `createDrizzleElusSource`) ; la passe « avant » rejoue le SQL d'avant #728 (un type, pas d'exception).
 
 - **Stabilité** : ordre déterministe ; un changement de l'ensemble public entre deux générations (cache CDN 24 h) peut décaler quelques URLs d'une partie à l'autre, ou d'une famille à l'autre.

@@ -286,10 +286,14 @@ export function decodeCursor(
   }
 }
 
-/** Réponse de l'annuaire : page, compteurs et listes de filtres. */
-/** Élu d'une page de l'annuaire (#728) : `indexable`, vrai si la fiche est proposée aux moteurs. */
+/**
+ * Élu d'une page de l'annuaire (#728) : `DirectoryOfficial` plus `indexable`,
+ * vrai si la fiche est proposée aux moteurs de recherche (règle de
+ * `isIndexableOfficial`). Dans la liste par défaut, seuls des vrais.
+ */
 export type AnnuaireOfficial = DirectoryOfficial & { indexable: boolean };
 
+/** Réponse de l'annuaire : page, compteurs et listes de filtres. */
 export type AnnuairePayload = {
   officials: AnnuaireOfficial[];
   /** Nombre d'élus qui passent les filtres (toutes pages). */
