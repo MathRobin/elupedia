@@ -1,12 +1,19 @@
 /**
  * Tests de lib/sitemap-elus.ts (#570, #552) : familles, découpage en parties de
- * 50 000 URLs, exclusion des fiches sans mandat, lastmod, index, cache, et SQL
- * rendu sans connexion. La source en mémoire applique la règle de famille
- * (`elusFamilyOf`) et le rang par famille (`boundariesFromRows`) ; la requête
- * réelle est rendue en SQL et ses conditions sont vérifiées.
+ * 50 000 URLs, exclusion des fiches sans mandat et des fiches non indexables
+ * (#637), lastmod, index, cache, et SQL rendu sans connexion. La source en
+ * mémoire applique la règle (`elusSitemapFamilyOf`) et le rang par famille
+ * (`boundariesFromRows`) ; la requête réelle est rendue en SQL et ses
+ * conditions sont vérifiées.
+ *
+ * Comparaison SQL / référence sur une vraie base (sautée sans
+ * `ELUS_SQL_TEST_DATABASE_URL`) : la requête est exécutée sur des cas fictifs,
+ * les tables étant masquées par des CTE `values` (aucune table lue ni écrite).
  */
 import { describe, it, expect, vi } from 'vitest';
+import { sql as sqlTag } from 'drizzle-orm';
 import { PgDialect } from 'drizzle-orm/pg-core';
+import { createDb, NON_INDEXABLE_ONLY_TYPES } from '@elupedia/shared';
 import {
   ELUS_BOUNDARIES_TTL_MS,
   ELUS_FAMILIES,
@@ -19,6 +26,7 @@ import {
   forgetElusBoundaries,
   xmlEscape,
   elusFamilyOf,
+  elusSitemapFamilyOf,
   elusFamilyPartLocs,
   elusPageSql,
   elusPartLocs,
@@ -66,7 +74,10 @@ function fakeOfficials(
   });
 }
 
-/** Mandats d'exemple : répartition 3 / 40 / 57 % entre familles, et quelques fiches sans mandat. */
+/**
+ * Mandats d'exemple des trois familles, avec quelques fiches sans mandat et des
+ * conseillers municipaux seuls (non indexables).
+ */
 function mixedMandates(i: number): MandateForFamily[] {
   if (i % 5000 === 4999) return [];
   if (i % 30 === 0) return [mandate('depute', '2022-06-19')];
@@ -79,21 +90,18 @@ const byId = (a: { id: string }, b: { id: string }) =>
   a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
 
 /**
- * Source en mémoire : fiches avec slug et au moins un mandat, famille calculée
- * par `elusFamilyOf`, rang par famille comme la requête fenêtrée.
+ * Source en mémoire : fiches listées d'après `elusSitemapFamilyOf`, rang par
+ * famille comme la requête fenêtrée.
  */
 function fakeSource(all: FakeOfficial[]): ElusSitemapSource & {
   calls: number;
 } {
-  const rows: ElusSitemapRow[] = all
-    .filter((o) => o.mandates.length > 0)
-    .sort(byId)
-    .map((o) => ({
-      id: o.id,
-      slug: o.slug,
-      updatedAt: o.updatedAt,
-      family: elusFamilyOf(o.mandates),
-    }));
+  const rows: ElusSitemapRow[] = [...all].sort(byId).flatMap((o) => {
+    const family = elusSitemapFamilyOf(o.mandates);
+    return family === null
+      ? []
+      : [{ id: o.id, slug: o.slug, updatedAt: o.updatedAt, family }];
+  });
   const source = {
     calls: 0,
     async boundaries(): Promise<ElusBoundaries> {
@@ -265,6 +273,100 @@ describe('familles : mandat principal (pickPrimaryMandate) et famille', () => {
   });
 });
 
+/**
+ * Cas nommés de la règle d'indexabilité (#636), les mêmes que ceux de
+ * `isIndexableOfficial` : famille attendue, ou `null` si la fiche n'est pas
+ * listée. `[type, échu, erroné]`.
+ */
+type Case = [string, [string, boolean?, boolean?][], ElusFamily | null];
+const INDEXABILITY_CASES: Case[] = [
+  ['conseiller municipal seul', [['conseiller_municipal']], null],
+  ['conseiller municipal échu seul', [['conseiller_municipal', true]], null],
+  [
+    'plusieurs mandats de conseiller municipal',
+    [['conseiller_municipal'], ['conseiller_municipal', true]],
+    null,
+  ],
+  [
+    'conseiller municipal et ancien maire',
+    [['conseiller_municipal'], ['maire', true]],
+    'autres',
+  ],
+  [
+    'conseiller municipal et conseiller communautaire',
+    [['conseiller_municipal'], ['conseiller_communautaire']],
+    'autres',
+  ],
+  ['adjoint au maire', [['adjoint_maire']], 'autres'],
+  ['député', [['depute']], 'parlementaires'],
+  ['type inconnu', [['type_inconnu']], 'autres'],
+  ['maire', [['maire'], ['conseiller_municipal']], 'maires'],
+  [
+    'tous les mandats erronés',
+    [['conseiller_municipal', false, true]],
+    'autres',
+  ],
+  [
+    'mandat de maire erroné, conseiller municipal public',
+    [['conseiller_municipal'], ['maire', false, true]],
+    null,
+  ],
+  [
+    'conseiller municipal erroné, maire public',
+    [['conseiller_municipal', false, true], ['maire']],
+    'maires',
+  ],
+  ['aucun mandat', [], null],
+];
+
+/** Mandats d'un cas ; les dates de début diffèrent d'une ligne à l'autre. */
+const caseMandates = (rows: Case[1]): MandateForFamily[] =>
+  rows.map(([type, ended, erroneous], i) =>
+    mandate(
+      type,
+      `20${10 + i}-03-15`,
+      ended ? '2019-06-01' : null,
+      erroneous ?? false,
+    ),
+  );
+
+describe('fiches listées : indexabilité (#637)', () => {
+  it.each(INDEXABILITY_CASES)('%s', (_name, rows, expected) => {
+    expect(elusSitemapFamilyOf(caseMandates(rows))).toBe(expected);
+  });
+});
+
+const sqlTestUrl = process.env.ELUS_SQL_TEST_DATABASE_URL;
+
+describe.skipIf(!sqlTestUrl)('SQL exécuté et référence (#637)', () => {
+  it('donne les mêmes fiches et familles que elusSitemapFamilyOf', async () => {
+    const officials = INDEXABILITY_CASES.map(
+      (_case, i) =>
+        sqlTag`(${`id-${String(i).padStart(2, '0')}`}::text, ${`elu-${i}`}::text, now())`,
+    );
+    const mandates = INDEXABILITY_CASES.flatMap(([, rows], i) =>
+      caseMandates(rows).map(
+        (m) =>
+          sqlTag`(${`id-${String(i).padStart(2, '0')}`}::text, ${m.mandateType}::text, ${m.startDate}::date, ${m.endDate}::date, ${m.erroneous}::boolean)`,
+      ),
+    );
+    const query = sqlTag`with officials(id, slug, updated_at) as (values ${sqlTag.join(officials, sqlTag`, `)}), mandates(official_id, type, start_date, end_date, erroneous) as (values ${sqlTag.join(mandates, sqlTag`, `)}) `;
+    const listed: [string, string][] = [];
+    for (const family of ELUS_FAMILIES) {
+      const result = await createDb(sqlTestUrl!).execute(
+        sqlTag`${query}${elusPageSql(family, null, null, 100)}`,
+      );
+      for (const row of result.rows) {
+        listed.push([String(row.slug), String(row.family)]);
+      }
+    }
+    const expected = INDEXABILITY_CASES.flatMap(([, , family], i) =>
+      family === null ? [] : [[`elu-${i}`, family]],
+    );
+    expect(listed.sort()).toEqual(expected.sort());
+  });
+});
+
 describe('elusSitemapPartCount', () => {
   it('une partie au moins, même sans fiche', () => {
     expect(elusSitemapPartCount(0)).toBe(1);
@@ -314,12 +416,13 @@ describe('boundariesFromRows : bornes par famille, sans OFFSET', () => {
 });
 
 describe('parties du sitemap des élus, par famille', () => {
-  // 120 000 fiches, dont 5 % sans mandat : elles sont exclues.
+  // 120 000 fiches, dont des fiches sans mandat et des conseillers municipaux
+  // seuls : elles sont exclues.
   const all = fakeOfficials(120_000, mixedMandates);
   const source = fakeSource(all);
-  const visible = all.filter((o) => o.mandates.length > 0);
+  const visible = all.filter((o) => elusSitemapFamilyOf(o.mandates) !== null);
 
-  it('chaque fiche avec mandat figure exactement une fois, dans une seule famille', async () => {
+  it('chaque fiche indexable avec mandat figure exactement une fois, dans une seule famille', async () => {
     const { totals } = await elusBoundaries(source);
     const listed: string[] = [];
     for (const family of ELUS_FAMILIES) {
@@ -348,6 +451,19 @@ describe('parties du sitemap des élus, par famille', () => {
       }
     }
     for (const o of sansMandat) expect(listed.has(o.slug)).toBe(false);
+  });
+
+  it('un conseiller municipal seul n’est dans aucun sitemap (#637)', async () => {
+    const seuls = all.filter(
+      (o) => o.mandates[0]?.mandateType === 'conseiller_municipal',
+    );
+    expect(seuls.length).toBeGreaterThan(0);
+    const listed = new Set(
+      (await partRows(source, 'autres', 0))
+        .concat(await partRows(source, 'autres', 1))
+        .map((row) => row.slug),
+    );
+    for (const o of seuls) expect(listed.has(o.slug)).toBe(false);
   });
 
   it('aucune partie ne dépasse 50 000 URLs', async () => {
@@ -468,6 +584,22 @@ describe('requêtes SQL réelles (rendues sans connexion)', () => {
     expect(params).toContain('maire');
   });
 
+  it('les requêtes écartent les fiches non indexables, sur tous les mandats de la latérale (#637)', () => {
+    for (const query of [
+      elusBoundariesSql(),
+      elusPageSql('autres', null, null, 10),
+    ]) {
+      const { sql, params } = dialect.sqlToQuery(query);
+      expect(sql).toMatch(
+        /bool_or\(m\.erroneous = false and m\.type not in \(\$\d+\)\) over \(\) as indexable_type/,
+      );
+      expect(sql).toContain('and (p.erroneous or p.indexable_type)');
+      expect(params).toEqual(
+        expect.arrayContaining([...NON_INDEXABLE_ONLY_TYPES]),
+      );
+    }
+  });
+
   it('la requête de page filtre la famille et les ids, sans OFFSET', () => {
     const { sql, params } = dialect.sqlToQuery(
       elusPageSql('maires', 'a', 'z', 5000),
@@ -489,9 +621,7 @@ describe('requêtes SQL réelles (rendues sans connexion)', () => {
 describe('100 000 fiches dans une famille exactement', () => {
   it('donne deux parties pleines, sans troisième partie vide', async () => {
     const source = fakeSource(
-      fakeOfficials(100_000, () => [
-        mandate('conseiller_municipal', '2020-03-15'),
-      ]),
+      fakeOfficials(100_000, () => [mandate('adjoint_maire', '2020-03-15')]),
     );
     expect(elusSitemapPartCount(100_000)).toBe(2);
     expect((await partRows(source, 'autres', 0)).length).toBe(50_000);

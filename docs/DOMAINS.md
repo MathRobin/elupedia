@@ -109,33 +109,46 @@ Cartographie des domaines couverts par Elupedia, avec les tables DB et sources a
 - **Publication** : les conseillers municipaux (`conseiller_municipal`, ~509 000 mandats, ~437 000 fiches) et les adjoints (`adjoint_maire`, `mandates.rank`, ~116 000 mandats) sont publics : annuaire (case dédiée), recherche, sitemap, fiche, API commune.
 - **Année de naissance seule (#563, décision de Mathieu)** : la fiche affiche « Né en 1968 » (« Née en » selon le genre), jamais la date complète de naissance (`packages/site/src/lib/birth-year.ts`). L'année de décès n'apparaît que dans le JSON-LD de la fiche.
 - **Filtre de l'annuaire** : `?type=` liste les types cochés ; 14 cases de type (`TYPE_FILTER_KEY`, `packages/site/src/lib/annuaire-filters.ts`). Dès qu'une case est décochée, les types sans case (`charge_de_mission`, `president`) sont exclus aussi (`KEYLESS_MANDATE_TYPES`).
-- **Tests e2e** (`packages/e2e/tests/publication-conseillers-adjoints.spec.ts`) : `E2E_CONSEILLER_SLUG` (fiche 200, présente au sitemap), `E2E_MAIRE_ADJOINT_SLUG` (défaut `jerome-loubet`) et `E2E_MAIRE_ADJOINT_COMMUNE` (défaut `32221`).
+- **Tests e2e** (`packages/e2e/tests/publication-conseillers-adjoints.spec.ts`) : `E2E_CONSEILLER_SLUG` (fiche 200, absente des sitemaps, #637), `E2E_MAIRE_ADJOINT_SLUG` (défaut `jerome-loubet`) et `E2E_MAIRE_ADJOINT_COMMUNE` (défaut `32221`).
 
 ## Indexabilité d'une fiche élu (#636)
 
-- **Règle** : `isIndexableOfficial(mandates)` (`@elupedia/shared`, `mandate-labels.ts`). Une fiche est non indexable quand elle a au moins un mandat public (`erroneous = false`) et que tous ses mandats publics, en cours ou échus, sont d'un type de `NON_INDEXABLE_ONLY_TYPES` (`conseiller_municipal`). Une fiche sans mandat public garde son traitement actuel (#488, #551). Décision de Mathieu du 2026-12-29.
+- **Règle** : `isIndexableOfficial(mandates)` (`@elupedia/shared`, `mandate-labels.ts`). Une fiche est non indexable quand elle a au moins un mandat public (`erroneous = false`) et que tous ses mandats publics, en cours ou échus, sont d'un type de `NON_INDEXABLE_ONLY_TYPES` (`conseiller_municipal`). Colonnes SQL : `mandates.type` (paramètre `mandateType`), `mandates.erroneous`, jointure `mandates.official_id` → `officials.id`, permalien `officials.slug`. Une fiche sans mandat public garde son traitement actuel (#488, #551). Décision de Mathieu du 2026-12-29.
 - **Portée** : indexation par les moteurs de recherche seulement. La fiche reste publique (fiche, annuaire, recherche, API commune).
-- **Application** : pas encore branchée sur le site ; les sitemaps (#637) et la balise robots (#638) l'utiliseront.
+- **Application** : sitemaps des élus (#637, voir ci-dessous). La balise robots (#638) n'est pas encore branchée.
 
 ## Sitemap des élus (#570, #552)
 
 - **Adresses** : `/sitemap-index.xml` (index principal, référencé par `robots.txt`) liste `sitemap-static.xml`, les parties `sitemap-elus-<famille>-N.xml` (N à partir de 1, familles `parlementaires`, `maires`, `autres`) et `sitemap-scrutins.xml`. `/sitemap-elus.xml` (ancienne adresse) répond par un index de toutes les parties des élus. Les anciennes `sitemap-elus-N.xml` (sans famille) répondent 404 (#552).
 - **Familles** : chaque fiche n'est listée que dans UNE famille, celle de son mandat principal affiché sur la fiche (même ordre que `pickPrimaryMandate` ; seuls les mandats publics comptent ; un mandat en cours passe avant un mandat échu). `parlementaires` : mandat principal député, sénateur ou eurodéputé. `maires` : mandat principal maire. `autres` : tous les autres, dont les fiches dont tous les mandats sont erronés. Un ancien député sans mandat en cours reste `parlementaires` si son dernier mandat terminé est parlementaire.
-- **Contenu** : une URL par fiche ayant un slug et au moins une ligne de mandat (erronée comprise, la fiche répond alors 200 sans mandat affiché). Les fiches sans mandat ne sont pas listées : elles répondent 404 (#551). La jointure sur le mandat principal est latérale (`inner join lateral`), sans `exists` corrélé ; elle passe par l'index `mandates_official_type_start_idx`, sans migration.
+- **Contenu** : une URL par fiche indexable (#636, ci-dessus) ayant un slug et au moins une ligne de mandat (erronée comprise, la fiche répond alors 200 sans mandat affiché). Les fiches sans mandat ne sont pas listées : elles répondent 404 (#551). Depuis #637, les fiches non indexables ne le sont pas non plus, mais répondent toujours 200. La latérale calcule `indexable_type` (`bool_or` en fenêtre sur tous les mandats de la fiche) ; référence `elusSitemapFamilyOf`. Comparaison exécutée SQL / référence sur des cas fictifs (tables masquées par des CTE, rien lu ni écrit) : `ELUS_SQL_TEST_DATABASE_URL=<url de dev> yarn workspace @elupedia/site test sitemap-elus` (sautée sans la variable, donc en CI). La jointure sur le mandat principal est latérale (`inner join lateral`), sans `exists` corrélé ; elle passe par l'index `mandates_official_type_start_idx`, sans migration.
 - **Découpage** : 50 000 URLs au plus par partie, ordre croissant de `officials.id` dans chaque famille. Les bornes viennent d'une seule requête fenêtrée (`row_number` et `count` par famille, sans OFFSET), mise en cache 5 min en mémoire. Chaque partie se lit en pages keyset de 5 000 lignes, filtrées sur la famille et l'intervalle d'ids (`lib/sitemap-elus.ts`).
 - **Partie trop grande** : si une partie dépasse 50 000 fiches (des fiches sont entrées dans l'intervalle pendant le cache des bornes), le cache est oublié et la partie est relue une fois. Si elle dépasse encore, la réponse est une erreur 500, non mise en cache par le CDN. Le XML n'est jamais envoyé avec plus de 50 000 URLs.
 - **Lastmod** : `officials.updated_at`. Ne reflète pas un mandat ajouté ou modifié seul (les insertions de mandats ne touchent pas la fiche).
 - **Échappement** : le slug est encodé en segment d'URL puis les cinq caractères XML sont échappés (`xmlEscape`). Un slug normal reste identique.
-- **Mesures sur la branche Neon de dev** (lecture seule, 2026-12-27, 527 875 fiches avec slug, 778 768 mandats) :
-  - Répartition : `parlementaires` 3 550 fiches (1 partie), `maires` 45 775 (1 partie), `autres` 478 550 (10 parties).
-  - Bornes (passe complète, EXPLAIN ANALYZE) : 2,7 s d'exécution.
-  - Page de 5 000 lignes (famille `autres`, début de table) : 30 ms.
-  - Génération à chaud d'une partie via HTTP sur le serveur de dev : `parlementaires` 1 partie en 3,0 s ; `maires` 1 partie en 4,8 s ; `autres` 1re partie en 2,0 s, 10e en 1,6 s.
-  - Vercel n'a pas été mesuré : ces temps sont ceux de la base de dev, depuis un serveur de dev local.
+- **Mesures sur la branche Neon de dev** (lecture seule, 2026-12-31, 527 873 fiches avec slug), avant puis après #637 :
+
+  | Famille          | URLs avant | Parties avant | URLs après | Parties après |
+  | ---------------- | ---------: | ------------: | ---------: | ------------: |
+  | `parlementaires` |      3 549 |             1 |      3 549 |             1 |
+  | `maires`         |     45 776 |             1 |     45 776 |             1 |
+  | `autres`         |    478 548 |            10 |    136 737 |             3 |
+
+  | Durée (depuis un poste local, une à deux mesures)    | Avant       | Après       |
+  | ---------------------------------------------------- | ----------- | ----------- |
+  | Bornes (EXPLAIN ANALYZE, exécution, 3 passes)        | 3,2 à 3,5 s | 3,1 à 3,2 s |
+  | Lecture de `parlementaires`, partie 1                | 3,7 s       | 3,1 s       |
+  | Lecture de `maires`, partie 1                        | 4,0 s       | 4,3 à 4,5 s |
+  | Lecture de `autres`, première partie (50 000 fiches) | 0,9 s       | 1,9 à 2,1 s |
+  | Lecture de `autres`, dernière partie                 | 0,5 s       | 1,3 à 1,5 s |
+  - Une partie à froid coûte les bornes plus sa lecture. Les parties `autres` sont plus lentes qu'avant : pour 50 000 fiches listées, la lecture parcourt les fiches écartées.
+  - Contrôle : 186 062 URLs distinctes, soit les 527 873 fiches moins les 341 811 non indexables ; aucune non indexable listée.
+  - Vercel n'a pas été mesuré.
+
 - **Stabilité** : ordre déterministe ; un changement de l'ensemble public entre deux générations (cache CDN 24 h) peut décaler quelques URLs d'une partie à l'autre, ou d'une famille à l'autre.
 - **Limites assumées** :
   - Cache des bornes de 5 min : une partie peut être relue après recalcul des bornes (voir « Partie trop grande »).
-  - Coût à froid : une instance serveur sans bornes en cache paie la passe complète des bornes (2,7 s mesurés sur dev). Non mesuré en production.
+  - Coût à froid : une instance serveur sans bornes en cache paie la passe complète des bornes (3,2 s mesurés sur dev). Non mesuré en production.
 
 ## Robots d'exploration (`robots.txt`, #652)
 

@@ -145,6 +145,14 @@ describe('isIndexableOfficial (#636)', () => {
     );
   });
 
+  it('conseiller municipal échu seul : non indexable', () => {
+    expect(
+      isIndexableOfficial([
+        { mandateType: 'conseiller_municipal', endDate: '2020-05-18' },
+      ] as { mandateType: string; endDate: string }[]),
+    ).toBe(false);
+  });
+
   it('ignores whether a mandate is over', () => {
     const rows = [
       { mandateType: 'conseiller_municipal', endDate: null },
