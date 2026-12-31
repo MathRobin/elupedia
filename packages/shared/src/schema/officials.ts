@@ -55,9 +55,10 @@ export const officials = pgTable(
     photoUrl: varchar('photo_url', { length: 1024 }),
     s3PhotoUrl: varchar('s3_photo_url', { length: 1024 }),
     // Crédit de la photo (#727), à côté de `photo_url` : renseigné pour les
-    // photos Wikimedia Commons seulement. Auteur en texte brut (jamais de
-    // HTML), nom court de la licence, adresse de son texte et de la page du
-    // fichier Commons. Tout est nullable : sans photo, aucun crédit.
+    // photos Wikimedia Commons seulement. Auteur en texte brut : le HTML de
+    // Commons est retiré à l'ingestion (#748), la base ne le vérifie pas.
+    // Nom court de la licence, adresse de son texte et de la page du fichier
+    // Commons. Tout est nullable : sans photo, aucun crédit.
     photoCreditAuthor: text('photo_credit_author'),
     photoCreditLicense: varchar('photo_credit_license', { length: 100 }),
     photoCreditLicenseUrl: varchar('photo_credit_license_url', {
@@ -104,8 +105,9 @@ export const officials = pgTable(
       table.firstName,
       table.id,
     ),
-    // Adresses du crédit photo en https uniquement (#727) : pas d'espace,
-    // jamais de HTML. Migration 0061.
+    // Adresses du crédit photo en https uniquement (#727) : pas d'espace. Les
+    // caractères HTML ne sont pas bloqués ici : l'échappement se fait à
+    // l'affichage (#748). Migration 0061.
     check(
       'officials_photo_credit_license_url_check',
       sql`${table.photoCreditLicenseUrl} is null or ${table.photoCreditLicenseUrl} ~ '^https://[^[:space:]]+$'`,

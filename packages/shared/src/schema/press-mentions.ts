@@ -7,7 +7,8 @@
  * toutes les 5 h, ordonnés par `officials.press_checked_at`). Source non
  * officielle : homonymes et mentions indirectes possibles, pas
  * d'exhaustivité. Clé d'upsert logique : (official_id, source_url), sans
- * contrainte d'unicité SQL.
+ * contrainte d'unicité SQL. Index `press_mentions_official_idx` sur
+ * `official_id` seul (migration 0060, #728) : sert la liste des élus cités.
  */
 import {
   pgTable,
