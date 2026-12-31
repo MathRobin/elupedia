@@ -41,11 +41,11 @@ import {
   mandates,
   mandateProposals,
   GOVERNMENT_MANDATE_TYPES,
+  photoCreditResetFor,
 } from '@elupedia/shared';
 import { eq, and, isNull, isNotNull, inArray } from 'drizzle-orm';
 import type { Depute } from '../sources/assemblee-nationale.js';
 import { writeProvenance } from './provenance.js';
-import { photoCreditResetFor } from './photo-credit-reset.js';
 import { matchMandate, type ExistingMandate } from './mandate-match.js';
 import { planGovernmentChanges } from './government-closure.js';
 import {

@@ -6,7 +6,8 @@
  * au rôle admin (`requireAdmin`, vérifié à chaque appel).
  * `mergeOfficials(keepId, removeId)` écrit en base : réaffecte `official_id`
  * de toutes les tables filles (CHILD_TABLES) vers la fiche conservée, lui
- * copie les champs manquants (an_id, senat_id, dates, photo, slug), supprime
+ * copie les champs manquants (an_id, senat_id, dates, photo, slug ; le crédit
+ * photo suit la photo gardée, #727), supprime
  * la fiche doublon, puis enregistre son identité dans `official_aliases`
  * (source `admin_merge`) pour que l'ingestion ne la recrée pas. Le SQL est
  * assemblé à la main (sql.raw) : les deux ids sont validés comme UUID avant.
@@ -31,6 +32,7 @@ import {
   sponsorships,
   officialAliases,
   officialAliasKey,
+  mergedPhotoCredit,
 } from '@elupedia/shared';
 import { auth } from '@/lib/auth';
 
@@ -202,6 +204,9 @@ export async function mergeOfficials(
   const sqlVal = (v: string | null | undefined) =>
     v ? `'${v.replace(/'/g, "''")}'` : 'NULL';
 
+  // Le crédit photo suit la photo gardée (#727).
+  const merged = mergedPhotoCredit(keep, remove);
+
   const childUpdates = CHILD_TABLES.map(
     (t) =>
       `UPDATE "${getTableName(t)}" SET official_id = '${keepId}' WHERE official_id = '${removeId}';`,
@@ -217,7 +222,11 @@ export async function mergeOfficials(
       an_id = ${sqlVal(keep.anId ?? remove.anId)},
       senat_id = ${sqlVal(keep.senatId ?? remove.senatId)},
       birth_date = ${sqlVal(keep.birthDate ?? remove.birthDate)},
-      photo_url = ${sqlVal(keep.photoUrl ?? remove.photoUrl)},
+      photo_url = ${sqlVal(merged.photoUrl)},
+      photo_credit_author = ${sqlVal(merged.photoCreditAuthor)},
+      photo_credit_license = ${sqlVal(merged.photoCreditLicense)},
+      photo_credit_license_url = ${sqlVal(merged.photoCreditLicenseUrl)},
+      photo_credit_source_url = ${sqlVal(merged.photoCreditSourceUrl)},
       death_date = ${sqlVal(keep.deathDate ?? remove.deathDate)},
       slug = ${sqlVal(keep.slug ?? remove.slug)},
       updated_at = NOW()

@@ -44,13 +44,12 @@
  * Détail et suivi : docs/KNOWN-ISSUES.md, « Slugs élus mal translittérés (#504) ».
  */
 import { type NeonHttpDatabase } from 'drizzle-orm/neon-http';
-import { officials, mandates } from '@elupedia/shared';
+import { officials, mandates, photoCreditResetFor } from '@elupedia/shared';
 import { eq, and, isNull } from 'drizzle-orm';
 import type { Senateur } from '../sources/senat.js';
 import { logger } from '../logger.js';
 import { withRetry, describeError } from '../utils/retry.js';
 import { writeProvenance } from './provenance.js';
-import { photoCreditResetFor } from './photo-credit-reset.js';
 import { loadRedirectSlugs, uniqueSlugInDb } from './slug-pool.js';
 
 /** Table logique de provenance du JSON Sénat (clé : matricule). */

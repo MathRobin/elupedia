@@ -33,12 +33,16 @@
  * `official_slug_redirects`.
  */
 import { type NeonHttpDatabase } from 'drizzle-orm/neon-http';
-import { officials, mandates, affiliations } from '@elupedia/shared';
+import {
+  officials,
+  mandates,
+  affiliations,
+  photoCreditResetFor,
+} from '@elupedia/shared';
 import { eq, and, isNull, isNotNull } from 'drizzle-orm';
 import type { FrenchMep, MepDetail } from '../sources/parlement-europeen.js';
 import { CURRENT_LEGISLATURE } from '../sources/parlement-europeen.js';
 import { writeProvenance } from './provenance.js';
-import { photoCreditResetFor } from './photo-credit-reset.js';
 import { logger } from '../logger.js';
 import { uniqueSlugInDb } from './slug-pool.js';
 

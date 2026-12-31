@@ -47,6 +47,11 @@ export {
   type PhotoCreditInput,
   type PhotoCreditView,
 } from './photo-credit.js';
+export {
+  photoCreditResetFor,
+  mergedPhotoCredit,
+} from './photo-credit-reset.js';
+export type { PhotoCreditColumns } from './photo-credit-reset.js';
 export { officialAliasKey } from './official-alias-key.js';
 export {
   normalizeExternalLinkUrl,
