@@ -68,7 +68,7 @@ export function nameKeyOf(lastName: string, firstName: string): string {
 // Les noms de famille sont publiés en capitales par senatoriales2026.senat.fr
 // (convention "Prénom NOM" des documents électoraux), contrairement au
 // reste de la table officials (casse normale, ex. données AN/Sénat). Best
-// effort pour éviter des fiches "AMOUROUX" au lieu de "Amouroux" — pas
+// effort pour éviter des fiches "VALMONT" au lieu de "Valmont" — pas
 // garanti pour les particules/apostrophes complexes, à corriger
 // manuellement si besoin (ou automatiquement quand data.senat.fr publiera
 // ce sénateur avec sa casse officielle).

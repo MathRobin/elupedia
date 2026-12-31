@@ -9,11 +9,11 @@
  * est le décret, le mandat devient `charge_de_mission`. `previous_type` (`ministre`)
  * et `decided_by` restent ceux de la décision d'origine ; une note de traçabilité
  * est ajoutée. `mandates.start_date` n'est jamais modifiée (deux dates à vérifier
- * à part : Gernigon, Naegelen).
+ * à part : deux élus).
  *
  * Table `MISSION_VALIDEE_DECREES` : les 10 ids de correction, les élus (contrôle
  * de l'an_id et de la date de début en base) et les décrets. Saisie par Mathieu
- * (commentaire du ticket #535) ; seul le décret Guedj a été relu sur Légifrance.
+ * (commentaire du ticket #535) ; seul le décret du premier élu a été relu sur Légifrance.
  *
  * Par entrée, `classifyDecree` renvoie :
  * - `pending` : état attendu avant (`information_fausse`, `source_url` NULL,

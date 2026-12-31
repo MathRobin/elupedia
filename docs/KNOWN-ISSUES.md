@@ -39,9 +39,8 @@ conservation fondée là-dessus : matricule Sénat, sinon identifiant AN.
 
 Le dry-run du 20/11/2026 annonce 12 paires, 989 lignes déplacées et 636
 supprimées, mais **une seule des fiches à supprimer a un identifiant source**
-(Brice Hortefeux, `europarl_id`, fusionnée le 20/11/2026 avec `--slug`). Les
-onze autres sont pour l'essentiel d'anciens ministres (Dati, Schiappa,
-Vallaud-Belkacem, Cosse, Penchard), vraisemblablement une fiche de mandat
+(une fiche, `europarl_id`, fusionnée le 20/11/2026 avec `--slug`). Les
+onze autres sont pour l'essentiel d'anciens ministres (noms tracés hors dépôt), vraisemblablement une fiche de mandat
 gouvernemental face à une fiche de mandat local — pas le cas de figure pour
 lequel la règle a été écrite.
 
@@ -118,7 +117,7 @@ permission Actions en écriture) ; voir `docs/INGESTION-SCHEDULE.md`, « Secrets
 ## Annuaire du livre (`packages/book`)
 
 - Appartenances de groupe des sénateurs (`affiliations`, `kind = 'group'`, `end_date is null`) : plusieurs lignes restent ouvertes pour une même personne (anciens députés devenus sénateurs, groupes renommés). L'annuaire retient la plus récente par date de début, ce qui écarte les groupes de l'Assemblée mais laisse deux libellés pour le centre (« Union Centriste » et « Union Centriste et Indépendants », 29 et 34 sénateurs) et 3 sénateurs sans groupe. À vérifier avant impression.
-- Une fiche d'élu en fonction a un nom de famille tout en majuscules : « HERVE » pour un sénateur, probablement « Hervé ». L'annuaire le met en casse de titre mais ne peut pas restaurer l'accent : à corriger dans la base. (La fiche « HORTEFEUX » a disparu avec la fusion du 20/11/2026, qui a gardé la graphie de l'AN.)
+- Une fiche d'élu en fonction a un nom de famille tout en majuscules : « HERVE » pour un sénateur, probablement « Hervé ». L'annuaire le met en casse de titre mais ne peut pas restaurer l'accent : à corriger dans la base. (La fiche « un élu » a disparu avec la fusion du 20/11/2026, qui a gardé la graphie de l'AN.)
 - Commissions permanentes de l'Assemblée : seuls 143 des 565 députés en fonction en ont une en cours dans `committees` ; les sénateurs ont des doublons (« commission des affaires étrangères » deux fois). L'annuaire du livre n'en reprend donc pas.
 - Décorations : seules 173 fiches sont rattachées (date de naissance identique), toutes à d'anciens élus ; aucun parlementaire en fonction n'a de décoration vérifiée, donc l'annuaire n'en affiche pas. Environ 6 700 anciens rattachements non confirmables (fiche décorée sans date de naissance publique) ont été détachés, dont 336 à qualité politique (maire, député, sénateur…) à examiner à la main ; la sauvegarde des rattachements détachés est dans le dossier de notes de la session du 9 novembre 2026.
 
@@ -220,7 +219,7 @@ Retirer cette entrée quand la liste restante est vide ou explicitement accepté
 ## Dix mandats « information fausse » sans lien source (#535)
 
 - Ticket #535 : 10 mandats `ministre` marqués `information_fausse` avant #522 (mission existante, décret LO 144) n'ont pas de `source_url`, ce qui bloque la migration 0054 de #531 en prod. Script `ingest:missions:valider-decrets` prêt, mais la dev n'est plus dans l'état attendu (corrections déjà en `mission_validee`, ids différents) : il refuse. Reste à faire : dry-run puis `--apply` sur la prod par Mathieu, après vérification de l'état prod.
-- Dates de début Gernigon (décret du 5 novembre, autre date du 3 circulant) et Naegelen : écart entre décret et base, non tranché. `start_date` non modifiée. Seul le décret Guedj est relu sur Légifrance.
+- Dates de début de deux élus (décret du 5 novembre, autre date du 3 circulant) : écart entre décret et base, non tranché. `start_date` non modifiée. Seul le décret du premier élu est relu sur Légifrance.
 
 ## Missions AN enregistrées comme mandats ministériels (#522)
 
@@ -322,8 +321,7 @@ L'hémicycle (vidéos et page `/scrutins/<id>`) dessine chaque vote sur cette pl
 
 ## Régression visuelle : le bloc « Mandat en cours » dépend encore de l'ingestion
 
-`packages/e2e/tests/visual.spec.ts` capture le bloc `#mandat` de la fiche de
-Françoise Rossignol. Les lignes de ce bloc (circonscription, département, code
+`packages/e2e/tests/visual.spec.ts` capture le bloc `#mandat` d'une fiche élue de référence (nom tracé hors dépôt). Les lignes de ce bloc (circonscription, département, code
 postal, code INSEE, groupe politique) ne sont rendues que si la donnée existe :
 une ingestion RNE qui en ajoute ou en retire une change la hauteur du bloc, donc
 la taille de l'image, et le masque sur la date de récupération n'y peut rien.
