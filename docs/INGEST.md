@@ -213,7 +213,7 @@ Pas d'options. Google News RSS, élus vivants uniquement, délai 3s entre chaque
 ```bash
 yarn --cwd packages/ingest ingest:parrainages          # toutes les élections configurées avec une adresse (2017 + 2022)
 yarn --cwd packages/ingest ingest:parrainages 2022      # une seule année
-yarn --cwd packages/ingest ingest:parrainages 2022 --dry-run                          # lit la base, compte, n'écrit rien
+yarn --cwd packages/ingest ingest:parrainages 2022 --dry-run                          # lit la base, compte, n'écrit rien en base (rapport et --list sont écrits)
 yarn --cwd packages/ingest ingest:parrainages 2022 --report <fichier.json>            # rapport (compteurs, taux de rattachement)
 yarn --cwd packages/ingest ingest:parrainages 2022 --list <fichier absolu hors dépôt> # lignes non rattachées (CSV, noms : hors dépôt)
 ```

@@ -6,8 +6,8 @@
 #   1. l'adresse du CSV 2027 est renseignée dans PARRAINAGES_ELECTIONS
 #      (packages/ingest/src/sources/parrainages.ts), colonnes contrôlées ;
 #   2. ajouter la ligne `schedule:` suivante, en UTC, pendant le recueil
-#      (fin janvier 2027 au 5 mars 2027 à 18 h Paris), par exemple :
-#        schedule: '30 6 * * 2,4'   # mardi et jeudi, rythme « deux fois par semaine » annoncé
+#      (fin janvier 2027 au 5 mars 2027), par exemple :
+#        schedule: '30 6 * * 2,4'   # mardi et jeudi, exemple seulement
 #      Le rythme réel est à vérifier sur les premières publications : le fichier
 #      n'est pas encore publié à la rédaction.
 #

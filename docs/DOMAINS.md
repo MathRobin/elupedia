@@ -419,10 +419,10 @@ Relevé Vercel du 2026-11-29 au 2026-12-28 (UTC), requêtes reçues par le proje
   - `main-parrainages.ts` — `yarn --cwd packages/ingest ingest:parrainages [année]`
   - `main-rip-signatures.ts` — `yarn --cwd packages/ingest ingest:rip`
 - **Présidentielle 2027 : état au 31/12/2026** (M32T6, #660)
-  - Aucun jeu 2027 publié : ni sur data.gouv.fr (organisation Conseil constitutionnel, seuls 2017 et 2022), ni sur conseil-constitutionnel.fr (aucune page trouvée). Adresse non connue : `PARRAINAGES_ELECTIONS` contient `{ year: 2027, url: null, candidateColumn: null }`, l'ingestion 2027 sort sans écrire.
-  - Recueil : clôture le vendredi 5 mars 2027 à 18 h (réception, pas envoi). Tours annoncés les 11 et 25 avril 2027 (sources secondaires, à confirmer par le Conseil constitutionnel).
-  - Téléservice : décret n° 2026-1137 du 9 décembre 2026, en vigueur le 1er janvier 2027 (transmission électronique par le téléservice du Conseil constitutionnel, FranceConnect+ ; voie postale maintenue). Effet sur le fichier publié : inconnu à ce jour.
-  - Publication annoncée (AMF et cabinets d'avocats, non vérifié sur le site du Conseil) : liste intégrale au moins deux fois par semaine ; parrainages invalidés non publiés ; liste définitive 8 jours au moins avant le premier tour.
+  - Aucun jeu 2027 publié sur data.gouv.fr (organisation Conseil constitutionnel : seuls les jeux 2017 et 2022 existent, vérifié le 31/12/2026). La page d'accueil de conseil-constitutionnel.fr ne mentionne pas les parrainages (vérifié le 31/12/2026, page d'accueil seule). Adresse inconnue : `PARRAINAGES_ELECTIONS` contient `{ year: 2027, url: null, candidateColumn: null }`, l'ingestion 2027 sort sans écrire.
+  - Période de recueil : jusqu'au 5 mars 2027 (ticket #660). Date et heure de clôture à confirmer auprès du Conseil constitutionnel.
+  - Téléservice de transmission des parrainages : annoncé pour 2027 (source secondaire, non vérifiée). Son effet sur le fichier publié est inconnu à ce jour : à contrôler à la première publication (colonnes, séparateur).
+  - Rythme de publication : non vérifié. La procédure ci-dessous reprend celui de 2017 et 2022 (au moins deux fois par semaine) jusqu'à confirmation.
   - DAG `dagu-dags/ingest-parrainages-2027.yaml` : écrit, sans `schedule`. Activation par Mathieu seulement, après renseignement de l'adresse et le contrôle des colonnes (voir le commentaire du DAG).
 - **Procédure pour une nouvelle élection présidentielle** :
   1. Vérifier la publication du jeu de données sur data.gouv.fr (Conseil constitutionnel) et sur conseil-constitutionnel.fr. Le fichier est publié au moins deux fois par semaine pendant la période de recueil, puis figé.

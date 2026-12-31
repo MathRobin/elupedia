@@ -15,9 +15,9 @@
  * Pièges : les guillemets ne sont retirés qu'en début/fin de champ ; un
  * champ contenant « ; » décalerait les colonnes. Une date illisible est
  * conservée telle quelle. Une élection sans adresse (2027 avant publication)
- * lève ParrainageNotPublishedError au lieu de tenter un téléchargement. Le
- * téléservice en vigueur le 1er janvier 2027 (décret 2026-1137) ne change pas
- * le fichier publié à notre connaissance : à contrôler à la première
+ * lève ParrainageNotPublishedError au lieu de tenter un téléchargement. Un
+ * téléservice de transmission est annoncé pour 2027 (source secondaire) : son
+ * effet sur le fichier publié est inconnu, à contrôler à la première
  * publication 2027 (colonnes, séparateur).
  *
  * Appelé par main-parrainages.ts via upsert/sponsorships.ts.
