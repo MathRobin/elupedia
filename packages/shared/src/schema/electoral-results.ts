@@ -3,11 +3,13 @@
  * (pourcentage, tour, nombre d'adversaires), pour la frise « Historique
  * électoral » de la fiche.
  *
- * Alimentée aujourd'hui uniquement par `senat-elections.ts` →
- * `senat-electoral-results.ts` (CSV data.gouv.fr, `election_type` =
- * 'sénatoriales'). Aucune source AN n'est câblée (l'ancien upsert data.gouv.fr
- * a été retiré, #712). Les résultats complets par commune/candidat sont dans les
- * tables `*_elections` / `*_candidates`, pas ici.
+ * Alimentée par deux sources : `sources/senat-elections.ts` →
+ * `upsert/senat-electoral-results.ts` (`election_type` = 'sénatoriales') et
+ * `sources/europeennes-2024.ts` → `upsert/europe-electoral-results.ts`
+ * (`election_type` = 'européennes', tête de liste). Aucune source AN n'est
+ * câblée (l'ancien upsert data.gouv.fr a été retiré, #712). Les résultats
+ * complets par commune/candidat sont dans les tables `*_elections` /
+ * `*_candidates`, pas ici.
  */
 import {
   pgTable,
