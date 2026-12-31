@@ -86,7 +86,7 @@ Mémoire du chef de projet Claude Code. Lu au démarrage, mis à jour par `/clot
 
 ## Questions ouvertes
 
-- Espaces autour des liens (#738) : corrigés dans sept fichiers, un test interdit leur retour. Rendu non vérifié à l'écran sur les pages de commission, les listes de parlementaires, le lien de décret et les pages de candidat à la présidentielle.
+- Espaces autour des liens (#738) : corrigés sur le site, un test interdit leur retour. Rendu non vérifié, faute de données sur la base de dev : page d'un candidat à la présidentielle et lien vers un décret de nomination.
 - Prestataire d'envoi d'e-mails (Brevo ou Mailjet) : à trancher par Mathieu.
 - #639 : cause des erreurs 5xx du 2026-12-29 non établie.
 - Points relevés, sans ticket : `docs/livre/01-parrainages.md` cite un script supprimé (`sponsorships-2022.ts`) ; le bilan de l'ingestion EPCI compte les créations parmi les mises à jour ; `.github/dependabot.yml` ne couvre pas les actions GitHub ; l'action groupée « information fausse » de l'admin ne contrôle ni la fin ni le type du mandat.
