@@ -13,9 +13,10 @@ import { normalizePersonName } from './person-name.js';
 
 /**
  * Clé de rapprochement d'une personne par nom + prénom + date de naissance,
- * commune aux upserts RNE (`officialKey` dans packages/ingest/src/upsert/*)
- * et à la table `official_aliases`. Un alias enregistré sous cette clé
- * redirige l'ingestion vers la fiche cible.
+ * au même format que `officialKey` des upserts RNE (prénom|nom|date), dont
+ * chaque upsert garde une copie locale, non importée d'ici. Elle sert aussi à
+ * la table `official_aliases` : un alias enregistré sous cette clé redirige
+ * l'ingestion vers la fiche cible.
  */
 export function officialAliasKey(
   firstName: string,

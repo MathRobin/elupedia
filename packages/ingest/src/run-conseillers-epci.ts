@@ -5,7 +5,8 @@
  * vient de `createDb()` (DATABASE_URL).
  *
  * Appelants : `main-conseillers-epci.ts` (commande `ingest:conseillers-epci`),
- * lui-même lancé par dagu-dags/ingest-conseillers-epci.yaml.
+ * lui-même lancé par dagu-dags/ingest-conseillers-epci.yaml, et `run.ts`
+ * (orchestrateur du run complet, `yarn --cwd packages/ingest ingest`, lancé par main.ts).
  * Piège : le bilan range dans `created` les officials créés et dans `updated`
  * les mandats créés (`r.mandates`) ; les mises à jour, fins de mandat et
  * doublons (`updated`, `ended`, `skipped` de l'upsert) ne remontent pas ici.

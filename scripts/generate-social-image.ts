@@ -12,8 +12,9 @@
  * (types `OfficialData` et `VoteData`).
  * Pièges : la carte « scrutin » affiche toujours « Assemblée nationale », même pour
  * un scrutin du Sénat ; le scrutin retenu est le plus récent, toutes chambres
- * confondues. Le fichier data.json optionnel contient le nom et la photo de l'élu
- * tiré au hasard.
+ * confondues. Le fichier data.json optionnel est ÉCRIT (sortie, pas lu) : son
+ * contenu dépend du mode, l'élu tiré au hasard en mode official, le scrutin en
+ * mode vote.
  */
 import satori from 'satori';
 import { Resvg } from '@resvg/resvg-js';
