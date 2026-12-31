@@ -19,6 +19,12 @@
  *
  * `rank` (#559, M28) : rang d'un adjoint au maire (type `adjoint_maire`), NULL
  * pour tous les autres types. CHECK : NULL ou entre 1 et 99.
+ *
+ * `decree_url` (#538) : lien du décret JORF (nomination ou mission) d'un mandat
+ * gouvernemental, saisi à la main. CHECK : NULL ou URL http(s) du domaine
+ * `legifrance.gouv.fr`, sans aucun caractère d'espacement (la chaîne vide est
+ * refusée : enregistrer NULL). Colonne seule : rien ne l'écrit ni ne la lit avant
+ * les lots 2 (admin) et 3 (site).
  */
 import {
   pgTable,
@@ -27,6 +33,7 @@ import {
   date,
   integer,
   smallint,
+  text,
   boolean,
   timestamp,
   uniqueIndex,
@@ -73,6 +80,9 @@ export const mandates = pgTable(
     // pour tous les autres types. Colonne seule : rien ne l'écrit ni ne la lit
     // avant la PR qui l'alimente (M28).
     rank: smallint('rank'),
+    // Lien du décret au JORF d'un mandat gouvernemental (#538). Colonne seule :
+    // rien ne l'écrit ni ne la lit avant le lot 2 (admin).
+    decreeUrl: text('decree_url'),
     updatedAt: timestamp('updated_at', { withTimezone: true })
       .defaultNow()
       .notNull(),
@@ -88,6 +98,11 @@ export const mandates = pgTable(
     check(
       'mandates_rank_check',
       sql`${table.rank} is null or ${table.rank} between 1 and 99`,
+    ),
+    // `\\S` : `\S` en SQL (tout sauf un espacement), même sens dans Postgres et en JS.
+    check(
+      'mandates_decree_url_check',
+      sql`${table.decreeUrl} is null or ${table.decreeUrl} ~* '^https?://([a-z0-9-]+[.])*legifrance[.]gouv[.]fr([/?#]\\S*)?$'`,
     ),
   ],
 );

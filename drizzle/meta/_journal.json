@@ -414,6 +414,13 @@
       "when": 1797851934392,
       "tag": "0058_officials_name_order_idx",
       "breakpoints": true
+    },
+    {
+      "idx": 59,
+      "version": "7",
+      "when": 1798673886590,
+      "tag": "0059_mandates_decree_url",
+      "breakpoints": true
     }
   ]
 }
