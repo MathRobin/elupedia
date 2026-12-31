@@ -2,8 +2,9 @@
  * Résultats des élections municipales (2008 → 2026) par commune et par tour.
  *
  * Copie quasi identique de legislative-elections.ts (même source, mêmes
- * CSV, même logique d'agrégation) : voir son en-tête pour le détail. Les
- * différences :
+ * CSV data.gouv.fr « Données des élections agrégées », mêmes lecteurs dans
+ * sources/elections-agregees.ts, même logique d'agrégation) : voir son
+ * en-tête pour le détail. Les différences :
  * - filtre `_muni_` sur l'identifiant d'élection ;
  * - pas de code département dans le résultat ;
  * - chaque candidat porte le nom de sa liste (`liste`).
@@ -11,11 +12,13 @@
  * Appelé par run-maires.ts via upsert/municipal-elections.ts.
  */
 import { logger } from '../logger.js';
-
-const CANDIDATES_URL =
-  'https://data-pipeline-open.s3.sbg.io.cloud.ovh.net/elections/candidats_results.csv';
-const GENERAL_URL =
-  'https://data-pipeline-open.s3.sbg.io.cloud.ovh.net/elections/general_results.csv';
+import {
+  CANDIDATES_EXPECTED_COLUMNS,
+  CANDIDATES_RESULTS_URL,
+  GENERAL_EXPECTED_COLUMNS,
+  GENERAL_RESULTS_URL,
+  streamCsv,
+} from './elections-agregees.js';
 
 /** Identifiant d'élection du CSV → date du tour. */
 const ELECTION_DATES: Record<string, string> = {
@@ -31,7 +34,14 @@ const ELECTION_DATES: Record<string, string> = {
 
 /** Sous-chaîne de l'identifiant d'élection qui sélectionne les municipales. */
 const ELECTION_ID_FILTER = '_muni_';
-const CSV_SEPARATOR = ';';
+
+/** En-tête attendu de candidats_results.csv : les deux colonnes de liste lues ci-dessous. */
+const MUNICIPAL_CANDIDATES_EXPECTED_COLUMNS: Readonly<Record<number, string>> =
+  {
+    ...CANDIDATES_EXPECTED_COLUMNS,
+    14: 'libelle_abrege_liste',
+    15: 'libelle_etendu_liste',
+  };
 
 // Positions des colonnes dans general_results.csv.
 const GENERAL_COL_ELECTION_ID = 0;
@@ -88,47 +98,6 @@ export type MunicipalGeneralResult = {
 /** Participation d'une commune avant rattachement des candidats. */
 type GeneralAggregate = Omit<MunicipalGeneralResult, 'candidates'>;
 
-/**
- * Lit un CSV en flux et appelle `onLine` avec les champs de chaque ligne
- * (hors en-tête) contenant `filter`.
- */
-async function streamCsv(
-  url: string,
-  filter: string,
-  onLine: (fields: string[]) => void,
-): Promise<void> {
-  const response = await fetch(url, {
-    headers: { 'Accept-Encoding': 'gzip, deflate' },
-  });
-  if (!response.ok) throw new Error(`HTTP ${response.status} fetching ${url}`);
-  if (!response.body) throw new Error(`No body in response from ${url}`);
-
-  const decoder = new TextDecoder();
-  // Fin de ligne incomplète reportée sur le chunk suivant.
-  let remainder = '';
-  let headerSkipped = false;
-
-  for await (const chunk of response.body) {
-    const text = remainder + decoder.decode(chunk, { stream: true });
-    const lines = text.split('\n');
-    remainder = lines.pop()!;
-
-    for (const line of lines) {
-      if (!headerSkipped) {
-        headerSkipped = true;
-        continue;
-      }
-      if (!line.includes(filter)) continue;
-      onLine(line.split(CSV_SEPARATOR));
-    }
-  }
-
-  // Dernière ligne sans retour chariot final.
-  if (headerSkipped && remainder && remainder.includes(filter)) {
-    onLine(remainder.split(CSV_SEPARATOR));
-  }
-}
-
 /** Entier du CSV, 0 si vide ou invalide. */
 function toInt(raw: string | undefined): number {
   return parseInt(raw!) || 0;
@@ -154,38 +123,43 @@ export async function fetchMunicipalElections(): Promise<
   // commune sont additionnés.
   const generalByKey = new Map<string, GeneralAggregate>();
 
-  await streamCsv(GENERAL_URL, ELECTION_ID_FILTER, (fields) => {
-    const electionId = fields[GENERAL_COL_ELECTION_ID];
-    const communeCode = fields[GENERAL_COL_COMMUNE_CODE];
-    const key = `${electionId}|${communeCode}`;
-    const round = electionId.endsWith('_t2') ? 2 : 1;
-    const electionDate = ELECTION_DATES[electionId];
-    if (!electionDate) return;
+  await streamCsv(
+    GENERAL_RESULTS_URL,
+    ELECTION_ID_FILTER,
+    GENERAL_EXPECTED_COLUMNS,
+    (fields) => {
+      const electionId = fields[GENERAL_COL_ELECTION_ID];
+      const communeCode = fields[GENERAL_COL_COMMUNE_CODE];
+      const key = `${electionId}|${communeCode}`;
+      const round = electionId.endsWith('_t2') ? 2 : 1;
+      const electionDate = ELECTION_DATES[electionId];
+      if (!electionDate) return;
 
-    const existing = generalByKey.get(key);
-    if (existing) {
-      existing.inscrits += toInt(fields[GENERAL_COL_INSCRITS]);
-      existing.abstentions += toInt(fields[GENERAL_COL_ABSTENTIONS]);
-      existing.votants += toInt(fields[GENERAL_COL_VOTANTS]);
-      existing.blancs += toInt(fields[GENERAL_COL_BLANCS]);
-      existing.nuls += toInt(fields[GENERAL_COL_NULS]);
-      existing.exprimes += toInt(fields[GENERAL_COL_EXPRIMES]);
-    } else {
-      generalByKey.set(key, {
-        electionId,
-        communeCode,
-        communeName: fields[GENERAL_COL_COMMUNE_NAME] || null,
-        round,
-        electionDate,
-        inscrits: toInt(fields[GENERAL_COL_INSCRITS]),
-        abstentions: toInt(fields[GENERAL_COL_ABSTENTIONS]),
-        votants: toInt(fields[GENERAL_COL_VOTANTS]),
-        blancs: toInt(fields[GENERAL_COL_BLANCS]),
-        nuls: toInt(fields[GENERAL_COL_NULS]),
-        exprimes: toInt(fields[GENERAL_COL_EXPRIMES]),
-      });
-    }
-  });
+      const existing = generalByKey.get(key);
+      if (existing) {
+        existing.inscrits += toInt(fields[GENERAL_COL_INSCRITS]);
+        existing.abstentions += toInt(fields[GENERAL_COL_ABSTENTIONS]);
+        existing.votants += toInt(fields[GENERAL_COL_VOTANTS]);
+        existing.blancs += toInt(fields[GENERAL_COL_BLANCS]);
+        existing.nuls += toInt(fields[GENERAL_COL_NULS]);
+        existing.exprimes += toInt(fields[GENERAL_COL_EXPRIMES]);
+      } else {
+        generalByKey.set(key, {
+          electionId,
+          communeCode,
+          communeName: fields[GENERAL_COL_COMMUNE_NAME] || null,
+          round,
+          electionDate,
+          inscrits: toInt(fields[GENERAL_COL_INSCRITS]),
+          abstentions: toInt(fields[GENERAL_COL_ABSTENTIONS]),
+          votants: toInt(fields[GENERAL_COL_VOTANTS]),
+          blancs: toInt(fields[GENERAL_COL_BLANCS]),
+          nuls: toInt(fields[GENERAL_COL_NULS]),
+          exprimes: toInt(fields[GENERAL_COL_EXPRIMES]),
+        });
+      }
+    },
+  );
 
   logger.info(`  ${generalByKey.size} commune/tour combinations loaded`);
   logger.info('  Fetching candidate results...');
@@ -194,37 +168,42 @@ export async function fetchMunicipalElections(): Promise<
   // panneau pour additionner leurs voix sur les bureaux.
   const candidatesByKey = new Map<string, Map<number, MunicipalCandidate>>();
 
-  await streamCsv(CANDIDATES_URL, ELECTION_ID_FILTER, (fields) => {
-    const electionId = fields[CANDIDATE_COL_ELECTION_ID];
-    const communeCode = fields[CANDIDATE_COL_COMMUNE_CODE];
-    const key = `${electionId}|${communeCode}`;
-    const panneau = toInt(fields[CANDIDATE_COL_PANNEAU]);
+  await streamCsv(
+    CANDIDATES_RESULTS_URL,
+    ELECTION_ID_FILTER,
+    MUNICIPAL_CANDIDATES_EXPECTED_COLUMNS,
+    (fields) => {
+      const electionId = fields[CANDIDATE_COL_ELECTION_ID];
+      const communeCode = fields[CANDIDATE_COL_COMMUNE_CODE];
+      const key = `${electionId}|${communeCode}`;
+      const panneau = toInt(fields[CANDIDATE_COL_PANNEAU]);
 
-    if (!candidatesByKey.has(key)) {
-      candidatesByKey.set(key, new Map());
-    }
+      if (!candidatesByKey.has(key)) {
+        candidatesByKey.set(key, new Map());
+      }
 
-    const byPanneau = candidatesByKey.get(key)!;
-    const existing = byPanneau.get(panneau);
-    if (existing) {
-      existing.voix += toInt(fields[CANDIDATE_COL_VOIX]);
-    } else {
-      byPanneau.set(panneau, {
-        panneau,
-        nom: fields[CANDIDATE_COL_NOM] || '',
-        prenom: fields[CANDIDATE_COL_PRENOM] || '',
-        sexe: fields[CANDIDATE_COL_SEXE] || null,
-        nuance: fields[CANDIDATE_COL_NUANCE] || null,
-        liste:
-          fields[CANDIDATE_COL_LISTE] ||
-          fields[CANDIDATE_COL_LISTE_ALT] ||
-          null,
-        voix: toInt(fields[CANDIDATE_COL_VOIX]),
-        ratioInscrits: 0,
-        ratioExprimes: 0,
-      });
-    }
-  });
+      const byPanneau = candidatesByKey.get(key)!;
+      const existing = byPanneau.get(panneau);
+      if (existing) {
+        existing.voix += toInt(fields[CANDIDATE_COL_VOIX]);
+      } else {
+        byPanneau.set(panneau, {
+          panneau,
+          nom: fields[CANDIDATE_COL_NOM] || '',
+          prenom: fields[CANDIDATE_COL_PRENOM] || '',
+          sexe: fields[CANDIDATE_COL_SEXE] || null,
+          nuance: fields[CANDIDATE_COL_NUANCE] || null,
+          liste:
+            fields[CANDIDATE_COL_LISTE] ||
+            fields[CANDIDATE_COL_LISTE_ALT] ||
+            null,
+          voix: toInt(fields[CANDIDATE_COL_VOIX]),
+          ratioInscrits: 0,
+          ratioExprimes: 0,
+        });
+      }
+    },
+  );
 
   logger.info(`  ${candidatesByKey.size} commune/tour candidate sets loaded`);
 

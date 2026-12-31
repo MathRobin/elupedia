@@ -220,10 +220,29 @@ Inventaire des sources de données utilisées par Elupedia et de leurs condition
   - Pas de restriction sur l'usage commercial
 - **URL** : https://www.data.gouv.fr
 - **Jeux de données utilisés** :
-  - **Municipales 2020** : CSV des résultats par commune, tour et liste
-  - **Législatives 2022 et 2024** : CSV des résultats par circonscription, tour et candidat. Le code (`packages/ingest/src/sources/legislative-elections.ts`) ne lit pas data.gouv.fr directement : il interroge le miroir S3 OVH `data-pipeline-open` (agrégats du ministère). La licence de ce miroir n'est pas documentée ici
+  - **Données des élections agrégées** (jeu data.gouv.fr `donnees-des-elections-agregees`, identifiant `6481e741d4cf002ec0efec9d`) : législatives 2002 à 2024 et municipales 2008 à 2026, par bureau de vote. Producteur : data.gouv.fr, à partir des résultats publiés par le ministère de l'Intérieur et des Outre-mer. Licence affichée par data.gouv.fr : Licence Ouverte 2.0 (lue dans l'API data.gouv.fr le 31/12/2026, champ `lov2`). Les deux fichiers CSV (séparateur `;`) sont lus par `sources/elections-agregees.ts` via leurs ressources data.gouv.fr (`https://www.data.gouv.fr/api/1/datasets/r/<id>`) :
+    - `general_results.csv`, ressource `b8703c69-a18f-46ab-9e7f-3a8368dcb891` ;
+    - `candidats_results.csv`, ressource `52a11762-45b4-414f-b6a2-eaa290217dc6`.
+    - Schéma de référence : `schema-general-results.json` et `schema-candidats-results.json` (versions du 04/02/2026). La structure a changé en janvier 2026 : le code lit les colonnes par position et vérifie l'en-tête à chaque lecture (échec du run si un écart).
+    - Vérification du 31/12/2026 : les deux ressources redirigent (302) vers le miroir S3 OVH décrit ci-dessous ; mêmes tailles, mêmes en-têtes. Empreintes SHA-256 du fichier téléchargé le 31/12/2026 : `general_results.csv` `6284e098fd74bca2cda864a1ac36fd9fe625c6de907bc8aa7e5a2a12b7d393e9`, `candidats_results.csv` `7a1a7f404e07b61ad78ba1222911c6bfebce50d6eb827ccc9bca9ec7a18aed8d`. Aucune comparaison séparée n'est possible au-delà : le miroir et la ressource désignent le même fichier.
   - **Sénatoriales 2023** : CSV des résultats par département, tour et candidat/liste
-- **Statut** : active. Législatives : étape `elections` de `ingest:an` (`run-an.ts`). Sénatoriales : fichier XLSX lu par `sources/senat-elections.ts`.
+- **Statut** : active. Législatives : étape `elections` de `ingest:an` (`run-an.ts`). Municipales : étape `maires-elections` de `ingest:maires` (`run-maires.ts`). Sénatoriales : fichier XLSX lu par `sources/senat-elections.ts`.
+
+#### Données des élections agrégées (législatives et municipales, #541 / #708)
+
+- **Source** : data.gouv.fr, jeu « Données des élections agrégées » (voir ci-dessus). Client : `sources/elections-agregees.ts`, utilisé par `sources/legislative-elections.ts` et `sources/municipal-elections.ts`.
+- **Licence** : Licence Ouverte 2.0 (Etalab), selon le champ `lov2` de l'API data.gouv.fr (31/12/2026).
+- **Base légale RGPD** : **à trancher par Mathieu**, non décidée. Piste à valider : article 6.1.e (mission d'intérêt public, diffusion des résultats électoraux). Les données sont des résultats agrégés par bureau de vote et les noms de candidats publiés par le ministère.
+- **Volumétrie** (mesurée le 31/12/2026) : `general_results.csv` 405 739 150 octets, 3 162 441 lignes, dont 777 694 législatives et 304 373 municipales ; `candidats_results.csv` 2 383 692 807 octets, 27 524 744 lignes, dont 5 377 520 législatives et 1 711 732 municipales. Les autres scrutins sont ignorés à la lecture. Les deux fichiers sont lus en flux, sans écriture sur disque.
+- **Fréquence** : jeu publié ponctuellement par data.gouv.fr, dernière mise à jour le 07/07/2026 (`last_update` de l'API). Côté ingestion, les étapes `elections` (`ingest:an`, DAG `ingest-an`, lundi 01 h 30) et `maires-elections` (`ingest:maires`, DAG `ingest-maires`, tous les 5 jours à 22 h) relisent les deux fichiers à chaque passage.
+
+#### Miroir S3 OVH `data-pipeline-open` (élections, #708)
+
+- **Source** : `https://data-pipeline-open.s3.sbg.io.cloud.ovh.net/elections/general_results.csv` et `candidats_results.csv`. Ce stockage est la cible des ressources data.gouv.fr ci-dessus. Il n'était pas documenté avant #541 : le code le lisait directement, sans origine citée.
+- **Licence** : celle du jeu data.gouv.fr (Licence Ouverte 2.0). Le miroir n'affiche aucune licence propre.
+- **Base légale RGPD** : même point que ci-dessus, **à trancher par Mathieu**.
+- **Volumétrie** et **fréquence** : identiques à celles du jeu data.gouv.fr.
+- **Usage** : plus lu par le code après la PR de #541 (lecture par les ressources data.gouv.fr).
 
 ### Grande Chancellerie de la Légion d'honneur (décorations)
 
