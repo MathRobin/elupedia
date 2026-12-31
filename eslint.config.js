@@ -10,6 +10,9 @@ export default tseslint.config(
       '.yarn/',
       '**/.astro/',
       '**/.next/',
+      // Sortie de build Vercel (packages/*/.vercel/) : non versionnée, son JS
+      // généré casse le hook pre-commit après un build local.
+      '**/.vercel/',
       '**/next-env.d.ts',
       '**/public/',
       'packages/shorts/out/',
