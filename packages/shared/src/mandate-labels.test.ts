@@ -1,7 +1,12 @@
-/** Tests de mandate-labels.ts : choix du mandat principal entre mandats cumulés. */
+/**
+ * Tests de mandate-labels.ts : libellés, choix du mandat principal entre mandats
+ * cumulés et indexabilité d'une fiche (#636). Cas fictifs.
+ */
 import { describe, it, expect } from 'vitest';
 import {
   pickPrimaryMandate,
+  isIndexableOfficial,
+  NON_INDEXABLE_ONLY_TYPES,
   mandateTypeLabel,
   MANDATE_TYPE_PRIORITY,
   MANDATE_TYPE_DESCRIPTIONS,
@@ -101,5 +106,76 @@ describe('pickPrimaryMandate', () => {
       'conseiller_arrondissement',
     );
     expect(pickPrimaryMandate([])).toBeNull();
+  });
+});
+
+describe('isIndexableOfficial (#636)', () => {
+  const mandate = (mandateType: string, erroneous = false) => ({
+    mandateType,
+    erroneous,
+  });
+
+  it('starts with conseiller_municipal only', () => {
+    expect(NON_INDEXABLE_ONLY_TYPES).toEqual(['conseiller_municipal']);
+  });
+
+  it.each([
+    ['conseiller municipal seul', ['conseiller_municipal'], false],
+    [
+      'plusieurs mandats de conseiller municipal',
+      ['conseiller_municipal', 'conseiller_municipal'],
+      false,
+    ],
+    [
+      'conseiller municipal et ancien maire',
+      ['conseiller_municipal', 'maire'],
+      true,
+    ],
+    [
+      'conseiller municipal et conseiller communautaire',
+      ['conseiller_municipal', 'conseiller_communautaire'],
+      true,
+    ],
+    ['adjoint au maire', ['adjoint_maire'], true],
+    ['député', ['depute'], true],
+    ['type inconnu', ['type_inconnu'], true],
+  ])('%s', (_label, types, expected) => {
+    expect(isIndexableOfficial(types.map((type) => mandate(type)))).toBe(
+      expected,
+    );
+  });
+
+  it('ignores whether a mandate is over', () => {
+    const rows = [
+      { mandateType: 'conseiller_municipal', endDate: null },
+      { mandateType: 'maire', endDate: '2020-05-18' },
+    ];
+    expect(pickPrimaryMandate(rows)?.mandateType).toBe('conseiller_municipal');
+    expect(isIndexableOfficial(rows)).toBe(true);
+  });
+
+  it('keeps the current treatment when every mandate is erroneous', () => {
+    expect(isIndexableOfficial([mandate('conseiller_municipal', true)])).toBe(
+      true,
+    );
+  });
+
+  it('keeps the current treatment without any mandate', () => {
+    expect(isIndexableOfficial([])).toBe(true);
+  });
+
+  it('does not count an erroneous mandate', () => {
+    expect(
+      isIndexableOfficial([
+        mandate('conseiller_municipal'),
+        mandate('maire', true),
+      ]),
+    ).toBe(false);
+  });
+
+  it('treats a row without the erroneous field as public', () => {
+    expect(isIndexableOfficial([{ mandateType: 'conseiller_municipal' }])).toBe(
+      false,
+    );
   });
 });

@@ -111,6 +111,12 @@ Cartographie des domaines couverts par Elupedia, avec les tables DB et sources a
 - **Filtre de l'annuaire** : `?type=` liste les types cochés ; 14 cases de type (`TYPE_FILTER_KEY`, `packages/site/src/lib/annuaire-filters.ts`). Dès qu'une case est décochée, les types sans case (`charge_de_mission`, `president`) sont exclus aussi (`KEYLESS_MANDATE_TYPES`).
 - **Tests e2e** (`packages/e2e/tests/publication-conseillers-adjoints.spec.ts`) : `E2E_CONSEILLER_SLUG` (fiche 200, présente au sitemap), `E2E_MAIRE_ADJOINT_SLUG` (défaut `jerome-loubet`) et `E2E_MAIRE_ADJOINT_COMMUNE` (défaut `32221`).
 
+## Indexabilité d'une fiche élu (#636)
+
+- **Règle** : `isIndexableOfficial(mandates)` (`@elupedia/shared`, `mandate-labels.ts`). Une fiche est non indexable quand elle a au moins un mandat public (`erroneous = false`) et que tous ses mandats publics, en cours ou échus, sont d'un type de `NON_INDEXABLE_ONLY_TYPES` (`conseiller_municipal`). Une fiche sans mandat public garde son traitement actuel (#488, #551). Décision de Mathieu du 2026-12-29.
+- **Portée** : indexation par les moteurs de recherche seulement. La fiche reste publique (fiche, annuaire, recherche, API commune).
+- **Application** : pas encore branchée sur le site ; les sitemaps (#637) et la balise robots (#638) l'utiliseront.
+
 ## Sitemap des élus (#570, #552)
 
 - **Adresses** : `/sitemap-index.xml` (index principal, référencé par `robots.txt`) liste `sitemap-static.xml`, les parties `sitemap-elus-<famille>-N.xml` (N à partir de 1, familles `parlementaires`, `maires`, `autres`) et `sitemap-scrutins.xml`. `/sitemap-elus.xml` (ancienne adresse) répond par un index de toutes les parties des élus. Les anciennes `sitemap-elus-N.xml` (sans famille) répondent 404 (#552).
