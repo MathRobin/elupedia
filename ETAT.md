@@ -5,7 +5,7 @@ Mémoire du chef de projet Claude Code. Lu au démarrage, mis à jour par `/clot
 ## Dernière mise à jour
 
 - Date : 2026-12-31 (clôture du soir)
-- Session du 2026-12-31 (nuit du 30 au 31 comprise) : vingt PR fusionnées par Mathieu (#714 à #726, #729 à #735). Décrets des mandats gouvernementaux (#538, clos) : #714, #720, #731, #732. Indexation des fiches (#636 à #638 puis #728, clos) : #717, #722, #726, #733, #734. Mesure des temps de réponse (#639, ouvert) : #725. Changelog : #735. CI et Vercel : #715, #729, #730. Documentation et nettoyage : #716, #718, #719, #721, #723, #724.
+- Session du 2026-12-31 (nuit du 30 au 31 comprise) : vingt-trois PR fusionnées par Mathieu (#714 à #726, #729 à #738). Décrets des mandats gouvernementaux (#538, clos) : #714, #720, #731, #732. Indexation des fiches (#636 à #638 puis #728, clos) : #717, #722, #726, #733, #734. Mesure des temps de réponse (#639, ouvert) : #725. Pages publiques : #735 (changelog), #737 (feuille de route), #738 (espaces manquants autour des liens). Clôture : #736. CI et Vercel : #715, #729, #730. Documentation et nettoyage : #716, #718, #719, #721, #723, #724.
 - Session du 2026-12-30 : onze PR fusionnées par Mathieu. Accessibilité : #693 (PR #695) et #692 (PR #701). Admin : #447 (PR #699), #462 (PR #703). Site : #655 (PR #704). CI : #626 (PR #706). Investigations : #629 (PR #702), #641 (PR #705). Règles de travail : PR #698 (travail en parallèle) et #634 (revue). Admin local : PR #694. #595 commencé (PR #700 en brouillon). Fusionnées aussi depuis la clôture précédente, par d'autres sessions : #654 (#652), #628 (#624), #621, #697 (#696). Aucune session clôturée le 2026-12-29.
 - Session du 2026-12-28 : #617 livré, appliqué en prod et clos (PR #625, fusionnée par Mathieu) ; PR #620 (`ETAT.md`) fusionnée ; branche Neon de dev recopiée (16:59 UTC). Session précédente (2026-12-27) : #608 (PR #613), #609 (PR #614), #618 (`/cloture` : contrôle du changelog et de la feuille de route), dépendances (#615 puis #616), #540 repris puis gelé (Bursae).
 
@@ -36,10 +36,11 @@ Mémoire du chef de projet Claude Code. Lu au démarrage, mis à jour par `/clot
 
 - #605 : #540, brouillon, gelé (Bursae). Ne pas fusionner.
 - #700 : #595, brouillon, document incomplet (portail de l'Assemblée en maintenance). Pas encore relue par `revue`.
-- #737 : feuille de route de la page « À propos ». Seule PR à fusionner en dehors de celle de cette clôture.
+- Aucune PR à fusionner en dehors de celle de cette clôture.
 
 ## Décisions
 
+- Pages Astro : un retour à la ligne entre un texte et une balise en ligne est retiré au rendu ; écrire l'espace explicitement (`{' '}`). Contrôlé par `astro-inline-spaces.test.ts`.
 - Indexation des fiches (#728, 2026-12-31) : une fiche dont tous les mandats publics sont des mandats locaux secondaires (conseiller municipal, adjoint, conseiller communautaire ou d'arrondissement) porte `noindex`, sort des sitemaps et de la liste par défaut de `/elus`, sauf déclaration HATVP, parrainage ou signature RIP rattachée, article de presse. Elle reste consultable. Règle dans `isIndexableOfficial` et `docs/DOMAINS.md`.
 - Mesures de performance : une durée relevée sur dev avec les données en mémoire ne vaut pas pour la production. Mesurer à froid et compter les pages lues avant d'annoncer un gain.
 - Source de vérité des tickets : GitHub Project (Backlog, Ready, In Progress, In Review, Done).
@@ -85,6 +86,7 @@ Mémoire du chef de projet Claude Code. Lu au démarrage, mis à jour par `/clot
 
 ## Questions ouvertes
 
+- Espaces autour des liens (#738) : corrigés sur le site, un test interdit leur retour. Rendu non vérifié, faute de données sur la base de dev : page d'un candidat à la présidentielle et lien vers un décret de nomination.
 - Prestataire d'envoi d'e-mails (Brevo ou Mailjet) : à trancher par Mathieu.
 - #639 : cause des erreurs 5xx du 2026-12-29 non établie.
 - Points relevés, sans ticket : `docs/livre/01-parrainages.md` cite un script supprimé (`sponsorships-2022.ts`) ; le bilan de l'ingestion EPCI compte les créations parmi les mises à jour ; `.github/dependabot.yml` ne couvre pas les actions GitHub ; l'action groupée « information fausse » de l'admin ne contrôle ni la fin ni le type du mandat.
@@ -96,7 +98,7 @@ Mémoire du chef de projet Claude Code. Lu au démarrage, mis à jour par `/clot
 - Sondages (#629), à trancher par Mathieu : la source (un agrégat sous Licence Ouverte 2.0 après contrôle de dix sondages, un jeu sous licence à partage à l'identique, un simple lien vers la Commission des sondages, ou aucune) et l'affichage (rien, liste chronologique sans chiffres, ou chiffres par sondage sans agrégat). Non vérifié dans l'investigation : contenu des fichiers, contrôle des dix sondages, texte de la loi de 1977.
 - Pages commune (#641), à trancher par Mathieu : référentiel (COG Insee annuel ou API Géo), forme de l'adresse, communes déléguées incluses ou non, liens du tableau du conseil, index sur `mandates (commune_code)` et découpage T8 à T13. La licence du COG n'est pas confirmée à la source : à vérifier avant tout import (M31T8).
 - #692 : les badges de mandat de l'annuaire sont plus hauts de quelques pixels (marge élargie avec le passage à 11 px) ; réserve de `revue`, à garder ou resserrer.
-- Feuille de route de la page « À propos » : PR #737, sur décision de Mathieu du 2026-12-31. Elle ajoute les adjoints au maire et les conseillers municipaux à ce qui est couvert, et annonce les dossiers législatifs (M29) et les pages par commune (M31). Les sondages (M30) n'y figurent pas tant que la source n'est pas choisie.
+- Feuille de route de la page « À propos » : complétée par la PR #737, sur décision de Mathieu du 2026-12-31. Elle ajoute les adjoints au maire et les conseillers municipaux à ce qui est couvert, et annonce les dossiers législatifs (M29) et les pages par commune (M31). Les sondages (M30) n'y figurent pas tant que la source n'est pas choisie.
 - Branche Neon de dev : recopiée le 2026-12-30 à 23:17 UTC ; à refaire au démarrage de la prochaine session.
 - Suite e2e complète contre la base de dev : quelques échecs présents aussi sur `main` (`mandate-types.spec.ts` lignes 114 et 139, `decret-mission.spec.ts` ligne 13, un test instable de la fiche élu), non analysés ; à traiter avec #565.
 - Tests à délai de 5 s instables quand toute la suite tourne ou que la machine est chargée (`packages/ingest` : `zip.test.ts`, `hatvp-status.test.ts`, parfois `mayors.test.ts` et `paged-select.test.ts` ; racine : `site-info-pages-523.test.js`) : ils passent seuls, sauf `zip.test.ts` par moments.
