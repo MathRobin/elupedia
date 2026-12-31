@@ -122,7 +122,8 @@ test.describe('Publication conseillers municipaux et adjoints (#562)', () => {
       const body = (await (
         await request.get(`/api/annuaire-elus?type=${type}`)
       ).json()) as { officials: { slug: string }[] };
-      const slug = body.officials[0]!.slug;
+      const slug = body.officials[0]?.slug;
+      test.skip(!slug, `aucun élu « ${type} » dans l'annuaire de cette base`);
       for (const path of [`/elus/${slug}`, `/elus/${slug}/embed`]) {
         const response = await request.get(path);
         expect(response.status()).toBe(200);
