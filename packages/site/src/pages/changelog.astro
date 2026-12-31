@@ -39,19 +39,19 @@ const changelog: ChangelogEntry[] = [
   {
     date: '2026-12-31',
     title: 'Fiches élus : lien vers le décret de nomination',
-    description: "Dans la section « Tous les mandats » d'une fiche, le décret au Journal officiel est relié quand il est renseigné. Pour les mandats gouvernementaux, y compris terminés, le lien mène au décret sur Légifrance. Il n'existe pas encore pour tous les mandats. Pour un chargé de mission, il mène au décret de mission.",
+    description: "Dans la section « Tous les mandats » d'une fiche, un lien mène au décret publié au Journal officiel, lorsqu'il a été saisi. Pour les mandats gouvernementaux, y compris terminés, il mène au décret de nomination sur Légifrance. Pour un chargé de mission, il mène au décret de mission. Tous les décrets n'ont pas encore été saisis : certains mandats n'ont donc pas encore de lien.",
     tag: 'feature',
   },
   {
     date: '2026-12-31',
     title: 'Moteurs de recherche : fiches à mandats locaux secondaires',
-    description: "Les fiches dont tous les mandats publics sont des mandats locaux secondaires (conseiller municipal, adjoint, conseiller communautaire, conseiller d'arrondissement) ne sont plus proposées aux moteurs de recherche et ne sont plus listées dans les plans du site. Font exception une déclaration HATVP, un parrainage ou un article de presse. Ces fiches restent consultables. Elles ne figurent plus dans la liste par défaut de l'annuaire, mais la recherche par nom et les filtres les trouvent.",
+    description: "Les fiches dont tous les mandats publics sont des mandats locaux secondaires (conseiller municipal, adjoint, conseiller communautaire, conseiller d'arrondissement) ne sont plus indexées par les moteurs de recherche et ne figurent plus dans les plans du site. Font exception une déclaration HATVP, un parrainage ou un article de presse. Ces fiches restent consultables. Elles ne figurent plus dans la liste par défaut de l'annuaire, mais la recherche par nom et les filtres de département, de groupe, de photo ou de type de mandat les trouvent.",
     tag: 'infra',
   },
   {
     date: '2026-12-30',
     title: 'Accessibilité : contrastes et tailles de texte',
-    description: "Les textes gris ont été renforcés pour atteindre le seuil AA de contraste, en thème clair comme en thème sombre. Aucun texte n'est plus petit que 11 px. Ces réglages ne valent pas certification : la déclaration d'accessibilité décrit l'état réel du site.",
+    description: "Sur les pages mesurées (accueil, élus, votes, une fiche de député, un scrutin), les textes gris atteignent le seuil AA de contraste, en thème clair comme en thème sombre. Les autres pages ne sont pas encore mesurées. Aucun texte n'est plus petit que 11 px. Ces réglages ne valent pas certification : la déclaration d'accessibilité précise ce qui a été vérifié et ce qui reste à vérifier.",
     tag: 'feature',
   },
   {
