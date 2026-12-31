@@ -20,8 +20,8 @@ describe.skipIf(!equivUrl)(
   'sitemap : presse en set = presse en probe (dev, #728)',
   () => {
     it("liste les mêmes fiches, à l'écart près de zéro", async () => {
-      const probe = sqlTag`select id from ${primaryFromSql('probe')}`;
-      const set = sqlTag`select id from ${primaryFromSql('set')}`;
+      const probe = sqlTag`select id, family from ${primaryFromSql('probe')}`;
+      const set = sqlTag`select id, family from ${primaryFromSql('set')}`;
       const result = await createDb(equivUrl!).execute(sqlTag`
         select
           (select count(*)::int from (${probe}) a) as n_probe,

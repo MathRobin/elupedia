@@ -344,7 +344,11 @@ export async function loadOfficialsPage(
   return { officials: pageOfficials, nextCursor };
 }
 
-/** Nombre d'élus qui passent les filtres (toutes pages). Un scalaire. */
+/**
+ * Nombre d'élus qui passent les filtres (toutes pages). Un scalaire. Liste par
+ * défaut : presse en forme `set` (3,5 s contre 13 s en `probe` sur dev, #728).
+ * Les pages ne changent pas (`indexableOnlySql`, forme `probe`).
+ */
 export async function countOfficials(
   db: Db,
   filters: Filters,
@@ -352,7 +356,14 @@ export async function countOfficials(
   const [row] = await db
     .select({ n: sql<number>`count(*)::int` })
     .from(officials)
-    .where(and(matchingOfficialSql(filters), indexableOnlySql(filters)));
+    .where(
+      and(
+        matchingOfficialSql(filters),
+        isDefaultListing(filters)
+          ? indexableOfficialSql(sql`${officials.id}`, 'set')
+          : undefined,
+      ),
+    );
   return row?.n ?? 0;
 }
 

@@ -25,10 +25,12 @@
  * `elusSitemapFamilyOf` est la référence, `primaryFromSql` sa traduction : la
  * latérale calcule `indexable_type` (`bool_or` en fenêtre sur tous les mandats
  * de la fiche, avant le `limit 1`), et la condition ajoute les exceptions
- * (`indexabilityExceptionSql`, lib/indexability.ts, forme `set` pour la presse :
- * une lecture de la liste par saut d'index au lieu d'une sonde par fiche, même
- * résultat, #728), sans requête de plus par fiche. Le mandat principal ne suffit pas : un conseiller municipal en cours,
- * ancien maire, reste listé (famille `autres`).
+ * (`indexabilityExceptionSql`, lib/indexability.ts) sans requête de plus par
+ * fiche. Pour la presse, forme `set` dans les bornes (une lecture de la liste
+ * par saut d'index), forme `probe` dans les pages (sonde par fiche : mesurée
+ * plus rapide par page, la liste étant relue à chaque page, #728). Le mandat
+ * principal ne suffit pas : un conseiller municipal en cours, ancien maire,
+ * reste listé (famille `autres`).
  *
  * Source : table `officials` (fiche avec un slug) jointe, par `inner join
  * lateral`, à son mandat principal. La jointure latérale ne garde que les fiches
@@ -246,7 +248,7 @@ export function primaryFromSql(press: PressProbe = 'set'): SQL {
 
 /** Requête de bornes : rang et total par famille, filtrés sur les rangs multiples de 50 000 et le dernier rang. */
 export function elusBoundariesSql(): SQL {
-  return sql`select id, family, rn, total from (select id, family, row_number() over (partition by family order by id)::int as rn, count(*) over (partition by family)::int as total from ${primaryFromSql()}) ranked where rn % ${ELUS_SITEMAP_PART_SIZE} = 0 or rn = total`;
+  return sql`select id, family, rn, total from (select id, family, row_number() over (partition by family order by id)::int as rn, count(*) over (partition by family)::int as total from ${primaryFromSql('set')}) ranked where rn % ${ELUS_SITEMAP_PART_SIZE} = 0 or rn = total`;
 }
 
 /** Requête d'une page keyset : fiches d'une famille dans (after, upTo], par id. */
@@ -258,7 +260,7 @@ export function elusPageSql(
 ): SQL {
   const afterClause = after !== null ? sql`and id > ${after}` : sql``;
   const upToClause = upTo !== null ? sql`and id <= ${upTo}` : sql``;
-  return sql`select id, slug, updated_at, family from ${primaryFromSql()} where family = ${family} ${afterClause} ${upToClause} order by id asc limit ${limit}`;
+  return sql`select id, slug, updated_at, family from ${primaryFromSql('probe')} where family = ${family} ${afterClause} ${upToClause} order by id asc limit ${limit}`;
 }
 
 /** Forme d'une ligne brute (pilote Neon HTTP : dates et entiers peuvent arriver en texte). */

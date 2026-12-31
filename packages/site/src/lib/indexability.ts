@@ -14,11 +14,12 @@
  * `press_mentions` a l'index `press_mentions_official_source_idx` (official_id en
  * tête). Deux formes, même résultat :
  * - `probe` (défaut) : `exists` corrélé, une sonde d'index par fiche. Suffit pour
- *   une fiche ou une page de quelques lignes (annuaire, fiche).
+ *   une fiche, une page de quelques lignes (annuaire, fiche) ou une page keyset.
  * - `set` : liste des élus ayant une mention, lue par saut d'index (loose index
- *   scan, `pressOfficialIdsSql`) une seule fois par requête, puis `in`. Coûte
- *   environ 124 000 sondes d'index au lieu d'une sonde par fiche non indexable
- *   (environ 470 000 sur les sitemaps, #728). Utilisée par les sitemaps.
+ *   scan, `pressOfficialIdsSql`) une seule fois par requête, puis `in`. Utile
+ *   quand la condition porte sur beaucoup de fiches : bornes des sitemaps et
+ *   total de la liste par défaut de `/elus` (#728, mesures dans docs/DOMAINS.md).
+ *   Les pages keyset des sitemaps restent en `probe`, plus rapides par page.
  *
  * Les expressions prennent l'expression SQL de l'id de l'élu en paramètre :
  * `officials.id` dans l'annuaire, `o.id` dans la latérale des sitemaps, un
@@ -82,8 +83,11 @@ export function indexabilityExceptionSql(
  * public hors `NON_INDEXABLE_ONLY_TYPES`, ou une exception. Même énoncé que
  * `isIndexableOfficial`.
  */
-export function indexableOfficialSql(officialId: SQL): SQL {
-  return sql`(not exists (select 1 from mandates im where im.official_id = ${officialId} and im.erroneous = false) or exists (select 1 from mandates io where io.official_id = ${officialId} and io.erroneous = false and io.type not in (${nonIndexableTypesSql()})) or ${indexabilityExceptionSql(officialId)})`;
+export function indexableOfficialSql(
+  officialId: SQL,
+  press: PressProbe = 'probe',
+): SQL {
+  return sql`(not exists (select 1 from mandates im where im.official_id = ${officialId} and im.erroneous = false) or exists (select 1 from mandates io where io.official_id = ${officialId} and io.erroneous = false and io.type not in (${nonIndexableTypesSql()})) or ${indexabilityExceptionSql(officialId, press)})`;
 }
 
 /**
