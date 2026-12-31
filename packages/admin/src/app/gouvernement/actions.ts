@@ -24,6 +24,14 @@
  * `mission_validee` existante, sans changer le mandat ni la décision ; la
  * trace (date, auteur, ancienne et nouvelle valeur) va dans la note.
  *
+ * `setMandateDecreeUrl` (#538) : lien du décret JORF d'un mandat
+ * gouvernemental non erroné, validé par `normalizeDecreeUrl` (vide = NULL).
+ * N'écrit que `mandates.decree_url` et, dans le même `db.batch`, la trace
+ * `data_provenance` (source « Admin Elupedia », avant, après, auteur), lue par
+ * la fiche /elus/[id]. Une valeur inchangée n'écrit rien. La colonne vient de
+ * la migration 0059 : avant son application, la liste des mandats en cours
+ * renvoie le message d'erreur générique.
+ *
  * `markMandateInformationFausse` (#514) : « Information fausse » sur un seul
  * mandat gouvernemental en cours, appelée par l'onglet « Mandats
  * gouvernementaux en cours » et par la fiche /elus/[id] (modale partagée
@@ -50,6 +58,7 @@ import {
   mandates,
   officials,
 } from '@elupedia/shared';
+import { normalizeDecreeUrl } from '@elupedia/shared/src/decree-url.js';
 import {
   applyMandateCorrection,
   updateMissionValideeDecision,
@@ -121,6 +130,8 @@ export interface GovernmentMandateRow {
   district: string | null;
   startDate: string;
   source: string | null;
+  /** Lien du décret JORF (#538), null s'il n'est pas renseigné. */
+  decreeUrl: string | null;
 }
 
 /** Mandats gouvernementaux en cours (fin nulle, non erronés). */
@@ -143,6 +154,7 @@ async function readGovernmentMandates(): Promise<GovernmentMandateRow[]> {
       district: mandates.district,
       startDate: mandates.startDate,
       source: dataProvenance.sourceName,
+      decreeUrl: mandates.decreeUrl,
     })
     .from(mandates)
     .innerJoin(officials, eq(officials.id, mandates.officialId))
@@ -174,7 +186,93 @@ async function readGovernmentMandates(): Promise<GovernmentMandateRow[]> {
     district: r.district,
     startDate: r.startDate,
     source: r.source,
+    decreeUrl: r.decreeUrl,
   }));
+}
+
+export interface DecreeUrlResult {
+  ok: boolean;
+  message: string;
+  /** Valeur en base après l'action (réussite seulement). */
+  decreeUrl?: string | null;
+}
+
+/** Enregistre ou retire le lien du décret JORF d'un mandat gouvernemental (#538). */
+export async function setMandateDecreeUrl(input: {
+  mandateId: string;
+  decreeUrl: string;
+}): Promise<DecreeUrlResult> {
+  try {
+    const by = await requireAdmin();
+    if (!isUuid(input.mandateId)) {
+      return { ok: false, message: 'identifiant de mandat invalide' };
+    }
+    const { value, error } = normalizeDecreeUrl(input.decreeUrl);
+    if (error) return { ok: false, message: error };
+    const [mandate] = await db
+      .select({
+        officialId: mandates.officialId,
+        type: mandates.type,
+        erroneous: mandates.erroneous,
+        decreeUrl: mandates.decreeUrl,
+      })
+      .from(mandates)
+      .where(eq(mandates.id, input.mandateId))
+      .limit(1);
+    if (!mandate) return { ok: false, message: 'mandat introuvable' };
+    if (
+      ![...GOVERNMENT_MANDATE_TYPES].includes(mandate.type) ||
+      mandate.erroneous
+    ) {
+      return {
+        ok: false,
+        message:
+          'saisie refusée : le mandat n’est pas un mandat gouvernemental valide',
+      };
+    }
+    if (mandate.decreeUrl === value) {
+      return { ok: true, message: 'Aucune modification.', decreeUrl: value };
+    }
+    await db.batch([
+      db
+        .update(mandates)
+        .set({ decreeUrl: value })
+        .where(eq(mandates.id, input.mandateId)),
+      db.insert(dataProvenance).values({
+        sourceTable: 'mandates',
+        sourceRecordId: input.mandateId,
+        sourceName: 'Admin Elupedia',
+        sourceUrl: '',
+        legalBasis:
+          "Correction manuelle par l'équipe (données publiques de mandat)",
+        rawData: {
+          field: 'decreeUrl',
+          before: mandate.decreeUrl,
+          after: value,
+          by,
+        },
+        fetchedAt: new Date(),
+      }),
+    ]);
+    revalidatePath(PATH);
+    revalidatePath(`/elus/${mandate.officialId}`);
+    return {
+      ok: true,
+      message: value ? 'Décret enregistré.' : 'Décret retiré.',
+      decreeUrl: value,
+    };
+  } catch (e) {
+    return { ok: false, message: decreeErrorMessage(e) };
+  }
+}
+
+/** Refus de la contrainte CHECK en clair ; le reste passe par `userMessage`. */
+function decreeErrorMessage(e: unknown): string {
+  const cause = e instanceof Error ? e.cause : undefined;
+  if (`${String(e)} ${String(cause)}`.includes('mandates_decree_url_check')) {
+    return 'la base refuse ce lien : adresse http(s) du domaine legifrance.gouv.fr attendue';
+  }
+  return userMessage(e);
 }
 
 export interface ProposalRow {

@@ -44,12 +44,17 @@ const state = vi.hoisted(() => {
       dbCalls.push('insert');
       return chain();
     },
-    batch: () => {
+    batch: (queries: unknown[]) => {
       dbCalls.push('batch');
-      return Promise.resolve([]);
+      state.batched.push(...queries);
+      return state.batchError
+        ? Promise.reject(state.batchError)
+        : Promise.resolve([]);
     },
   };
   const state = {
+    batched: [] as unknown[],
+    batchError: null as Error | null,
     session: null as unknown,
     /** Lignes renvoyées par toute lecture ; undefined : proxy sans résultat. */
     selectResult: undefined as unknown[] | undefined,
@@ -87,7 +92,11 @@ vi.mock('@elupedia/ingest/src/upsert/mandate-corrections.js', () => ({
 
 vi.mock('@elupedia/shared', () => ({
   createDb: () => state.db,
-  GOVERNMENT_MANDATE_TYPES: ['premier_ministre', 'ministre', 'secretaire_etat'],
+  GOVERNMENT_MANDATE_TYPES: new Set([
+    'premier_ministre',
+    'ministre',
+    'secretaire_etat',
+  ]),
   dataProvenance: {
     sourceName: 'sourceName',
     sourceTable: 'sourceTable',
@@ -163,6 +172,7 @@ import {
   listPendingProposals,
   markInformationFausse,
   markMandateInformationFausse,
+  setMandateDecreeUrl,
   updateMissionValidee,
 } from './actions';
 
@@ -186,6 +196,8 @@ beforeEach(() => {
   state.selectResult = undefined;
   state.revalidated.length = 0;
   state.dbCalls.length = 0;
+  state.batched.length = 0;
+  state.batchError = null;
   state.apply.mockClear();
   state.apply.mockImplementation(async () => undefined);
   state.updateEdit.mockClear();
@@ -228,6 +240,13 @@ describe('refus d’accès : aucune lecture ni écriture', () => {
         decision: 'mission_validee',
       });
       expect(mission.ok).toBe(false);
+
+      const decree = await setMandateDecreeUrl({
+        mandateId: UUID_A,
+        decreeUrl: 'https://www.legifrance.gouv.fr/jorf',
+      });
+      expect(decree.ok).toBe(false);
+      expect(decree.message).toContain('accès réservé');
 
       const batch = await markInformationFausse([UUID_A], SRC);
       expect(batch.ok).toBe(false);
@@ -658,5 +677,96 @@ describe('modification d’un objet « Mission validée » (#546)', () => {
     expect(r.ok).toBe(false);
     expect(r.message).toContain('Erreur technique');
     expect(r.message).not.toContain('relation');
+  });
+});
+
+describe('setMandateDecreeUrl (#538)', () => {
+  const URL_OK = 'https://www.legifrance.gouv.fr/jorf/id/X';
+
+  function mandate(over: Record<string, unknown> = {}) {
+    return [
+      {
+        officialId: UUID_B,
+        type: 'ministre',
+        erroneous: false,
+        decreeUrl: null,
+        ...over,
+      },
+    ];
+  }
+
+  beforeEach(() => {
+    state.session = adminSession();
+    state.selectResult = mandate();
+  });
+
+  const save = (decreeUrl: string, mandateId = UUID_A) =>
+    setMandateDecreeUrl({ mandateId, decreeUrl });
+
+  it('writes the trimmed value and its trace in one batch', async () => {
+    const result = await save(`  ${URL_OK} `);
+    expect(result).toEqual({
+      ok: true,
+      message: 'Décret enregistré.',
+      decreeUrl: URL_OK,
+    });
+    expect(state.dbCalls).toEqual(['select', 'update', 'insert', 'batch']);
+    expect(state.batched).toHaveLength(2);
+    expect(state.revalidated).toEqual(['/gouvernement', `/elus/${UUID_B}`]);
+  });
+
+  it('removes the value with null, never an empty string', async () => {
+    state.selectResult = mandate({ decreeUrl: URL_OK });
+    const result = await save('   ');
+    expect(result).toEqual({
+      ok: true,
+      message: 'Décret retiré.',
+      decreeUrl: null,
+    });
+    expect(state.dbCalls).toContain('batch');
+  });
+
+  it('writes nothing when the value does not change', async () => {
+    const result = await save('');
+    expect(result.ok).toBe(true);
+    expect(state.dbCalls).toEqual(['select']);
+  });
+
+  it.each([
+    ['an invalid id', URL_OK, 'abc'],
+    ['another host', 'https://example.org/x', UUID_A],
+    ['a non ASCII character', `${URL_OK}\ufeffa`, UUID_A],
+  ])('refuses %s before any read', async (_label, url, id) => {
+    const result = await save(url, id);
+    expect(result.ok).toBe(false);
+    expect(state.dbCalls).toEqual([]);
+  });
+
+  it.each([
+    ['an unknown mandate', []],
+    ['a non government mandate', mandate({ type: 'depute' })],
+    ['an erroneous mandate', mandate({ erroneous: true })],
+  ])('refuses %s without writing', async (_label, rows) => {
+    state.selectResult = rows;
+    const result = await save(URL_OK);
+    expect(result.ok).toBe(false);
+    expect(state.dbCalls).toEqual(['select']);
+  });
+
+  it('turns a constraint error into a readable message', async () => {
+    state.batchError = new Error('Failed query', {
+      cause: new Error('violates check constraint "mandates_decree_url_check"'),
+    });
+    const result = await save(URL_OK);
+    expect(result.ok).toBe(false);
+    expect(result.message).toContain('la base refuse ce lien');
+  });
+
+  it('hides any other database error', async () => {
+    state.batchError = new Error('column "decree_url" does not exist');
+    const result = await save(URL_OK);
+    expect(result.ok).toBe(false);
+    expect(result.message).not.toContain('decree_url');
+    expect(result.message).toContain('Erreur technique');
   });
 });
