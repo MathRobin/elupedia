@@ -56,7 +56,7 @@ export type PressProbe = 'probe' | 'set';
  * Élus ayant au moins une mention de presse, en sous-requête non corrélée.
  * Saut d'index : chaque itération lit le plus petit `official_id` supérieur au
  * précédent sur `press_mentions_official_idx` (migration 0060, #728), sans parcourir la table
- * (2,6 M de lignes sur dev). Sans changement de résultat : la
+ * (2,78 M de lignes sur dev). Sans changement de résultat : la
  * liste est la même que `select official_id from press_mentions`.
  */
 export function pressOfficialIdsSql(): SQL {
