@@ -198,3 +198,59 @@ describe('buildDecreeLinks', () => {
     expect(links.get('m4')?.label).toBe('Décret de mission (example.org)');
   });
 });
+
+describe('mandat terminé : le lien reste affiché (décision de Mathieu)', () => {
+  // Le lien ne reçoit pas de date de fin : `DecreeLinkInput` n'a pas de champ
+  // `endDate`, donc aucune condition sur la fin du mandat ne peut être écrite
+  // ici. Le test ci-dessous porte un mandat terminé (fin passée) à travers
+  // `buildDecreeLinks`, comme la fiche le fait : une future condition sur la
+  // date de fin casserait ce test. La fiche ne filtre pas non plus les mandats
+  // terminés avant d'appeler `buildDecreeLinks` (voir `index.astro`).
+  const ended = {
+    startDate: '2019-01-01',
+    endDate: '2024-07-18',
+  };
+
+  it('ministre terminé avec decree_url : le lien s’affiche', () => {
+    const row = {
+      mandateId: 'fixture-ministre-termine',
+      type: 'ministre',
+      decreeUrl: DECREE,
+      missionSourceUrl: null,
+      ...ended,
+    };
+    const links = buildDecreeLinks([row]);
+    expect(links.get('fixture-ministre-termine')).toEqual({
+      href: DECREE,
+      label: 'Décret de nomination (Légifrance)',
+    });
+  });
+
+  it('chargé de mission terminé avec decree_url : le lien s’affiche', () => {
+    const row = {
+      mandateId: 'fixture-mission-terminee',
+      type: 'charge_de_mission',
+      decreeUrl: DECREE,
+      missionSourceUrl: null,
+      ...ended,
+    };
+    const links = buildDecreeLinks([row]);
+    expect(links.get('fixture-mission-terminee')).toEqual({
+      href: DECREE,
+      label: 'Décret de mission (Légifrance)',
+    });
+  });
+
+  it('chargé de mission terminé sans decree_url, avec source de correction : repli affiché', () => {
+    const row = {
+      mandateId: 'fixture-mission-terminee-repli',
+      type: 'charge_de_mission',
+      decreeUrl: null,
+      missionSourceUrl: MISSION_SOURCE,
+      ...ended,
+    };
+    expect(
+      buildDecreeLinks([row]).get('fixture-mission-terminee-repli')?.href,
+    ).toBe(MISSION_SOURCE);
+  });
+});
