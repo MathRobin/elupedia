@@ -1,7 +1,8 @@
 /**
- * Balise `noindex, follow` des fiches élus (#638) : la fiche et l'embed disent
- * la même chose que les sitemaps (#637) sur les cas de référence, et sont
- * branchés sur `isIndexableOfficial` avec toutes les lignes de mandats publics.
+ * Balise `noindex, follow` des fiches élus (#638, exceptions de #728) : la fiche
+ * et l'embed disent la même chose que les sitemaps (#637) sur les cas de
+ * référence, et sont branchés sur `isIndexableOfficial` avec toutes les lignes
+ * de mandats publics et les exceptions de la fiche.
  * Les sources `.astro` sont lues en texte ; le rendu réel est couvert par
  * e2e/tests/publication-conseillers-adjoints.spec.ts.
  */
@@ -10,6 +11,7 @@ import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { isIndexableOfficial } from '@elupedia/shared';
 import {
+  caseExceptions,
   caseMandates,
   INDEXABILITY_CASES,
 } from './indexability-cases.fixture.js';
@@ -23,12 +25,13 @@ const META = '{noindex && <meta name="robots" content="noindex, follow" />}';
 describe('balise robots et sitemaps : même verdict (#638)', () => {
   it.each(INDEXABILITY_CASES.filter(([, rows]) => rows.length > 0))(
     '%s',
-    (_name, rows) => {
+    (_name, rows, _family, exceptions) => {
       const all = caseMandates(rows);
+      const facts = caseExceptions(exceptions);
       // La fiche ne lit que les mandats publics (`erroneous = false`).
       const pageRows = all.filter((mandate) => !mandate.erroneous);
-      expect(isIndexableOfficial(pageRows)).toBe(
-        elusSitemapFamilyOf(all) !== null,
+      expect(isIndexableOfficial(pageRows, facts)).toBe(
+        elusSitemapFamilyOf(all, facts) !== null,
       );
     },
   );
@@ -44,8 +47,11 @@ describe.each([
     source.indexOf(';', source.indexOf(`const ${rows} = await db`)),
   );
 
-  it('applique la règle à toutes les lignes de mandats publics', () => {
+  it('applique la règle à toutes les lignes de mandats publics, exceptions comprises', () => {
     expect(source).toContain(`!isIndexableOfficial(${rows})`);
+    expect(source).toContain(
+      `!isIndexableOfficial(\n    ${rows},\n    await loadIndexabilityExceptions(`,
+    );
     expect(query).toContain(
       '.where(and(slugFilter, eq(mandates.erroneous, false)))',
     );

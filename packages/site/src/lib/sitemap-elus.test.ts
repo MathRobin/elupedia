@@ -1,7 +1,7 @@
 /**
  * Tests de lib/sitemap-elus.ts (#570, #552) : familles, découpage en parties de
  * 50 000 URLs, exclusion des fiches sans mandat et des fiches non indexables
- * (#637), lastmod, index, cache, et SQL rendu sans connexion. La source en
+ * (#637, exceptions #728), lastmod, index, cache, et SQL rendu sans connexion. La source en
  * mémoire applique la règle (`elusSitemapFamilyOf`) et le rang par famille
  * (`boundariesFromRows`) ; la requête réelle est rendue en SQL et ses
  * conditions sont vérifiées.
@@ -13,7 +13,11 @@
 import { describe, it, expect, vi } from 'vitest';
 import { sql as sqlTag } from 'drizzle-orm';
 import { PgDialect } from 'drizzle-orm/pg-core';
-import { createDb, NON_INDEXABLE_ONLY_TYPES } from '@elupedia/shared';
+import {
+  createDb,
+  NON_INDEXABLE_ONLY_TYPES,
+  type IndexabilityExceptions,
+} from '@elupedia/shared';
 import {
   ELUS_BOUNDARIES_TTL_MS,
   ELUS_FAMILIES,
@@ -44,6 +48,7 @@ import {
   type RankedElusRow,
 } from './sitemap-elus.js';
 import {
+  caseExceptions,
   caseMandates,
   INDEXABILITY_CASES,
 } from './indexability-cases.fixture.js';
@@ -60,6 +65,8 @@ interface FakeOfficial {
   slug: string;
   updatedAt: Date;
   mandates: MandateForFamily[];
+  /** Exceptions HATVP, parrainage, presse (#728) ; absentes = aucune. */
+  exceptions?: IndexabilityExceptions;
 }
 
 /** Ids en ordre pseudo-aléatoire, pour ne pas coïncider avec l'ordre d'insertion. */
@@ -87,7 +94,7 @@ function mixedMandates(i: number): MandateForFamily[] {
   if (i % 30 === 0) return [mandate('depute', '2022-06-19')];
   if (i % 3 === 0) return [mandate('maire', '2020-03-15')];
   if (i % 7 === 0) return [mandate('conseiller_municipal', '2020-03-15')];
-  return [mandate('adjoint_maire', '2020-03-15', '2026-03-01')];
+  return [mandate('conseiller_departemental', '2020-03-15', '2026-03-01')];
 }
 
 const byId = (a: { id: string }, b: { id: string }) =>
@@ -101,7 +108,7 @@ function fakeSource(all: FakeOfficial[]): ElusSitemapSource & {
   calls: number;
 } {
   const rows: ElusSitemapRow[] = [...all].sort(byId).flatMap((o) => {
-    const family = elusSitemapFamilyOf(o.mandates);
+    const family = elusSitemapFamilyOf(o.mandates, o.exceptions);
     return family === null
       ? []
       : [{ id: o.id, slug: o.slug, updatedAt: o.updatedAt, family }];
@@ -277,9 +284,11 @@ describe('familles : mandat principal (pickPrimaryMandate) et famille', () => {
   });
 });
 
-describe('fiches listées : indexabilité (#637)', () => {
-  it.each(INDEXABILITY_CASES)('%s', (_name, rows, expected) => {
-    expect(elusSitemapFamilyOf(caseMandates(rows))).toBe(expected);
+describe('fiches listées : indexabilité (#637, #728)', () => {
+  it.each(INDEXABILITY_CASES)('%s', (_name, rows, expected, exceptions) => {
+    expect(
+      elusSitemapFamilyOf(caseMandates(rows), caseExceptions(exceptions)),
+    ).toBe(expected);
   });
 });
 
@@ -287,17 +296,28 @@ const sqlTestUrl = process.env.ELUS_SQL_TEST_DATABASE_URL;
 
 describe.skipIf(!sqlTestUrl)('SQL exécuté et référence (#637)', () => {
   it('donne les mêmes fiches et familles que elusSitemapFamilyOf', async () => {
+    const idOf = (i: number) => `id-${String(i).padStart(2, '0')}`;
     const officials = INDEXABILITY_CASES.map(
-      (_case, i) =>
-        sqlTag`(${`id-${String(i).padStart(2, '0')}`}::text, ${`elu-${i}`}::text, now())`,
+      (_case, i) => sqlTag`(${idOf(i)}::text, ${`elu-${i}`}::text, now())`,
     );
     const mandates = INDEXABILITY_CASES.flatMap(([, rows], i) =>
       caseMandates(rows).map(
         (m) =>
-          sqlTag`(${`id-${String(i).padStart(2, '0')}`}::text, ${m.mandateType}::text, ${m.startDate}::date, ${m.endDate}::date, ${m.erroneous}::boolean)`,
+          sqlTag`(${idOf(i)}::text, ${m.mandateType}::text, ${m.startDate}::date, ${m.endDate}::date, ${m.erroneous}::boolean)`,
       ),
     );
-    const query = sqlTag`with officials(id, slug, updated_at) as (values ${sqlTag.join(officials, sqlTag`, `)}), mandates(official_id, type, start_date, end_date, erroneous) as (values ${sqlTag.join(mandates, sqlTag`, `)}) `;
+    // Exceptions (#728) : une ligne par fiche et par table, sans doublon.
+    const exceptionRows = (key: 'hatvp' | 'sponsorship' | 'press') =>
+      INDEXABILITY_CASES.flatMap(([, , , exceptions], i) =>
+        caseExceptions(exceptions)[key] ? [sqlTag`(${idOf(i)}::text)`] : [],
+      );
+    // Une table ne peut pas être un `values` vide : une ligne sans fiche la remplace.
+    const rowsOrNone = (rows: ReturnType<typeof sqlTag>[]) =>
+      sqlTag.join(
+        rows.length > 0 ? rows : [sqlTag`('aucune-fiche'::text)`],
+        sqlTag`, `,
+      );
+    const query = sqlTag`with officials(id, slug, updated_at) as (values ${sqlTag.join(officials, sqlTag`, `)}), mandates(official_id, type, start_date, end_date, erroneous) as (values ${sqlTag.join(mandates, sqlTag`, `)}), interests(official_id) as (values ${rowsOrNone(exceptionRows('hatvp'))}), declaration_snapshots(official_id) as (select null::text where false), sponsorships(official_id) as (values ${rowsOrNone(exceptionRows('sponsorship'))}), press_mentions(official_id) as (values ${rowsOrNone(exceptionRows('press'))}) `;
     const listed: [string, string][] = [];
     for (const family of ELUS_FAMILIES) {
       const result = await createDb(sqlTestUrl!).execute(
@@ -367,7 +387,9 @@ describe('parties du sitemap des élus, par famille', () => {
   // seuls : elles sont exclues.
   const all = fakeOfficials(120_000, mixedMandates);
   const source = fakeSource(all);
-  const visible = all.filter((o) => elusSitemapFamilyOf(o.mandates) !== null);
+  const visible = all.filter(
+    (o) => elusSitemapFamilyOf(o.mandates, o.exceptions) !== null,
+  );
 
   it('chaque fiche indexable avec mandat figure exactement une fois, dans une seule famille', async () => {
     const { totals } = await elusBoundaries(source);
@@ -538,9 +560,13 @@ describe('requêtes SQL réelles (rendues sans connexion)', () => {
     ]) {
       const { sql, params } = dialect.sqlToQuery(query);
       expect(sql).toMatch(
-        /bool_or\(m\.erroneous = false and m\.type not in \(\$\d+\)\) over \(\) as indexable_type/,
+        /bool_or\(m\.erroneous = false and m\.type not in \(\$\d+(, \$\d+)*\)\) over \(\) as indexable_type/,
       );
-      expect(sql).toContain('and (p.erroneous or p.indexable_type)');
+      expect(sql).toContain('and (p.erroneous or p.indexable_type or ');
+      expect(sql).toMatch(/hi\.official_id from interests hi/);
+      expect(sql).toMatch(
+        /from press_mentions hp where hp\.official_id = o\.id/,
+      );
       expect(params).toEqual(
         expect.arrayContaining([...NON_INDEXABLE_ONLY_TYPES]),
       );
@@ -568,7 +594,9 @@ describe('requêtes SQL réelles (rendues sans connexion)', () => {
 describe('100 000 fiches dans une famille exactement', () => {
   it('donne deux parties pleines, sans troisième partie vide', async () => {
     const source = fakeSource(
-      fakeOfficials(100_000, () => [mandate('adjoint_maire', '2020-03-15')]),
+      fakeOfficials(100_000, () => [
+        mandate('conseiller_departemental', '2020-03-15'),
+      ]),
     );
     expect(elusSitemapPartCount(100_000)).toBe(2);
     expect((await partRows(source, 'autres', 0)).length).toBe(50_000);

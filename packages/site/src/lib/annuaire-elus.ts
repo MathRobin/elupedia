@@ -35,6 +35,16 @@
  *
  * Garde #573 retirée en #562 : aucun filtre de visibilité sur `mandates`.
  *
+ * Indexabilité (#728) : la liste par défaut (aucune recherche, aucune case de
+ * type décochée, pas de département, groupe ni photo : `isDefaultListing`) ne
+ * montre que les fiches indexables (`indexableOfficialSql`, lib/indexability.ts).
+ * Chaque élu porte `indexable` (lu en SQL, aussi sur les autres vues) : le JSON-LD
+ * de la page ne liste que les fiches indexables. Une recherche par nom ou un
+ * filtre renvoie toutes les fiches, `noindex` comprises, comme avant #728.
+ * Le total de la liste par défaut est donc celui des fiches indexables (cache
+ * CDN de la page : 5 min). Seul le total de la liste par défaut est mis en cache
+ * (une heure par instance, `countListedOfficials`).
+ *
  * Index : `officials_search_*_idx` (0057) pour `q` ; l'index de tri
  * `officials_name_order_idx` (0058, `officials(last_name, first_name, id)`) pour
  * le tri par défaut ; migration validée par Mathieu le 21/12/2026, appliquée en
@@ -58,9 +68,9 @@ import { mandates, officialSearchKeySql, officials } from '@elupedia/shared';
 import { getDb } from './db.js';
 import { SEARCH_MAX_LENGTH } from './search-constants.js';
 import { normalizeSearchQuery, prefixPattern } from './search-elus.js';
+import { indexableOfficialSql } from './indexability.js';
 import {
   groupMandatesByOfficial,
-  type DirectoryOfficial,
   type OfficialMandateRow,
 } from './officials-directory.js';
 import {
@@ -71,8 +81,10 @@ import {
   encodeCursor,
   excludedMandateTypes,
   effectiveSearch,
+  isAnyMandateTypeUnchecked,
   parseAnnuaireParams,
   type AnnuaireCursor,
+  type AnnuaireOfficial,
   type AnnuairePayload,
   type Filters,
   type MandateTypeFilterKey,
@@ -173,6 +185,28 @@ function matchingOfficialSql(filters: Filters): SQL {
   ) as SQL;
 }
 
+/**
+ * Liste par défaut (#728) : aucune recherche, aucune case de type décochée, pas
+ * de département, de groupe ni de photo. Seule cette vue masque les fiches non
+ * indexables ; `mandatActif` et le tri ne la changent pas.
+ */
+export function isDefaultListing(filters: Filters): boolean {
+  return (
+    nameSearchSql(filters.search) === undefined &&
+    !isAnyMandateTypeUnchecked(filters) &&
+    filters.department === '' &&
+    filters.group === '' &&
+    filters.photoFilter === ''
+  );
+}
+
+/** Condition de la liste par défaut : seulement les fiches indexables (#728), sinon rien. */
+function indexableOnlySql(filters: Filters): SQL | undefined {
+  return isDefaultListing(filters)
+    ? indexableOfficialSql(sql`${officials.id}`)
+    : undefined;
+}
+
 /** Condition keyset : élus strictement après le curseur, dans l'ordre de tri. */
 function afterCursorSql(
   byDepartment: boolean,
@@ -187,7 +221,7 @@ function afterCursorSql(
 
 /** Une page d'élus (au plus `PAGE_SIZE`), avec le curseur de la suite. */
 export type OfficialsPage = {
-  officials: DirectoryOfficial[];
+  officials: AnnuaireOfficial[];
   nextCursor: string | null;
 };
 
@@ -205,6 +239,7 @@ export async function loadOfficialsPage(
   const departmentExpr = sql<string>`coalesce(${dep?.department ?? sql`''`}, '')`;
   const where = and(
     matchingOfficialSql(filters),
+    indexableOnlySql(filters),
     cursor ? afterCursorSql(byDepartment, departmentExpr, cursor) : undefined,
   );
   const base = db
@@ -216,6 +251,9 @@ export async function loadOfficialsPage(
       photoUrl: officials.photoUrl,
       s3PhotoUrl: officials.s3PhotoUrl,
       civ: CIVILITY_SQL,
+      indexable: sql<boolean>`${indexableOfficialSql(sql`${officials.id}`)}`.as(
+        'indexable',
+      ),
       ...(dep ? { department: departmentExpr.as('department') } : {}),
     })
     .from(officials);
@@ -288,9 +326,10 @@ export async function loadOfficialsPage(
     groupMandatesByOfficial(rowsForGrouping).map((o) => [o.id, o]),
   );
   // L'ordre de la page (tri SQL) fixe l'ordre des cartes.
-  const pageOfficials = pageRows
-    .map((r) => grouped.get(r.id))
-    .filter((o): o is DirectoryOfficial => o !== undefined);
+  const pageOfficials = pageRows.flatMap((r) => {
+    const found = grouped.get(r.id);
+    return found ? [{ ...found, indexable: Boolean(r.indexable) }] : [];
+  });
 
   const last = pageRows[pageRows.length - 1];
   const nextCursor =
@@ -313,7 +352,7 @@ export async function countOfficials(
   const [row] = await db
     .select({ n: sql<number>`count(*)::int` })
     .from(officials)
-    .where(matchingOfficialSql(filters));
+    .where(and(matchingOfficialSql(filters), indexableOnlySql(filters)));
   return row?.n ?? 0;
 }
 
@@ -324,6 +363,29 @@ type Facets = {
 };
 
 const facetCache = new Map<string, { at: number; value: Facets }>();
+
+/**
+ * Total de la liste par défaut (#728), mis en cache par instance pendant
+ * `FACET_TTL_MS` : le compte des fiches indexables relit tous les élus avec
+ * leurs exceptions (environ 5 s sur la base de dev, contre 1 s sans). Une
+ * fiche qui entre ou sort de l'indexable apparaît donc dans le total au plus
+ * une heure plus tard ; la liste, elle, est lue à chaque requête.
+ */
+const defaultTotalCache = new Map<string, { at: number; value: number }>();
+
+/** Total des élus de la liste, avec le cache de la liste par défaut (#728). */
+export async function countListedOfficials(
+  db: Db,
+  filters: Filters,
+): Promise<number> {
+  if (!isDefaultListing(filters)) return countOfficials(db, filters);
+  const key = filters.mandatActif ? 'actif' : 'tous';
+  const cached = defaultTotalCache.get(key);
+  if (cached && Date.now() - cached.at < FACET_TTL_MS) return cached.value;
+  const value = await countOfficials(db, filters);
+  defaultTotalCache.set(key, { at: Date.now(), value });
+  return value;
+}
 
 /** Agrégats partagés, mis en cache par instance (`FACET_TTL_MS`). */
 export async function loadFacets(
@@ -428,7 +490,7 @@ export async function loadAnnuairePayload(
       : null;
   const [page, total, facets] = await Promise.all([
     loadOfficialsPage(db, filters, usable),
-    countOfficials(db, filters),
+    countListedOfficials(db, filters),
     loadFacets(db, filters.mandatActif),
   ]);
   return {

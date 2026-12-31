@@ -18,6 +18,8 @@
  *   passe quand toutes les cases sont cochées ; dès qu'une case est décochée,
  *   il est exclu (`KEYLESS_MANDATE_TYPES`), comme l'URL le lit.
  * - Un curseur mal formé est ignoré (première page), jamais une erreur.
+ * - Chaque élu de la page porte `indexable` (#728, `AnnuaireOfficial`) : la liste
+ *   par défaut n'en renvoie que de vrais, le JSON-LD aussi.
  */
 import type { DirectoryOfficial } from './officials-directory.js';
 
@@ -284,9 +286,16 @@ export function decodeCursor(
   }
 }
 
+/**
+ * Élu d'une page de l'annuaire (#728) : `DirectoryOfficial` plus `indexable`,
+ * vrai si la fiche est proposée aux moteurs de recherche (règle de
+ * `isIndexableOfficial`). Dans la liste par défaut, seuls des vrais.
+ */
+export type AnnuaireOfficial = DirectoryOfficial & { indexable: boolean };
+
 /** Réponse de l'annuaire : page, compteurs et listes de filtres. */
 export type AnnuairePayload = {
-  officials: DirectoryOfficial[];
+  officials: AnnuaireOfficial[];
   /** Nombre d'élus qui passent les filtres (toutes pages). */
   total: number;
   /** Élus ayant au moins un mandat du type, par case (compteurs de la colonne de filtres). */

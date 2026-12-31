@@ -2,6 +2,10 @@
 /**
  * Annuaire des élus (route /elus), rendu à la demande (SSR, #572).
  *
+ * Indexabilité (#728) : le JSON-LD de la liste ne montre que les fiches
+ * indexables de la première page (`o.indexable`, lib/annuaire-elus.ts). La liste
+ * par défaut ne montre que ces fiches ; une recherche ou un filtre les montre.
+ *
  * Avant #572, la liste complète (530 000 élus à terme) était chargée au build
  * et embarquée dans la page. Désormais, chaque requête lit une page de 30 élus
  * avec les filtres de la query string (`loadAnnuairePayload`,
@@ -72,19 +76,23 @@ const onlyCursorParam = [...Astro.url.searchParams.keys()].every((k) => k === 'a
 const canonicalSearch =
   initialCursor && onlyCursorParam ? `?apres=${encodeURIComponent(initialCursor)}` : '';
 
-// JSON-LD : première page seulement (taille de page).
+// JSON-LD : première page seulement (taille de page), fiches indexables
+// seulement (#728). Une recherche peut montrer des fiches `noindex` à l'écran,
+// elles restent hors du JSON-LD.
 const itemListJsonLd = initial && {
   '@context': 'https://schema.org',
   '@type': 'ItemList',
   name: 'Annuaire des élus français',
   description: 'Députés, sénateurs, maires, conseillers départementaux et régionaux français',
   numberOfItems: initial.total,
-  itemListElement: initial.officials.map((o, i) => ({
-    '@type': 'ListItem',
-    position: i + 1,
-    url: `https://www.elupedia.fr/elus/${o.slug ?? o.id}`,
-    name: `${o.firstName} ${o.lastName}`,
-  })),
+  itemListElement: initial.officials
+    .filter((o) => o.indexable)
+    .map((o, i) => ({
+      '@type': 'ListItem',
+      position: i + 1,
+      url: `https://www.elupedia.fr/elus/${o.slug ?? o.id}`,
+      name: `${o.firstName} ${o.lastName}`,
+    })),
 };
 ---
 

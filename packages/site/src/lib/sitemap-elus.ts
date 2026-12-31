@@ -16,15 +16,18 @@
  * mandat en cours reste `parlementaires` si son dernier mandat terminé est un
  * mandat parlementaire ; sinon il suit ce dernier mandat.
  *
- * Fiches listées (#637) : seulement les fiches indexables, règle
+ * Fiches listées (#637, élargies en #728) : seulement les fiches indexables, règle
  * `isIndexableOfficial` de @elupedia/shared (#636, énoncé en tête de
  * `mandate-labels.ts`). Une fiche qui a des mandats publics, tous d'un type de
- * `NON_INDEXABLE_ONLY_TYPES`, n'est dans aucun sitemap ; sa page reste publique.
+ * `NON_INDEXABLE_ONLY_TYPES` (conseiller municipal, adjoint, conseiller
+ * communautaire ou d'arrondissement), et sans exception (HATVP, parrainage ou
+ * presse), n'est dans aucun sitemap ; sa page reste publique.
  * `elusSitemapFamilyOf` est la référence, `primaryFromSql` sa traduction : la
  * latérale calcule `indexable_type` (`bool_or` en fenêtre sur tous les mandats
- * de la fiche, avant le `limit 1`), sans requête de plus par fiche. Le mandat
- * principal ne suffit pas : un conseiller municipal en cours, ancien maire,
- * reste listé (famille `autres`).
+ * de la fiche, avant le `limit 1`), et la condition ajoute les exceptions
+ * (`indexabilityExceptionSql`, lib/indexability.ts), sans requête de plus par
+ * fiche. Le mandat principal ne suffit pas : un conseiller municipal en cours,
+ * ancien maire, reste listé (famille `autres`).
  *
  * Source : table `officials` (fiche avec un slug) jointe, par `inner join
  * lateral`, à son mandat principal. La jointure latérale ne garde que les fiches
@@ -71,10 +74,15 @@ import { sql, type SQL } from 'drizzle-orm';
 import {
   isIndexableOfficial,
   MANDATE_TYPE_PRIORITY,
-  NON_INDEXABLE_ONLY_TYPES,
+  NO_INDEXABILITY_EXCEPTIONS,
   pickPrimaryMandate,
+  type IndexabilityExceptions,
 } from '@elupedia/shared';
 import { getDb } from './db.js';
+import {
+  indexabilityExceptionSql,
+  nonIndexableTypesSql,
+} from './indexability.js';
 
 export const SITE = 'https://www.elupedia.fr';
 
@@ -130,13 +138,16 @@ export function elusFamilyOf(
 
 /**
  * Famille sous laquelle une fiche est listée, ou `null` si elle n'est dans aucun
- * sitemap : sans aucun mandat (404, #551) ou non indexable (#636). Référence de
- * `primaryFromSql`.
+ * sitemap : sans aucun mandat (404, #551) ou non indexable (#636, #728 avec les
+ * exceptions HATVP, parrainage, presse). Référence de `primaryFromSql`.
  */
 export function elusSitemapFamilyOf(
   mandates: readonly MandateForFamily[],
+  exceptions: IndexabilityExceptions = NO_INDEXABILITY_EXCEPTIONS,
 ): ElusFamily | null {
-  if (mandates.length === 0 || !isIndexableOfficial(mandates)) return null;
+  if (mandates.length === 0 || !isIndexableOfficial(mandates, exceptions)) {
+    return null;
+  }
   return elusFamilyOf(mandates);
 }
 
@@ -227,11 +238,8 @@ function primaryFromSql(): SQL {
     ELUS_PARLIAMENTARY_TYPES.map((type) => sql`${type}`),
     sql`, `,
   );
-  const nonIndexable = sql.join(
-    NON_INDEXABLE_ONLY_TYPES.map((type) => sql`${type}`),
-    sql`, `,
-  );
-  return sql`(select o.id as id, o.slug as slug, o.updated_at as updated_at, (case when p.erroneous then ${'autres'} when p.type in (${parliamentary}) then ${'parlementaires'} when p.type = ${'maire'} then ${'maires'} else ${'autres'} end) as family from officials o inner join lateral (select m.type as type, m.erroneous as erroneous, bool_or(m.erroneous = false and m.type not in (${nonIndexable})) over () as indexable_type from mandates m where m.official_id = o.id order by m.erroneous asc, (m.end_date is null) desc, m.end_date desc nulls last, ${priorityCase} asc, m.start_date desc nulls last limit 1) p on true where o.slug is not null and (p.erroneous or p.indexable_type)) primary_m`;
+  const nonIndexable = nonIndexableTypesSql();
+  return sql`(select o.id as id, o.slug as slug, o.updated_at as updated_at, (case when p.erroneous then ${'autres'} when p.type in (${parliamentary}) then ${'parlementaires'} when p.type = ${'maire'} then ${'maires'} else ${'autres'} end) as family from officials o inner join lateral (select m.type as type, m.erroneous as erroneous, bool_or(m.erroneous = false and m.type not in (${nonIndexable})) over () as indexable_type from mandates m where m.official_id = o.id order by m.erroneous asc, (m.end_date is null) desc, m.end_date desc nulls last, ${priorityCase} asc, m.start_date desc nulls last limit 1) p on true where o.slug is not null and (p.erroneous or p.indexable_type or ${indexabilityExceptionSql(sql`o.id`)})) primary_m`;
 }
 
 /** Requête de bornes : rang et total par famille, filtrés sur les rangs multiples de 50 000 et le dernier rang. */

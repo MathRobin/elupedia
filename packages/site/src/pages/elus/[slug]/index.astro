@@ -135,15 +135,18 @@
  * requête que le lien). Sans objet : rien d'ajouté. La ligne « lieu · groupe »
  * passe par `mandateDetailText` : plus de « — » orphelin.
  *
- * Indexabilité (#638) : `isIndexableOfficial` sur toutes les lignes de
- * `mandateRows` (mandats publics, sans `limit` : même périmètre que le SQL des
- * sitemaps, lib/sitemap-elus.ts). Non indexable : balise `noindex, follow`,
- * rien d'autre ne change. Liste vide (tous les mandats erronés) : indexable.
+ * Indexabilité (#638, élargie en #728) : `isIndexableOfficial` sur toutes les lignes
+ * de `mandateRows` (mandats publics, sans `limit` : même périmètre que le SQL des
+ * sitemaps, lib/sitemap-elus.ts), avec les exceptions HATVP, parrainage et presse
+ * (`loadIndexabilityExceptions`, lib/indexability.ts). Non indexable : balise
+ * `noindex, follow`, rien d'autre ne change. Liste vide (tous les mandats
+ * erronés) : indexable.
  * Ne pas filtrer ni tronquer `mandateRows`.
  */
 import BaseLayout from '../../../layouts/BaseLayout.astro';
 import { getDb } from '../../../lib/db.js';
 import { resolveRenamedOfficialSlug } from '../../../lib/official-slug-redirect.js';
+import { loadIndexabilityExceptions } from '../../../lib/indexability.js';
 import { officials, mandates, votes, ballots, affiliations, staffers, interests, pressMentions, addresses, externalLinks, parliamentaryActivity, committees, electoralResults, declarationSnapshots, mandateCorrections, campaignAccounts, sponsorships, municipalElections, municipalCandidates, decorations, factChecks, communeTransparency, madadaRequests, europarlAttendance, DEPARTMENT_CODES, POLITICAL_GROUP_COLORS, POLITICAL_GROUP_URLS, buildHatvpUrl, slugifyText, MANDATE_TYPE_LABELS, MANDATE_TYPE_DESCRIPTIONS, GOVERNMENT_MANDATE_TYPES, pickPrimaryMandate, isIndexableOfficial, computeMepGap, isMandateCoveredByAttendance, MIN_ROLLCALL_DAYS, } from '@elupedia/shared'
 import { eq, isNull, desc, and, isNotNull, or, inArray, gte, lte, sql, count } from 'drizzle-orm';
 import { createHash } from 'node:crypto';
@@ -244,7 +247,14 @@ const mandateRows = await db
 // 404 (#551).
 const publicPrimaryMandateRow = pickPrimaryMandate(mandateRows);
 // #638 : sur tous les mandats publics, pas sur le seul mandat principal.
-const noindex = !isIndexableOfficial(mandateRows);
+// #728 : les exceptions (HATVP, parrainage, presse) ne sont lues que si la règle
+// sans elles dit « non indexable » ; sans mandat public, la fiche reste indexable.
+const noindex =
+  !isIndexableOfficial(mandateRows) &&
+  !isIndexableOfficial(
+    mandateRows,
+    await loadIndexabilityExceptions(mandateRows[0]!.id, db),
+  );
 
 // Élu dont tous les mandats sont erronés (#488) : la fiche reste publique,
 // sans mandat affiché. L'élu doit porter au moins un mandat erroné ; sinon

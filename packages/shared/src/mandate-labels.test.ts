@@ -109,14 +109,20 @@ describe('pickPrimaryMandate', () => {
   });
 });
 
-describe('isIndexableOfficial (#636)', () => {
+describe('isIndexableOfficial (#636, élargie et exceptions en #728)', () => {
   const mandate = (mandateType: string, erroneous = false) => ({
     mandateType,
     erroneous,
   });
+  const none = { hatvp: false, sponsorship: false, press: false };
 
-  it('starts with conseiller_municipal only', () => {
-    expect(NON_INDEXABLE_ONLY_TYPES).toEqual(['conseiller_municipal']);
+  it('lists the four local types that are not indexable alone', () => {
+    expect(NON_INDEXABLE_ONLY_TYPES).toEqual([
+      'conseiller_municipal',
+      'adjoint_maire',
+      'conseiller_communautaire',
+      'conseiller_arrondissement',
+    ]);
   });
 
   it.each([
@@ -124,6 +130,19 @@ describe('isIndexableOfficial (#636)', () => {
     [
       'plusieurs mandats de conseiller municipal',
       ['conseiller_municipal', 'conseiller_municipal'],
+      false,
+    ],
+    ['adjoint au maire', ['adjoint_maire'], false],
+    ['conseiller communautaire seul', ['conseiller_communautaire'], false],
+    ['conseiller d’arrondissement seul', ['conseiller_arrondissement'], false],
+    [
+      'quatre types locaux ensemble',
+      [
+        'conseiller_municipal',
+        'adjoint_maire',
+        'conseiller_communautaire',
+        'conseiller_arrondissement',
+      ],
       false,
     ],
     [
@@ -134,15 +153,29 @@ describe('isIndexableOfficial (#636)', () => {
     [
       'conseiller municipal et conseiller communautaire',
       ['conseiller_municipal', 'conseiller_communautaire'],
-      true,
+      false,
     ],
-    ['adjoint au maire', ['adjoint_maire'], true],
     ['député', ['depute'], true],
     ['type inconnu', ['type_inconnu'], true],
   ])('%s', (_label, types, expected) => {
     expect(isIndexableOfficial(types.map((type) => mandate(type)))).toBe(
       expected,
     );
+  });
+
+  it('une exception rend indexable une fiche de types non indexables seuls (#728)', () => {
+    const rows = [mandate('conseiller_municipal')];
+    expect(isIndexableOfficial(rows, { ...none, hatvp: true })).toBe(true);
+    expect(isIndexableOfficial(rows, { ...none, sponsorship: true })).toBe(
+      true,
+    );
+    expect(isIndexableOfficial(rows, { ...none, press: true })).toBe(true);
+    expect(isIndexableOfficial(rows, none)).toBe(false);
+  });
+
+  it('sans exception, le défaut est aucune exception', () => {
+    expect(isIndexableOfficial([mandate('adjoint_maire')], none)).toBe(false);
+    expect(isIndexableOfficial([mandate('adjoint_maire')])).toBe(false);
   });
 
   it('conseiller municipal échu seul : non indexable', () => {
@@ -164,6 +197,9 @@ describe('isIndexableOfficial (#636)', () => {
 
   it('keeps the current treatment when every mandate is erroneous', () => {
     expect(isIndexableOfficial([mandate('conseiller_municipal', true)])).toBe(
+      true,
+    );
+    expect(isIndexableOfficial([mandate('adjoint_maire', true)], none)).toBe(
       true,
     );
   });
