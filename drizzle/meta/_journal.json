@@ -428,6 +428,13 @@
       "when": 1798752843497,
       "tag": "0060_press_mentions_official_idx",
       "breakpoints": true
+    },
+    {
+      "idx": 61,
+      "version": "7",
+      "when": 1798753334824,
+      "tag": "0061_officials_photo_credit",
+      "breakpoints": true
     }
   ]
 }

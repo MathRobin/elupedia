@@ -16,6 +16,10 @@
  * Index `officials_name_order_idx` (#583) : tri par nom de l'annuaire /elus,
  * qui sert aussi au curseur keyset. Migration 0058.
  *
+ * Colonnes `photo_credit_*` (#727) : crédit affiché sous la photo (Commons
+ * seulement), migration 0061. Les photos AN, Sénat et Parlement européen
+ * n'en ont pas : leur crédit est dérivé de `photo_url` à l'affichage.
+ *
  * `slug` est le permalink public (`/elus/{slug}`), généré à l'insertion par
  * `slugifyText`, suffixé `-1`, `-2`... pour les homonymes : ne jamais le
  * recalculer sur une fiche existante.
@@ -24,10 +28,12 @@ import {
   pgTable,
   uuid,
   varchar,
+  text,
   date,
   jsonb,
   timestamp,
   index,
+  check,
 } from 'drizzle-orm/pg-core';
 import { sql } from 'drizzle-orm';
 import { officialSearchKeySql } from '../search-name.js';
@@ -48,6 +54,16 @@ export const officials = pgTable(
     // le site privilégie `s3_photo_url` pour ne pas dépendre de la source.
     photoUrl: varchar('photo_url', { length: 1024 }),
     s3PhotoUrl: varchar('s3_photo_url', { length: 1024 }),
+    // Crédit de la photo (#727), à côté de `photo_url` : renseigné pour les
+    // photos Wikimedia Commons seulement. Auteur en texte brut (jamais de
+    // HTML), nom court de la licence, adresse de son texte et de la page du
+    // fichier Commons. Tout est nullable : sans photo, aucun crédit.
+    photoCreditAuthor: text('photo_credit_author'),
+    photoCreditLicense: varchar('photo_credit_license', { length: 100 }),
+    photoCreditLicenseUrl: varchar('photo_credit_license_url', {
+      length: 1024,
+    }),
+    photoCreditSourceUrl: varchar('photo_credit_source_url', { length: 1024 }),
     deathDate: date('death_date'),
     slug: varchar('slug', { length: 512 }).unique(),
     // Enregistrement source brut (JSON AN ou Sénat) conservé tel quel pour
@@ -87,6 +103,16 @@ export const officials = pgTable(
       table.lastName,
       table.firstName,
       table.id,
+    ),
+    // Adresses du crédit photo en https uniquement (#727) : pas d'espace,
+    // jamais de HTML. Migration 0061.
+    check(
+      'officials_photo_credit_license_url_check',
+      sql`${table.photoCreditLicenseUrl} is null or ${table.photoCreditLicenseUrl} ~ '^https://[^[:space:]]+$'`,
+    ),
+    check(
+      'officials_photo_credit_source_url_check',
+      sql`${table.photoCreditSourceUrl} is null or ${table.photoCreditSourceUrl} ~ '^https://[^[:space:]]+$'`,
     ),
   ],
 );
