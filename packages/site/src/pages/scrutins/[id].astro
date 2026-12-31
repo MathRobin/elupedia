@@ -345,7 +345,7 @@ const sourceUrl = isEuroparl
         <h2 class="text-lg font-semibold border-l-4 border-indigo-500 pl-3 dark:text-white">
           Panorama de vote par groupe
         </h2>
-        <div class="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+        <div class="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
           {groupPositions
             .sort((a, b) => (b.memberCount ?? 0) - (a.memberCount ?? 0))
             .map((gp) => {
@@ -425,7 +425,7 @@ const sourceUrl = isEuroparl
             )}
           </div>
 
-          <div class="mt-4 grid gap-2 sm:grid-cols-2 lg:grid-cols-3" id="votes-grid">
+          <div class="mt-4 grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3" id="votes-grid">
             {sortedVotes.map((v) => (
               <a
                 href={`/elus/${v.slug ?? v.officialId}`}
