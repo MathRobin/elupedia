@@ -111,13 +111,22 @@ test.describe('Eurodéputée RN — France Jamet', () => {
     ).toHaveCount(1);
   });
 
+  test('affiche les sections ouvertes aux eurodéputés (affiliations, votes, activité)', async ({
+    page,
+  }) => {
+    // Ouvertes par M24T7 (affiliations, votes) et M24T5 (activité, questions
+    // européennes) : site, showAffiliationsAndVotes et showActivite incluent
+    // isEurodepute.
+    await expect(page.locator('#affiliations')).toBeVisible();
+    await expect(page.locator('#votes')).toBeVisible();
+    await expect(page.locator('#activite')).toBeVisible();
+  });
+
   test('n’affiche pas les sections propres aux parlementaires nationaux (isParliamentary)', async ({
     page,
   }) => {
-    // #activite, #votes et #affiliations sont affichées aux eurodéputés depuis
-    // M24T5 (site : showAffiliationsAndVotes et showActivite incluent
-    // isEurodepute) : seules les sections réservées aux parlementaires
-    // nationaux (isParliamentary) doivent rester absentes.
+    // Collaborateurs et commissions restent réservés à isParliamentary : pas
+    // d'équivalent ingéré côté Parlement européen.
     await expect(page.locator('#collaborateurs')).toHaveCount(0);
     await expect(page.locator('#commissions')).toHaveCount(0);
   });

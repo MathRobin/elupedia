@@ -15,11 +15,12 @@ import { randomUUID } from 'node:crypto';
 
 const LIMIT = 60;
 /**
- * La fenêtre de la limite dure 60 s, à partir de la première requête. Si la
- * boucle de remplissage dépasse ce délai, la fenêtre peut se réouvrir avant la
- * 61e requête : le test n'est alors pas conclusif (ignoré), pas en échec.
+ * La fenêtre de la limite dure 60 s, à partir de la première requête (fenêtre
+ * fixe, lib/rate-limit.ts). Le remplissage envoie les 60 requêtes en parallèle
+ * pour rester très en deçà de cette durée ; si, malgré tout, il l'atteint, le
+ * test échoue (la 61e requête ne serait plus dans la fenêtre), il ne se saute pas.
  */
-const SAFE_LOOP_MS = 45_000;
+const WINDOW_MS = 60_000;
 
 /**
  * En-têtes d'une requête de test : une clé unique (UUID, sans collision possible
@@ -40,16 +41,13 @@ test.describe('Limite de débit des recherches d’élus (#583)', () => {
   }) => {
     const headers = testHeaders();
     const started = Date.now();
-    for (let i = 0; i < LIMIT; i++) {
-      const response = await request.get('/api/recherche-elus?q=dupont', {
-        headers,
-      });
-      expect(response.status()).toBe(200);
-    }
-    test.skip(
-      Date.now() - started > SAFE_LOOP_MS,
-      'boucle trop lente pour la fenêtre de 60 s : test non conclusif',
+    const filled = await Promise.all(
+      Array.from({ length: LIMIT }, () =>
+        request.get('/api/recherche-elus?q=dupont', { headers }),
+      ),
     );
+    expect(filled.map((r) => r.status())).toEqual(Array(LIMIT).fill(200));
+    expect(Date.now() - started).toBeLessThan(WINDOW_MS);
     const limited = await request.get('/api/recherche-elus?q=dupont', {
       headers,
     });
@@ -59,21 +57,16 @@ test.describe('Limite de débit des recherches d’élus (#583)', () => {
     expect(await limited.json()).toMatchObject({ error: 'rate_limited' });
   });
 
-  // Le délai par défaut (30 s) coupait la boucle avant le garde SAFE_LOOP_MS
-  // (45 s) sur une machine chargée : 60 requêtes séquentielles peuvent dépasser
-  // 30 s. Le délai doit couvrir la boucle et la 61e requête.
   test('l’annuaire applique la même limite, par IP', async ({ request }) => {
-    test.setTimeout(70_000);
     const headers = testHeaders();
     const started = Date.now();
-    for (let i = 0; i < LIMIT; i++) {
-      const response = await request.get('/api/annuaire-elus', { headers });
-      expect(response.status()).toBe(200);
-    }
-    test.skip(
-      Date.now() - started > SAFE_LOOP_MS,
-      'boucle trop lente pour la fenêtre de 60 s : test non conclusif',
+    const filled = await Promise.all(
+      Array.from({ length: LIMIT }, () =>
+        request.get('/api/annuaire-elus', { headers }),
+      ),
     );
+    expect(filled.map((r) => r.status())).toEqual(Array(LIMIT).fill(200));
+    expect(Date.now() - started).toBeLessThan(WINDOW_MS);
     const limited = await request.get('/api/annuaire-elus', { headers });
     expect(limited.status()).toBe(429);
     expect(limited.headers()['retry-after']).toBeTruthy();
