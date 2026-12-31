@@ -251,3 +251,26 @@ describe('upsertMayors — clés de fiche en double (#575)', () => {
     expect(store.mandates[0]).toMatchObject({ officialId: 'official-1' });
   });
 });
+
+describe('upsertMayors — pause entre lots', () => {
+  it('garde la pause de 1 200 ms entre lots quand aucune option n’est passée (débit Neon en production)', async () => {
+    // setTimeout est remplacé pour enregistrer le délai demandé sans attendre.
+    const delays: number[] = [];
+    const spy = vi.spyOn(globalThis, 'setTimeout').mockImplementation(((
+      fn: () => void,
+      ms?: number,
+    ) => {
+      delays.push(ms ?? 0);
+      fn();
+      return 0;
+    }) as never);
+    try {
+      const { db } = createMockDb([[existingOfficial], [], []]);
+      await upsertMayors(db as never, [maire]);
+    } finally {
+      spy.mockRestore();
+    }
+
+    expect(delays).toContain(1200);
+  });
+});
