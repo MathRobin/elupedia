@@ -27,7 +27,8 @@
  * conservée (même clé naturelle, voir NATURAL_KEYS) est supprimée plutôt que
  * déplacée : les deux sources ont souvent ingéré le même mandat ou le même
  * article — à une exception près, la date de fin d'un mandat, reprise quand
- * la fiche conservée l'a laissée vide (voir fillKeptMandateEndDates). La
+ * la fiche conservée l'a laissée vide (voir fillKeptMandateEndDates), et le lien
+ * du décret JORF repris de même (#538, fillKeptMandateDecreeUrls). La
  * fiche AN est ensuite supprimée ; son slug (URL publique) cesse
  * d'exister, sauf s'il est la forme canonique du slug conservé
  * (`marie-pierre-mouton` vs `marie-pierre-mouton-1`) : la fiche conservée le
@@ -145,6 +146,16 @@ export interface MergeSummary {
   dryRun: boolean;
   /** Paires ignorées, avec la raison (conflit d'identifiants, proposition bloquante). */
   skippedPairs: { keptId: string; dupId: string; reason: string }[];
+  /** Mandats appariés dont les deux liens de décret diffèrent (#538, lot 3). */
+  decreeConflicts: number;
+}
+
+/** Deux liens de décret différents sur un même mandat apparié (#538, lot 3). */
+export interface DecreeUrlConflict {
+  keptMandateId: string;
+  keptUrl: string;
+  dupMandateId: string;
+  dupUrl: string;
 }
 
 /** Lettres accentuées courantes et leur équivalent ASCII, pour `translate`. */
@@ -475,6 +486,70 @@ async function fillKeptMandateEndDates(
 }
 
 /**
+ * Avant la suppression des mandats en doublon (#538, lot 3) : la fiche conservée
+ * reprend le lien du décret JORF (`mandates.decree_url`) de son doublon quand
+ * elle n'en a pas. Sans cela, un lien saisi sur le mandat supprimé serait perdu.
+ * Si les deux fiches ont chacune un lien différent, celui de la fiche conservée
+ * reste ; l'écart n'est pas tranché ici. Idempotent.
+ */
+async function fillKeptMandateDecreeUrls(
+  db: NeonHttpDatabase,
+  pair: DuplicatePair,
+): Promise<void> {
+  await db.execute(sql`
+    update mandates kept
+    set decree_url = dup.decree_url, updated_at = now()
+    from mandates dup
+    where kept.official_id = ${pair.keptId}
+      and dup.official_id = ${pair.dupId}
+      and dup.type = kept.type
+      and dup.start_date = kept.start_date
+      and kept.decree_url is null
+      and dup.decree_url is not null
+  `);
+}
+
+/**
+ * Mandats appariés (même type et même date de début) dont les deux fiches
+ * portent un lien de décret différent (#538, lot 3). Lecture seule. La règle
+ * reste « la fiche conservée garde son lien » (fillKeptMandateDecreeUrls) ; le
+ * lien écarté est écrit dans le journal de la fusion, sans nom d'élu.
+ */
+export async function findDecreeUrlConflicts(
+  db: NeonHttpDatabase,
+  pair: DuplicatePair,
+): Promise<DecreeUrlConflict[]> {
+  const result = await db.execute(sql`
+    select
+      kept.id as kept_mandate_id,
+      kept.decree_url as kept_url,
+      dup.id as dup_mandate_id,
+      dup.decree_url as dup_url
+    from mandates kept
+    join mandates dup
+      on dup.type = kept.type and dup.start_date = kept.start_date
+    where kept.official_id = ${pair.keptId}
+      and dup.official_id = ${pair.dupId}
+      and kept.decree_url is not null
+      and dup.decree_url is not null
+      and kept.decree_url <> dup.decree_url
+  `);
+  return (
+    result.rows as {
+      kept_mandate_id: string;
+      kept_url: string;
+      dup_mandate_id: string;
+      dup_url: string;
+    }[]
+  ).map((r) => ({
+    keptMandateId: r.kept_mandate_id,
+    keptUrl: r.kept_url,
+    dupMandateId: r.dup_mandate_id,
+    dupUrl: r.dup_url,
+  }));
+}
+
+/**
  * Slug final de la fiche conservée : celui de la fiche AN quand le slug
  * conservé n'en est qu'une variante suffixée (`-1`, `-2`...), sinon inchangé.
  */
@@ -517,6 +592,7 @@ export async function mergeDuplicateOfficials(
     dropped: 0,
     dryRun: options.dryRun,
     skippedPairs: [],
+    decreeConflicts: 0,
   };
   logger.info(
     `${pairs.length} paire(s) de fiches en doublon ${options.dryRun ? '(dry-run, rien ne sera écrit)' : ''}`,
@@ -570,6 +646,15 @@ export async function mergeDuplicateOfficials(
       .filter((plan) => plan.moved + plan.dropped > 0)
       .map((plan) => `${plan.table} +${plan.moved}/-${plan.dropped}`)
       .join(', ');
+    // Liens de décret différents : la fiche conservée garde le sien, le lien
+    // écarté n'est écrit que dans ce journal (le mandat en double disparaît).
+    const decreeConflicts = await findDecreeUrlConflicts(db, pair);
+    for (const c of decreeConflicts) {
+      summary.decreeConflicts++;
+      logger.warn(
+        `  lien de décret différent sur le mandat ${c.keptMandateId} (conservé) et ${c.dupMandateId} (en doublon, supprimé) : conservé ${c.keptUrl}, écarté ${c.dupUrl}`,
+      );
+    }
     const slug = finalSlug(pair);
     const slugNote = slug !== pair.keptSlug ? ` (reprend le slug ${slug})` : '';
     const ids =
@@ -587,6 +672,7 @@ export async function mergeDuplicateOfficials(
       // Avant toute suppression de ligne : les mandats en doublon ne seront
       // plus là pour livrer leur date de fin.
       await fillKeptMandateEndDates(db, pair);
+      await fillKeptMandateDecreeUrls(db, pair);
       for (const table of Object.keys(NATURAL_KEYS)) {
         await applyTableMerge(db, pair, table);
       }

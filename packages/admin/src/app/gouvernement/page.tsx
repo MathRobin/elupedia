@@ -5,11 +5,13 @@
  * action serveur revérifie le rôle). Trois onglets :
  * - Propositions : fermetures et réouvertures en attente (`mandate_proposals`,
  *   #475). Valider ou refuser, avec confirmation.
- * - Mandats gouvernementaux en cours : un bouton « Information fausse » par
- *   ligne (#514, modale partagée InformationFausseModal.tsx) ; le mandat
- *   disparaît de la liste après confirmation. Colonne « Décret JORF » (#538) :
- *   saisie et enregistrement par ligne, filtre « Sans décret », compteur
- *   « n sur N renseignés » (./DecreeUrlField.tsx).
+ * - Mandats gouvernementaux (en cours, terminés ou tous, #538 lot 3) : un
+ *   bouton « Information fausse » par ligne en cours (#514, modale partagée
+ *   InformationFausseModal.tsx) ; le mandat disparaît de la liste après
+ *   confirmation. Colonne « Décret JORF » (#538) : saisie et enregistrement par
+ *   ligne, y compris pour un mandat terminé ; filtre « Sans décret », compteur
+ *   « n sur N renseignés » (./DecreeUrlField.tsx). Portée et pages :
+ *   ./government-scope.ts, 50 lignes par page.
  * - Mandats en mission (`mandate_corrections`, #487) : décisions « Mission
  *   validée », « Fin sourcée », « Information fausse », filtres, pagination,
  *   action groupée « Information fausse ». Le lien source http(s) est
@@ -59,6 +61,15 @@ import {
   DecreeUrlSummary,
   filterWithoutDecree,
 } from './DecreeUrlField';
+import {
+  filterGovernmentScope,
+  GOVERNMENT_PAGE_SIZE,
+  GOVERNMENT_SCOPE_LABELS,
+  type GovernmentScope,
+  emptyScopeMessage,
+  pageCount,
+  pageSlice,
+} from './government-scope';
 import {
   decideMission,
   decideProposal,
@@ -342,7 +353,7 @@ function ProposalsTab({ onNotice }: { onNotice: (n: Notice) => void }) {
 }
 
 /* ------------------------------------------------------------------ */
-/* Mandats gouvernementaux en cours                                    */
+/* Mandats gouvernementaux                                             */
 /* ------------------------------------------------------------------ */
 
 function CurrentMandatesTab({ onNotice }: { onNotice: (n: Notice) => void }) {
@@ -351,6 +362,8 @@ function CurrentMandatesTab({ onNotice }: { onNotice: (n: Notice) => void }) {
   const [reload, setReload] = useState(0);
   const [fausse, setFausse] = useState<InformationFausseTarget | null>(null);
   const [onlyWithoutDecree, setOnlyWithoutDecree] = useState(false);
+  const [scope, setScope] = useState<GovernmentScope>('en_cours');
+  const [page, setPage] = useState(1);
 
   useEffect(() => {
     let cancelled = false;
@@ -371,19 +384,52 @@ function CurrentMandatesTab({ onNotice }: { onNotice: (n: Notice) => void }) {
   if (error) return <Alert color="red">{error}</Alert>;
   if (rows === null) return <Text size="sm">Chargement…</Text>;
 
-  const visible = onlyWithoutDecree ? filterWithoutDecree(rows) : rows;
+  const inScope = filterGovernmentScope(rows, scope);
+  const filtered = onlyWithoutDecree ? filterWithoutDecree(inScope) : inScope;
+  const visible = pageSlice(filtered, page, GOVERNMENT_PAGE_SIZE);
+  const lastPage = pageCount(filtered.length, GOVERNMENT_PAGE_SIZE);
+  const emptyText = emptyScopeMessage(
+    filtered.length,
+    scope,
+    onlyWithoutDecree,
+  );
 
   return (
     <Stack gap="md">
       <Text size="sm">
-        {rows.length} mandat(s) gouvernemental(aux) en cours. « Information
-        fausse » retire un mandat qui n&apos;a jamais existé.
+        {inScope.length} mandat(s) gouvernemental(aux) affiché(s) (portée «{' '}
+        {GOVERNMENT_SCOPE_LABELS[scope]} »). « Information fausse » retire un
+        mandat qui n&apos;a jamais existé ; elle n&apos;est proposée que pour un
+        mandat en cours.
       </Text>
-      <DecreeUrlSummary
-        rows={rows}
-        withoutDecree={onlyWithoutDecree}
-        onChange={setOnlyWithoutDecree}
-      />
+      <Group gap="lg" align="flex-end">
+        <Stack gap={4}>
+          <Text size="xs" fw={500}>
+            Portée
+          </Text>
+          <SegmentedControl
+            size="xs"
+            aria-label="Portée des mandats gouvernementaux"
+            value={scope}
+            onChange={(v) => {
+              setScope(v as GovernmentScope);
+              setPage(1);
+            }}
+            data={(
+              Object.keys(GOVERNMENT_SCOPE_LABELS) as GovernmentScope[]
+            ).map((k) => ({ value: k, label: GOVERNMENT_SCOPE_LABELS[k] }))}
+          />
+        </Stack>
+        <DecreeUrlSummary
+          rows={inScope}
+          withoutDecree={onlyWithoutDecree}
+          onChange={(v) => {
+            setOnlyWithoutDecree(v);
+            setPage(1);
+          }}
+        />
+      </Group>
+      {emptyText ? <Text size="sm">{emptyText}</Text> : null}
       <Table.ScrollContainer minWidth={1100}>
         <Table striped withTableBorder>
           <Table.Thead>
@@ -392,6 +438,7 @@ function CurrentMandatesTab({ onNotice }: { onNotice: (n: Notice) => void }) {
               <Table.Th>Type</Table.Th>
               <Table.Th>Portefeuille</Table.Th>
               <Table.Th>Début</Table.Th>
+              <Table.Th>Fin</Table.Th>
               <Table.Th>Source</Table.Th>
               <Table.Th>Décret JORF</Table.Th>
               <Table.Th>Actions</Table.Th>
@@ -406,6 +453,9 @@ function CurrentMandatesTab({ onNotice }: { onNotice: (n: Notice) => void }) {
                 <Table.Td>{typeLabel(r.type)}</Table.Td>
                 <Table.Td>{r.district ?? '—'}</Table.Td>
                 <Table.Td>{dateFr(r.startDate)}</Table.Td>
+                <Table.Td>
+                  {r.endDate ? `Terminé le ${dateFr(r.endDate)}` : 'En cours'}
+                </Table.Td>
                 <Table.Td>{r.source ?? '—'}</Table.Td>
                 <Table.Td>
                   <DecreeUrlField
@@ -435,29 +485,41 @@ function CurrentMandatesTab({ onNotice }: { onNotice: (n: Notice) => void }) {
                   />
                 </Table.Td>
                 <Table.Td>
-                  <Button
-                    size="compact-xs"
-                    color="red"
-                    variant="light"
-                    aria-label={`Information fausse : ${r.name}, ${typeLabel(r.type)}`}
-                    onClick={() =>
-                      setFausse({
-                        mandateId: r.mandateId,
-                        name: r.name,
-                        typeLabel: typeLabel(r.type),
-                        portfolio: r.district,
-                        startDate: dateFr(r.startDate),
-                      })
-                    }
-                  >
-                    Information fausse
-                  </Button>
+                  {r.endDate === null ? (
+                    <Button
+                      size="compact-xs"
+                      color="red"
+                      variant="light"
+                      aria-label={`Information fausse : ${r.name}, ${typeLabel(r.type)}`}
+                      onClick={() =>
+                        setFausse({
+                          mandateId: r.mandateId,
+                          name: r.name,
+                          typeLabel: typeLabel(r.type),
+                          portfolio: r.district,
+                          startDate: dateFr(r.startDate),
+                        })
+                      }
+                    >
+                      Information fausse
+                    </Button>
+                  ) : (
+                    <Text size="xs">Mandat terminé : pas d&apos;action</Text>
+                  )}
                 </Table.Td>
               </Table.Tr>
             ))}
           </Table.Tbody>
         </Table>
       </Table.ScrollContainer>
+
+      {lastPage > 1 ? (
+        <Pagination
+          value={Math.min(page, lastPage)}
+          onChange={setPage}
+          total={lastPage}
+        />
+      ) : null}
 
       <InformationFausseModal
         target={fausse}
@@ -1373,7 +1435,7 @@ function GouvernementContent() {
       <Tabs value={tab} onChange={setTab}>
         <Tabs.List>
           <Tabs.Tab value="propositions">Propositions</Tabs.Tab>
-          <Tabs.Tab value="en-cours">Mandats gouvernementaux en cours</Tabs.Tab>
+          <Tabs.Tab value="en-cours">Mandats gouvernementaux</Tabs.Tab>
           <Tabs.Tab value="en-mission">Mandats en mission</Tabs.Tab>
         </Tabs.List>
         <Tabs.Panel value="propositions" pt="md">

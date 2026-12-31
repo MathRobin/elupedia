@@ -2,7 +2,7 @@
 
 /**
  * Saisie du décret JORF d'un mandat gouvernemental (#538), onglet « Mandats
- * gouvernementaux en cours » de /gouvernement : champ par ligne
+ * gouvernementaux » de /gouvernement : champ par ligne
  * (`DecreeUrlField`), compteur « n sur N renseignés » et filtre « Sans décret »
  * (`DecreeUrlSummary`). L'état est écrit en texte (« Décret saisi » /
  * « Décret absent »), jamais porté par la couleur seule. L'action serveur est

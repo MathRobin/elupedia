@@ -19,6 +19,7 @@ import {
   mergeDuplicateOfficials,
   planTableMerge,
 } from './merge-duplicate-officials.js';
+import { logger } from './logger.js';
 
 function tablesReferencingOfficials(): string[] {
   const names: string[] = [];
@@ -76,7 +77,11 @@ const cadicPair = {
   dup_europarl_id: null as string | null,
 };
 
-function createMockDb(pair = cadicPair, blockingProposals = 0) {
+function createMockDb(
+  pair = cadicPair,
+  blockingProposals = 0,
+  decreeConflicts: unknown[] = [],
+) {
   const statements: string[] = [];
   const db = {
     execute: vi.fn(async (query: Parameters<PgDialect['sqlToQuery']>[0]) => {
@@ -87,6 +92,9 @@ function createMockDb(pair = cadicPair, blockingProposals = 0) {
         text.includes('join ranked dup')
       ) {
         return { rows: [pair] };
+      }
+      if (text.includes('kept.decree_url <> dup.decree_url')) {
+        return { rows: decreeConflicts };
       }
       if (text.includes('from mandate_proposals p')) {
         return { rows: [{ n: blockingProposals }] };
@@ -263,17 +271,33 @@ describe('mergeDuplicateOfficials', () => {
     await mergeDuplicateOfficials(db as never, { dryRun: false });
 
     const writes = statements.filter((s) => /^\s*(delete|update)/.test(s));
-    // D'abord la reprise des dates de fin, que la suppression des mandats
-    // en doublon rendrait impossible ensuite.
+    // D'abord la reprise des dates de fin et des liens de décret, que la
+    // suppression des mandats en doublon rendrait impossible ensuite.
     expect(writes[0]).toMatch(/^\s*update mandates kept\s+set end_date/);
+    expect(writes[1]).toMatch(/^\s*update mandates kept\s+set decree_url/);
     // Puis, par table : un delete (doublons) puis un update (réaffectation).
-    expect(writes[1]).toMatch(/^\s*delete from "mandates"/);
-    expect(writes[2]).toMatch(/^\s*update "mandates"/);
+    expect(writes[2]).toMatch(/^\s*delete from "mandates"/);
+    expect(writes[3]).toMatch(/^\s*update "mandates"/);
     // Fin : libération de l'an_id, pose sur la fiche conservée, suppression.
     const last = writes.slice(-3);
     expect(last[0]).toMatch(/update officials set "an_id" = null/);
     expect(last[1]).toMatch(/update officials set "an_id" = \$\d/);
     expect(last[2]).toMatch(/delete from officials where id = \$\d/);
+  });
+
+  it('reprend le lien du décret du mandat en doublon avant de le supprimer (#538)', async () => {
+    const { db, statements } = createMockDb();
+    await mergeDuplicateOfficials(db as never, { dryRun: false });
+    const decreeIndex = statements.findIndex((s) =>
+      /^\s*update mandates kept\s+set decree_url\s*=\s*dup\.decree_url/.test(s),
+    );
+    const deleteIndex = statements.findIndex((s) =>
+      /^\s*delete from "mandates"/.test(s),
+    );
+    expect(decreeIndex).toBeGreaterThanOrEqual(0);
+    expect(decreeIndex).toBeLessThan(deleteIndex);
+    expect(statements[decreeIndex]).toMatch(/kept\.decree_url is null/);
+    expect(statements[decreeIndex]).toMatch(/dup\.decree_url is not null/);
   });
 
   it('transfers the europarl_id of the deleted official', async () => {
@@ -380,5 +404,64 @@ describe("senate_seats : aucune place de part et d'autre (#511)", () => {
       dropped: 0,
       moved: 0,
     });
+  });
+});
+
+describe('liens de décret différents lors d’une fusion (#538, lot 3)', () => {
+  const conflict = {
+    kept_mandate_id: 'mandat-garde',
+    kept_url: 'https://www.legifrance.gouv.fr/jorf/id/AAA',
+    dup_mandate_id: 'mandat-doublon',
+    dup_url: 'https://www.legifrance.gouv.fr/jorf/id/BBB',
+  };
+
+  it('signale le lien écarté dans le journal, en dry-run, sans nom d’élu', async () => {
+    const warn = vi.spyOn(logger, 'warn');
+    const { db, statements } = createMockDb(cadicPair, 0, [conflict]);
+    const summary = await mergeDuplicateOfficials(db as never, {
+      dryRun: true,
+    });
+    expect(summary.decreeConflicts).toBe(1);
+    const line = warn.mock.calls
+      .map((c) => String(c[0]))
+      .find((m) => m.includes('lien de décret différent'));
+    expect(line).toContain('mandat-garde');
+    expect(line).toContain('mandat-doublon');
+    expect(line).toContain(conflict.kept_url);
+    expect(line).toContain(conflict.dup_url);
+    expect(line).not.toContain(cadicPair.name);
+    expect(statements.some((s) => /^\s*(delete|update)/.test(s))).toBe(false);
+    warn.mockRestore();
+  });
+
+  it('signale aussi avec --apply, et garde le lien de la fiche conservée', async () => {
+    const warn = vi.spyOn(logger, 'warn');
+    const { db, statements } = createMockDb(cadicPair, 0, [conflict]);
+    const summary = await mergeDuplicateOfficials(db as never, {
+      dryRun: false,
+    });
+    expect(summary.decreeConflicts).toBe(1);
+    expect(
+      warn.mock.calls.some((c) => String(c[0]).includes(conflict.dup_url)),
+    ).toBe(true);
+    // La reprise ne remplace jamais un lien déjà présent sur la fiche conservée.
+    const fill = statements.find((s) => /set decree_url/.test(s));
+    expect(fill).toMatch(/kept\.decree_url is null/);
+    warn.mockRestore();
+  });
+
+  it('ne signale aucun conflit quand le mock n’en renvoie pas, et émet le filtre SQL des liens non vides et différents', async () => {
+    const { db, statements } = createMockDb(cadicPair, 0, []);
+    const summary = await mergeDuplicateOfficials(db as never, {
+      dryRun: true,
+    });
+    expect(summary.decreeConflicts).toBe(0);
+    // Le mock ne l'évalue pas : on vérifie la requête émise.
+    const query = statements.find((s) =>
+      s.includes('kept.decree_url <> dup.decree_url'),
+    );
+    expect(query).toBeDefined();
+    expect(query).toMatch(/kept\.decree_url is not null/);
+    expect(query).toMatch(/dup\.decree_url is not null/);
   });
 });

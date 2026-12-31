@@ -732,6 +732,17 @@ describe('setMandateDecreeUrl (#538)', () => {
     expect(state.dbCalls).toEqual(['select']);
   });
 
+  it('accepts the decree of a government mandate that has ended (lot 3)', async () => {
+    state.selectResult = mandate({ endDate: '2024-09-21' });
+    const result = await save(URL_OK);
+    expect(result).toEqual({
+      ok: true,
+      message: 'Décret enregistré.',
+      decreeUrl: URL_OK,
+    });
+    expect(state.dbCalls).toContain('batch');
+  });
+
   it.each([
     ['an invalid id', URL_OK, 'abc'],
     ['another host', 'https://example.org/x', UUID_A],
@@ -768,5 +779,46 @@ describe('setMandateDecreeUrl (#538)', () => {
     expect(result.ok).toBe(false);
     expect(result.message).not.toContain('decree_url');
     expect(result.message).toContain('Erreur technique');
+  });
+});
+
+describe('listGovernmentMandates : en cours et terminés (#538, lot 3)', () => {
+  it('renvoie les mandats en cours et terminés, fin nulle pour un mandat en cours', async () => {
+    state.session = adminSession();
+    state.selectResult = [
+      {
+        mandateId: UUID_A,
+        officialId: UUID_B,
+        firstName: 'Camille',
+        lastName: 'Exemple',
+        slug: 'camille-exemple',
+        type: 'ministre',
+        district: 'Portefeuille fictif',
+        startDate: '2022-05-20',
+        endDate: null,
+        source: null,
+        decreeUrl: null,
+      },
+      {
+        mandateId: UUID_B,
+        officialId: UUID_A,
+        firstName: 'Dana',
+        lastName: 'Fictive',
+        slug: 'dana-fictive',
+        type: 'secretaire_etat',
+        district: null,
+        startDate: '2017-05-17',
+        endDate: '2020-07-03',
+        source: 'Source fictive',
+        decreeUrl: 'https://www.legifrance.gouv.fr/jorf/id/X',
+      },
+    ];
+    const r = await listGovernmentMandates();
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect(r.data.map((m) => [m.endDate, m.decreeUrl !== null])).toEqual([
+      [null, false],
+      ['2020-07-03', true],
+    ]);
   });
 });
