@@ -8,9 +8,11 @@
  *
  * Entretien : la feuille de route ne doit annoncer que ce qui est en ligne ou
  * planifié (milestones ouvertes du GitHub Project), et la liste des sources
- * suit `docs/DATA-LICENSES.md`. Dernière revue : 2026-12-18 (#523). Pas de
- * licence ni de base légale citées ici : elles sont dans les mentions légales
- * et la page Données personnelles (RNE et photos AN/Sénat : à confirmer).
+ * suit `docs/DATA-LICENSES.md`. Dernière revue : 2026-12-31 (feuille de route :
+ * adjoints au maire, conseillers municipaux, dossiers législatifs et pages par
+ * commune ; #523 pour le reste). Pas de licence ni de base légale citées ici :
+ * elles sont dans les mentions légales et la page Données personnelles (RNE et
+ * photos AN/Sénat : à confirmer).
  * `tests/site-about-page.test.js` vérifie des chaînes exactes.
  */
 import BaseLayout from '../layouts/BaseLayout.astro';
@@ -42,8 +44,9 @@ import BaseLayout from '../layouts/BaseLayout.astro';
     <p>
       Le projet couvre l'ensemble des députés et sénateurs français en exercice,
       les eurodéputés français et les membres du Gouvernement (page
-      <a href="/gouvernement">Gouvernement</a>). Il couvre aussi les maires et
-      plusieurs catégories d'élus locaux issus du Répertoire national des élus
+      <a href="/gouvernement">Gouvernement</a>). Il couvre aussi les maires, les
+      adjoints au maire, les conseillers municipaux et plusieurs autres
+      catégories d'élus locaux issus du Répertoire national des élus
       (conseillers départementaux, régionaux, communautaires et
       d'arrondissement, membres des assemblées à statut particulier).
     </p>
@@ -56,6 +59,11 @@ import BaseLayout from '../layouts/BaseLayout.astro';
       votes du Parlement est en cours de construction&nbsp;; elle suit une
       revue éditoriale (même présentation pour tous les candidats, ni note ni
       classement) avant d'être considérée comme terminée.
+    </p>
+
+    <p>
+      Sont aussi prévus&nbsp;: les dossiers législatifs (propositions de loi et
+      rapporteurs) et des pages par commune.
     </p>
 
     <p>
