@@ -200,19 +200,19 @@ Cartographie des domaines couverts par Elupedia, avec les tables DB et sources a
     - Bornes des sitemaps : forme `set` (`pressOfficialIdsSql` : liste des élus à mention lue une fois par requête, par saut d'index sur `press_mentions_official_source_idx`, environ 124 500 élus, puis `in`).
     - Pages keyset des sitemaps : forme `probe` (`exists` par fiche). La liste `set` est recalculée à chaque page, plus lente (mesure ci-dessous).
     - Total de la liste par défaut de `/elus` (`countOfficials`) : forme `set`. Les pages de l'annuaire restent en `probe`.
-  - Mesures sur dev, passes alternées (probe, set, set, probe), une passe à chaud :
+  - Mesures sur dev, passes alternées (probe, set, set, probe), une passe à chaud. La colonne « Avant #728 » vient d'une autre série de mesures (#733) : non comparable.
 
-    | Requête                                  | `probe`       | `set`         | Avant #728 |
-    | ---------------------------------------- | ------------- | ------------- | ---------- |
-    | Bornes des sitemaps                      | 9,4 s         | 4,4 s         | 3,0 s      |
-    | Page keyset de 5 000 fiches (`autres`)   | 0,9 à 1,2 s   | 1,8 s         | —          |
-    | Partie 1 de `autres` (10 pages de 5 000) | 9,0 à 10,1 s  | 17,3 à 17,7 s | 2,4 s      |
-    | Total de la liste par défaut de `/elus`  | 12,6 à 13,2 s | 3,5 s         | —          |
+    | Requête                                  | `probe`       | `set`         | Avant #728 (série distincte) |
+    | ---------------------------------------- | ------------- | ------------- | ---------------------------- |
+    | Bornes des sitemaps                      | 9,4 s         | 4,4 s         | 3,0 s                        |
+    | Page keyset de 5 000 fiches (`autres`)   | 0,9 à 1,2 s   | 1,8 s         | —                            |
+    | Partie 1 de `autres` (10 pages de 5 000) | 9,0 à 10,1 s  | 17,3 à 17,7 s | 2,4 s (6,1 s en série #733)  |
+    | Total de la liste par défaut de `/elus`  | 12,6 à 13,2 s | 3,5 s         | —                            |
 
-    Le total `set` donne 125 511, comme `probe`. Les bornes en `set` lisent 165 k pages, contre 577 k en `probe` (`EXPLAIN (ANALYZE, BUFFERS)` à froid : 10 s contre 104 s).
+    Le total donne 125 511 dans les deux formes. Les bornes en `set` lisent 165 k pages, contre 577 k en `probe` ; à froid, une passe antérieure (`EXPLAIN (ANALYZE, BUFFERS)`) donnait 10 s contre 104 s.
 
   - Équivalence sur dev (`sitemap-elus.equiv.test.ts`, gardé par `ELUS_EQUIV_DATABASE_URL`) : `except` dans les deux sens entre les deux formes, sur la liste complète des fiches listées (`id`, `family`) : 0 et 0, mêmes effectifs. Oracle de l'annuaire (`annuaire-elus.db.test.ts`) passé sur dev.
-  - Reste : la partie 1 de `autres` en pages reste plus lente qu'avant #728 (environ 4 fois, pages `probe`) et les bornes environ 1,5 fois. Le cache CDN des sitemaps (24 h, `stale-while-revalidate`) limite la fréquence des passes à froid. Comportement du cache Vercel non vérifié.
+  - Reste : les mesures d'avant #728 ne sont pas de la même série ; un écart net reste à confirmer en production. Le cache CDN des sitemaps (24 h, `stale-while-revalidate`) limite la fréquence des passes à froid. Comportement du cache Vercel non vérifié.
   - Option avec migration, non faite : une colonne booléenne ou une table `official_press_flags` alimentée à l'ingestion presse, avec backfill sur 2,6 M de lignes ; écritures et risque sur le pipeline presse. À décider par Mathieu.
 
 - **Stabilité** : ordre déterministe ; un changement de l'ensemble public entre deux générations (cache CDN 24 h) peut décaler quelques URLs d'une partie à l'autre, ou d'une famille à l'autre.
