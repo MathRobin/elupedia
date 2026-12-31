@@ -45,5 +45,9 @@ export const pressMentions = pgTable(
       table.officialId,
       table.sourceUrl,
     ),
+    // Liste des élus cités (saut d'index dans pressOfficialIdsSql, sitemaps et
+    // /elus) : l'index composite ci-dessus, 1,5 Go, était relu depuis le disque.
+    // Ce petit index (environ 22 Mo sur dev) sert ce parcours. Issue #728.
+    index('press_mentions_official_idx').on(table.officialId),
   ],
 );
