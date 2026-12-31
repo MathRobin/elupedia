@@ -50,8 +50,8 @@
  *   note (#488, inchangé). Sur la fiche, seul le mandat `charge_de_mission`
  *   porteur d'un `source_url` http(s) reçoit un lien (`missionDecreeUrl`,
  *   `buildMissionDecreeLinks`). Sans `source_url`, rien ne change. Le lien ne
- *   sort pas de ce module : #538 (`mandates.decree_url`) remplacera
- *   `missionDecreeUrl`.
+ *   sort pas de ce module : le lien affiché est composé par `lib/decree-link.ts`
+ *   (#538), qui lit d'abord `mandates.decree_url` puis ce lien de mission.
  */
 import { MANDATE_TYPE_LABELS } from '@elupedia/shared';
 import {
@@ -226,8 +226,8 @@ export function officialNoteText(row: OfficialCorrectionRow): string {
 /**
  * Source du lien « Décret de mission » (#536) : le `source_url` d'une correction
  * `mission_validee`, seulement s'il est http(s) (`safeHttpUrl`, comme
- * `/gouvernement`). C'est la seule fonction qui choisit la source du lien : le
- * ticket #538 (`mandates.decree_url`) la remplacera ici, sans toucher à la page.
+ * `/gouvernement`). Repli du lien « Décret de mission » quand `mandates.decree_url`
+ * est vide (#538 : `decreeLinkFor`, `lib/decree-link.ts`).
  */
 export function missionDecreeUrl(row: {
   decision: string;

@@ -2,7 +2,7 @@ import { test, expect } from '../fixtures/test.js';
 
 // Décret de mission (#536) : sur la fiche d'un élu « Chargé de mission » dont la
 // correction `mission_validee` porte un `source_url` http(s), un lien « Décret de
-// mission » ouvre la source (JORF). Jérôme Guedj en a un (prod et dev). Aucune
+// mission » ouvre la source (JORF) ; libellé « (Légifrance) » depuis #538 (lot 3). Jérôme Guedj en a un (prod et dev). Aucune
 // note corrective pour une mission validée (#488). Un élu sans source n'a pas de lien.
 
 test.describe('Décret de mission : Jérôme Guedj (#536)', () => {
@@ -15,7 +15,7 @@ test.describe('Décret de mission : Jérôme Guedj (#536)', () => {
   }) => {
     const lien = page
       .locator('#tous-mandats')
-      .getByRole('link', { name: /Décret de mission/ });
+      .getByRole('link', { name: /Décret de mission \(Légifrance\)/ });
     await expect(lien).toHaveCount(1);
     await expect(lien).toHaveAttribute('target', '_blank');
     await expect(lien).toHaveAttribute('rel', /noopener/);

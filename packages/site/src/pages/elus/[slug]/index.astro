@@ -122,6 +122,13 @@
  * pour `mission_validee` (#488). Même requête que la note corrective, avec
  * `mandates.id` en plus dans `deputyMandates` pour relier le lien à sa ligne.
  *
+ * Décret JORF (#538, lot 3) : sur la ligne de chaque mandat gouvernemental (et
+ * chargé de mission) de « Tous les mandats », un lien « Décret de nomination » ou
+ * « Décret de mission » (`lib/decree-link.ts`, composant `DecreeLink.astro`) quand
+ * `mandates.decree_url` est renseigné, sinon le lien de mission #536. Un seul lien
+ * par mandat, en cours ou terminé. La carte « Mandat en cours » n'en affiche pas
+ * (même choix que #536 : la liste porte tous les mandats).
+ *
  * Objet de la mission (#546, lot 3) : sous le type d'un mandat `charge_de_mission`
  * dont la correction `mission_validee` porte un `mission_subject`, dans « Tous les
  * mandats » et dans la carte du mandat en cours (`buildMissionSubjects`, même
@@ -151,6 +158,8 @@ import { fetchBursaeEmbed } from '../../../lib/bursae.js';
 import { committeeTypeGlossarySlug } from '../../../lib/glossary.js';
 import { mairieLink, selectCardLinks, shortUrl, sortByLabel } from '../../../lib/link-cards.js';
 import CampaignAccountCard from '../../../components/CampaignAccountCard.astro';
+import DecreeLink from '../../../components/DecreeLink.astro';
+import { buildDecreeLinks } from '../../../lib/decree-link.js';
 import {
   buildMissionDecreeLinks,
   buildMissionSubjects,
@@ -315,6 +324,8 @@ const deputyMandates = await db
     politicalGroup: mandates.politicalGroup,
     updatedAt: mandates.updatedAt,
     rank: mandates.rank,
+    // Décret JORF (#538, lot 3) : lien sur « Tous les mandats », voir decreeLinks.
+    decreeUrl: mandates.decreeUrl,
   })
   .from(mandates)
   .where(and(eq(mandates.officialId, officialId), eq(mandates.erroneous, false)))
@@ -350,6 +361,15 @@ const correctionNotes = buildOfficialNotes(correctionRows);
 const missionDecreeLinks = buildMissionDecreeLinks(correctionRows);
 // Objet de la mission (#546, lot 3) : même lecture, champ `mission_subject`.
 const missionSubjects = buildMissionSubjects(correctionRows);
+// Décret (#538, lot 3) : `mandates.decree_url` d'abord, sinon le lien de mission (#536).
+const decreeLinks = buildDecreeLinks(
+  deputyMandates.map((m) => ({
+    mandateId: m.id,
+    type: m.type,
+    decreeUrl: m.decreeUrl,
+    missionSourceUrl: missionDecreeLinks.get(m.id) ?? null,
+  })),
+);
 
 // Votes : seuls les plus récents sont affichés. Tri et limite faits en SQL
 // (index votes_official_id_idx) : avec les législatures AN 14 à 16, un député
@@ -1630,19 +1650,8 @@ for (const sp of deputySponsorships) {
                   {' → '}
                   {m.endDate ? new Date(m.endDate).toLocaleDateString('fr-FR') : "aujourd'hui"}
                 </p>
-                {m.type === 'charge_de_mission' && missionDecreeLinks.get(m.id) && (
-                  <p class="mt-1 text-xs">
-                    <a
-                      href={missionDecreeLinks.get(m.id)}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      class="inline-flex items-center gap-1 text-indigo-600 underline hover:text-indigo-800 transition-colors dark:text-indigo-400 dark:hover:text-indigo-300"
-                    >
-                      <i class="fa-solid fa-arrow-up-right-from-square text-xs" aria-hidden="true"></i>
-                      Décret de mission
-                      <span class="sr-only">(s'ouvre dans un nouvel onglet)</span>
-                    </a>
-                  </p>
+                {decreeLinks.get(m.id) && (
+                  <DecreeLink href={decreeLinks.get(m.id)!.href} label={decreeLinks.get(m.id)!.label} />
                 )}
               </div>
             ))}
