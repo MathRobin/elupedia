@@ -28,6 +28,21 @@ export function filterGovernmentScope<T extends { endDate: string | null }>(
   );
 }
 
+/**
+ * Message affiché quand la portée et le filtre « Sans décret » ne donnent
+ * aucune ligne (#538, lot 3). Null s'il reste des lignes.
+ */
+export function emptyScopeMessage(
+  count: number,
+  scope: GovernmentScope,
+  withoutDecree: boolean,
+): string | null {
+  if (count > 0) return null;
+  const parts = [`portée « ${GOVERNMENT_SCOPE_LABELS[scope]} »`];
+  if (withoutDecree) parts.push('sans décret');
+  return `Aucun mandat pour ce filtre (${parts.join(', ')}).`;
+}
+
 /** Nombre de pages, au moins une même vide. */
 export function pageCount(total: number, pageSize: number): number {
   return Math.max(1, Math.ceil(total / pageSize));

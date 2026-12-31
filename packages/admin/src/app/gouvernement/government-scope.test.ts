@@ -4,6 +4,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import {
+  emptyScopeMessage,
   filterGovernmentScope,
   GOVERNMENT_SCOPE_LABELS,
   pageCount,
@@ -65,5 +66,20 @@ describe('pageCount et pageSlice', () => {
     const list = Array.from({ length: 60 }, (_, i) => i);
     expect(pageSlice(list, 9, 50)).toHaveLength(10);
     expect(pageSlice(list, 0, 50)[0]).toBe(0);
+  });
+});
+
+describe('emptyScopeMessage', () => {
+  it('aucun message quand il reste des lignes', () => {
+    expect(emptyScopeMessage(3, 'tous', false)).toBeNull();
+  });
+
+  it('dit en clair quelle portée et quel filtre ne donnent rien', () => {
+    expect(emptyScopeMessage(0, 'termines', false)).toBe(
+      'Aucun mandat pour ce filtre (portée « Terminés »).',
+    );
+    expect(emptyScopeMessage(0, 'en_cours', true)).toBe(
+      'Aucun mandat pour ce filtre (portée « En cours », sans décret).',
+    );
   });
 });

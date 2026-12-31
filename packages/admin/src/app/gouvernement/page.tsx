@@ -66,6 +66,7 @@ import {
   GOVERNMENT_PAGE_SIZE,
   GOVERNMENT_SCOPE_LABELS,
   type GovernmentScope,
+  emptyScopeMessage,
   pageCount,
   pageSlice,
 } from './government-scope';
@@ -352,7 +353,7 @@ function ProposalsTab({ onNotice }: { onNotice: (n: Notice) => void }) {
 }
 
 /* ------------------------------------------------------------------ */
-/* Mandats gouvernementaux en cours                                    */
+/* Mandats gouvernementaux                                             */
 /* ------------------------------------------------------------------ */
 
 function CurrentMandatesTab({ onNotice }: { onNotice: (n: Notice) => void }) {
@@ -387,6 +388,11 @@ function CurrentMandatesTab({ onNotice }: { onNotice: (n: Notice) => void }) {
   const filtered = onlyWithoutDecree ? filterWithoutDecree(inScope) : inScope;
   const visible = pageSlice(filtered, page, GOVERNMENT_PAGE_SIZE);
   const lastPage = pageCount(filtered.length, GOVERNMENT_PAGE_SIZE);
+  const emptyText = emptyScopeMessage(
+    filtered.length,
+    scope,
+    onlyWithoutDecree,
+  );
 
   return (
     <Stack gap="md">
@@ -423,6 +429,7 @@ function CurrentMandatesTab({ onNotice }: { onNotice: (n: Notice) => void }) {
           }}
         />
       </Group>
+      {emptyText ? <Text size="sm">{emptyText}</Text> : null}
       <Table.ScrollContainer minWidth={1100}>
         <Table striped withTableBorder>
           <Table.Thead>
