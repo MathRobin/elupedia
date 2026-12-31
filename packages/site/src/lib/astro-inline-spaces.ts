@@ -13,14 +13,18 @@
  *     `:`, `)`, `»`, `}` d'une expression de texte ; pas `)}`, qui ferme un bloc
  *     conditionnel) suivie d'une ligne commençant par une balise en ligne ;
  *   - une ligne finissant par une balise en ligne fermante suivie d'une ligne
- *     commençant par du texte (lettre, chiffre, parenthèse ou guillemet).
+ *     commençant par du texte (lettre, chiffre, parenthèse, guillemet ou tiret
+ *     cadratin « — », qui se sépare par une espace en français).
  *
  * Ne sont pas signalés : la ponctuation après une balise (`</a>.`), le texte
  * collé dans un mot, les lignes finissant par `>` (balises de bloc), `(` ou `&&`
  * (fin d'expression JSX), une fin déjà espacée (`{' '}`, `{' · '}`), deux balises
  * en ligne voisines sans texte (fil d'Ariane, cartes en `flex`), une expression
- * `{…}` après une balise fermante, le contenu de `<script>` et de `<style>`, et
- * le frontmatter. Les icônes `<i>` sont exclues : elles sont posées
+ * `{…}` après une balise fermante, une balise ouvrante à marge horizontale
+ * (`<span class="ml-2">` : la marge tient lieu d'espace, un `{' '}` doublerait
+ * le blanc), le contenu de `<script>` et de `<style>`, et le frontmatter. Une
+ * balise ouvrante seule sur sa ligne (attributs à la ligne suivante) est bien
+ * signalée. Les icônes `<i>` sont exclues : elles sont posées
  * dans des conteneurs `flex` avec `gap`, où un blanc ne se voit pas.
  *
  * Appelants : `astro-inline-spaces.test.ts` (contrôle de toutes les pages et
@@ -62,14 +66,19 @@ export const INLINE_TAGS = [
 ];
 
 const TAG_ALT = INLINE_TAGS.join('|');
-const OPEN_TAG_START = new RegExp(`^<(?:${TAG_ALT})(?=[\\s>/])`);
+/** Balise ouvrante en ligne, seule sur sa ligne ou suivie d'attributs ou de texte. */
+const OPEN_TAG_START = new RegExp(`^<(?:${TAG_ALT})(?=[\\s>/]|$)`);
+/** Balise ouvrante en ligne dont la classe porte une marge gauche ou horizontale. */
+const MARGIN_OPEN_TAG = new RegExp(
+  `^<(?:${TAG_ALT})\\b[^>]*class="[^"]*\\b(?:ml|mx|ms)-`,
+);
 const CLOSE_TAG_END = new RegExp(`</(?:${TAG_ALT})>$`);
 /** Fin de ligne qui est du texte (ou une expression) : lettre, chiffre, ponctuation de phrase. */
 const TEXT_END = /[\p{L}\p{N}:.,;!?)}»]$/u;
 /** Fin par `)}` : bloc conditionnel JSX (liste, paragraphe), pas du texte. */
 const BLOCK_EXPR_END = /\)\}$/;
 /** Début de ligne qui est du texte, pas une ponctuation ni une expression JSX. */
-const TEXT_START = /^[\p{L}\p{N}(«“]/u;
+const TEXT_START = /^[\p{L}\p{N}(«“—]/u;
 /** Espace explicite déjà présent en fin de ligne : `{' '}`, ou une chaîne finissant par un blanc (`{' · '}`). */
 const EXPLICIT_SPACE_END = /(\{\s*['"]\s*['"]\s*\}|\s['"]\})$/;
 
@@ -102,7 +111,8 @@ export function findInlineSpaceDefects(source: string): InlineSpaceDefect[] {
     if (
       TEXT_END.test(current) &&
       !BLOCK_EXPR_END.test(current) &&
-      OPEN_TAG_START.test(next)
+      OPEN_TAG_START.test(next) &&
+      !MARGIN_OPEN_TAG.test(next)
     ) {
       defects.push({
         line: i + 1,

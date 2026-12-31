@@ -37,6 +37,34 @@ describe('findInlineSpaceDefects', () => {
     ]);
   });
 
+  it('signale une balise ouvrante seule sur sa ligne, après du texte', () => {
+    const source =
+      '<p>\n  Si vous lisez (CNIL)&nbsp;:\n  <a\n    href="/x">Lien</a>\n</p>';
+    expect(findInlineSpaceDefects(source)).toEqual([
+      expect.objectContaining({ line: 2, kind: 'texte-puis-balise' }),
+    ]);
+  });
+
+  it('signale un tiret cadratin collé à une balise fermante', () => {
+    const source =
+      '<p>\n  <a href="/x">data.fictif.fr</a>\n  — Licence fictive\n</p>';
+    expect(findInlineSpaceDefects(source)).toEqual([
+      expect.objectContaining({ line: 2, kind: 'balise-puis-texte' }),
+    ]);
+  });
+
+  it("ne signale pas un texte suivi d'un span à marge (ml-2) : la marge tient lieu d'espace", () => {
+    const source =
+      '<h2>\n  Membres actuels\n  <span class="ml-2 text-sm">(3)</span>\n</h2>';
+    expect(findInlineSpaceDefects(source)).toEqual([]);
+  });
+
+  it("signale quand même un texte suivi d'un span sans marge", () => {
+    const source =
+      '<h2>\n  Membres actuels\n  <span class="text-sm">(3)</span>\n</h2>';
+    expect(findInlineSpaceDefects(source)).toHaveLength(1);
+  });
+
   it('ne signale pas la ponctuation après une balise', () => {
     const source = '<p>\n  <a href="/x">Liste</a>\n  .\n</p>';
     expect(findInlineSpaceDefects(source)).toEqual([]);
