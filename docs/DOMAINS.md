@@ -194,6 +194,14 @@ Cartographie des domaines couverts par Elupedia, avec les tables DB et sources a
   - Essayé : une variante « `in (select …)` » sur `press_mentions` a dépassé le délai du driver HTTP, écartée. Une anti-jointure, essayée par la revue, donne 6,1 s, sans gain. Aucune piste sans changement de schéma n'a donné de gain : une table ou une vue regroupée des fiches avec presse, ou un index adapté, serait une migration, à décider par Mathieu.
   - Les mesures ont été faites hors route (requêtes `loadOfficialsPage`, `countOfficials` et `createDrizzleElusSource`) ; la passe « avant » rejoue le SQL d'avant #728 (un type, pas d'exception).
 
+- **Sitemap à froid, correctif sans migration (#728, branche `fix/728-sitemaps-a-froid`)** :
+  - Production, après le merge de #733 : `sitemap-index.xml` à froid 62,1 s, 70,4 s et 39,1 s (6,7 s avant #733) ; parties suivantes 3,4 à 5,5 s ; premier appel de `/elus` 6,5 s. Mesures relevées par le chef de projet, non reproduites ici (dev n'est pas la production).
+  - Correctif : la condition presse des sitemaps passe en forme `set` (`pressOfficialIdsSql`, lib/indexability.ts) : la liste des élus ayant une mention de presse est lue une fois par requête, par saut d'index sur `press_mentions_official_source_idx` (environ 124 500 élus), puis `in`. Même règle, même résultat ; l'annuaire, la fiche et l'embed gardent la forme `probe`.
+  - Dev, une passe à froid puis une passe à chaud, `EXPLAIN (ANALYZE, BUFFERS)` pour les pages lues : bornes `probe` 104 s (577 k pages lues) ; bornes `set` 10 s (165 k pages lues, sous-plan presse : 1,2 s à chaud). Chaud, sans `EXPLAIN` : bornes 9,4 s → 4,4 s (avant #728 : 3,0 s) ; partie 1 de `autres` (50 000 fiches) 6,1 s → 4,4 s (avant #728 : 2,4 s).
+  - Équivalence sur dev (`sitemap-elus.equiv.test.ts`, gardé par `ELUS_EQUIV_DATABASE_URL`) : `except` dans les deux sens entre les deux formes, sur toute la liste des fiches listées : 0 et 0, mêmes effectifs.
+  - Reste : le coût à froid est divisé d'environ 3,5 par pages lues, mais reste supérieur à celui d'avant #728 (environ 1,5 fois à chaud). Le cache CDN des sitemaps (24 h, `stale-while-revalidate`) limite la fréquence des passes à froid. Comportement du cache Vercel non vérifié.
+  - Option avec migration, non faite : une colonne booléenne ou une table `official_press_flags` alimentée à l'ingestion presse, avec backfill sur 2,6 M de lignes ; écritures et risque sur le pipeline presse. À décider par Mathieu.
+
 - **Stabilité** : ordre déterministe ; un changement de l'ensemble public entre deux générations (cache CDN 24 h) peut décaler quelques URLs d'une partie à l'autre, ou d'une famille à l'autre.
 - **Limites assumées** :
   - Cache des bornes de 5 min : une partie peut être relue après recalcul des bornes (voir « Partie trop grande »).

@@ -564,7 +564,9 @@ describe('requêtes SQL réelles (rendues sans connexion)', () => {
       );
       expect(sql).toContain('and (p.erroneous or p.indexable_type or ');
       expect(sql).toMatch(/hi\.official_id from interests hi/);
-      expect(sql).toMatch(
+      // Presse : forme `set` (sous-requête de saut d'index, #728 lot correctif).
+      expect(sql).toMatch(/o\.id in \(with recursive press_ids/);
+      expect(sql).not.toMatch(
         /from press_mentions hp where hp\.official_id = o\.id/,
       );
       expect(params).toEqual(
