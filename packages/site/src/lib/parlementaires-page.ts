@@ -7,8 +7,12 @@
  * (un robot n'indexe pas une page d'erreur, et l'incident n'est pas figé dans le
  * cache CDN). Une liste vide n'est pas une erreur : 200.
  *
+ * `reponseListe` (statut et cache) sert aussi à `/gouvernement`, qui n'est pas
+ * une page de parlementaires : il ne dépend d'aucune donnée propre à ces pages.
+ *
  * Appelants : pages `pages/deputes.astro`, `pages/senateurs.astro`,
- * `pages/eurodeputes.astro`, via `components/ParlementairesPage.astro`.
+ * `pages/eurodeputes.astro`, via `components/ParlementairesPage.astro` ;
+ * `pages/gouvernement.astro` pour `reponseListe`.
  */
 import { loadParlementaires, type ChambreType } from './parlementaires-data.js';
 import {
@@ -94,7 +98,7 @@ export async function loadParlementairesPage(
 }
 
 /** Statut et en-tête de cache : 200 et 1 h au CDN, ou 503 et `no-store` en erreur. */
-export function parlementairesResponse(loadError: boolean): {
+export function reponseListe(loadError: boolean): {
   status: number;
   cacheControl: string;
 } {

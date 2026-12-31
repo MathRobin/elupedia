@@ -21,7 +21,7 @@ const PAGES_PARLEMENTAIRES = [
 
 describe('Pages de liste en erreur de lecture (503)', () => {
   it.each(PAGES_PARLEMENTAIRES)(
-    '%s pose le statut et le cache via parlementairesResponse',
+    '%s pose le statut et le cache via reponseListe',
     (name) => {
       const content = page(name);
       expect(content).toContain('Astro.response.status = reponse.status;');
@@ -31,14 +31,12 @@ describe('Pages de liste en erreur de lecture (503)', () => {
     },
   );
 
-  it('/gouvernement reutilise parlementairesResponse pour le statut et le cache', () => {
+  it('/gouvernement reutilise reponseListe pour le statut et le cache', () => {
     const content = page('gouvernement.astro');
     expect(content).toContain(
-      "import { parlementairesResponse } from '../lib/parlementaires-page.js';",
+      "import { reponseListe } from '../lib/parlementaires-page.js';",
     );
-    expect(content).toContain(
-      'const reponse = parlementairesResponse(loadError);',
-    );
+    expect(content).toContain('const reponse = reponseListe(loadError);');
     expect(content).toContain('Astro.response.status = reponse.status;');
     expect(content).toContain(
       "Astro.response.headers.set('Cache-Control', reponse.cacheControl);",
@@ -51,14 +49,5 @@ describe('Pages de liste en erreur de lecture (503)', () => {
     expect(content).toContain(
       "error ? 'no-store' : 'public, s-maxage=300, stale-while-revalidate=600'",
     );
-  });
-
-  it('parlementairesResponse renvoie 503 et no-store en erreur, 200 sinon', () => {
-    const helper = readFileSync(
-      resolve(root, 'packages/site/src/lib/parlementaires-page.ts'),
-      'utf-8',
-    );
-    expect(helper).toContain("{ status: 503, cacheControl: 'no-store' }");
-    expect(helper).toContain('status: 200,');
   });
 });

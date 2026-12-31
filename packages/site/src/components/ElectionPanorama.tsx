@@ -434,7 +434,7 @@ function CandidateCard({ candidate }: { candidate: PanoramaCandidate }) {
         )}
       </span>
       <div className="min-w-0 flex-1">
-        <p className="truncate font-medium text-slate-800 dark:text-slate-100">
+        <p className="break-words font-medium text-slate-800 dark:text-slate-100">
           {name}
           {candidate.sortant && (
             <span className="ml-1.5 inline-flex items-center rounded-full bg-slate-100 px-1.5 py-0.5 text-[11px] font-semibold text-slate-600 dark:bg-slate-700 dark:text-slate-300">
@@ -442,11 +442,11 @@ function CandidateCard({ candidate }: { candidate: PanoramaCandidate }) {
             </span>
           )}
         </p>
-        <p className="truncate text-xs text-slate-500 dark:text-slate-400">
+        <p className="break-words text-xs text-slate-500 dark:text-slate-400">
           {candidate.nuance && <span>{candidate.nuance}</span>}
           {!isListOnly && candidate.liste && <span> · {candidate.liste}</span>}
         </p>
-        <p className="truncate text-xs text-slate-500 dark:text-slate-400">
+        <p className="break-words text-xs text-slate-500 dark:text-slate-400">
           {candidate.scope}
         </p>
         {!candidate.hasProfile && (

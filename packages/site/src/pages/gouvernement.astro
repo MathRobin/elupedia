@@ -28,7 +28,7 @@
  * Pièges :
  * - Erreur de lecture : message « données indisponibles », distinct de l'état
  *   « aucun mandat en cours », statut 503 et réponse `no-store` (comme
- *   /deputes, via `parlementairesResponse`) pour ne pas figer l'incident dans
+ *   /deputes, via `reponseListe`) pour ne pas figer l'incident dans
  *   le cache CDN.
  * - Le lien vers la fiche élu passe par `officialHref` (slug, sinon UUID).
  * - Une ligne par personne (#470) : `groupGovernmentByPortfolio` fusionne les
@@ -63,7 +63,7 @@
 import BaseLayout from '../layouts/BaseLayout.astro';
 import PortraitSilhouette from '../components/PortraitSilhouette.tsx';
 import { getDb } from '../lib/db.js';
-import { parlementairesResponse } from '../lib/parlementaires-page.js';
+import { reponseListe } from '../lib/parlementaires-page.js';
 import { officials, mandates, mandateCorrections, GOVERNMENT_MANDATE_TYPES, } from '@elupedia/shared'
 import { and, eq, inArray } from 'drizzle-orm';
 import {
@@ -177,7 +177,7 @@ const portfolios = groupGovernmentByPortfolio(rows);
 const lastUpdated = latestUpdatedAt(allRows);
 
 // Même réponse que les pages de parlementaires : 503 et `no-store` en erreur de lecture.
-const reponse = parlementairesResponse(loadError);
+const reponse = reponseListe(loadError);
 Astro.response.status = reponse.status;
 Astro.response.headers.set('Cache-Control', reponse.cacheControl);
 

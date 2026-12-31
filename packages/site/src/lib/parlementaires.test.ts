@@ -5,7 +5,7 @@ import {
   parlementaireHref,
   type Parlementaire,
 } from './parlementaires.js';
-import { parlementairesResponse } from './parlementaires-page.js';
+import { reponseListe } from './parlementaires-page.js';
 
 function p(
   overrides: Partial<Parlementaire> &
@@ -178,16 +178,16 @@ describe('parlementaireHref', () => {
   });
 });
 
-describe('parlementairesResponse', () => {
+describe('reponseListe', () => {
   it('répond 200 et un cache CDN de 1 h quand la lecture réussit', () => {
-    expect(parlementairesResponse(false)).toEqual({
+    expect(reponseListe(false)).toEqual({
       status: 200,
       cacheControl: 'public, s-maxage=3600, stale-while-revalidate=86400',
     });
   });
 
   it("répond 503 sans cache en cas d'erreur de lecture", () => {
-    expect(parlementairesResponse(true)).toEqual({
+    expect(reponseListe(true)).toEqual({
       status: 503,
       cacheControl: 'no-store',
     });

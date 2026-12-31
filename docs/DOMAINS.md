@@ -875,7 +875,7 @@ Trois pages publiques listent les parlementaires en mandat, en liens HTML rendus
 - **Règle « en mandat »** : `mandates.erroneous = false` et `mandates.end_date IS NULL`, comme l'annuaire `/elus` et `/gouvernement`. Types : `depute`, `senateur`, `eurodepute`.
 - **Regroupement** : `/deputes` et `/senateurs` par département ; `/eurodeputes` par groupe politique (pas de département au Parlement européen). Un élu n'apparaît qu'une fois : son groupe est celui de sa première ligne qui porte la valeur. Sans valeur : groupe de repli « Département non renseigné » / « Groupe non renseigné », en dernier.
 - **Tri** : nom de famille puis prénom, collation française (accents, casse et ponctuation ignorés ; particules gardées en place), UUID en dernier recours pour les homonymes.
-- **Erreur de lecture** : réponse 503 avec `Cache-Control: no-store`. Succès : 200, `s-maxage=3600`. Même règle pour `/gouvernement` (`parlementairesResponse`) et `/elus` (503 et `no-store`, `s-maxage=300` en succès) ; avant ce correctif, ces deux pages répondaient 200 avec un message.
+- **Erreur de lecture** : réponse 503 avec `Cache-Control: no-store`. Succès : 200, `s-maxage=3600`. Même règle pour `/gouvernement` (`reponseListe`, `lib/parlementaires-page.ts`) et `/elus` (503 et `no-store` en erreur, `s-maxage=300` en succès). Une liste vide reste en 200.
 - **Sitemap** : les trois pages et `/gouvernement` figurent dans `sitemap-static.xml`.
 - **Effectifs** : 565 députés, 350 sénateurs, 81 eurodéputés sur la base de dev au moment du ticket. L'écart avec 577 députés et 348 sénateurs vient des données (sièges sans élu en base), pas de la requête.
 

@@ -353,7 +353,7 @@ const sourceUrl = isEuroparl
               return (
                 <div class="rounded-xl border border-slate-200/80 bg-white p-4 dark:border-slate-700 dark:bg-slate-800">
                   <div class="flex items-center justify-between gap-2">
-                    <span class="text-sm font-semibold text-slate-800 dark:text-white truncate" title={gp.groupName}>
+                    <span class="text-sm font-semibold text-slate-800 dark:text-white min-w-0 break-words" title={gp.groupName}>
                       {gp.groupName}
                     </span>
                     <span class={`shrink-0 rounded-full px-2 py-0.5 text-xs font-semibold ring-1 ring-inset ${positionBadge[gp.position] ?? positionBadge.absent}`}>
@@ -449,10 +449,10 @@ const sourceUrl = isEuroparl
                   </span>
                 )}
                 <div class="min-w-0 flex-1">
-                  <p class="truncate text-sm font-medium text-slate-800 group-hover:text-indigo-600 transition-colors dark:text-slate-100 dark:group-hover:text-indigo-400">
+                  <p class="break-words text-sm font-medium text-slate-800 group-hover:text-indigo-600 transition-colors dark:text-slate-100 dark:group-hover:text-indigo-400">
                     {v.firstName} {v.lastName}
                   </p>
-                  <p class="truncate text-xs text-slate-500 dark:text-slate-400">{v.politicalGroup ?? 'Sans groupe'}</p>
+                  <p class="break-words text-xs text-slate-500 dark:text-slate-400">{v.politicalGroup ?? 'Sans groupe'}</p>
                 </div>
                 <span class={`shrink-0 rounded-full px-2 py-0.5 text-xs font-semibold ring-1 ring-inset ${positionBadge[v.position] ?? ''}`}>
                   {positionLabels[v.position] ?? v.position}

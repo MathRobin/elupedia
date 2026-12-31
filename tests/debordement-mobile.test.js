@@ -36,6 +36,11 @@ describe('Débordement horizontal à 375 px', () => {
     expect(content).toMatch(/className="[^"]*\bmin-w-0 flex-1\b[^"]*"/);
   });
 
+  it('les intitulés de groupe, de liste et de candidat passent à la ligne, sans truncate', () => {
+    expect(read('pages/scrutins/[id].astro')).not.toMatch(/\btruncate\b/);
+    expect(read('components/ElectionPanorama.tsx')).not.toMatch(/\btruncate\b/);
+  });
+
   it('aucun overflow-x: hidden sur le corps de page pour masquer le débordement', () => {
     for (const rel of [
       'layouts/BaseLayout.astro',

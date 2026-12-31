@@ -7,13 +7,13 @@
  * le pied de page et sitemap-static.xml.
  */
 import ParlementairesPage from '../components/ParlementairesPage.astro';
-import { PARLEMENTAIRES_PAGES, loadParlementairesPage, parlementairesResponse } from '../lib/parlementaires-page.js';
+import { PARLEMENTAIRES_PAGES, loadParlementairesPage, reponseListe } from '../lib/parlementaires-page.js';
 
 export const prerender = false;
 
 const config = PARLEMENTAIRES_PAGES.depute;
 const data = await loadParlementairesPage(config);
-const reponse = parlementairesResponse(data.loadError);
+const reponse = reponseListe(data.loadError);
 Astro.response.status = reponse.status;
 Astro.response.headers.set('Cache-Control', reponse.cacheControl);
 ---
