@@ -366,7 +366,7 @@ Relevé Vercel du 2026-11-29 au 2026-12-28 (UTC), requêtes reçues par le proje
 - **Tables** : `staffers`
 - **Sources** :
   - AN : `an-collaborateurs.ts` (CSV) → `upsert/staffers-diff.ts`
-  - Sénat : `senat-collaborateurs.ts` (API JSON) → `upsert/senat-staffers-diff.ts`
+  - Sénat : `senat-collaborateurs.ts` (CSV maintenu par Regards Citoyens sur GitHub, pas une API Sénat) → `upsert/senat-staffers-diff.ts`. Sources, licence et base légale : `docs/DATA-LICENSES.md`
 - **Description** : Collaborateurs parlementaires déclarés, avec suivi des arrivées et départs. Stratégie diff : set end_date sur les collaborateurs partis.
 - **Pages** : fiche élu (section collaborateurs avec badges actif/inactif)
 
@@ -455,7 +455,7 @@ Relevé Vercel du 2026-11-29 au 2026-12-28 (UTC), requêtes reçues par le proje
   - Retraites 2023 (proposition n°959) : `https://www.assemblee-nationale.fr/dyn/opendata/PIONANR5L16B0959.html` (~600 signataires, décision 2023-4 RIP)
   - Retraites 2023 (proposition n°530 Sénat) : `https://www.senat.fr/leg/ppl22-530.html` (~600 signataires, décision 2023-5 RIP)
 - **Format RIP** : HTML, noms dans une liste séparée par virgules (`Prénom NOM`), précédée de « présentée par Mesdames et Messieurs », terminée par « députés et sénateurs ». Certains noms ont des préfixes (Mme, M., MM.) à retirer.
-- **Pages** : fiche élu (section « Parrainages et engagements », affichée uniquement si l'élu a des données)
+- **Pages** : fiche élu (section « Parrainages et engagements », affichée uniquement si l'élu a des données) ; page publique `/elections/presidentielle-2027/parrainages` (#661, parrainages 2027 : par candidat, alphabétique, sans classement). Le lien vers la fiche d'un parrain n'existe que si la fiche est rattachée et indexable (`indexableOfficialSql`). Lecture seule de `sponsorships` (`type` = `parrainage_presidentiel`, `election_year` = 2027) par `lib/parrainages-2027.ts` (seuils 500 / 30 départements / 50 par département pour un candidat ; le seuil de 500 porte sur les parrainages comptés, au plus 50 par département, les lignes sans département comptant en entier ; signalés seulement quand atteints, avec la mention que seule la liste du Conseil constitutionnel fait foi). La page est prérendue : `rebuild:site` de l'ingestion la reconstruit à chaque publication. État vide tant qu'aucune ligne 2027 n'existe. Pas d'inscription e-mail sur cette page (#662, hors périmètre).
 - **Clients** :
   - Parrainages : `sources/parrainages.ts` (fetch + parse CSV) → `upsert/sponsorships.ts` (batch insert 500/batch, matching officials par nom normalisé)
   - RIP : `sources/rip-signatures.ts` (fetch HTML + extraction noms) → `upsert/sponsorships.ts` (`upsertRipSignatures`)
@@ -729,6 +729,26 @@ Next.js 16 (webpack), Auth.js (comptes dans `users`, rôles `admin`/`moderator`)
 - **Élections couvertes** : législatives 2022 et 2024, sénatoriales 2023
 - **Description** : Dépenses déclarées/retenues, recettes, dons, contributions personnelles, apports partis, remboursement, décision (codes A, AR, R, HD, AD, AM, ARM, ARR, ARRR, DD ; ARRM et ARRRM affichés tels quels ; DD affiché « DD (sens non précisé) » en attente de confirmation CNCCFP). Matching sur nom + département + nuance.
 - **Pages** : fiche élu (section comptes de campagne, une carte par compte via `components/CampaignAccountCard.astro` ; badges de décision colorés ; sous chaque carte, lien « Que signifie le statut … ? » vers `/glossaire/statuts-financement-campagne`, une ancre par code expliqué ; libellés dans `lib/campaign-decisions.ts`). Sans lien : DD (sens non précisé, libellé « DD (sens non précisé) »), ARRM et ARRRM (pas de définition sourcée), tout code inconnu
+
+## Liens Wikipédia (ingest:wikipedia)
+
+- **Tables** : `external_links` (plateforme `wikipedia_fr`, source `wikipedia_api`)
+- **Sources** : index Wikidata en SPARQL (`query.wikidata.org/sparql`) : personnes de nationalité française, ayant une fonction (P39), une date de naissance (P569) et un article sur fr.wikipedia.org
+- **Clients** : `sources/wikidata-fr-articles.ts` → `wikipedia-match.ts` (rapprochement en mémoire par nom et date de naissance) → `run-wikipedia.ts`
+- **Description** : lien vers l'article de l'élu. Aucun texte d'article n'est lu ni stocké. Volumes, fréquence et licences : `docs/DATA-LICENSES.md`, entrée « Wikipédia francophone »
+- **Fréquence** : hebdomadaire, jeudi à 03 h 30 UTC (`ingest-wikipedia`)
+
+## Réseaux sociaux des élus (ingest:social-links)
+
+- **Tables** : `external_links`
+- **Sources** : pages de groupes et fiches de l'Assemblée (voir `INGEST.md`), pages du Sénat (`sources/senat-reseaux-sociaux.ts`), sites personnels des élus (`sources/personal-website-scraper.ts`, page d'accueil seule, après `robots.txt`)
+- **Description** : comptes sociaux publics liés à l'élu, en statut `pending` jusqu'à validation dans l'admin. Licences, base légale et fréquences : `docs/DATA-LICENSES.md` (entrées « Annuaires de groupes », « Sénat : pages HTML », « Sites personnels des élus »)
+
+## Historique des mandats de maires (script ponctuel)
+
+- **Tables** : `mandates`
+- **Source** : captures du CSV RNE des maires dans la Wayback Machine (`web.archive.org`), via `backfill-mayor-history.ts`, hors DAG, `DATABASE_URL` explicite, dry-run par défaut
+- **Description** : reconstruit les mandats clos antérieurs à la création de la base (22/08/2026). Entrée « Internet Archive » de `docs/DATA-LICENSES.md`
 
 ## Photos (sauvegarde S3)
 
