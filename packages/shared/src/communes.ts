@@ -13,6 +13,9 @@
  * - Toute modification de `buildCommuneSlug` change les URLs publiques et le
  *   contenu de `communes.slug` : il faut alors une redirection (ingest).
  * - Le nom passé est NCCENR du COG (sans article), pas LIBELLE.
+ * - « œ » et « æ » deviennent « oe » et « ae ». Les slugs écrits avant ce
+ *   correctif (dev seulement : rien n'est en production) gardent l'ancienne
+ *   forme et seront renommés au prochain passage.
  *
  * Appelants : packages/shared/src/schema/communes.ts (doc), packages/ingest/src/upsert/communes.ts,
  * pages commune du site (#642 lot suivant), packages/shared/src/communes-queries.ts.
@@ -55,7 +58,15 @@ export function buildCommuneSlug(code: string, nom: string): string {
   if (!isCommuneCode(code)) {
     throw new Error(`Code commune invalide : ${code}`);
   }
-  const nameSlug = slugifyText(nom);
+  // Ligatures avant slugifyText : « œ » et « æ » ne se décomposent pas en NFD
+  // et seraient perdus (« Cœuvres » donnerait « c-uvres »).
+  const nameSlug = slugifyText(
+    nom
+      .replace(/œ/g, 'oe')
+      .replace(/Œ/g, 'Oe')
+      .replace(/æ/g, 'ae')
+      .replace(/Æ/g, 'Ae'),
+  );
   if (!nameSlug) {
     throw new Error(`Nom de commune sans caractère utilisable (code ${code})`);
   }
