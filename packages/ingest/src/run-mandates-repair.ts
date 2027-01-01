@@ -18,10 +18,12 @@
  * - DATABASE_URL vient de l'environnement uniquement (le .env racine pointe vers
  *   la prod) ; l'hôte n'est jamais affiché, seulement son empreinte ;
  * - sauvegarde et liste sont des fichiers neufs hors du dépôt ;
- * - transaction HTTP Neon (`db.batch`) : les suppressions sont validées ensemble.
- *   Une suppression qui touche 0 ligne (garde refusée entre le dry-run et
- *   l'écriture) n'annule pas les autres : le contrôle du nombre de lignes
- *   signale l'écart, la sauvegarde permet alors le retour arrière ;
+ * - transaction HTTP Neon (`db.batch`) : les opérations partagent une transaction,
+ *   et une erreur SQL annule le lot entier. Une suppression qui touche 0 ligne
+ *   (garde refusée entre le contrôle et l'écriture) ne fait pas échouer le
+ *   lot : les autres suppressions sont quand même validées. Le contrôle du
+ *   nombre de lignes signale alors l'écart ; la sauvegarde permet le retour
+ *   arrière. Fenêtre acceptée : ingestions arrêtées, empreinte exigée ;
  * - la restauration rétablit l'état de la sauvegarde sans contrôler ce qui a
  *   changé depuis : ne pas s'en servir comme retour arrière d'un autre run.
  */
