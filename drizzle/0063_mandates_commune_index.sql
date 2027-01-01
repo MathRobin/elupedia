@@ -1,0 +1,2 @@
+CREATE INDEX "mandates_commune_code_current_idx" ON "mandates" USING btree ("commune_code") WHERE end_date is null;--> statement-breakpoint
+CREATE INDEX "mandates_parent_commune_code_current_idx" ON "mandates" USING btree ("parent_commune_code") WHERE end_date is null and parent_commune_code is not null;
