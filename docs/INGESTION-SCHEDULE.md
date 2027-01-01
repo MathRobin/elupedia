@@ -232,11 +232,15 @@ interdit dans ce checkout (voir la règle plus haut) : seul `next start` y tourn
   `verdict` (`yarn --cwd packages/ingest dagu:verdict <noms des étapes wrappées>`, voir
   `utils/dagu-steps.ts`) tourne après toutes les étapes terminales et sort en 1 si une étape
   nommée a un code non nul ou n'a rien noté : le run est alors en échec dans Dagu. Le fichier de
-  suivi est supprimé à la lecture.
+  suivi n'est pas supprimé à la lecture : un retry Dagu (même `DAG_RUN_ID`, seules les étapes
+  échouées sont rejouées) doit retrouver les codes déjà notés. Le verdict purge au passage les
+  fichiers de plus de 7 jours (runs interrompus avant le verdict).
   - Dans chaque main, le code de sortie vient de `exitCodeFor(results)` (`run-helpers.ts`) : une
     source en erreur (`StepResult.error`) fait sortir en 1, après l'écriture du rapport. Les
     mains qui comptent des erreurs par ligne (`ingest:decorations`, `ingest:madada`) sortent en 1
-    dès qu'une erreur est comptée.
+    dès qu'une erreur est comptée. `ingest:parrainages` sort en 1 dès qu'une élection est en erreur.
+    `ingest:press` et `ingest:press:maires` sortent en 1 seulement quand tous les élus du périmètre
+    (ou du lot) sont en erreur (`allFailedError`, `run-helpers.ts`).
   - Étapes qui restent dures (pas de `continue_on`) : `git-pull`, `enable-corepack`,
     `install-dependencies`. Leur échec arrête tout le run, sans `verdict`, et le DAG est en échec.
   - Exception : `merge-duplicate-officials` (recensement, `continue_on` déjà posé) est hors du

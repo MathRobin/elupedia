@@ -1,10 +1,18 @@
 /**
  * Tests de utils/dagu-steps.ts : fichier de suivi des étapes d'un DAG-run,
- * lecture des codes et décision « étape en échec ». Fichiers temporaires
- * dans un dossier créé pour le test, supprimé après chaque test.
+ * lecture des codes, décision « étape en échec » et purge des fichiers
+ * orphelins. Fichiers temporaires dans un dossier créé pour le test, supprimé
+ * après chaque test.
  */
 import { describe, it, expect, afterEach } from 'vitest';
-import { mkdtempSync, rmSync, writeFileSync, existsSync } from 'node:fs';
+import {
+  mkdtempSync,
+  mkdirSync,
+  rmSync,
+  writeFileSync,
+  existsSync,
+  utimesSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
@@ -12,7 +20,7 @@ import {
   currentDagRunId,
   failingSteps,
   readStepRecords,
-  removeStepsFile,
+  purgeStaleStepsFiles,
   runKey,
   stepsFileFor,
 } from './dagu-steps.js';
@@ -106,12 +114,47 @@ describe('failingSteps', () => {
   });
 });
 
-describe('removeStepsFile', () => {
-  it('removes the record file and tolerates a missing one', () => {
-    const file = join(tempDir(), 'run');
-    writeFileSync(file, 'a 0\n');
-    removeStepsFile(file);
-    expect(existsSync(file)).toBe(false);
-    expect(() => removeStepsFile(file)).not.toThrow();
+describe('purgeStaleStepsFiles', () => {
+  const DAY = 24 * 60 * 60 * 1000;
+  const now = Date.parse('2027-01-10T12:00:00Z');
+
+  /** Écrit un fichier de suivi daté de `ageDays` jours. */
+  function file(dirPath: string, name: string, ageDays: number): string {
+    const path = join(dirPath, name);
+    writeFileSync(path, 'a 0\n');
+    const when = new Date(now - ageDays * DAY);
+    utimesSync(path, when, when);
+    return path;
+  }
+
+  it('removes only the files older than 7 days', () => {
+    const steps = tempDir();
+    const old = file(steps, 'RUN_OLD', 8);
+    const recent = file(steps, 'RUN_RECENT', 2);
+    expect(purgeStaleStepsFiles(steps, now)).toBe(1);
+    expect(existsSync(old)).toBe(false);
+    expect(existsSync(recent)).toBe(true);
+  });
+
+  it('leaves subdirectories and names that are not run keys alone', () => {
+    const steps = tempDir();
+    mkdirSync(join(steps, 'sous-dossier'));
+    const odd = file(steps, 'nom.avec.point', 30);
+    const sub = join(steps, 'sous-dossier');
+    utimesSync(sub, new Date(now - 30 * DAY), new Date(now - 30 * DAY));
+    expect(purgeStaleStepsFiles(steps, now)).toBe(0);
+    expect(existsSync(odd)).toBe(true);
+    expect(existsSync(sub)).toBe(true);
+  });
+
+  it('tolerates a missing directory', () => {
+    expect(purgeStaleStepsFiles(join(tempDir(), 'absent'), now)).toBe(0);
+  });
+
+  it('keeps a record file after it is read, so a Dagu retry finds it', () => {
+    const steps = tempDir();
+    const path = file(steps, 'RUN_RETRY', 0);
+    readStepRecords(path);
+    expect(existsSync(path)).toBe(true);
   });
 });

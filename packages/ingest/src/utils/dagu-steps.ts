@@ -8,13 +8,22 @@
  * suivantes tournent ; Dagu, seul, finirait « partiellement réussi ». L'étape
  * finale `dagu:verdict` (main-dagu-verdict.ts) relit ce fichier et sort en 1
  * si une étape listée a échoué ou n'a rien noté : le DAG est alors en échec.
+ * Le fichier n'est pas supprimé à la lecture : un retry Dagu (même DAG_RUN_ID)
+ * ne rejoue que les étapes échouées, et il doit retrouver les codes déjà notés.
+ * Les fichiers de plus de 7 jours (runs interrompus) sont purgés par le verdict.
  *
  * Hors Dagu (pas de DAG_RUN_ID), la clé est « manuel ». Ce module est partagé
  * par main-dagu-verdict.ts, change-detector.ts (identifiant du run dans les
  * rapports) et deploy-hook.ts (rapport d'un autre run ignoré). Le wrapper
  * shell doit garder le même dossier et le même nettoyage de l'identifiant.
  */
-import { existsSync, readFileSync, rmSync } from 'node:fs';
+import {
+  existsSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  statSync,
+} from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -73,7 +82,33 @@ export function failingSteps(
   return expected.filter((name) => records?.get(name) !== 0);
 }
 
-/** Supprime le fichier de suivi d'un run (après lecture par le verdict). */
-export function removeStepsFile(file: string): void {
-  rmSync(file, { force: true });
+/** Âge au-delà duquel un fichier de suivi orphelin est purgé. */
+export const STEPS_MAX_AGE_DAYS = 7;
+
+/** Nom de fichier d'un run, tel que produit par runKey. */
+const RUN_FILE_NAME = /^[A-Za-z0-9_-]+$/;
+
+/**
+ * Supprime les fichiers de suivi de plus de `maxAgeDays` jours dans `dir`
+ * (runs interrompus avant le verdict). Ne touche qu'aux fichiers directs du
+ * dossier dont le nom est une clé de run, jamais aux sous-dossiers ni aux
+ * autres fichiers. Retourne le nombre de fichiers supprimés ; dossier absent = 0.
+ */
+export function purgeStaleStepsFiles(
+  dir: string = STEPS_DIR,
+  now: number = Date.now(),
+  maxAgeDays: number = STEPS_MAX_AGE_DAYS,
+): number {
+  if (!existsSync(dir)) return 0;
+  const limit = now - maxAgeDays * 24 * 60 * 60 * 1000;
+  let removed = 0;
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    if (!entry.isFile() || !RUN_FILE_NAME.test(entry.name)) continue;
+    const path = join(dir, entry.name);
+    if (statSync(path).mtimeMs < limit) {
+      rmSync(path, { force: true });
+      removed++;
+    }
+  }
+  return removed;
 }
