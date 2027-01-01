@@ -62,7 +62,7 @@
     "@elupedia/shared": "*",
     "cheerio": "^1.2.0",
     "drizzle-orm": "^0.45.4",
-    "sax": "^1.6.1",
+    "sax": "^2.0.1",
     "staticmaps": "^1.13.1",
     "unzipper": "^0.12.5",
     "winston": "^3.19.0",
