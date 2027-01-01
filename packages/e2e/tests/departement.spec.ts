@@ -78,6 +78,11 @@ test.describe('Page /departement/33-gironde', () => {
       .count();
     expect(liens).toBeGreaterThan(0);
     await expect(
+      page.locator(
+        'section[aria-labelledby="parlementaires-titre"] a:not([href^="/elus/"])',
+      ),
+    ).toHaveCount(0);
+    await expect(
       page.locator('section[aria-labelledby="parlementaires-titre"]'),
     ).toContainText('Député');
   });
