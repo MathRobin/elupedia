@@ -194,6 +194,23 @@ DATABASE_URL=<url de dev> yarn --cwd packages/ingest ingest:communes --millesime
 - Idempotence : une seconde exécution sur le même millésime ne prévoit aucune écriture.
 - Tables : `communes`, `commune_slug_redirects` (écrites) ; `mandates` (lue, maires en exercice, `erroneous = false`).
 
+### `ingest:email:purge` — purge des inscriptions e-mail (M32T4, #658)
+
+Pas de source externe : lit et supprime dans `email_subscriptions`, `email_addresses` (adresses sans inscription restante). Lancée à la main, pas de DAG pour l'instant. Ne charge pas le `.env` racine : `DATABASE_URL` doit être dans l'environnement.
+
+```bash
+DATABASE_URL=<url de dev> yarn --cwd packages/ingest ingest:email:purge --dry-run
+DATABASE_URL=<url de dev> yarn --cwd packages/ingest ingest:email:purge
+DATABASE_URL=<url de dev> yarn --cwd packages/ingest ingest:email:purge --announced 2027-03-01
+DATABASE_URL=<url de dev> yarn --cwd packages/ingest ingest:email:purge --abandoned
+```
+
+- Règles (`EMAIL_RETENTION`, `packages/shared/src/email-subscription-utils.ts`) : non confirmée depuis 7 jours ; désinscrite (supprimée immédiatement, l'empreinte d'opposition reste) ; alerte sans envoi depuis 30 jours (ou confirmée depuis 30 jours sans envoi) ; liste d'attente : supprimée si `--abandoned`, sinon 12 mois après `--announced`. Sans l'une des deux options, la liste d'attente n'est pas purgée (`waitlistPending` dans le rapport).
+- Une alerte envoyée moins souvent que tous les 30 jours expire à la purge : l'envoi doit donc être plus fréquent, ou la règle revue (décision à prendre avant #662).
+- `--dry-run` applique les mêmes critères, sans écrire. Sortie : nombre par règle et adresses orphelines. Code 1 sur erreur de base ou d'option.
+- Tables : `email_subscriptions`, `email_addresses` (écrites) ; `email_opt_outs` (jamais purgée).
+- Fréquence proposée : une fois par jour, en fin de journée, en DAG Dagu (à décider, non créé).
+
 ### `ingest:maires` — Maires
 
 ```bash

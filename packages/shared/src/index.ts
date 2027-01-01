@@ -142,3 +142,31 @@ export {
   normalizedNameSql,
   officialSearchKeySql,
 } from './search-name.js';
+export {
+  createEmailSubscription,
+  confirmEmailSubscription,
+  unsubscribeEmailSubscription,
+  listEmailRecipients,
+  recordEmailSubscriptionSent,
+  deleteEmailAddress,
+  purgeEmailSubscriptions,
+  type CreateEmailSubscriptionInput,
+  type CreateEmailSubscriptionResult,
+  type ConfirmEmailSubscriptionResult,
+  type UnsubscribeEmailSubscriptionResult,
+  type EmailRecipient,
+  type DeleteEmailAddressResult,
+  type EmailPurgeOptions,
+  type EmailPurgeReport,
+} from './email-subscriptions.js';
+export {
+  normalizeEmail,
+  normalizeSourcePath,
+  generateSubscriptionToken,
+  hashSubscriptionToken,
+  fingerprintEmail,
+  getEmailOptOutKey,
+  emailPurgeCutoffs,
+  EMAIL_RETENTION,
+  EMAIL_OPT_OUT_KEY_ENV,
+} from './email-subscription-utils.js';

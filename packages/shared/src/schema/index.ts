@@ -117,3 +117,12 @@ export {
   type BallotThemeMethod,
 } from './programmes.js';
 export { senateSeats, SENATE_SEAT_COUNT } from './senate-seats.js';
+export { emailAddresses } from './email-addresses.js';
+export {
+  emailSubscriptions,
+  EMAIL_SUBSCRIPTION_KINDS,
+  EMAIL_PLANNED_FORMULAS,
+  type EmailSubscriptionKind,
+  type EmailPlannedFormula,
+} from './email-subscriptions.js';
+export { emailOptOuts } from './email-opt-outs.js';

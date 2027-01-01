@@ -173,6 +173,8 @@ Base PostgreSQL hébergée sur Neon (serverless). Le schéma est géré par Driz
 
 Référentiel des communes (#642) : `communes` (clé `code_insee` + `type`, une ligne par commune, déléguée, associée ou arrondissement municipal, provenance par ligne) et `commune_slug_redirects` (anciens slugs `/commune/...` vers la ligne). Écrites par `ingest:communes` (voir `docs/INGEST.md`).
 
+Inscriptions e-mail (M32T4, #658, schéma et fonctions seulement) : `email_addresses` (adresse normalisée, unique), `email_subscriptions` (une inscription par adresse et par type `alerte_parrainages` ou `liste_attente` : consentement daté et versionné, empreinte SHA-256 du jeton, dates de confirmation, de désinscription et du dernier envoi, chemin d'origine, formule envisagée pour la liste d'attente) et `email_opt_outs` (empreinte HMAC de l'adresse désinscrite, clé `EMAIL_OPT_OUT_KEY` hors base). Fonctions dans `packages/shared/src/email-subscriptions.ts`. Aucune adresse IP ni autre donnée personnelle, et aucun type d'organisation. Migration 0064. Voir `docs/DOMAINS.md`.
+
 Tables ajoutées depuis le tableau ci-dessus (non détaillées) : `official_aliases` (identités alternatives des fiches), `official_slug_redirects` (anciens slugs, #504), `europarl_attendance` (registre de présence PE), `data_provenance` (provenance des données), `madada_requests`, `fact_checks`, `video_shorts`, `video_short_ballots`, `video_short_stats` (shorts), `proposals` et `proposal_revisions` (M23), `themes` et `ballot_themes` (classification M23T4), `users` (comptes de l'admin).
 
 ### 3. Build du site (`packages/site`)

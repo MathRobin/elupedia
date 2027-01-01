@@ -925,3 +925,19 @@ Trois pages publiques listent les parlementaires en mandat, en liens HTML rendus
 - Une page sans filtre a pour canonique elle-même, avec son curseur : `/elus?apres=…` pour la page 2 et les suivantes.
 - Une page filtrée (`?type=`, `?q=`, `?dep=`…) a pour canonique `/elus`.
 - La pagination est faite de vrais liens `<a href>` (« Suivants », et « Précédents » ou « Première page » selon la pile), qui fonctionnent sans JavaScript. Sans pile, le lien arrière mène à la première page : la pagination arrière par curseur n'est pas servie côté serveur.
+
+## Inscriptions e-mail : alerte parrainages et liste d'attente (M32T4, #658)
+
+Schéma et fonctions seulement : ni formulaire, ni envoi, ni Brevo (tickets #662, #659, #663, #664). Cadrage RGPD dans la note M32T2 (`docs/investigations/M32-emails.md`, sur sa branche de PR).
+
+- **Finalités** : une par type d'inscription. Base légale : consentement, un par finalité, daté et versionné (`consent_at`, `consent_version`).
+- **Données** : adresse normalisée (minuscules, sans espaces), type, dates de consentement, de confirmation, de désinscription et du dernier envoi, chemin d'origine (sans paramètres ni ancre), formule envisagée (Essentiel, Suivi, ne sait pas) réservée à la liste d'attente et facultative. Aucun type d'organisation, aucune adresse IP, aucune autre donnée.
+- **Jeton** : 256 bits (32 octets aléatoires, base64url) remis une seule fois à la création. Seule son empreinte SHA-256 est stockée (`token_hash`). La comparaison se fait par empreinte.
+- **Une inscription active par adresse et par type** : index unique partiel sur les inscriptions non désinscrites. Une demande sur une inscription non confirmée renouvelle le jeton et le consentement (l'ancien lien ne marche plus) ; une inscription confirmée ne change pas.
+- **Désinscription** : elle vaut pour tous les types de l'adresse, et ajoute l'empreinte à `email_opt_outs`. L'empreinte est un HMAC-SHA256 de l'adresse normalisée, avec la clé `EMAIL_OPT_OUT_KEY` (32 caractères au moins, variable d'environnement, hors base et hors dépôt). Une table volée ne permet pas de retrouver les adresses par essais. **Si la clé est perdue**, aucune empreinte existante ne se recalcule : la liste d'opposition devient inopérante, et une adresse désinscrite pourrait être réinscrite par un import. Garder la clé à deux endroits (gestionnaire de secrets et copie chiffrée hors dépôt). La changer revient à perdre la liste.
+- **Réinscription volontaire** : une personne désinscrite qui s'inscrit à nouveau d'elle-même peut le faire. La confirmation retire l'empreinte de la liste d'opposition.
+- **Destinataires** : `listEmailRecipients` est la seule fonction qui rend des destinataires. Elle exclut les inscriptions non confirmées, les désinscrites et les adresses de la liste d'opposition. Une inscription non confirmée ne reçoit donc que l'e-mail de confirmation, envoyé hors de cette fonction.
+- **Suppression définitive** : `deleteEmailAddress` supprime l'adresse et ses inscriptions (cascade). La liste d'opposition reste.
+- **Durées** (`EMAIL_RETENTION`) : non confirmée, 7 jours ; alerte parrainages, jusqu'à la désinscription ou 30 jours après le dernier envoi ; liste d'attente, jusqu'à la désinscription, sinon 12 mois après l'annonce d'ouverture, et suppression si l'offre est abandonnée. Les désinscrites sont supprimées à la purge suivante. La liste d'opposition n'est jamais purgée. Purge : `ingest:email:purge` (`docs/INGEST.md`).
+- **Point à surveiller** : l'alerte expire si elle n'a pas été envoyée depuis 30 jours. Le ticket d'envoi (#662) doit donc prévoir une cadence au moins mensuelle, ou la règle doit être revue.
+- **Responsable du traitement, registre** : non renseignés dans ce ticket (#663).

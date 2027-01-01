@@ -179,6 +179,10 @@ yarn --cwd packages/ingest ingest:official-slugs --restore <fichier> --apply
 
 # Contrôles de cohérence métier (mandats qui se recoupent, parrainages sans mandat couvrant, etc.), lecture seule
 yarn --cwd packages/ingest check:coherence
+
+# Purge des inscriptions e-mail (alerte parrainages, liste d'attente, M32T4, #658) : --dry-run compte sans écrire ; DATABASE_URL explicite ; --announced AAAA-MM-JJ (annonce de l'offre) ou --abandoned (offre abandonnée) pour purger la liste d'attente (voir docs/INGEST.md)
+DATABASE_URL=<url de dev> yarn --cwd packages/ingest ingest:email:purge --dry-run
+DATABASE_URL=<url de dev> yarn --cwd packages/ingest ingest:email:purge --announced 2027-03-01
 ```
 
 ## Conventions de code
