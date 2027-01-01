@@ -219,3 +219,75 @@ describe("ingestion : échec d'une étape fait échouer le DAG (#763)", () => {
     }
   });
 });
+
+// #764 : la reprise des reconstructions en attente tourne toutes les 20 min, sans
+// attente dans une étape, et suit les conventions #763 (wrapper, continue_on, verdict).
+// Exception assumée : pas de git-pull ni d'install-dependencies. Le DAG ne lit et
+// n'écrit qu'un fichier d'état ; un git-pull ou un yarn install toutes les 20 min
+// dans le checkout partagé pourrait modifier l'arbre pendant une ingestion.
+describe('rebuild-site-pending.yaml (#764)', () => {
+  const dag = load(
+    readFileSync(join(dagsDir, 'rebuild-site-pending.yaml'), 'utf-8'),
+  );
+  const step = (name) => dag.steps.find((s) => s.name === name);
+
+  it('cron toutes les 20 min, documenté dans INGESTION-SCHEDULE.md', () => {
+    expect(dag.schedule).toBe('*/20 * * * *');
+    const doc = readFileSync(join(root, 'docs/INGESTION-SCHEDULE.md'), 'utf-8');
+    expect(doc).toContain('dagu-dags/rebuild-site-pending.yaml');
+    expect(doc).toContain('*/20 * * * *');
+  });
+
+  it('délai maximal de 900 s, historique limité à 7 jours, clés snake_case', () => {
+    expect(dag.timeout_sec).toBe(900);
+    expect(dag.hist_retention_days).toBe(7);
+    const camel = /^[a-z]+[A-Z]/;
+    expect(Object.keys(dag).filter((k) => camel.test(k))).toEqual([]);
+    for (const s of dag.steps) {
+      expect(
+        Object.keys(s).filter((k) => camel.test(k)),
+        s.name,
+      ).toEqual([]);
+    }
+  });
+
+  it('corepack, reprise, verdict en dernier, sans git-pull ni install', () => {
+    expect(dag.steps.map((s) => s.name)).toEqual([
+      'enable-corepack',
+      'rebuild-site-pending',
+      'verdict',
+    ]);
+    expect(step('rebuild-site-pending').depends).toEqual(['enable-corepack']);
+  });
+
+  it("aucune étape ne fait de git-pull ni d'install", () => {
+    const commands = dag.steps.map((s) => s.command ?? '').join('\n');
+    expect(commands).not.toMatch(/dagu-git-pull|yarn install/);
+  });
+
+  it('la reprise passe par le wrapper avec continue_on, et le verdict la relit', () => {
+    expect(step('rebuild-site-pending').command).toBe(
+      'bash scripts/dagu-step.sh rebuild-site-pending yarn --cwd packages/ingest rebuild:site:pending',
+    );
+    expect(step('rebuild-site-pending').continue_on).toEqual({ failure: true });
+    expect(step('verdict').command).toBe(
+      'yarn --cwd packages/ingest dagu:verdict rebuild-site-pending',
+    );
+    expect(step('verdict').depends).toEqual(['rebuild-site-pending']);
+  });
+
+  it('corepack reste une étape dure, sans continue_on', () => {
+    expect(step('enable-corepack').continue_on).toBeUndefined();
+  });
+
+  it("le script rebuild:site:pending existe et le jeton vient de l'environnement du DAG", () => {
+    const pkg = JSON.parse(
+      readFileSync(join(root, 'packages/ingest/package.json'), 'utf-8'),
+    );
+    expect(pkg.scripts['rebuild:site:pending']).toContain(
+      'src/main-rebuild-site-pending.ts',
+    );
+    const vars = dag.env.map((e) => Object.keys(e)[0]);
+    expect(vars).toContain('GITHUB_REBUILD_TOKEN');
+  });
+});

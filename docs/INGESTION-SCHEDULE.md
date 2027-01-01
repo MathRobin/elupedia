@@ -256,7 +256,8 @@ interdit dans ce checkout (voir la règle plus haut) : seul `next start` y tourn
 - **Rebuild du site en fin de DAG** : chaque `ingest-*.yaml` se termine par l'étape
   `rebuild-site` (sauf `ingest-group-directories`, sans rebuild, voir plus bas ; `yarn --cwd packages/ingest rebuild:site --report …`), qui lance le
   workflow GitHub `.github/workflows/rebuild-site.yml` (dispatch sur `main`) si un
-  rapport de run signale des changements, au plus une fois par 20 min. Le workflow
+  rapport de run signale des changements, au plus une fois par 20 min (une demande plus
+  rapprochée reste en attente, voir « Reprise du rebuild » plus bas). Le workflow
   contrôle le schéma (`yarn db:check`, lecture seule), puis reconstruit et déploie la
   production (`vercel build --prod`, `vercel deploy --prebuilt --prod`) ; le projet
   Vercel n'est pas connecté à Git. Il n'applique aucune migration : elles restent dans
@@ -537,6 +538,31 @@ pull` sont sérialisés par le flock. Le même chevauchement à 00 h existait av
   (S3). Les limites de communes/circonscriptions ne changent pratiquement jamais :
   un rythme mensuel est déjà large. Placé entre les tickets `press:maires` de
   05:00 et 10:00, large marge des deux côtés.
+
+## Reprise du rebuild — toutes les 20 min (#764)
+
+- DAG `dagu-dags/rebuild-site-pending.yaml`, cron `*/20 * * * *`, `timeout_sec` 900, historique
+  limité à 7 jours (`hist_retention_days: 7`, option de Dagu 2.18.1). Étapes : `enable-corepack`,
+  puis `rebuild-site-pending` (`yarn --cwd packages/ingest rebuild:site:pending`, `continue_on`
+  failure), et `verdict` (#763), qui fait échouer le DAG si la reprise a échoué.
+- Exception : pas de `git-pull` ni de `install-dependencies`. Le DAG ne lit et n'écrit qu'un
+  fichier d'état et appelle une commande déjà installée par les DAG d'ingestion. Un `git-pull` ou
+  un `yarn install` toutes les 20 min, dans le checkout partagé, pourrait modifier l'arbre pendant
+  une ingestion. Les dépendances sont donc celles du dernier run d'ingestion (`node_modules` présent).
+- Rôle : `rebuild:site` ne perd plus une demande trop rapprochée. Si un déclenchement date de moins
+  de 20 min, la demande est notée `pendingSince` dans `packages/ingest/.rebuild-site-state.json`.
+  La reprise l'exécute une fois le délai passé. Plusieurs demandes donnent une seule reconstruction.
+  Sans demande, ou demande pas encore échue : code 0, aucun appel réseau.
+- Pourquoi un DAG léger plutôt qu'une attente dans l'étape : rien n'occupe un run pendant 20 min, et
+  la demande est un fichier qui survit à un redémarrage de la machine, le cron reprenant seul.
+- Garde-fous : écriture atomique (fichier temporaire puis renommage) ; verrou `<état>.lock` créé en
+  O_EXCL et marqué de son propriétaire, retiré par son seul propriétaire ; verrou périmé (plus de
+  10 min) repris sous un verrou de péremption `<état>.lock.reap`. Timeout d'appel GitHub de 30 s.
+  Fichier d'état illisible : avertissement dans le journal, traité comme vide.
+- Codes de sortie de `rebuild:site:pending` : 1 si une demande échue ne peut pas partir (jeton
+  absent, dispatch refusé ou réseau coupé) ; la demande reste en attente pour la passe suivante.
+  0 sinon. Le délai maximal entre une demande et son exécution est donc d'environ 40 min (20 min de
+  délai, puis au plus 20 min avant la passe de reprise).
 
 ## Secrets requis
 

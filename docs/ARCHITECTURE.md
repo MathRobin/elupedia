@@ -225,7 +225,7 @@ La CLI Vercel est épinglée à une version exacte dans `.github/workflows/ci.ym
 - Domaine : `elupedia.fr` (DNS configuré vers Vercel)
 - Variables d'environnement : `DATABASE_URL` configurée sur Vercel pour le build
 - Analytics : Vercel Web Analytics (`@vercel/analytics`, cookieless, injecté dans le layout)
-- Chaîne ingestion → rebuild : chaque DAG Dagu termine par `yarn --cwd packages/ingest rebuild:site --report <rapports>` (`utils/deploy-hook.ts`), qui lance le workflow GitHub `rebuild-site.yml` (dispatch sur `main`, jeton `GITHUB_REBUILD_TOKEN`) si un rapport de run a `hasChanges`, au plus une fois par 20 min (état dans `packages/ingest/.rebuild-site-state.json`). Sans ce déclencheur, les pages statiques ne se rafraîchiraient qu'au merge suivant
+- Chaîne ingestion → rebuild : chaque DAG Dagu termine par `yarn --cwd packages/ingest rebuild:site --report <rapports>` (`utils/deploy-hook.ts`), qui lance le workflow GitHub `rebuild-site.yml` (dispatch sur `main`, jeton `GITHUB_REBUILD_TOKEN`) si un rapport de run a `hasChanges`, au plus une fois par 20 min (état dans `packages/ingest/.rebuild-site-state.json`). Une demande trop rapprochée est mise en attente et exécutée par le DAG `rebuild-site-pending` (toutes les 20 min ; verrou et écriture atomique dans `utils/rebuild-state.ts`). Sans ce déclencheur, les pages statiques ne se rafraîchiraient qu'au merge suivant
 
 #### Admin (`packages/admin`, admin.elupedia.fr)
 

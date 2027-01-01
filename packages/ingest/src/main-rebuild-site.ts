@@ -9,7 +9,8 @@
  * via `envValue` : un DAG qui la déclare sans qu'elle soit au `.env` exporte le
  * gabarit `${GITHUB_REBUILD_TOKEN}`, à traiter comme une variable absente
  * (avertissement, pas d'échec).
- * Code de sortie 0 dans tous les cas sauf échec de l'appel à l'API GitHub :
+ * Code de sortie 0 dans tous les cas sauf échec (appel à l'API GitHub, ou état
+ * du rebuild inaccessible : verrou non obtenu, fichier non écrit) :
  * un rebuild manqué doit se voir dans Dagu, sans invalider l'ingestion déjà
  * faite (étape séparée).
  */
