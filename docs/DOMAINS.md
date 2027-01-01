@@ -248,7 +248,7 @@ Cartographie des domaines couverts par Elupedia, avec les tables DB et sources a
 
 ## Sitemaps des communes et des départements (#647)
 
-- `/sitemap-communes-N.xml` : une URL par commune active de type `commune` (`communes.type = 'commune'`, `is_active = true`), au slug canonique. Parties de 25 000 URL au plus (taille visée : moins de 5 Mo par partie, sous les 10 Mo de Vercel) ; à ce jour deux parties (environ 34 960 communes). Ni déléguées, ni associées, ni arrondissements, ni anciens slugs.
+- `/sitemap-communes-N.xml` : une URL par commune active de type `commune` (`communes.type = 'commune'`, `is_active = true`), au slug canonique. Parties de 25 000 URL au plus (mesure dev : partie 1 de 25 000 URL = 4,9 Mo, sous les 10 Mo de Vercel) ; à ce jour deux parties (environ 34 960 communes). Ni déléguées, ni associées, ni arrondissements, ni anciens slugs.
 - `/sitemap-departements.xml` : une URL par code de `DEPARTEMENT_PAGE_CODES`, à `departementHref(buildDepartementSlug(code))`. Pas de lastmod.
 - `lastmod` de commune : `communes.updated_at`, seul. Il ne bouge qu'au changement réel du référentiel (`planCommuneChanges`). Les mandats ne sont pas pris en compte : `ingest:maires` réécrit `mandates.updated_at` de chaque maire à chaque passage (voir `docs/KNOWN-ISSUES.md`), ce qui ferait bouger `lastmod` partout.
 - Table `communes` absente (erreur 42P01) ou vide : zéro partie, index sans partie commune, réponses en cache court (300 s). Pas d'erreur.
