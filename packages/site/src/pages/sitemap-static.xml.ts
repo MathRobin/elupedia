@@ -4,7 +4,7 @@
  * `lib/glossary.ts`. Les priorités et fréquences sont indicatives pour les
  * moteurs. Cache CDN 24 h. Référencé par `sitemap-index.xml.ts` ;
  * `tests/site-accessibility-page.test.js` vérifie la présence de
- * `/accessibilite` dans ce fichier.
+ * `/accessibilite` dans ce fichier. Page des parrainages 2027 (#661) incluse.
  */
 import type { APIRoute } from 'astro';
 import { glossaryEntries } from '../lib/glossary.js';
@@ -18,6 +18,11 @@ const STATIC_PAGES = [
   {
     loc: '/elections/presidentielle-2027',
     priority: '0.8',
+    changefreq: 'weekly',
+  },
+  {
+    loc: '/elections/presidentielle-2027/parrainages',
+    priority: '0.7',
     changefreq: 'weekly',
   },
   { loc: '/gouvernement', priority: '0.7', changefreq: 'weekly' },
