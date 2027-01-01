@@ -322,9 +322,9 @@ Inventaire des sources de données utilisées par Elupedia et de leurs condition
 ### Wikipédia francophone (liens vers les articles, `ingest:wikipedia`)
 
 - **Éditeur** : Fondation Wikimedia et contributeurs
-- **Licence** : les données lues (requête SPARQL sur Wikidata) sont sous CC0 (« CC0 license for data in Wikidata », page Wikidata:Licensing lue le 2027-01-01 : https://www.wikidata.org/wiki/Wikidata:Licensing). Les articles de fr.wikipedia.org sont sous CC BY-SA 4.0 (conditions d'utilisation lues le 2027-01-01 : https://foundation.wikimedia.org/wiki/Policy:Terms_of_Use). Élupedia ne stocke que l'URL de l'article et son titre, jamais le texte.
+- **Licence** : les données lues (requête SPARQL sur Wikidata) sont sous CC0 (« CC0 license for data in Wikidata », page Wikidata:Licensing lue le 2027-01-01 : https://www.wikidata.org/wiki/Wikidata:Licensing). Les articles de fr.wikipedia.org sont sous CC BY-SA 4.0 (conditions d'utilisation lues le 2027-01-01 : https://foundation.wikimedia.org/wiki/Policy:Terms_of_Use). Élupedia ne stocke que l'URL de l'article (le titre n'est pas stocké à part), jamais le texte.
 - **Obligations** :
-  - User-Agent identifiant le projet (`Elupedia/1.0`), demandé par la politique Wikimedia
+  - User-Agent identifiant le projet (`Elupedia/1.0`). La politique User-Agent de la Wikimedia Foundation, à laquelle renvoient les conditions lues, n'a pas été lue [non vérifié]
   - Si un texte d'article était repris un jour, attribution et partage à l'identique : hors périmètre actuel
 - **Ce que fait le code** : `sources/wikidata-fr-articles.ts` interroge `query.wikidata.org/sparql` par tranches de dix ans de naissance (à partir de 1900) : personnes de nationalité française, ayant une fonction (P39), une date de naissance (P569) et un article sur fr.wikipedia.org. `wikipedia-match.ts` rapproche en mémoire par nom et date de naissance ; `run-wikipedia.ts` écrit dans `external_links` (plateforme `wikipedia_fr`, source `wikipedia_api`).
 - **Base légale RGPD** : **à valider par Mathieu**, non décidée. Le lien relie un élu à un article qui le concerne.
@@ -335,7 +335,7 @@ Inventaire des sources de données utilisées par Elupedia et de leurs condition
 ### Collaborateurs des sénateurs (Regards Citoyens, GitHub)
 
 - **Éditeur** : Regards Citoyens (association). Elle convertit en CSV les listes de collaborateurs publiées en PDF par le Sénat, et les redistribue.
-- **Licence** : ODbL 1.0, telle qu'affichée par le dépôt `regardscitoyens/Collaborateurs-Parlement` (README, lu le 2027-01-01 : https://raw.githubusercontent.com/regardscitoyens/Collaborateurs-Parlement/master/README.md). Le fichier `LICENSE` du dépôt est l'AGPL-3.0 et couvre le code, pas les données. Le Sénat ne publie pas ce jeu en open data (commentaire de `sources/senat-collaborateurs.ts`) : la licence ODbL est celle de Regards Citoyens sur sa conversion, non celle du Sénat. Les conditions de réutilisation du Sénat ne sont pas levées par cette redistribution (voir « Sénat : pages HTML »).
+- **Licence** : ODbL 1.0, telle qu'affichée par le dépôt `regardscitoyens/Collaborateurs-Parlement` (README, lu le 2027-01-01 : https://raw.githubusercontent.com/regardscitoyens/Collaborateurs-Parlement/master/README.md). Le fichier `LICENSE` du dépôt est l'AGPL-3.0 ; le README ne dit pas qu'il porte sur les données (lecture de l'agent : il s'agit du code). Selon le README, les listes sont publiées par le Sénat en PDF ; le code indique que le Sénat ne les publie pas en open data (commentaire de `sources/senat-collaborateurs.ts`). La licence ODbL est celle de Regards Citoyens sur sa conversion. Les conditions qui s'appliquent aux PDF du Sénat n'ont pas été lues [non vérifié].
 - **Obligations** :
   - Attribution à Regards Citoyens et au Sénat comme origine des données
   - ODbL : partage à l'identique de la base dérivée, à examiner par Mathieu (la table `staffers` est une base dérivée)
@@ -350,7 +350,7 @@ Inventaire des sources de données utilisées par Elupedia et de leurs condition
 ### Sénat : pages HTML (senat.fr, senatoriales2026.senat.fr)
 
 - **Éditeur** : Sénat
-- **Licence** : aucune licence ouverte. Conditions lues dans les mentions légales (https://www.senat.fr/mentions-legales.html, lues le 2027-01-01) : la reproduction des documents est libre sous réserve de la gratuité de la diffusion, de l'intégrité du document et de la citation du site www.senat.fr ; « les autres contenus sont couverts par le droit d'auteur ». Selon la même page, les photos publiées sur le site viennent par défaut des photographes du Sénat ou de banques d'images (Adobe Stock, Shutterstock). La page ne dit pas quelles photos de sénateurs sont concernées.
+- **Licence** : aucune licence ouverte nommée. Conditions lues dans les mentions légales (https://www.senat.fr/mentions-legales.html, lues le 2027-01-01) : les travaux parlementaires ne sont couverts par aucun droit d'auteur, et leur reproduction est libre sous réserve de la gratuité de la diffusion, de l'intégrité des documents et de la citation expresse de www.senat.fr ; « les autres contenus sont couverts par le droit d'auteur ». Les photos : voir « Photos des élus ».
 - **Ce que le code lit** :
   - `sources/senat-scrutins.ts` : pages `senat.fr/scrutin-public/…` (HTML et JSON), votes
   - `sources/senat-activite.ts` : URL source des questions (`senat.fr/questions/base/…`), liens de source
@@ -361,7 +361,7 @@ Inventaire des sources de données utilisées par Elupedia et de leurs condition
   - `sources/senat.ts` : photos `senat.fr/senimg/…`, copiées sur S3 (voir « Photos des élus »)
 - **Points de vigilance** :
   - Les photos des sénateurs (`senimg`) ne sont pas nommées par la page : leur origine (Sénat ou banque d'images) est à vérifier avant toute copie sur S3
-  - Pas de licence ouverte pour les pages HTML : la réutilisation commerciale n'est pas prévue par les conditions lues
+  - Usage commercial : les mentions légales lues interdisent l'exploitation commerciale des fichiers audio (audio.senat.fr), pas des pages HTML ; son statut pour les pages n'est pas précisé [à examiner]
 - **Base légale RGPD** : **à valider par Mathieu**, non décidée (données de mandat, photos et signataires RIP à distinguer).
 - **Volumétrie** : non mesurée. Candidatures 2026 : 63 départements et les Français établis hors de France (voir « Candidatures sénatoriales 2026 » dans `DOMAINS.md`).
 - **Fréquence** : `ingest-senat` (mardi à 01 h 30 UTC) et `ingest-votes` pour les votes ; candidatures et résultats 2026 : ponctuels (pré- et post-scrutin).
@@ -370,7 +370,7 @@ Inventaire des sources de données utilisées par Elupedia et de leurs condition
 ### Sites personnels des élus (scraping de la page d'accueil)
 
 - **Éditeur** : chaque élu, pour son propre site
-- **Licence** : aucune licence affichée
+- **Licence** : pas de licence commune. Chaque site a ses propres conditions, non lues pour chaque élu [non vérifié]
 - **Ce que fait le code** : `sources/personal-website-scraper.ts` lit la page d'accueil du site personnel d'un élu, après `robots.txt`, et relève les liens vers Instagram, TikTok et YouTube. `upsert/scraped-links.ts` les écrit dans `external_links` (source `scraped_personal_website`), en statut `pending` jusqu'à validation dans l'admin.
 - **Obligations** :
   - Pas de suivi des pages internes : seule l'URL fournie est lue
@@ -378,7 +378,7 @@ Inventaire des sources de données utilisées par Elupedia et de leurs condition
   - Point de vigilance : en cas d'absence ou d'erreur de `robots.txt`, le scraping est autorisé (comportement du code, à revoir par Mathieu)
 - **Base légale RGPD** : **à valider par Mathieu**, non décidée. Les comptes sociaux sont publics, mais leur collecte automatique depuis un site tiers pour les rattacher à un élu doit être justifiée.
 - **Volumétrie** : 703 liens `scraped_personal_website` pour 418 élus en base de dev (mesuré le 2027-01-01)
-- **Fréquence** : hebdomadaire, lundi à 03 h 30 UTC (DAG `ingest-social-links`, étape `personal-website-scrape`), et tous les 5 jours pour les maires (étape `maires-social-scrape` de `ingest:maires`)
+- **Fréquence** : hebdomadaire, lundi à 03 h 30 UTC (DAG `ingest-social-links`, étape `personal-website-scrape`), et pour les maires, cron `0 22 */5 * *` (étape `maires-social-scrape` de `ingest:maires`)
 - **Statut** : active
 
 ### Annuaire de l'administration (DILA, mairies)
@@ -389,15 +389,15 @@ Inventaire des sources de données utilisées par Elupedia et de leurs condition
 - **Données personnelles** : coordonnées de services publics. Un courriel de service peut désigner une personne : à confirmer par Mathieu.
 - **Base légale RGPD** : **à valider par Mathieu**, non décidée.
 - **Volumétrie** : 93 769 enregistrements dans le jeu (métadonnées de l'API, 2027-01-01). En base de dev : 34 794 adresses `town_hall` (mesuré le 2027-01-01). `DOMAINS.md` indique ~35 800 mairies.
-- **Fréquence** : tous les 5 jours à 22 h UTC (DAG `ingest-maires`, étape `maires-addresses` de `ingest:maires`).
+- **Fréquence** : cron `0 22 */5 * *` (jours 1, 6, 11… du mois, 22 h), DAG `ingest-maires`, étape `maires-addresses` de `ingest:maires`.
 - **Statut** : active
 
 ### Européennes 2024, résultats par circonscription (static.data.gouv.fr)
 
 - **Éditeur** : Ministère de l'Intérieur, publié par data.gouv.fr
 - **Licence** : Licence Ouverte 2.0 (`lov2`), jeu data.gouv.fr `666b1337471f4fe2f19f2573` (API lue le 2027-01-01 : https://www.data.gouv.fr/api/1/datasets/666b1337471f4fe2f19f2573/). Le CSV `resultats-definitifs-par-circonscription.csv` est servi par static.data.gouv.fr.
-- **Ce que fait le code** : `sources/europeennes-2024.ts` lit le CSV ; `upsert/europe-electoral-results.ts` écrit `electoral_results` (type `européennes`, tête de liste, 2024-06-09).
-- **Données personnelles** : résultats agrégés par circonscription. Le nom des têtes de liste est déjà publié par le ministère.
+- **Ce que fait le code** : `sources/europeennes-2024.ts` lit le CSV et recopie la table des têtes de liste, qui vient de l'annexe 1 de l'arrêté du 17 mai 2024 (NOR IOMA2413000A, JORF du 18 mai 2024, non lu ici) ; `upsert/europe-electoral-results.ts` écrit `electoral_results` (type `européennes`, tête de liste, 2024-06-09).
+- **Données personnelles** : résultats agrégés par circonscription. Les noms des têtes de liste ne sont pas dans le CSV : ils viennent de l'arrêté cité plus haut, publié au JORF.
 - **Base légale RGPD** : **à valider par Mathieu**, non décidée (même point que les résultats électoraux, voir « Données des élections agrégées »).
 - **Volumétrie** : CSV de 2 118 726 octets, 577 lignes de données (mesuré le 2027-01-01). En base de dev : 16 lignes `electoral_results` de type européennes.
 - **Fréquence** : hebdomadaire, mercredi à 01 h 30 UTC (DAG `ingest-europe`, étape `europeennes-resultats` de `ingest:europe`). Élection de 2024 : relire le fichier chaque semaine n'est pas justifié ; à discuter.
@@ -452,7 +452,7 @@ Inventaire des sources de données utilisées par Elupedia et de leurs condition
 | Annuaires de groupes                    | Aucune (pages publiques)                     | Oui (page source)              | Liens + nom seulement   | ✅ active (mensuel)                       |
 | Font Awesome                            | CC BY 4.0 (icônes)                           | Oui                            | Autorisé                | ✅ active                                 |
 | Places du Sénat (senat.fr)              | Licence Ouverte (Etalab), validée 18/12/2026 | Oui                            | Autorisé                | ✅ active                                 |
-| Sénat (pages senat.fr)                  | Aucune licence ouverte (mentions légales)    | Oui (citation senat.fr)        | Non prévu               | ✅ active ; photos à valider              |
+| Sénat (pages senat.fr)                  | Aucune licence ouverte (mentions légales)    | Oui (citation senat.fr)        | Non précisé (pages)     | ✅ active ; photos à valider              |
 | Collaborateurs Sénat (Regards Citoyens) | ODbL 1.0 (conversion tierce)                 | Oui                            | À examiner              | ✅ active (hebdo) ; base légale à valider |
 | Wikipédia (liens d'articles)            | CC0 (Wikidata) ; CC BY-SA 4.0 (articles)     | Non (aucun texte repris)       | Non restreint           | ✅ active (hebdo)                         |
 | Sites personnels des élus               | Aucune                                       | Oui (lien)                     | Liens seulement         | ✅ active ; base légale à valider         |
