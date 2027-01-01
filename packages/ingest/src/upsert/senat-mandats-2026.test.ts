@@ -5,6 +5,7 @@
  */
 import { describe, it, expect, vi } from 'vitest';
 import type { SenatorialResultDepartement } from '../sources/senat-resultats-2026.js';
+import { logger } from '../logger.js';
 
 vi.mock('../logger.js', () => ({
   logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() },
@@ -15,18 +16,24 @@ vi.mock('drizzle-orm', async (importOriginal) => {
   const actual = await importOriginal<typeof import('drizzle-orm')>();
   return {
     ...actual,
-    eq: (col: { key?: string; name?: string }, value: unknown) => ({
+    // Drizzle ne porte que le nom SQL (snake_case) : on le ramène au nom de
+    // propriété des lignes simulées (camelCase), sinon les conditions sur
+    // official_id ou end_date ne s'appliquent jamais.
+    eq: (col: { name: string }, value: unknown) => ({
       kind: 'eq',
-      col: col.key ?? col.name,
+      col: toCamel(col.name),
       value,
     }),
-    isNull: (col: { key?: string; name?: string }) => ({
+    isNull: (col: { name: string }) => ({
       kind: 'isNull',
-      col: col.key ?? col.name,
+      col: toCamel(col.name),
     }),
     and: (...conds: unknown[]) => ({ kind: 'and', conds }),
   };
 });
+
+const toCamel = (name: string) =>
+  name.replace(/_([a-z])/g, (_, c: string) => c.toUpperCase());
 
 type Cond =
   | { kind: 'eq'; col: string; value: unknown }
@@ -113,7 +120,7 @@ function createFakeDb(fixture: { officials: Row[]; mandates: Row[] }) {
 function dept(
   code: string,
   name: string,
-  elus: { nom: string; prenom: string }[],
+  elus: { nom: string; prenom: string; sortant?: boolean }[],
 ): SenatorialResultDepartement {
   return {
     electionYear: '2026',
@@ -123,7 +130,11 @@ function dept(
     electionDate: '2026-09-27',
     siegesAPourvoir: elus.length,
     electeursSenatoriaux: null,
-    elus: elus.map((e) => ({ ...e, nuance: null })),
+    elus: elus.map((e) => ({
+      ...e,
+      nuance: null,
+      sortant: e.sortant ?? false,
+    })),
     rounds: [],
   };
 }
@@ -171,15 +182,17 @@ async function run(
 }
 
 describe('upsertSenatMandats2026 : rattachement sans date de naissance (#609)', () => {
-  it("rattache un élu à l'unique fiche de même nom et prénom", async () => {
+  it("ne rattache pas un élu à l'unique fiche de même nom et prénom : la source n'a pas de date de naissance (#762)", async () => {
     const { summary, state } = await run(
       { officials: [official('o1', 'Jean', 'Exemple')], mandates: [] },
       [dept('01', 'Ain', [{ nom: 'EXEMPLE', prenom: 'Jean' }])],
     );
-    expect(summary.ambiguous).toBe(0);
+    expect(summary.unverified).toBe(1);
     expect(summary.officialsCreated).toBe(0);
-    expect(state.insertedMandates).toHaveLength(1);
-    expect(state.insertedMandates[0]!.officialId).toBe('o1');
+    expect(state.insertedMandates).toHaveLength(0);
+    expect(logger.warn).toHaveBeenCalledWith(
+      expect.stringContaining('date de naissance'),
+    );
   });
 
   it('refuse le rattachement quand deux fiches portent la même clé, même avec matricule Sénat', async () => {
@@ -250,5 +263,104 @@ describe('upsertSenatMandats2026 : rattachement sans date de naissance (#609)', 
     expect(summary.mandatesClosed).toBe(1);
     expect(summary.outgoingHeld).toBe(0);
     expect(state.updatedMandateIds).toContain('m1');
+  });
+});
+
+describe('upsertSenatMandats2026 : sortant réélu et mandat de député (#762)', () => {
+  it("ne clôt pas le mandat de député d'une fiche rattachée sans date de naissance (#762)", async () => {
+    const { state } = await run(
+      {
+        officials: [official('o1', 'Jean', 'Exemple')],
+        mandates: [
+          {
+            id: 'dep1',
+            officialId: 'o1',
+            type: 'depute',
+            department: 'Ain',
+            startDate: '2022-06-21',
+            endDate: null,
+          },
+        ],
+      },
+      [dept('01', 'Ain', [{ nom: 'EXEMPLE', prenom: 'Jean' }])],
+    );
+    expect(state.updatedMandateIds).not.toContain('dep1');
+  });
+
+  it('rattache le sortant réélu par son matricule Sénat, même si son nom est partagé (#762)', async () => {
+    const { summary, state } = await run(
+      {
+        officials: [
+          official('o1', 'Jean', 'Exemple', { senatId: 'S-1' }),
+          official('o2', 'Jean', 'Exemple'),
+        ],
+        mandates: [senateurMandate('m1', 'o1', 'Ain', '2023-10-01')],
+      },
+      [dept('01', 'Ain', [{ nom: 'EXEMPLE', prenom: 'Jean', sortant: true }])],
+    );
+    expect(summary.ambiguous).toBe(0);
+    expect(summary.reelected).toBe(1);
+    expect(summary.outgoingHeld).toBe(0);
+    expect(state.insertedMandates).toHaveLength(1);
+    expect(state.insertedMandates[0]!.officialId).toBe('o1');
+    expect(state.updatedMandateIds).toContain('m1');
+  });
+
+  it('rattache le sortant réélu par son matricule quand son nom est unique (#762)', async () => {
+    const { summary, state } = await run(
+      {
+        officials: [official('o1', 'Jean', 'Exemple', { senatId: 'S-1' })],
+        mandates: [senateurMandate('m1', 'o1', 'Ain', '2023-10-01')],
+      },
+      [dept('01', 'Ain', [{ nom: 'EXEMPLE', prenom: 'Jean', sortant: true }])],
+    );
+    expect(summary.reelected).toBe(1);
+    expect(state.insertedMandates[0]!.officialId).toBe('o1');
+  });
+
+  it('garde refusé le sortant au nom partagé sans matricule Sénat, et laisse son mandat ouvert (#762)', async () => {
+    const { summary, state } = await run(
+      {
+        officials: [
+          official('o1', 'Jean', 'Exemple'),
+          official('o2', 'Jean', 'Exemple'),
+        ],
+        mandates: [senateurMandate('m1', 'o1', 'Ain', '2023-10-01')],
+      },
+      [dept('01', 'Ain', [{ nom: 'EXEMPLE', prenom: 'Jean' }])],
+    );
+    expect(summary.ambiguous).toBe(1);
+    expect(state.insertedMandates).toHaveLength(0);
+    expect(summary.outgoingHeld).toBe(1);
+    expect(state.updatedMandateIds).not.toContain('m1');
+  });
+
+  it('ne rattache pas à un sortant un nouvel élu homonyme non marqué « (sortant) » (#762)', async () => {
+    const { summary, state } = await run(
+      {
+        officials: [official('o1', 'Jean', 'Exemple', { senatId: 'S-1' })],
+        mandates: [senateurMandate('m1', 'o1', 'Ain', '2023-10-01')],
+      },
+      [dept('01', 'Ain', [{ nom: 'EXEMPLE', prenom: 'Jean' }])],
+    );
+    expect(summary.reelected).toBe(0);
+    expect(summary.unverified).toBe(1);
+    expect(state.insertedMandates).toHaveLength(0);
+    expect(state.updatedMandateIds).not.toContain('m1');
+    expect(summary.outgoingHeld).toBe(1);
+  });
+
+  it("laisse ouvert le mandat du sortant homonyme d'un élu non rattaché faute de date (#762)", async () => {
+    const { summary, state } = await run(
+      {
+        officials: [official('o1', 'Jean', 'Exemple')],
+        mandates: [senateurMandate('m1', 'o1', 'Ain', '2023-10-01')],
+      },
+      [dept('01', 'Ain', [{ nom: 'EXEMPLE', prenom: 'Jean' }])],
+    );
+    expect(summary.unverified).toBe(1);
+    expect(summary.outgoingHeld).toBe(1);
+    expect(summary.mandatesClosed).toBe(0);
+    expect(state.updatedMandateIds).not.toContain('m1');
   });
 });
