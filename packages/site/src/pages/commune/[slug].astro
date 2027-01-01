@@ -6,7 +6,9 @@
  * communes déléguées et associées listées sans lien, source et date.
  *
  * Rendu à la demande (SSR, `prerender = false`), cache CDN 1 h, périmé servi
- * 24 h pendant la régénération (même réglage que la fiche élu).
+ * 24 h pendant la régénération (même réglage que la fiche élu). Commune sans
+ * aucun conseiller en base (ingestion pas faite, commune vide) : cache court,
+ * 5 min, comme la page département (#645), pour ne pas figer l'état vide.
  *
  * Réponses :
  * - slug courant : 200 ;
@@ -41,8 +43,8 @@ import {
   loadCommunePage,
   madadaHref,
   municipalPanoramaHref,
+  memberFunctionLabel,
   participationPercent,
-  rankLabel,
   subdivisionTypeLabel,
 } from '../../lib/commune-page.js';
 import { communeHref, resolveCommuneSlug, type CommuneSlugResolution } from '@elupedia/shared';
@@ -78,7 +80,14 @@ try {
   return Astro.rewrite('/404');
 }
 
-Astro.response.headers.set('Cache-Control', 'public, s-maxage=3600, stale-while-revalidate=86400');
+// État vide (aucun conseiller : table pas encore ingérée ou commune sans élu) :
+// cache court, pour qu'une fois l'ingestion faite la page ne reste pas vide.
+Astro.response.headers.set(
+  'Cache-Control',
+  page.council.length === 0
+    ? 'public, s-maxage=300, stale-while-revalidate=3600'
+    : 'public, s-maxage=3600, stale-while-revalidate=86400',
+);
 
 const departmentLabel = commune.departmentName
   ? `${commune.departmentName} (${commune.departmentCode})`
@@ -122,14 +131,19 @@ const showTransparency = page.transparency !== null && page.transparency.request
 
     <section aria-labelledby="maire-titre" class="mb-8">
       <h2 id="maire-titre" class="text-xl font-semibold text-slate-900 dark:text-slate-100">Maire</h2>
-      {page.maire ? (
-        <p class="mt-2 text-base">
-          {page.maire.href ? (
-            <a href={page.maire.href} class="font-medium text-indigo-700 underline dark:text-indigo-300">{page.maire.name}</a>
-          ) : (
-            <span class="font-medium text-slate-900 dark:text-slate-100">{page.maire.name}</span>
-          )}
-        </p>
+      {page.maires.length > 0 ? (
+        <ul class="mt-2 space-y-1 text-base">
+          {page.maires.map((maire) => (
+            <li>
+              <span class="text-slate-600 dark:text-slate-300">{memberFunctionLabel(maire)} : </span>
+              {maire.href ? (
+                <a href={maire.href} class="font-medium text-indigo-700 underline dark:text-indigo-300">{maire.name}</a>
+              ) : (
+                <span class="font-medium text-slate-900 dark:text-slate-100">{maire.name}</span>
+              )}
+            </li>
+          ))}
+        </ul>
       ) : (
         <p class="mt-2 text-base text-slate-600 dark:text-slate-300">
           Aucun maire en exercice n'est publié pour cette commune.
@@ -143,7 +157,7 @@ const showTransparency = page.transparency !== null && page.transparency.request
         <ul class="mt-2 space-y-1 text-base">
           {page.adjoints.map((adjoint) => (
             <li>
-              <span class="text-slate-600 dark:text-slate-300">{rankLabel(adjoint.rank)} : </span>
+              <span class="text-slate-600 dark:text-slate-300">{memberFunctionLabel(adjoint)} : </span>
               {adjoint.href ? (
                 <a href={adjoint.href} class="font-medium text-indigo-700 underline dark:text-indigo-300">{adjoint.name}</a>
               ) : (
