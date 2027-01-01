@@ -46,6 +46,7 @@ import {
 } from './official-slug-suffix-files.js';
 import { runOfficialSlugRepair } from './run-official-slug-repair.js';
 import {
+  restorePlanSummary,
   RestoreError,
   runOfficialSlugRestore,
 } from './run-official-slug-restore.js';
@@ -151,10 +152,7 @@ async function main(): Promise<void> {
       entries,
       apply: mode.apply,
     });
-    const aliasOnly = result.plan.filter((i) => i.action === 'alias').length;
-    logger.info(
-      `À restaurer : ${result.plan.length - aliasOnly} ; alias seul à retirer : ${aliasOnly}`,
-    );
+    logger.info(restorePlanSummary(result.plan));
     for (const item of result.plan) {
       logger.info(
         `  ${item.id} ${item.newSlug} -> ${item.oldSlug} (${item.action})`,

@@ -55,6 +55,17 @@ export interface RestoreResult {
  * remises ; `remaining` fiches restent à traiter (non écrites, y compris celle
  * en cours : son lot est atomique). Une relance termine le travail.
  */
+/**
+ * Libellé du plan de restauration. Une fiche « alias » porte déjà l'ancien slug :
+ * elle n'est pas restaurée, seul un alias résiduel est retiré (souvent rien).
+ * Le libellé le dit, au lieu d'annoncer un alias à retirer qui n'existe plus.
+ */
+export function restorePlanSummary(plan: readonly RestoreItem[]): string {
+  const toRestore = plan.filter((i) => i.action === 'restore').length;
+  const alreadyRestored = plan.length - toRestore;
+  return `À restaurer : ${toRestore} ; déjà restaurées (alias résiduel retiré s'il existe) : ${alreadyRestored}`;
+}
+
 export class RestoreError extends Error {
   constructor(
     message: string,

@@ -40,7 +40,7 @@ const { buildJournalContent } = await import('./official-slug-apply.js');
 const { runOfficialSlugRepair } = await import('./run-official-slug-repair.js');
 const { runOfficialSuffixRepair } =
   await import('./run-official-slug-suffix.js');
-const { runOfficialSlugRestore, RestoreError } =
+const { runOfficialSlugRestore, RestoreError, restorePlanSummary } =
   await import('./run-official-slug-restore.js');
 
 const dialect = new PgDialect();
@@ -460,5 +460,26 @@ describe('aller-retour : application, arrêt en cours, restauration', () => {
     expect(slugsOf(state)[ID(1)]).toBe('alba-premier-1');
     expect(slugsOf(state)[ID(2)]).toBe('brune-autre');
     expect(state.aliases.get('brune-second-1')).toBe(ID(2));
+  });
+});
+
+describe('restorePlanSummary', () => {
+  it('compte à part les fiches à restaurer et les fiches déjà restaurées', () => {
+    const summary = restorePlanSummary([
+      { id: ID(1), oldSlug: 'a-1', newSlug: 'a', action: 'restore' },
+      { id: ID(2), oldSlug: 'b-1', newSlug: 'b', action: 'alias' },
+      { id: ID(3), oldSlug: 'c-1', newSlug: 'c', action: 'alias' },
+    ]);
+    expect(summary).toBe(
+      "À restaurer : 1 ; déjà restaurées (alias résiduel retiré s'il existe) : 2",
+    );
+  });
+
+  it('ne parle plus d alias à retirer quand le rejeu ne restaure rien', () => {
+    const summary = restorePlanSummary([
+      { id: ID(1), oldSlug: 'a-1', newSlug: 'a', action: 'alias' },
+    ]);
+    expect(summary).toMatch(/^À restaurer : 0 ;/);
+    expect(summary).not.toMatch(/alias seul à retirer/);
   });
 });
