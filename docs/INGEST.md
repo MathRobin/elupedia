@@ -352,10 +352,12 @@ Lignes supprimées par la fusion : les lignes du doublon dont la clé naturelle 
 ### `ingest:mandats:repair` — plages vides et doublons sénateur (#759)
 
 ```
-DATABASE_URL=<url de dev> yarn --cwd packages/ingest ingest:mandats:repair --rule plages-doublons --list <fichier hors dépôt>   # dry-run (défaut) : rien n'est écrit
-DATABASE_URL=<url de dev> yarn --cwd packages/ingest ingest:mandats:repair --rule plages-doublons --apply --backup <fichier hors dépôt>
+DATABASE_URL=<url de dev> yarn --cwd packages/ingest ingest:mandats:repair --rule plages-doublons --list <fichier hors dépôt>   # dry-run (défaut) : rien n'est écrit ; affiche le nombre d'opérations et l'empreinte du plan
+DATABASE_URL=<url de dev> yarn --cwd packages/ingest ingest:mandats:repair --rule plages-doublons --apply --backup <fichier hors dépôt> --expect <n> --expect-hash <sha256>   # n et sha256 : relus dans le dry-run
 DATABASE_URL=<url de dev> yarn --cwd packages/ingest ingest:mandats:repair --restore <fichier de sauvegarde>
 ```
+
+`--apply` refuse, avant toute écriture, si le plan relu ne compte pas `--expect` opérations ou n'a pas l'empreinte `--expect-hash` : le plan n'a pas changé depuis le dry-run. Il écrit la sauvegarde, la relit et vérifie qu'elle contient les lignes prévues, puis supprime dans une seule transaction (`db.batch`). Si une suppression touche 0 ligne (garde refusée entre-temps), la commande s'arrête avec un message : les autres suppressions sont validées, le retour arrière est `--restore`.
 
 Causes établies (base de dev, copie du 2027-01-01 ; source Sénat `ODSEN_ELUSEN` relue le même jour ; AN relu dans `officials.full`) :
 
@@ -371,13 +373,20 @@ Règles de la réparation :
 
 **Pourquoi supprimer les lignes maire à plage vide plutôt que les clôturer en « fin constatée » (#778)** : une clôture à la date du constat donnerait à ce mandat une durée (début → date de la passe) qui chevaucherait le mandat du successeur, pris en fonction le même jour. Deux maires sur la même période seraient faux, et aucune date de fin n'est vérifiable : la source ne dit pas quand le prédécesseur a cessé. La ligne ne porte donc aucune information que le successeur ne couvre déjà. La suppression tient dans la durée : l'ingestion ne recrée une ligne maire que pour le titulaire RNE actuel (un seul par commune), et la garde de clôture ne produit plus de plage vide (voir « Ingestion corrigée » ci-dessous). Les lignes supprimées figurent dans la sauvegarde.
 
-Tables qui référencent `mandates` : seulement `mandate_corrections` (`mandate_id`, clé étrangère) et `mandate_proposals` (idem), vérifié par `pg_constraint` et par la liste des colonnes `mandate_id`. Aucune suppression n'emporte de ligne liée : une ligne référencée est refusée.
+Tables qui référencent `mandates` : `mandate_corrections` (`mandate_id`, clé étrangère) et `mandate_proposals` (idem), sans cascade ; `data_provenance` (`source_table` = `mandates`, `source_record_id` = identifiant du mandat, sans clé étrangère). Une ligne citée par l'une de ces tables est refusée. Les autres tables ne portent pas d'identifiant de mandat.
 
 Sauvegarde (`--apply` exige `--backup`) : fichier neuf hors dépôt, état complet de chaque ligne supprimée, empreinte de l'hôte de la base (jamais l'hôte lui-même). `--restore` réinsère les lignes et refuse une base dont l'empreinte ne correspond pas. Liste `--list` : identifiants et dates, sans nom.
 
-Répétition sur la base de dev (2027-01-01) : dry-run 44 plages + 8 doublons + 187 intacts ; `--apply` : 52 lignes supprimées ; seconde passe : 0 à traiter ; `--restore` : 52 lignes rétablies, empreinte de la table `mandates` identique à l'état de départ.
+Répétition sur la base de dev (2027-01-01, avant l'ajout de `--expect` / `--expect-hash` et de la relecture de sauvegarde) : dry-run 44 plages + 8 doublons + 187 intacts ; `--apply` : 52 lignes supprimées ; seconde passe : 0 à traiter ; `--restore` : 52 lignes rétablies, empreinte de la table `mandates` identique à l'état de départ. À rejouer avec le code actuel avant la production.
 
-Ordre en production (Mathieu, une étape après l'autre) : 1) dry-run et liste, vérifier les comptes ; 2) `--apply --backup` ; 3) relire la liste « intacte » ; 4) garder la sauvegarde hors dépôt. Retour arrière : `--restore`.
+Ordre en production (Mathieu, une étape après l'autre, base de production, hors ingestion en cours) :
+
+1. `--rule plages-doublons --list <fichier hors dépôt>` (dry-run) : relire les comptes (référence dev : 44 plages, 8 doublons, 187 intacts ; la prod peut différer) et noter `n` et `sha256` affichés.
+2. `--rule plages-doublons --apply --backup <fichier hors dépôt> --expect <n> --expect-hash <sha256>`.
+3. Relancer le dry-run de l'étape 1 : 0 à traiter.
+4. Garder le fichier de sauvegarde hors dépôt. Retour arrière : `--restore <fichier de sauvegarde>` (réinsère les lignes supprimées ; relancer sans effet).
+
+La réparation ne fait pas de réouverture : elle ne touche que les lignes listées. Ne pas lancer une ingestion pendant l'application.
 
 **Décision à prendre (non traitée par le code)** : faut-il retenir le Sénat comme source des mandats sénatoriaux (suppression des lignes AN qui chevauchent un terme publié par le Sénat) ? Les 187 lignes n'ont pas été touchées.
 
@@ -387,7 +396,7 @@ Ingestion corrigée (#759) : `upsert/mandate-match.ts` (règle 1 bis, sénateur 
 
 ```
 DATABASE_URL=<url de dev> yarn --cwd packages/ingest ingest:mandats:repair --rule deces --list <fichier hors dépôt>   # dry-run (défaut)
-DATABASE_URL=<url de dev> yarn --cwd packages/ingest ingest:mandats:repair --rule deces --apply --backup <fichier hors dépôt>
+DATABASE_URL=<url de dev> yarn --cwd packages/ingest ingest:mandats:repair --rule deces --apply --backup <fichier hors dépôt> --expect <n> --expect-hash <sha256>
 DATABASE_URL=<url de dev> yarn --cwd packages/ingest ingest:mandats:repair --restore <fichier de sauvegarde>
 ```
 
@@ -399,9 +408,9 @@ Ingestion (révisée #779) : `upsert/officials.ts` (`ingest:an`, étape `deputes
 
 Contrôle : `check:coherence`, règle `active_mandate_after_death` (existante), signale un mandat actif après décès (tolérance de 2 jours pour un mandat clos). Aucune fermeture automatique : un nouveau cas se traite par cette commande, après vérification des dates.
 
-Répétition sur la base de dev : dry-run 3 ; `--apply` 3 ; contrôle : 0 mandat ouvert commencé avant le décès ; `--restore` : 3 lignes rétablies, empreinte de la table `mandates` identique à l'état de départ.
+Répétition sur la base de dev (avant l'ajout de `--expect` / `--expect-hash`) : dry-run 3 ; `--apply` 3 ; contrôle : 0 mandat ouvert commencé avant le décès ; `--restore` : 3 lignes rétablies, empreinte de la table `mandates` identique à l'état de départ. À rejouer avec le code actuel avant la production.
 
-Ordre en production : dry-run et liste, vérifier les trois cas ; `--apply --backup` ; vérifier l'absence de mandat ouvert après décès ; garder la sauvegarde hors dépôt.
+Ordre en production (Mathieu) : 1) dry-run `--rule deces --list <fichier hors dépôt>`, vérifier les trois cas, noter `n` et `sha256` affichés ; 2) `--rule deces --apply --backup <fichier hors dépôt> --expect <n> --expect-hash <sha256>` ; 3) vérifier l'absence de mandat ouvert après décès (`check:coherence`) ; 4) garder la sauvegarde hors dépôt. Retour arrière : `--restore <fichier de sauvegarde>`.
 
 ### `ingest:press:maires`, `ingest:press:conseillers-dep` — Presse, tous mandats
 

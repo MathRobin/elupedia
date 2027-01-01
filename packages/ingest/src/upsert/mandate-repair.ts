@@ -17,7 +17,8 @@
  *
  * Garde-fous, appliqués à chaque suppression :
  * - une ligne référencée par `mandate_corrections` ou `mandate_proposals`
- *   n'est pas supprimée (ces tables n'ont pas de suppression en cascade) ;
+ *   (clés étrangères sans cascade), ou citée par `data_provenance`
+ *   (`source_table` = 'mandates', sans clé étrangère), n'est pas supprimée ;
  * - une suppression qui laisserait la fiche sans aucun mandat est refusée
  *   (la fiche deviendrait invisible, voir `check:coherence`).
  *
@@ -26,6 +27,7 @@
  * décès, matricule), les deux tables de décision et le Sénat ; ne pas y
  * ajouter de rapprochement par nom (règle du projet : nom + naissance).
  */
+import { createHash } from 'node:crypto';
 import { isEmptyRange, isSenateTermTwin } from './mandate-match.js';
 
 export type RepairRule = 'plages-doublons' | 'deces';
@@ -60,7 +62,7 @@ export interface RepairInput {
   mandates: RepairMandateRow[];
   /** Nombre de mandats de tout type, par fiche (pour le garde-fou « fiche sans mandat »). */
   mandateCountByOfficial: ReadonlyMap<string, number>;
-  /** Identifiants de mandats référencés par `mandate_corrections` ou `mandate_proposals`. */
+  /** Identifiants de mandats référencés par `mandate_corrections`, `mandate_proposals` ou `data_provenance`. */
   referencedMandateIds: ReadonlySet<string>;
   officials: readonly RepairOfficial[];
   /** Termes du Sénat, par matricule. */
@@ -132,7 +134,7 @@ export function planMandateRepair(
   /** Tente de supprimer un mandat : retourne la raison du refus, ou null si accepté. */
   const deleteRefusal = (m: RepairMandateRow): string | null => {
     if (input.referencedMandateIds.has(m.id)) {
-      return 'référencé par mandate_corrections ou mandate_proposals';
+      return 'référencé par mandate_corrections, mandate_proposals ou data_provenance';
     }
     if ((remaining.get(m.officialId) ?? 0) <= 1) {
       return 'fiche sans autre mandat après suppression';
@@ -231,4 +233,47 @@ export function planMandateRepair(
   }
 
   return { operations, intact };
+}
+
+/**
+ * Empreinte du plan : sha256 de la liste triée des opérations (règle, mandat,
+ * élu, type, dates). `--apply` la compare à `--expect-hash` relu dans le dry-run.
+ */
+export function planHash(operations: readonly RepairOperation[]): string {
+  const lines = operations
+    .map((op) =>
+      [
+        op.kind,
+        op.rule,
+        op.mandate.id,
+        op.mandate.officialId,
+        op.mandate.type,
+        op.mandate.startDate,
+        op.mandate.endDate ?? '',
+        op.kind === 'update' ? op.endDate : '',
+      ].join('\t'),
+    )
+    .sort();
+  return createHash('sha256').update(lines.join('\n')).digest('hex');
+}
+
+/**
+ * Garde-fous de `--apply` : le plan relu doit compter exactement `expect`
+ * opérations et avoir l'empreinte `expectHash`. Sinon refus, avant toute écriture.
+ */
+export function checkApplyGuards(
+  plan: RepairPlan,
+  guards: { expect: number; expectHash: string },
+): void {
+  if (plan.operations.length !== guards.expect) {
+    throw new Error(
+      `le plan compte ${plan.operations.length} opération(s), --expect vaut ${guards.expect} : refus d'écrire. Relire le dry-run.`,
+    );
+  }
+  const hash = planHash(plan.operations);
+  if (hash !== guards.expectHash) {
+    throw new Error(
+      `empreinte du plan ${hash} différente de --expect-hash ${guards.expectHash} : le plan a changé depuis le dry-run. Refus d'écrire.`,
+    );
+  }
 }

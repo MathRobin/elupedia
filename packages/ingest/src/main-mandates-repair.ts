@@ -5,8 +5,10 @@
  * Commandes :
  * - `ingest:mandats:repair --rule <plages-doublons|deces>` : dry-run, rien n'est
  *   écrit (défaut) ;
- * - `... --rule <r> --apply --backup <fichier>` : sauvegarde hors dépôt puis
- *   application ;
+ * - `... --rule <r> --apply --backup <fichier> --expect <n> --expect-hash <sha256>` :
+ *   refuse si le plan relu ne compte pas `n` opérations d'empreinte `sha256`
+ *   (relus dans le dry-run) ; sinon sauvegarde hors dépôt, relecture, puis
+ *   application en une transaction ;
  * - `... --restore <fichier>` : remet l'état de la sauvegarde (écrit).
  * `--list <fichier>` écrit la liste (identifiants et dates, hors dépôt).
  * DATABASE_URL doit être passée à la commande : le .env racine pointe vers la prod.
@@ -60,15 +62,26 @@ async function main(): Promise<void> {
     ) {
       throw new Error('--restore ne se combine pas avec --apply ni --dry-run');
     }
-    const count = await runMandatesRestore(db, databaseUrl, restoreFile);
-    logger.info(`Restauration terminée (${count} ligne(s)).`);
+    await runMandatesRestore(db, databaseUrl, restoreFile);
     return;
+  }
+  const expectRaw = valueOf('--expect');
+  if (expectRaw !== undefined && !/^\d+$/.test(expectRaw)) {
+    throw new Error(`--expect attend un entier positif, reçu : ${expectRaw}`);
+  }
+  const expectHash = valueOf('--expect-hash');
+  if (expectHash !== undefined && !/^[0-9a-f]{64}$/.test(expectHash)) {
+    throw new Error(
+      '--expect-hash attend une empreinte sha256 hexadécimale (64 caractères)',
+    );
   }
   const report = await runMandatesRepair(db, databaseUrl, {
     rules: rulesOf(),
     apply: process.argv.includes('--apply'),
     backupFile: valueOf('--backup'),
     listFile: valueOf('--list'),
+    expect: expectRaw === undefined ? undefined : Number(expectRaw),
+    expectHash,
   });
   logger.info(bilanLine(report));
 }
