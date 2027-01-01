@@ -176,7 +176,7 @@ export default function ElectionPanorama({
             value={communeSearch}
             onChange={(e) => setCommuneSearch(e.target.value)}
             placeholder="Nom de la commune..."
-            className="placeholder:text-slate-500 dark:placeholder:text-slate-400 flex-1 rounded-lg border border-slate-300 px-3 py-2 text-sm dark:border-slate-600 dark:bg-slate-900 dark:text-slate-300"
+            className="placeholder:text-slate-500 dark:placeholder:text-slate-400 min-w-0 flex-1 rounded-lg border border-slate-300 px-3 py-2 text-sm dark:border-slate-600 dark:bg-slate-900 dark:text-slate-300"
           />
           <button
             type="submit"
@@ -318,7 +318,7 @@ export default function ElectionPanorama({
             Aucun candidat trouvé.
           </p>
         ) : (
-          <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
             {pageItems.map((candidate, index) => {
               // Séparateur d'initiale avant la première carte de chaque lettre.
               const showLetterHeader =
@@ -434,7 +434,7 @@ function CandidateCard({ candidate }: { candidate: PanoramaCandidate }) {
         )}
       </span>
       <div className="min-w-0 flex-1">
-        <p className="truncate font-medium text-slate-800 dark:text-slate-100">
+        <p className="break-words font-medium text-slate-800 dark:text-slate-100">
           {name}
           {candidate.sortant && (
             <span className="ml-1.5 inline-flex items-center rounded-full bg-slate-100 px-1.5 py-0.5 text-[11px] font-semibold text-slate-600 dark:bg-slate-700 dark:text-slate-300">
@@ -442,11 +442,11 @@ function CandidateCard({ candidate }: { candidate: PanoramaCandidate }) {
             </span>
           )}
         </p>
-        <p className="truncate text-xs text-slate-500 dark:text-slate-400">
+        <p className="break-words text-xs text-slate-500 dark:text-slate-400">
           {candidate.nuance && <span>{candidate.nuance}</span>}
           {!isListOnly && candidate.liste && <span> · {candidate.liste}</span>}
         </p>
-        <p className="truncate text-xs text-slate-500 dark:text-slate-400">
+        <p className="break-words text-xs text-slate-500 dark:text-slate-400">
           {candidate.scope}
         </p>
         {!candidate.hasProfile && (

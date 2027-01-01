@@ -16,8 +16,8 @@
  * Cache CDN : `s-maxage=300` (5 min) ; `no-store` en cas d'erreur. Le prérendu
  * n'est plus utilisé ici.
  *
- * Erreur de base : le message s'affiche à la place de la liste, la page reste
- * servie (statut 200, comme avant), sans cache.
+ * Erreur de base : le message s'affiche à la place de la liste, la page répond
+ * 503 (et non 200 comme avant), sans cache (`no-store`), comme /deputes.
  *
  * Garde #573 retirée en #562 : conseillers municipaux et adjoints sont listés
  * par `loadAnnuairePayload` comme les autres mandats.
@@ -54,7 +54,8 @@ try {
   error = e instanceof Error ? e.message : String(e);
 }
 
-// Une erreur de base n'est jamais mise en cache par le CDN.
+// Une erreur de base répond 503 et n'est jamais mise en cache par le CDN (comme /deputes).
+Astro.response.status = error ? 503 : 200;
 Astro.response.headers.set(
   'Cache-Control',
   error ? 'no-store' : 'public, s-maxage=300, stale-while-revalidate=600',

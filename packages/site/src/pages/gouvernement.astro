@@ -27,8 +27,9 @@
  *
  * Pièges :
  * - Erreur de lecture : message « données indisponibles », distinct de l'état
- *   « aucun mandat en cours », et réponse `no-store` pour ne pas figer
- *   l'incident dans le cache CDN.
+ *   « aucun mandat en cours », statut 503 et réponse `no-store` (comme
+ *   /deputes, via `reponseListe`) pour ne pas figer l'incident dans
+ *   le cache CDN.
  * - Le lien vers la fiche élu passe par `officialHref` (slug, sinon UUID).
  * - Une ligne par personne (#470) : `groupGovernmentByPortfolio` fusionne les
  *   lignes `mandates` par `officialId` ; la page ne fait aucune déduplication
@@ -62,6 +63,7 @@
 import BaseLayout from '../layouts/BaseLayout.astro';
 import PortraitSilhouette from '../components/PortraitSilhouette.tsx';
 import { getDb } from '../lib/db.js';
+import { reponseListe } from '../lib/parlementaires-page.js';
 import { officials, mandates, mandateCorrections, GOVERNMENT_MANDATE_TYPES, } from '@elupedia/shared'
 import { and, eq, inArray } from 'drizzle-orm';
 import {
@@ -174,11 +176,10 @@ const correctionNotes = buildGovernmentNotes(corrections, correctionDetails);
 const portfolios = groupGovernmentByPortfolio(rows);
 const lastUpdated = latestUpdatedAt(allRows);
 
-if (loadError) {
-  Astro.response.headers.set('Cache-Control', 'no-store');
-} else {
-  Astro.response.headers.set('Cache-Control', 'public, s-maxage=3600, stale-while-revalidate=86400');
-}
+// Même réponse que les pages de parlementaires : 503 et `no-store` en erreur de lecture.
+const reponse = reponseListe(loadError);
+Astro.response.status = reponse.status;
+Astro.response.headers.set('Cache-Control', reponse.cacheControl);
 
 const breadcrumbJsonLd = {
   '@context': 'https://schema.org',
