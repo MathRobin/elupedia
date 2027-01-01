@@ -6,7 +6,7 @@ Légende : **[vérifié]** lu sur la page ou l'API indiquée ; **[mesuré]** com
 
 ## Conclusion
 
-**Viable, uniquement sur le périmètre 2** (cours administratives d'appel et Conseil d'État, métadonnées et lien, sans texte intégral ni issue), **et seulement après les arbitrages Q1 à Q3** (section 6). En l'absence d'accord sur Q1 ou Q2, la conclusion devient « périmètre non viable en l'état » et M21T2 à M21T5 sont abandonnés. Le périmètre 1 (tout, tribunaux administratifs compris) n'est pas recommandé.
+**Viable, uniquement sur le périmètre 2** (cours administratives d'appel et Conseil d'État, métadonnées et lien, sans texte intégral ni issue), **et seulement après les arbitrages Q1 à Q3** (section 6). La règle d'identification de la commune a été mesurée sur l'échantillon qui l'a construite : la viabilité reste à confirmer sur un échantillon neuf (section 5). En l'absence d'accord sur Q1 ou Q2, la conclusion devient « périmètre non viable en l'état » et M21T2 à M21T5 sont abandonnés. Le périmètre 1 (tout, tribunaux administratifs compris) n'est pas recommandé.
 
 ## 1. Sources
 
@@ -21,10 +21,10 @@ Légende : **[vérifié]** lu sur la page ou l'API indiquée ; **[mesuré]** com
 | [/DCE/](https://opendata.justice-administrative.fr/DCE/), [/DCA/](https://opendata.justice-administrative.fr/DCA/), [/DTA/](https://opendata.justice-administrative.fr/DTA/) | listes des archives                          |
 | [/recherche](https://opendata.justice-administrative.fr/recherche)                                                                                                           | moteur de recherche (application JavaScript) |
 
-- **Format** [vérifié] : une archive zip par niveau de juridiction et par mois de lecture, un fichier XML par décision. Champs : juridiction, numéro de dossier, date de lecture, type de décision et de recours, solution, formation, date d'audience, avocat du requérant, date de mise à jour, texte intégral. Aucun champ structuré pour les parties.
+- **Format** [vérifié] : une archive zip par niveau de juridiction et par mois de lecture, un fichier XML par décision. Balises décrites par la page d'aide : identification, juridiction, numéro de dossier, ECLI, date de lecture, type de décision et de recours, code de publication (classement A à Z), formation, date d'audience, avocat du requérant, date de mise à jour, texte intégral. Aucun champ structuré pour les parties. Un champ « solution » (rejet, annulation…) n'est pas listé par la page d'aide : [non vérifié] dans un fichier.
 - **Accès** [vérifié] : téléchargement des zips. Les CGU (article XI) indiquent qu'il n'y a **pas d'API**. Le serveur accepte les requêtes partielles (`Range`) : le répertoire d'une archive se lit sans la télécharger [mesuré].
 - **Lien par décision** : le code du moteur de recherche contient une route `/recherche/shareFile/<code juridiction>/<identifiant>`. Son rendu n'a pas été testé dans un navigateur [non vérifié], et sa stabilité n'est garantie nulle part.
-- **Couverture** [vérifié] : Conseil d'État depuis le 30/09/2021, cours administratives d'appel depuis le 31/03/2022, tribunaux administratifs depuis le 30/06/2022. Des archives du Conseil d'État existent dès juin 2021.
+- **Couverture** [vérifié] : Conseil d'État depuis le 30/09/2021, cours administratives d'appel depuis le 31/03/2022, tribunaux administratifs depuis le 30/06/2022. Des archives du Conseil d'État de 2021 existent (volumes ci-dessous) ; le mois de départ, juin 2021, n'a pas été vérifié [non vérifié].
 - **Fréquence** [vérifié] : le Conseil d'État annonce une mise en ligne le lendemain, du mardi au samedi. Aucun calendrier n'est annoncé pour les CAA et les TA. Les archives passées sont réécrites : des zips de 2025 ont été modifiés en décembre 2026 [mesuré]. Une ingestion devrait donc les relire.
 - **Délai entre lecture et date de mise à jour du fichier** [mesuré, échantillon] : médiane 2 jours (CE), 4 (CAA), 5 (TA) ; 9e décile 25, 9 et 93 jours. La date de mise à jour n'est pas forcément la date de première publication.
 
@@ -56,7 +56,7 @@ Par juridiction, année 2025 :
 - Ne pas altérer ni dénaturer. Pour chaque décision réutilisée : numéro, juridiction, formation, siège, date. Un commentaire doit être nettement distinct de la décision.
 - Tenir les données à jour (le Conseil d'État peut corriger ou retirer à tout moment).
 - Signaler **sans délai** tout nom de personne physique non occulté, et l'occulter.
-- Interdiction d'évaluer, analyser, comparer ou prédire les pratiques des magistrats et greffiers (article L. 10 du code de justice administrative). Leurs noms sont en clair dans les textes : ne pas les extraire ni les stocker.
+- Interdiction d'évaluer, analyser, comparer ou prédire les pratiques des magistrats et greffiers (article L. 10 du code de justice administrative). Leurs noms sont en clair dans les textes. Prudence (lecture de l'agent, non prescrite par les CGU) : ne pas les extraire ni les stocker.
 - Texte de l'article L. 10 sur Légifrance : [non vérifié] (page refusée, HTTP 403) ; il est cité ici d'après les CGU.
 - Le « rapport sur l'éthique de la réutilisation des décisions de justice » lié depuis l'accueil : [non vérifié].
 
@@ -98,9 +98,11 @@ Fait par l'agent, pas par un humain, sur l'en-tête, la notification et les pass
 | Naïve      | 51/89 = 57 %            | 51/51                   | 38            | 0             |
 | Structurée | 45/47 = 96 % (IC 86-99) | 45/51 = 88 % (IC 77-94) | 2             | 6             |
 
+**Ces taux et précisions sont mesurés sur l'échantillon qui a servi à écrire la règle : ce ne sont pas des estimations hors échantillon (voir 2.6).**
+
 - Faux positifs de la règle structurée : un établissement et un ordre professionnel dont le nom contient celui d'une ville.
 - Faux négatifs : surtout des décisions où la commune n'est destinataire que d'une copie (acte du maire contesté) ou est requérante sans être nommée dans la notification.
-- Pondéré par la population 2025 : **8,5 % des décisions, soit environ 24 000 par an (16 000 à 32 000)**. La règle structurée en trouverait environ 88 %.
+- Pondéré par la population 2025 : **8,5 % des décisions, soit environ 24 000 par an (15 000 à 37 000, en combinant les intervalles de chaque strate ; erreur de classement non incluse)**. La règle structurée en trouverait environ 88 %, soit environ 21 000 par an.
 
 ### 2.4 Rapprochement avec le code INSEE
 
@@ -115,7 +117,8 @@ Urbanisme 28, autres 10, fonction publique 5, contrats 4, délibérations 4.
 - Petits effectifs : 51 cas positifs. Les intervalles ci-dessus sont larges ; aucun taux par matière ou par juridiction n'est exploitable.
 - Une seule année (2025). Le stock total est extrapolé en supposant le même taux les autres années.
 - Précision et rappel mesurés par l'auteur de la règle, sur l'échantillon qui a servi à la juger : à refaire sur un échantillon neuf avant toute mise en ligne.
-- L'intervalle du total pondéré ignore l'erreur de classement.
+- L'intervalle du total pondéré (15 000 à 37 000) ignore l'erreur de classement et la variabilité d'une année à l'autre.
+- Les rapports de la section 2.3 (88 %, 96 %) ne sont pas une mesure hors échantillon.
 
 ## 3. Données personnelles
 
