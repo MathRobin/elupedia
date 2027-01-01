@@ -928,7 +928,7 @@ Trois pages publiques listent les parlementaires en mandat, en liens HTML rendus
 
 ## Inscriptions e-mail : alerte parrainages et liste d'attente (M32T4, #658)
 
-Schéma et fonctions seulement : ni formulaire, ni envoi, ni Brevo (tickets #662, #659, #663, #664). Cadrage RGPD dans la note M32T2 (`docs/investigations/M32-emails.md`, sur sa branche de PR).
+Schéma et fonctions seulement : ni formulaire, ni envoi, ni Brevo (tickets #662, #659, #663). La page admin de suivi (#664) existe, voir plus bas. Cadrage RGPD dans la note M32T2 (`docs/investigations/M32-emails.md`, sur sa branche de PR).
 
 - **Finalités** : une par type d'inscription. Base légale : consentement, un par finalité, daté et versionné (`consent_at`, `consent_version`). Choix de l'agent, à valider par Mathieu : la réponse de la demande ne révèle pas si l'adresse est déjà inscrite (le même message part dans les deux cas, voir ci-dessous).
 - **Données** : adresse normalisée (minuscules, sans espaces), type, dates de consentement, de confirmation, de désinscription et du dernier envoi, chemin d'origine (sans paramètres ni ancre), formule envisagée (Essentiel, Suivi, ne sait pas) réservée à la liste d'attente et facultative. Aucun type d'organisation, aucune adresse IP, aucune autre donnée.
