@@ -25,7 +25,7 @@ const slugIndex = process.argv.indexOf('--slug');
 const slug = slugIndex === -1 ? undefined : process.argv[slugIndex + 1];
 
 if (slugIndex !== -1 && !slug) {
-  logger.error('--slug attend un slug de fiche (ex. --slug brice-hortefeux)');
+  logger.error('--slug attend un slug de fiche (ex. --slug exemple-elu)');
   process.exit(1);
 }
 

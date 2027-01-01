@@ -3,6 +3,7 @@ import { describe, it, expect, vi } from 'vitest';
 import {
   applySlugFix,
   baseSlug,
+  CASES_A_TRANCHER,
   officialSlug,
   planSlugRepairs as planSlugRepairsRaw,
   type OfficialSlugRow,
@@ -11,6 +12,9 @@ import {
 /** Plan avec les anciens slugs redirigés donnés (vide par défaut). */
 const planSlugRepairs = (rows: OfficialSlugRow[], redirects: string[] = []) =>
   planSlugRepairsRaw(rows, new Set(redirects));
+
+/** Premier identifiant listé dans CASES_A_TRANCHER (pas d'identifiant d'élu écrit en dur). */
+const CAS_A_TRANCHER_ID = Object.keys(CASES_A_TRANCHER)[0];
 
 const row = (
   id: string,
@@ -21,49 +25,47 @@ const row = (
 
 describe('officialSlug', () => {
   it('translittère les accents comme les sources AN et Sénat', () => {
-    expect(officialSlug('François', 'Gernigon')).toBe('francois-gernigon');
-    expect(officialSlug('Françoise', 'Briand')).toBe('francoise-briand');
-    expect(officialSlug('Vinçon', 'Serge')).toBe('vincon-serge');
-    expect(officialSlug('Iñaki', 'Echaniz')).toBe('inaki-echaniz');
-    expect(officialSlug('Pierre', "Morel-À-L'Huissier")).toBe(
-      'pierre-morel-a-l-huissier',
+    expect(officialSlug('Anaïs', 'Garçon')).toBe('anais-garcon');
+    expect(officialSlug('Séverine', 'Brunet')).toBe('severine-brunet');
+    expect(officialSlug('Lançon', 'Yves')).toBe('lancon-yves');
+    expect(officialSlug('Iñigo', 'Mendizabal')).toBe('inigo-mendizabal');
+    expect(officialSlug('Pierre', "Rolland-À-L'Ormeau")).toBe(
+      'pierre-rolland-a-l-ormeau',
     );
-    expect(officialSlug('Christophe', 'NICOLAŸ')).toBe('christophe-nicolay');
+    expect(officialSlug('Christophe', 'FORTUNAŸ')).toBe('christophe-fortunay');
   });
 
   it('retire les tirets finaux issus des parenthèses', () => {
-    expect(officialSlug('Alexandra', 'Martin (Gironde)')).toBe(
-      'alexandra-martin-gironde',
+    expect(officialSlug('Alexandra', 'Roussel (Gironde)')).toBe(
+      'alexandra-roussel-gironde',
     );
-    expect(officialSlug('Pierre-Yves', "Le Borgn'")).toBe(
-      'pierre-yves-le-borgn',
+    expect(officialSlug('Pierre-Yves', "Le Gallen'")).toBe(
+      'pierre-yves-le-gallen',
     );
   });
 
   it('retire le suffixe de collision pour obtenir la base', () => {
-    expect(baseSlug('frannois-aubey-1')).toBe('frannois-aubey');
-    expect(baseSlug('antoine-vermorel-marques-2')).toBe(
-      'antoine-vermorel-marques',
-    );
-    expect(baseSlug('francois-gernigon')).toBe('francois-gernigon');
+    expect(baseSlug('anaiis-aubry-1')).toBe('anaiis-aubry');
+    expect(baseSlug('antoine-vallet-marquet-2')).toBe('antoine-vallet-marquet');
+    expect(baseSlug('anais-garcon')).toBe('anais-garcon');
   });
 });
 
 describe('planSlugRepairs', () => {
-  it('corrige un slug translittéré « nn » et retire le suffixe quand la base est libre', () => {
+  it('corrige un slug mal translittéré (« ii » pour « ï ») et retire le suffixe quand la base est libre', () => {
     const plan = planSlugRepairs([
-      row('a', 'François', 'Gernigon', 'frannois-gernigon-1'),
+      row('a', 'Anaïs', 'Garçon', 'anaiis-garcon-1'),
     ]);
     expect(plan.fixes).toEqual([
-      { id: 'a', oldSlug: 'frannois-gernigon-1', newSlug: 'francois-gernigon' },
+      { id: 'a', oldSlug: 'anaiis-garcon-1', newSlug: 'anais-garcon' },
     ]);
     expect(plan.toDecide).toEqual([]);
   });
 
   it('laisse intactes les fiches conformes, suffixe de collision compris', () => {
     const plan = planSlugRepairs([
-      row('a', 'Nathalie', 'Salaün', 'nathalie-salaun'),
-      row('b', 'Nathalie', 'Salaün', 'nathalie-salaun-1'),
+      row('a', 'Solène', 'Kervella', 'solene-kervella'),
+      row('b', 'Solène', 'Kervella', 'solene-kervella-1'),
     ]);
     expect(plan.fixes).toEqual([]);
     expect(plan.toDecide).toEqual([]);
@@ -72,15 +74,15 @@ describe('planSlugRepairs', () => {
 
   it('met à trancher, sans écrire, une cible déjà portée par une autre fiche', () => {
     const plan = planSlugRepairs([
-      row('a', 'Jean', 'François', 'jean-frannois'),
-      row('b', 'Jean', 'Francois', 'jean-francois'),
+      row('a', 'Jean', 'Thiébaut', 'jean-thiebeaut'),
+      row('b', 'Jean', 'Thiebaut', 'jean-thiebaut'),
     ]);
     expect(plan.fixes).toEqual([]);
     expect(plan.toDecide).toEqual([
       {
         id: 'a',
-        slug: 'jean-frannois',
-        expected: 'jean-francois',
+        slug: 'jean-thiebeaut',
+        expected: 'jean-thiebaut',
         reason: 'cible déjà portée par la fiche b',
       },
     ]);
@@ -89,10 +91,10 @@ describe('planSlugRepairs', () => {
   it('met à trancher les cas listés dans CASES_A_TRANCHER, même si la cible est libre', () => {
     const plan = planSlugRepairs([
       row(
-        '26727dee-adb1-4e01-a8a2-30805da99aa8',
-        'David',
-        'Duizidou-Agest',
-        'david-duizidou-1',
+        CAS_A_TRANCHER_ID,
+        'Dominique',
+        'Lemaitre-Agard',
+        'dominique-lemaitre-1',
       ),
     ]);
     expect(plan.fixes).toEqual([]);
@@ -102,8 +104,8 @@ describe('planSlugRepairs', () => {
 
   it("ne planifie qu'une correction par cible quand deux fiches la réclament", () => {
     const plan = planSlugRepairs([
-      row('a', 'Gérôme', 'Müller', 'gerome-muler'),
-      row('b', 'Gérôme', 'Muller', 'gerome-muler-1'),
+      row('a', 'Hervé', 'Bürgi', 'herve-burgy'),
+      row('b', 'Hervé', 'Burgi', 'herve-burgy-1'),
     ]);
     expect(plan.fixes.map((f) => f.id)).toEqual(['a']);
     expect(plan.toDecide.map((d) => d.id)).toEqual(['b']);
@@ -111,18 +113,18 @@ describe('planSlugRepairs', () => {
   });
 
   it('met à trancher, sans écrire, une cible qui est un ancien slug redirigé (#608)', () => {
-    // Aucune fiche ne porte « francois-gernigon », mais son ancien permalien
+    // Aucune fiche ne porte « anais-garcon », mais son ancien permalien
     // redirige vers une autre fiche : la correction ne doit pas le réattribuer.
     const plan = planSlugRepairs(
-      [row('a', 'François', 'Gernigon', 'frannois-gernigon-1')],
-      ['francois-gernigon'],
+      [row('a', 'Anaïs', 'Garçon', 'anaiis-garcon-1')],
+      ['anais-garcon'],
     );
     expect(plan.fixes).toEqual([]);
     expect(plan.toDecide).toEqual([
       {
         id: 'a',
-        slug: 'frannois-gernigon-1',
-        expected: 'francois-gernigon',
+        slug: 'anaiis-garcon-1',
+        expected: 'anais-garcon',
         reason:
           'cible déjà utilisée comme ancien slug (official_slug_redirects)',
       },
@@ -130,18 +132,18 @@ describe('planSlugRepairs', () => {
   });
 
   it('met à trancher, sans planifier, une fiche dont le slug courant est déjà un ancien slug (#608)', () => {
-    // « frannois-gernigon-1 » est déjà dans official_slug_redirects : corriger
+    // « anaiis-garcon-1 » est déjà dans official_slug_redirects : corriger
     // insérerait une seconde fois la même clé primaire.
     const plan = planSlugRepairs(
-      [row('a', 'François', 'Gernigon', 'frannois-gernigon-1')],
-      ['frannois-gernigon-1'],
+      [row('a', 'Anaïs', 'Garçon', 'anaiis-garcon-1')],
+      ['anaiis-garcon-1'],
     );
     expect(plan.fixes).toEqual([]);
     expect(plan.toDecide).toEqual([
       {
         id: 'a',
-        slug: 'frannois-gernigon-1',
-        expected: 'francois-gernigon',
+        slug: 'anaiis-garcon-1',
+        expected: 'anais-garcon',
         reason: expect.stringMatching(/clé primaire/),
       },
     ]);
@@ -150,33 +152,33 @@ describe('planSlugRepairs', () => {
   it('ne change rien aux fiches dont le slug courant n est pas redirigé (garde #608)', () => {
     // Même fiche, redirection sur une autre clé : la correction reste planifiée.
     const plan = planSlugRepairs(
-      [row('a', 'François', 'Gernigon', 'frannois-gernigon-1')],
+      [row('a', 'Anaïs', 'Garçon', 'anaiis-garcon-1')],
       ['autre-ancien-slug'],
     );
     expect(plan.fixes).toEqual([
-      { id: 'a', oldSlug: 'frannois-gernigon-1', newSlug: 'francois-gernigon' },
+      { id: 'a', oldSlug: 'anaiis-garcon-1', newSlug: 'anais-garcon' },
     ]);
     expect(plan.toDecide).toEqual([]);
   });
 
   it('corrige comme avant une cible libre, redirections présentes par ailleurs', () => {
     const rows = [
-      row('a', 'François', 'Gernigon', 'frannois-gernigon-1'),
-      row('b', 'Françoise', 'Briand', 'frannoise-briand'),
+      row('a', 'Anaïs', 'Garçon', 'anaiis-garcon-1'),
+      row('b', 'Séverine', 'Brunet', 'anaiise-brunet'),
     ];
     const plan = planSlugRepairs(rows, ['jean-dupont', 'ancien-autre']);
     expect(plan.fixes).toEqual([
-      { id: 'a', oldSlug: 'frannois-gernigon-1', newSlug: 'francois-gernigon' },
-      { id: 'b', oldSlug: 'frannoise-briand', newSlug: 'francoise-briand' },
+      { id: 'a', oldSlug: 'anaiis-garcon-1', newSlug: 'anais-garcon' },
+      { id: 'b', oldSlug: 'anaiise-brunet', newSlug: 'severine-brunet' },
     ]);
     expect(plan.toDecide).toEqual([]);
   });
 
   it('ne modifie aucun résultat existant quand la liste de redirections est vide', () => {
     const rows = [
-      row('a', 'François', 'Gernigon', 'frannois-gernigon-1'),
-      row('b', 'Jean', 'Francois', 'jean-francois'),
-      row('c', 'Jean', 'François', 'jean-frannois'),
+      row('a', 'Anaïs', 'Garçon', 'anaiis-garcon-1'),
+      row('b', 'Jean', 'Thiebaut', 'jean-thiebaut'),
+      row('c', 'Jean', 'Thiébaut', 'jean-thiebeaut'),
     ];
     expect(planSlugRepairs(rows)).toEqual(planSlugRepairs(rows, []));
     expect(planSlugRepairs(rows).toDecide.map((d) => d.id)).toEqual(['c']);
@@ -189,8 +191,8 @@ describe('planSlugRepairs', () => {
 
   it('est idempotent : après application du plan, il ne reste rien à corriger', () => {
     const rows = [
-      row('a', 'François', 'Gernigon', 'frannois-gernigon-1'),
-      row('b', 'Françoise', 'Briand', 'frannoise-briand'),
+      row('a', 'Anaïs', 'Garçon', 'anaiis-garcon-1'),
+      row('b', 'Séverine', 'Brunet', 'anaiise-brunet'),
     ];
     const first = planSlugRepairs(rows);
     const applied = rows.map((r) => {
@@ -216,8 +218,8 @@ describe('applySlugFix', () => {
     };
     await applySlugFix(fakeDb as never, {
       id: 'a',
-      oldSlug: 'frannois-gernigon-1',
-      newSlug: 'francois-gernigon',
+      oldSlug: 'anaiis-garcon-1',
+      newSlug: 'anais-garcon',
     });
     expect(batch).toHaveBeenCalledTimes(1);
     expect(batch).toHaveBeenCalledWith(['INSERT', 'UPDATE']);

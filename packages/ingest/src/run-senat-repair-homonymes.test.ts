@@ -23,6 +23,7 @@ import {
   runSenatRepairHomonymes,
   runSenatRepairRestore,
   type RepairStore,
+  bilanLine,
 } from './run-senat-repair-homonymes.js';
 import { mergeDuplicateOfficials } from './merge-duplicate-officials.js';
 import type {
@@ -962,5 +963,25 @@ describe('dry-run et apply avec la vraie fonction de fusion', () => {
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
+  });
+});
+
+describe('bilanLine', () => {
+  const base = {
+    mandatesDeleted: 3,
+    merges: 1,
+    skipped: { byRule: { a: 2, b: 1 }, byReason: {} },
+  };
+
+  it('écrit « à retirer » en dry-run', () => {
+    expect(bilanLine({ ...base, mode: 'dry-run' })).toBe(
+      'Bilan (dry-run) : 3 mandat(s) à retirer, 1 fusion(s), 3 cas intact(s).',
+    );
+  });
+
+  it('écrit « retiré(s) » après --apply', () => {
+    expect(bilanLine({ ...base, mode: 'apply' })).toBe(
+      'Bilan (apply) : 3 mandat(s) retiré(s), 1 fusion(s), 3 cas intact(s).',
+    );
   });
 });

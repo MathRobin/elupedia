@@ -39,11 +39,11 @@ export async function runConseillersFde(
           source: 'rne-conseillers-fde',
         });
         const upsert = await upsertConseillersFde(db, conseillers);
-        // created = fiches officials touchées, updated = mandats touchés.
+        // created = officials créés + mandats créés ; updated = mandats mis à jour en place.
         return {
           source: 'conseillers-fde',
-          created: upsert.officials,
-          updated: upsert.mandates,
+          created: upsert.officials + upsert.mandates - upsert.mandatesUpdated,
+          updated: upsert.mandatesUpdated,
           durationMs: 0,
         };
       }),

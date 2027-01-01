@@ -86,7 +86,10 @@ export async function upsertConseillersDep(
 ) {
   const summary = {
     officials: 0,
+    // mandates : toutes les écritures ; mandatesUpdated : part en mise à jour
+    // en place (le reste = mandats créés).
     mandates: 0,
+    mandatesUpdated: 0,
     ended: 0,
     replaced: 0,
     skipped: 0,
@@ -293,6 +296,7 @@ export async function upsertConseillersDep(
           })
           .where(eq(mandates.id, activeMandate.id));
         summary.mandates++;
+        summary.mandatesUpdated++;
       } catch (error) {
         if (isUniqueViolation(error)) {
           logger.warn(

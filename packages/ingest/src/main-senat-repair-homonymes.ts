@@ -11,6 +11,7 @@
  */
 import { logger } from './logger.js';
 import {
+  bilanLine,
   runSenatRepairHomonymes,
   runSenatRepairRestore,
 } from './run-senat-repair-homonymes.js';
@@ -46,10 +47,7 @@ async function main(): Promise<void> {
     backupFile: valueOf('--backup'),
     listFile: valueOf('--list'),
   });
-  logger.info(
-    `Bilan (${report.mode}) : ${report.mandatesDeleted} mandat(s) à retirer, ${report.merges} fusion(s), ` +
-      `${Object.values(report.skipped.byRule).reduce((a, b) => a + b, 0)} cas intact(s).`,
-  );
+  logger.info(bilanLine(report));
 }
 
 main()

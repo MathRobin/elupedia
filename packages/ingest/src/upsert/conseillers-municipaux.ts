@@ -368,7 +368,10 @@ export async function upsertConseillersMunicipaux(
 ) {
   const summary = {
     officials: 0,
+    // mandates : toutes les écritures ; mandatesUpdated : part en mise à jour
+    // (réouverture, mise à jour en place), le reste = mandats créés.
     mandates: 0,
+    mandatesUpdated: 0,
     ended: 0,
     reelected: 0,
     reopened: 0,
@@ -795,6 +798,7 @@ export async function upsertConseillersMunicipaux(
           });
           summary.reopened++;
           summary.mandates++;
+          summary.mandatesUpdated++;
           detailLog.add(
             'réouverture de mandat',
             'info',
@@ -884,6 +888,7 @@ export async function upsertConseillersMunicipaux(
             })
             .where(eq(mandates.id, active.id));
           summary.mandates++;
+          summary.mandatesUpdated++;
         } catch (error) {
           if (isUniqueViolation(error)) {
             detailLog.add(
