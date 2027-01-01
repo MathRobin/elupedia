@@ -207,7 +207,7 @@ const showTransparency = page.transparency !== null && page.transparency.request
                       {percent !== null && ` (participation ${percent} %)`}
                       {' '}
                       <a href={municipalPanoramaHref(round.electionId, round.communeName)} class="text-indigo-700 underline dark:text-indigo-300">
-                        candidats du {roundLabel(round.round)}
+                        candidats du {roundLabel(round.round)} (recherche par nom de commune)
                       </a>
                     </li>
                   );
