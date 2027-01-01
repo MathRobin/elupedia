@@ -89,6 +89,8 @@ Les valeurs ci-dessous sont des options à trancher par Mathieu. Aucune n'est d�
 
 Décision du 2027-01-01 (#640) : sitemaps en option C (24 h plus pré-chauffage après déploiement), script `scripts/prechauffage-sitemaps.mjs`. Fiches : statu quo (1 h), pas de pré-chauffage des fiches.
 
+Nota du 2027-01-01 : le décompte « 15 URL » de l'option C date d'avant #637 (famille `autres` à 10 parties). Après #637, dev compte 3 parties `autres` (tableau de `docs/DOMAINS.md`). L'index public lu le 2027-01-01 liste 6 adresses de sitemap (static, parlementaires 1, maires 1, autres 1 et 2, scrutins), soit 2 parties `autres` : écart avec dev à expliquer côté données, le script suit l'index et n'a pas besoin de liste à jour.
+
 Durées de cache des sitemaps (code actuel : `s-maxage=86400`) :
 
 - A. Statu quo, 24 h. Un premier appel par heure et par edge paie le froid (1,0 à 4,3 s).

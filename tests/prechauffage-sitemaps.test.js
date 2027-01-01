@@ -150,6 +150,7 @@ describe('prechauffer', () => {
       base: BASE,
       attenteS: 0,
       fetchImpl,
+      sleep: async () => {},
       log: (m) => journal.push(m),
       avertir: (m) => alertes.push(m),
       ...extra,
@@ -192,17 +193,107 @@ describe('prechauffer', () => {
     ).toBe(true);
   });
 
-  it('avertit et n appelle rien si l index est illisible', async () => {
+  it('avertit et n appelle aucune adresse si l index reste illisible', async () => {
     const { promesse, appels, alertes } = lancer({
       [`${BASE}/sitemap-index.xml`]: () => reponse('', { status: 503 }),
     });
     const bilan = await promesse;
     expect(bilan.indexOk).toBe(false);
-    expect(appels).toEqual([`${BASE}/sitemap-index.xml`]);
+    // Deux tentatives sur l'index (5xx réessayable), rien d'autre.
+    expect(appels).toEqual([
+      `${BASE}/sitemap-index.xml`,
+      `${BASE}/sitemap-index.xml`,
+    ]);
     expect(alertes.some((a) => a.includes('index illisible'))).toBe(true);
   });
 
-  it('ne lève jamais, même si le sommeil initial échoue', async () => {
+  it('réessaie l index une fois après un délai, puis pré-chauffe', async () => {
+    let tentatives = 0;
+    const { promesse, appels } = lancer({
+      [`${BASE}/sitemap-index.xml`]: () => {
+        tentatives += 1;
+        if (tentatives === 1) {
+          const e = new Error('abort');
+          e.name = 'TimeoutError';
+          throw e;
+        }
+        return reponse(INDEX, { cache: 'MISS' });
+      },
+      [`${BASE}/sitemap-static.xml`]: () => reponse('x'),
+      [`${BASE}/sitemap-elus-maires-1.xml`]: () => reponse('x'),
+      [`${BASE}/sitemap-scrutins.xml?a=1&b=2`]: () => reponse('x'),
+    });
+    const bilan = await promesse;
+    expect(bilan).toMatchObject({ indexOk: true, echecs: 0, appels: 5 });
+    expect(appels.filter((u) => u.endsWith('sitemap-index.xml'))).toHaveLength(
+      2,
+    );
+  });
+
+  it('réessaie une fois une adresse en délai, puis la compte comme réussie', async () => {
+    let statique = 0;
+    const { promesse, appels, alertes } = lancer({
+      [`${BASE}/sitemap-static.xml`]: () => {
+        statique += 1;
+        if (statique === 1) {
+          const e = new Error('abort');
+          e.name = 'TimeoutError';
+          throw e;
+        }
+        return reponse('x', { cache: 'HIT' });
+      },
+      [`${BASE}/sitemap-elus-maires-1.xml`]: () => reponse('x'),
+      [`${BASE}/sitemap-scrutins.xml?a=1&b=2`]: () => reponse('x'),
+    });
+    const bilan = await promesse;
+    expect(appels.filter((u) => u.endsWith('sitemap-static.xml'))).toHaveLength(
+      2,
+    );
+    expect(bilan).toMatchObject({ echecs: 0, appels: 5 });
+    expect(alertes.some((a) => a.includes('sitemap-static'))).toBe(false);
+  });
+
+  it('ne suit pas une redirection vers un autre hôte et ne l appelle pas', async () => {
+    const { promesse, appels, alertes } = lancer({
+      [`${BASE}/sitemap-static.xml`]: () =>
+        new Response(null, {
+          status: 302,
+          headers: { location: 'https://autre.example.test/x.xml' },
+        }),
+      [`${BASE}/sitemap-elus-maires-1.xml`]: () => reponse('x'),
+      [`${BASE}/sitemap-scrutins.xml?a=1&b=2`]: () => reponse('x'),
+    });
+    const bilan = await promesse;
+    expect(appels.some((u) => u.includes('autre.example.test'))).toBe(false);
+    expect(bilan.echecs).toBe(1);
+    expect(alertes.some((a) => a.includes('non suivie'))).toBe(true);
+  });
+
+  it('suit une redirection vers le même hôte', async () => {
+    const { promesse, appels } = lancer({
+      [`${BASE}/sitemap-static.xml`]: () =>
+        new Response(null, {
+          status: 301,
+          headers: { location: '/sitemap-static-2.xml' },
+        }),
+      [`${BASE}/sitemap-static-2.xml`]: () => reponse('x'),
+      [`${BASE}/sitemap-elus-maires-1.xml`]: () => reponse('x'),
+      [`${BASE}/sitemap-scrutins.xml?a=1&b=2`]: () => reponse('x'),
+    });
+    const bilan = await promesse;
+    expect(appels).toContain(`${BASE}/sitemap-static-2.xml`);
+    expect(bilan.echecs).toBe(0);
+  });
+
+  it('n appelle plus rien une fois le budget épuisé, et le signale', async () => {
+    const { promesse, appels, alertes } = lancer({}, { budgetMs: 0 });
+    const bilan = await promesse;
+    expect(appels).toEqual([`${BASE}/sitemap-index.xml`]);
+    expect(bilan.nonAppelees).toBe(3);
+    expect(alertes.some((a) => a.includes('budget'))).toBe(true);
+  });
+
+  it('ne lève jamais si l URL de base est invalide', async () => {
     const bilan = await prechauffer({
       base: 'pas une url',
       attenteS: 0,
