@@ -129,6 +129,18 @@ describe('withRebuildLock', () => {
     expect(existsSync(reapFile)).toBe(false);
   });
 
+  it('recovers when the reaper died holding the .reap lock (#764 revue 2)', async () => {
+    writeFileSync(lockFile, 'mort:1');
+    ageFile(lockFile, 60 * 60_000);
+    writeFileSync(reapFile, 'mort-reaper:1');
+    ageFile(reapFile, 60_000);
+    await expect(
+      withRebuildLock(stateFile, async () => 'repris'),
+    ).resolves.toBe('repris');
+    expect(existsSync(lockFile)).toBe(false);
+    expect(existsSync(reapFile)).toBe(false);
+  });
+
   it('gives up with a timeout error when a fresh lock is held too long', async () => {
     writeFileSync(lockFile, 'autre:1');
     await expect(

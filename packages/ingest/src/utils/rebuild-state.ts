@@ -18,6 +18,11 @@
  *   au-delà des 30 s d'un appel GitHub) peut encore relâcher un verrou repris.
  * - une disparition du fichier entre deux appels (ENOENT) relance simplement
  *   la boucle, jamais une erreur.
+ * Limites connues, sans conséquence réelle relevée : un arrêt entre le dispatch
+ * et l'écriture de l'état laisse `pendingSince` : la passe suivante redispatche
+ * (rebuild en double, sans dégât). Un verrou tenu plus de 120 s fait échouer la
+ * demande (`failed`) sans la noter : le dispatch est borné à 30 s, donc seul un
+ * processus suspendu y arrive.
  *
  * Appelé par : deploy-hook.ts (triggerSiteRebuild, flushPendingRebuild).
  * Piège : `pendingSince` absent = aucune demande en attente. Ne jamais écrire
