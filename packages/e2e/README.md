@@ -41,9 +41,11 @@ Vérifier ensuite le diff (`git diff` sur les PNG n'est pas lisible — ouvrir
 les images) avant de committer : une baseline mise à jour sans revue valide
 n'importe quel changement visuel futur par erreur.
 
-La version de l'image Docker (`v1.65.1-noble`) doit rester synchronisée avec
-la version de `@playwright/test` dans `package.json` — sinon les navigateurs
-utilisés en local et en CI peuvent diverger.
+La version de l'image Docker (`v1.66.1-noble`) doit rester synchronisée avec
+la version de `@playwright/test` dans `yarn.lock` — sinon les navigateurs
+utilisés en local et en CI peuvent diverger. Le test racine
+`tests/playwright-image.test.js` vérifie cette égalité dans `ci.yml`,
+`scripts/visual-regression-docker.sh` et ce README.
 
 En CI, le job de régression visuelle lance `npx playwright install chromium`
 avant les tests : si le tag de l'image retarde sur `@playwright/test` (cas
