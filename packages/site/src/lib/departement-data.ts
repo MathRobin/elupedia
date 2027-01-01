@@ -10,6 +10,8 @@
  * Libellé de mandat : `mandates.department` est comparé sans tenir compte de la
  * casse (« Pas-De-Calais » dans les mandats). Indexabilité des fiches : la
  * même règle SQL que l'annuaire (`indexableOfficialSql`, lib/indexability.ts).
+ * Civilité (accord féminin des libellés) : même expression SQL que l'annuaire
+ * (`CIVILITY_SQL`, lib/annuaire-elus.ts).
  *
  * Appelants : pages/departement/[slug].astro. Logique pure : lib/departement-pages.ts.
  */
@@ -22,6 +24,7 @@ import {
 } from '@elupedia/shared';
 import { getDb } from './db.js';
 import { indexableOfficialSql } from './indexability.js';
+import { CIVILITY_SQL } from './annuaire-elus.js';
 import {
   DEPARTEMENT_ELUS_TYPES,
   type EluMandatRow,
@@ -66,6 +69,7 @@ export async function loadDepartementElus(
       slug: officials.slug,
       firstName: officials.firstName,
       lastName: officials.lastName,
+      isFemale: sql<boolean>`(${CIVILITY_SQL}) = 'Mme'`,
       type: mandates.type,
       indexable: sql<boolean>`${indexableOfficialSql(sql`${officials.id}`)}`,
     })

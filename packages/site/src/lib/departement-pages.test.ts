@@ -7,8 +7,11 @@ import {
   DEPARTEMENT_PAGE_TAILLE,
   decoupePage,
   hrefPage,
+  libelleRoles,
+  messageConseillersAbsents,
   parsePageParam,
   regroupeElus,
+  type DepartementElu,
   type EluMandatRow,
 } from './departement-pages.js';
 import { isUndefinedTable } from './departement-data.js';
@@ -57,35 +60,77 @@ describe('regroupeElus', () => {
     nom: string,
     type: string,
     indexable = true,
+    isFemale = false,
   ): EluMandatRow => ({
     officialId: id,
     slug: `elu-${id}`,
     firstName: 'Prénom',
     lastName: nom,
+    isFemale,
     type,
     indexable,
   });
 
-  it('sépare parlementaires et conseillers, trie par nom, un élu une fois par section', () => {
+  it('sépare parlementaires et conseillers, trie par nom', () => {
     const res = regroupeElus([
       ligne('2', 'Zola', 'depute'),
       ligne('1', 'Arnaud', 'conseiller_departemental'),
       ligne('3', 'Martin', 'senateur'),
-      ligne('3', 'Martin', 'conseiller_departemental'),
       ligne('4', 'Dupont', 'maire'),
     ]);
     expect(res.parlementaires.map((e) => e.lastName)).toEqual([
       'Martin',
       'Zola',
     ]);
-    expect(res.conseillers.map((e) => e.lastName)).toEqual([
-      'Arnaud',
-      'Martin',
+    expect(res.conseillers.map((e) => e.lastName)).toEqual(['Arnaud']);
+  });
+
+  it('affiche une personne une seule fois : parlementaire prime sur conseiller', () => {
+    const res = regroupeElus([
+      ligne('3', 'Martin', 'senateur'),
+      ligne('3', 'Martin', 'conseiller_departemental'),
+      ligne('5', 'Leroy', 'conseiller_departemental'),
+      ligne('5', 'Leroy', 'conseiller_departemental'),
     ]);
+    expect(res.parlementaires.map((e) => e.officialId)).toEqual(['3']);
     expect(res.parlementaires[0]!.roles).toEqual([
       'senateur',
       'conseiller_departemental',
     ]);
+    expect(res.conseillers.map((e) => e.officialId)).toEqual(['5']);
+    expect(res.conseillers[0]!.roles).toEqual(['conseiller_departemental']);
+  });
+
+  it('accorde les libellés de rôle selon la civilité, comme l’annuaire', () => {
+    const res = regroupeElus([
+      ligne('1', 'Arnaud', 'depute', true, true),
+      ligne('2', 'Bernard', 'conseiller_departemental', true, true),
+      ligne('3', 'Cadet', 'conseiller_departemental', true, false),
+    ]);
+    const libelles = (e: DepartementElu) => libelleRoles(e);
+    expect(libelles(res.parlementaires[0]!)).toBe('Députée');
+    expect(libelles(res.conseillers[0]!)).toBe('Conseillère départementale');
+    expect(libelles(res.conseillers[1]!)).toBe('Conseiller départemental');
+  });
+
+  it('dit pourquoi la liste des conseillers est vide dans les collectivités sans conseil départemental', () => {
+    expect(messageConseillersAbsents('67')).toMatch(
+      /Collectivité européenne d'Alsace/,
+    );
+    expect(messageConseillersAbsents('68')).toMatch(
+      /Collectivité européenne d'Alsace/,
+    );
+    expect(messageConseillersAbsents('75')).toMatch(/Conseil de Paris/);
+    expect(messageConseillersAbsents('2A')).toMatch(/Assemblée de Corse/);
+    expect(messageConseillersAbsents('2B')).toMatch(/Assemblée de Corse/);
+    expect(messageConseillersAbsents('972')).toMatch(/Martinique/);
+    expect(messageConseillersAbsents('973')).toMatch(/Guyane/);
+  });
+
+  it('garde un message générique pour les autres départements', () => {
+    expect(messageConseillersAbsents('33')).toBe(
+      "Aucun conseiller départemental en mandat n'est enregistré pour ce département.",
+    );
   });
 
   it('lie la fiche seulement si elle est indexable', () => {
