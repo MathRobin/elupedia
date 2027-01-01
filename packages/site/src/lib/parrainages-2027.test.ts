@@ -42,6 +42,17 @@ function lignesDansUnDepartement(
   );
 }
 
+/** `n` départements fictifs, `parDepartement` parrains chacun, pour un candidat. */
+function lignesParDepartements(
+  n: number,
+  parDepartement: number,
+  prefixe = 'Departement',
+): ParrainageLigne[] {
+  return Array.from({ length: n }, (_, i) =>
+    lignesDansUnDepartement(parDepartement, `${prefixe} ${i + 1}`),
+  ).flat();
+}
+
 /** N départements distincts, un parrain chacun, pour un candidat. */
 function lignesDansNDepartements(n: number, candidat = 'Candidate Alpha') {
   return Array.from({ length: n }, (_, i) =>
@@ -136,16 +147,44 @@ describe('règle des 50 par département (bilanCandidat)', () => {
 
 describe('seuils de 500 parrainages et de 30 départements', () => {
   it('signale 500 parrainages à partir de 500, pas à 499', () => {
-    const sous = bilanCandidat('Candidate Alpha', lignesDansNDepartements(499));
+    // 10 départements de 50 : 500 comptés, plafond respecté.
+    const atteint = bilanCandidat(
+      'Candidate Alpha',
+      lignesParDepartements(10, 50),
+    );
+    expect(atteint.total).toBe(500);
+    expect(atteint.parrainagesComptes).toBe(500);
+    expect(atteint.seuilParrainagesAtteint).toBe(true);
+
+    const sous = bilanCandidat('Candidate Alpha', [
+      ...lignesParDepartements(9, 50),
+      ...lignesDansUnDepartement(49, 'Departement Dix'),
+    ]);
     expect(sous.total).toBe(499);
     expect(sous.seuilParrainagesAtteint).toBe(false);
+  });
 
-    const atteint = bilanCandidat('Candidate Alpha', [
-      ...lignesDansNDepartements(29),
-      ...lignesDansUnDepartement(471, 'Departement X'),
+  it('n’écarte du seuil de 500 que l’excédent au-delà de 50 par département', () => {
+    // 520 publiés, dont 55 d’un même département : 515 comptés, seuil atteint.
+    const legerExces = bilanCandidat('Candidate Alpha', [
+      ...lignesDansUnDepartement(55, 'Departement Un'),
+      ...lignesParDepartements(9, 50, 'Departement Deux'),
+      ...lignesDansUnDepartement(15, 'Departement Dix'),
     ]);
-    expect(atteint.total).toBe(500);
-    expect(atteint.seuilParrainagesAtteint).toBe(true);
+    expect(legerExces.total).toBe(520);
+    expect(legerExces.parrainagesComptes).toBe(515);
+    expect(legerExces.seuilParrainagesAtteint).toBe(true);
+    expect(legerExces.plafondDepasse).toBe(true);
+
+    // 520 publiés, dont 100 d’un même département : 470 comptés, seuil non atteint.
+    const fortExces = bilanCandidat('Candidate Alpha', [
+      ...lignesDansUnDepartement(100, 'Departement Un'),
+      ...lignesParDepartements(9, 46, 'Departement Deux'),
+      ...lignesDansUnDepartement(6, 'Departement Dix'),
+    ]);
+    expect(fortExces.total).toBe(520);
+    expect(fortExces.parrainagesComptes).toBe(470);
+    expect(fortExces.seuilParrainagesAtteint).toBe(false);
   });
 
   it('signale 30 départements à partir de 30, pas à 29', () => {

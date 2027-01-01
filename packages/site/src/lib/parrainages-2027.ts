@@ -17,6 +17,10 @@
  * atteintes ou dépassées, toujours avec la mention que seule la liste officielle
  * du Conseil constitutionnel fait foi. Le calcul par département se fait par
  * candidat, sur le nom de département tel que publié (sans accents ni casse).
+ * Le seuil de 500 porte sur les parrainages comptés : au-delà de 50 venant d'un
+ * même département, l'excédent n'est pas compté (`parrainagesComptes`). Les
+ * regroupements légaux (Français établis hors de France, parlementaires
+ * européens) ne sont pas recalculés ici.
  *
  * Neutralité : candidats triés par nom (`localeCompare` français, sur le nom
  * publié), aucun classement, aucun score, aucune mise en avant.
@@ -49,7 +53,13 @@ export interface ParrainageLigne {
 /** Bilan d'un candidat : chiffres et signalements de seuils. */
 export interface CandidatParrainages {
   nom: string;
+  /** Parrainages publiés, sans écrêtage. */
   total: number;
+  /**
+   * Parrainages comptés pour le seuil de 500 : au plus 50 par département
+   * (les excédents ne comptent pas), plus les lignes sans département.
+   */
+  parrainagesComptes: number;
   departements: number;
   /** Plus grand nombre de parrains venant d'un même département. */
   plusDeParDepartement: number;
@@ -93,12 +103,22 @@ export function bilanCandidat(
   const parDepartement = compterParDepartement(lignes);
   const plusDeParDepartement = Math.max(0, ...parDepartement.values());
   const departements = parDepartement.size;
+  const sansDepartement = lignes.filter(
+    (ligne) => cleDepartement(ligne.departement) === null,
+  ).length;
+  const parrainagesComptes =
+    sansDepartement +
+    [...parDepartement.values()].reduce(
+      (somme, n) => somme + Math.min(n, PLAFOND_PAR_DEPARTEMENT),
+      0,
+    );
   return {
     nom,
     total: lignes.length,
+    parrainagesComptes,
     departements,
     plusDeParDepartement,
-    seuilParrainagesAtteint: lignes.length >= SEUIL_PARRAINAGES,
+    seuilParrainagesAtteint: parrainagesComptes >= SEUIL_PARRAINAGES,
     seuilDepartementsAtteint: departements >= SEUIL_DEPARTEMENTS,
     plafondDepasse: plusDeParDepartement > PLAFOND_PAR_DEPARTEMENT,
     parrains: [...lignes].sort((a, b) =>
