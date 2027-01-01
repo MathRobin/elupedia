@@ -683,4 +683,41 @@ describe('HATVP client, découpage du flux', () => {
     const broken = '<declarations><declaration></declarations>';
     await expect(fetchDeclarations(mockFetch(broken))).rejects.toThrow();
   });
+
+  it('rejette si le flux est coupé en cours de route (sans résultat partiel)', async () => {
+    const enc = new TextEncoder();
+    const body = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(enc.encode(xml.slice(0, xml.indexOf('Acme'))));
+        controller.error(new Error('ECONNRESET'));
+      },
+    });
+    const fetchFn = vi.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      statusText: 'OK',
+      body,
+    }) as unknown as typeof fetch;
+
+    await expect(fetchDeclarations(fetchFn)).rejects.toThrow('ECONNRESET');
+  });
+
+  it('rejette un document tronqué proprement fermé par le serveur', async () => {
+    // Fin de flux normale, mais la racine n'est pas refermée.
+    const truncated = xml.slice(0, xml.indexOf('</declaration>'));
+    await expect(
+      fetchDeclarations(chunkedFetch(truncated, [])),
+    ).rejects.toThrow();
+  });
+
+  it('renvoie une liste vide si la réponse n’a pas de corps', async () => {
+    const fetchFn = vi.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      statusText: 'OK',
+      body: null,
+    }) as unknown as typeof fetch;
+
+    await expect(fetchDeclarations(fetchFn)).resolves.toEqual([]);
+  });
 });

@@ -25,8 +25,10 @@
  *   `currentXxx`) ; le texte d'une balise feuille est copié tel quel dans
  *   l'item courant sous le nom de la balise.
  * - Les dates de début/fin sont au format MM/AAAA → ramenées au 1er du mois.
- * - sax 2 (`SAXStream`, un WritableStream) : sans `onerror`, une erreur XML
- *   fait rejeter `fetchDeclarations` (comportement inchangé depuis sax 1).
+ * - sax 2 (`SAXStream`, un WritableStream) : sans `onerror`, une erreur XML,
+ *   une coupure réseau en cours de flux ou un document tronqué fait rejeter
+ *   `fetchDeclarations` (jamais de résultat partiel silencieux). Un corps
+ *   nul renvoie []. Un corps vide non nul rejette (« Empty document »).
  * - Le nom est forcé en majuscules et le prénom capitalisé pour faciliter le
  *   rapprochement avec les fiches.
  *
