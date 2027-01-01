@@ -16,6 +16,20 @@ export { POLITICAL_GROUP_URLS } from './political-group-urls.js';
 export { buildHatvpSlug, buildHatvpUrl } from './hatvp-url.js';
 export { slugifyText } from './slugify.js';
 export {
+  COMMUNE_TYPES,
+  COG_TYPECOM_TO_COMMUNE_TYPE,
+  buildCommuneSlug,
+  communeHref,
+  isCommuneCode,
+  parseCommuneSlug,
+  type CommuneType,
+} from './communes.js';
+export {
+  resolveCommuneSlug,
+  type CommuneRow,
+  type CommuneSlugResolution,
+} from './communes-queries.js';
+export {
   MISSION_SUBJECT_MAX_LENGTH,
   normalizeMissionSubject,
   type MissionSubjectCheck,

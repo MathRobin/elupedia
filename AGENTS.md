@@ -96,6 +96,10 @@ yarn --cwd packages/ingest ingest:conseillers-reg
 # Ingestion conseillers d'arrondissement (RNE, Paris/Lyon/Marseille, voir docs/DOMAINS.md)
 yarn --cwd packages/ingest ingest:conseillers-arr
 
+# Référentiel des communes (COG Insee, #642) : commande annuelle à la main, pas de DAG ; --dry-run sans écriture, --millesime (défaut 2026), --dir pour des fichiers déjà téléchargés. DATABASE_URL doit être dans l'environnement (ce script ne charge pas le .env racine)
+yarn --cwd packages/ingest ingest:communes --dry-run
+yarn --cwd packages/ingest ingest:communes
+
 # Ingestion conseillers municipaux (RNE, ~510 000 lignes, tous les conseillers ; --dry-run sans écriture, voir docs/DOMAINS.md)
 yarn --cwd packages/ingest ingest:conseillers-municipaux --dry-run
 yarn --cwd packages/ingest ingest:conseillers-municipaux
