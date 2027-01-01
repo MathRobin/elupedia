@@ -13,8 +13,9 @@
  * reprise de programme.
  *
  * `slug` : fiche Élupedia vérifiée à la main sur elupedia.fr le 08/12/2026
- * (homonymes écartés par mandat et date de naissance). La page ne crée le
- * lien que si la fiche existe encore en base au rendu. Les votes par chambre
+ * (homonymes écartés par mandat et date de naissance). Ce peut être un ancien
+ * slug : la page le ramène au slug courant (#553, alias), et ne crée le lien
+ * que si la fiche existe encore en base au rendu. Les votes par chambre
  * sont calculés par la page ; `buildVoteCoverage` met en forme les lignes.
  *
  * Calendrier (`PRESIDENTIAL_CALENDAR`, dates du scrutin et du recueil) : les
@@ -43,7 +44,10 @@ export interface DeclaredCandidate {
   party: string;
   /** Date et source de la déclaration, telles que recensées en M23T1. */
   declaration: string;
-  /** Slug de la fiche Élupedia, ou null si aucune fiche. */
+  /**
+   * Slug de la fiche Élupedia, ou null si aucune fiche. Peut être un ancien
+   * slug, résolu en base par la page (#553).
+   */
   slug: string | null;
 }
 
