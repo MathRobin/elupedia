@@ -400,7 +400,7 @@ yarn --cwd packages/ingest ingest:official-slugs --dry-run --list <liste>   # id
 yarn --cwd packages/ingest ingest:official-slugs --apply --journal <journal> --expect <n> --expect-hash <sha256> [--list <liste>]   # refus sans rien écrire si le plan ne compte pas <n> corrections ou si son empreinte diffère ; <journal> (et <liste>) absents, écrit avant la première correction ; une transaction par fiche : alias dans official_slug_redirects + officials.slug
 ```
 
-Les options d'écriture du lot 2 ont le même sens et les mêmes refus que celles des suffixes (`--journal`, `--expect`, `--expect-hash` exigent `--apply` ; `--apply` exige les trois). Un journal du lot 2 se restaure avec `--restore <journal>` (section suffixes ci-dessous) : l'ancien slug est remis, l'alias créé par l'application est retiré, et une fiche modifiée depuis est signalée sans être touchée.
+Les options d'écriture du lot 2 ont le même sens et les mêmes refus que celles des suffixes (`--journal`, `--expect`, `--expect-hash` exigent `--apply` ; `--apply` exige les trois). `--journal` et `--list` doivent être hors du dépôt git et absents : le script refuse un chemin situé dans un dépôt. Un journal du lot 2 se restaure avec `--restore <journal>` (section suffixes ci-dessous) : l'ancien slug est remis, l'alias créé par l'application est retiré, et une fiche modifiée depuis est signalée sans être touchée.
 
 Suffixes orphelins (#553) : fiche « base-N » dont la base est libre. Mode `--suffixes` de la même commande (sans `--suffixes` : lot 2, ci-dessus). Règles : base libre (ni `officials.slug` ni `official_slug_redirects`), base = `officialSlug(prénom, nom)` exactement, un seul candidat pour la base (sinon ambigu, rien n'est écrit).
 
@@ -422,13 +422,13 @@ Application : refus, sans rien écrire, si le plan ne compte pas `<n>` correctio
 yarn --cwd packages/ingest ingest:official-slugs --suffixes --apply --journal <journal> --expect <n> --expect-hash <sha256> --list <liste>
 ```
 
-Restauration, dry-run par défaut : relit le journal et l'état courant, n'écrit rien.
+Restauration, dry-run par défaut : relit le journal et l'état courant, n'écrit rien. Un journal abîmé (JSON invalide, empreinte absente ou différente de ses corrections, fiche figurant deux fois) est refusé sans rien écrire. Le journal peut venir du lot 2 ou des suffixes.
 
 ```bash
 yarn --cwd packages/ingest ingest:official-slugs --restore <journal>
 ```
 
-Restauration écrite : les fiches signalées par le dry-run ne sont pas touchées ; les autres sont restaurées.
+Restauration écrite : les fiches signalées par le dry-run ne sont pas touchées ; les autres sont restaurées. Codes de sortie : 0 si toutes les fiches sont traitées ; 2 si des fiches signalées restent à traiter à la main (le message en donne le nombre) ; 1 en cas d'erreur d'écriture, avec le nombre de fiches restaurées et le nombre restant à traiter. Une relance de la même commande termine le travail.
 
 ```bash
 yarn --cwd packages/ingest ingest:official-slugs --restore <journal> --apply
@@ -516,7 +516,7 @@ Adapter la liste des journaux au nombre de tentatives.
 
 Retour arrière, si une vérification échoue ou si l'application s'interrompt.
 
-Comportement du code : chaque fiche est décidée avant la première écriture. Une fiche dont l'ancien slug a été repris par une autre fiche, ou dont aucun slug ne la désigne (fiche modifiée depuis l'application), est signalée et n'est ni restaurée ni modifiée ; les autres sont restaurées. Le dry-run liste ces fiches. L'écriture se fait ensuite fiche par fiche : une panne en cours laisse un état partiel. Relancer la même commande de restauration termine le travail (idempotent : une fiche déjà restaurée ne donne plus que la suppression de son alias, et une redirection déjà supprimée à la main est sans effet).
+Comportement du code : chaque fiche est décidée avant la première écriture. L'alias n'est retiré que si la fiche porte l'ancien slug au moment de la suppression (même lot que la remise) : une fiche modifiée entre la lecture et l'écriture garde son alias. Une fiche dont l'ancien slug a été repris par une autre fiche, ou dont aucun slug ne la désigne (fiche modifiée depuis l'application), est signalée et n'est ni restaurée ni modifiée ; les autres sont restaurées. Le dry-run liste ces fiches. L'écriture se fait ensuite fiche par fiche : une panne en cours laisse un état partiel. Relancer la même commande de restauration termine le travail (idempotent : une fiche déjà restaurée ne donne plus que la suppression de son alias, et une redirection déjà supprimée à la main est sans effet).
 
 Les fiches corrigées par deux tentatives successives sont disjointes : chaque journal se restaure séparément, avec sa propre commande.
 

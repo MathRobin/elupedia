@@ -40,7 +40,7 @@ const { buildJournalContent } = await import('./official-slug-apply.js');
 const { runOfficialSlugRepair } = await import('./run-official-slug-repair.js');
 const { runOfficialSuffixRepair } =
   await import('./run-official-slug-suffix.js');
-const { runOfficialSlugRestore } =
+const { runOfficialSlugRestore, RestoreError } =
   await import('./run-official-slug-restore.js');
 
 const dialect = new PgDialect();
@@ -111,8 +111,12 @@ function execOp(
     const row = state.officials.get(id);
     if (row && row.slug === slug) row.slug = op.values!.slug;
   } else if (op.kind === 'delete') {
-    const [oldSlug, id] = params as string[];
-    if (state.aliases.get(oldSlug) === id) state.aliases.delete(oldSlug);
+    // Params : ancien slug, id de la fiche, puis id et ancien slug du `exists`.
+    const [oldSlug, id, existsId, existsSlug] = params as string[];
+    const holdsOld = state.officials.get(existsId)?.slug === existsSlug;
+    if (state.aliases.get(oldSlug) === id && holdsOld) {
+      state.aliases.delete(oldSlug);
+    }
   }
 }
 
@@ -290,6 +294,59 @@ describe('runOfficialSlugRestore — décisions et écriture', () => {
     expect(batches).toEqual([]);
     expect(slugsOf(state)[ID(1)]).toBe('alba-nouveau');
     expect(state.aliases.get('alba-premier-1')).toBe(ID(1));
+  });
+
+  it('modification entre la lecture et le lot : la fiche n est pas remise, son alias reste', async () => {
+    const state = makeState(
+      [{ id: ID(1), firstName: 'A', lastName: 'B', slug: 'alba-premier' }],
+      [['alba-premier-1', ID(1)]],
+    );
+    const { db, batches } = restoreDb(state);
+    const write = db.batch;
+    db.batch = vi.fn(async (ops: { kind: string; where: unknown }[]) => {
+      // Concurrence : la fiche change après la lecture, avant le lot.
+      state.officials.get(ID(1))!.slug = 'alba-nouveau';
+      return write(ops);
+    });
+    const result = await runOfficialSlugRestore(db as never, {
+      entries,
+      apply: true,
+    });
+    expect(result.restored).toBe(1);
+    expect(batches).toEqual([['update', 'delete']]);
+    expect(slugsOf(state)[ID(1)]).toBe('alba-nouveau');
+    expect(state.aliases.get('alba-premier-1')).toBe(ID(1));
+  });
+
+  it("erreur d'écriture en cours : RestoreError donne les fiches restaurées et celles qui restent", async () => {
+    const state = makeState(
+      [
+        { id: ID(1), firstName: 'A', lastName: 'B', slug: 'alba-premier' },
+        { id: ID(5), firstName: 'E', lastName: 'F', slug: 'yanis-exemple' },
+      ],
+      [
+        ['alba-premier-1', ID(1)],
+        ['yanis-exemple-1', ID(5)],
+      ],
+    );
+    const { db } = restoreDb(state);
+    const write = db.batch;
+    let call = 0;
+    db.batch = vi.fn(async (ops: { kind: string; where: unknown }[]) => {
+      if (call++ === 1) throw new Error('connexion perdue');
+      return write(ops);
+    });
+    const error = await runOfficialSlugRestore(db as never, {
+      entries: [
+        ...entries,
+        { id: ID(5), oldSlug: 'yanis-exemple-1', newSlug: 'yanis-exemple' },
+      ],
+      apply: true,
+    }).catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(RestoreError);
+    expect(error).toMatchObject({ restored: 1, remaining: 1 });
+    expect(slugsOf(state)[ID(1)]).toBe('alba-premier-1');
+    expect(slugsOf(state)[ID(5)]).toBe('yanis-exemple');
   });
 
   it('relance sans effet : la seconde restauration ne change rien', async () => {

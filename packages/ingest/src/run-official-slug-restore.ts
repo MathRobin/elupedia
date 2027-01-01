@@ -13,12 +13,16 @@
  *
  * Toutes les décisions sont prises avant la première écriture. Chaque fiche
  * restaurée est écrite dans un lot (mise à jour puis suppression de l'alias).
- * Le retrait d'alias ne vise que le couple (ancien slug, fiche) du journal :
- * il ne touche aucun autre alias. Une relance est sans effet.
+ * Le retrait d'alias ne vise que le couple (ancien slug, fiche) du journal, et
+ * seulement si la fiche porte l'ancien slug au moment de la suppression (même
+ * lot) : il ne touche aucun autre alias. Une relance est sans effet.
+ *
+ * Une erreur d'écriture lève `RestoreError`, qui donne le nombre de fiches
+ * restaurées et celui qui reste à traiter (le CLI l'affiche, code 1).
  *
  * Appelants : main-official-slug-repair.ts (option `--restore`).
  */
-import { and, eq, inArray } from 'drizzle-orm';
+import { and, eq, inArray, sql } from 'drizzle-orm';
 import type { NeonHttpDatabase } from 'drizzle-orm/neon-http';
 import { officials, officialSlugRedirects } from '@elupedia/shared';
 import type { JournalEntry } from './official-slug-suffix-files.js';
@@ -44,6 +48,22 @@ export interface RestoreResult {
   /** Fiches non touchées, avec le motif. */
   skipped: RestoreSkipped[];
   restored: number;
+}
+
+/**
+ * Restauration interrompue par une erreur d'écriture. `restored` fiches sont
+ * remises ; `remaining` fiches restent à traiter (non écrites, y compris celle
+ * en cours : son lot est atomique). Une relance termine le travail.
+ */
+export class RestoreError extends Error {
+  constructor(
+    message: string,
+    readonly restored: number,
+    readonly remaining: number,
+  ) {
+    super(message);
+    this.name = 'RestoreError';
+  }
 }
 
 export async function runOfficialSlugRestore(
@@ -89,28 +109,44 @@ export async function runOfficialSlugRestore(
 
   let restored = 0;
   if (options.apply) {
-    for (const item of plan) {
+    for (const [index, item] of plan.entries()) {
+      // L'alias ne part que si la fiche porte l'ancien slug au moment de la
+      // suppression (lue après la mise à jour, dans le même lot). Si une
+      // modification est intervenue entre la lecture et l'écriture, la fiche
+      // n'a pas été remise : son alias reste, comme pour une fiche signalée.
       const aliasDelete = db
         .delete(officialSlugRedirects)
         .where(
           and(
             eq(officialSlugRedirects.oldSlug, item.oldSlug),
             eq(officialSlugRedirects.officialId, item.id),
+            sql`exists (select 1 from ${officials} where ${officials.id} = ${item.id} and ${officials.slug} = ${item.oldSlug})`,
           ),
         );
-      if (item.action === 'restore') {
-        await db.batch([
-          db
-            .update(officials)
-            .set({ slug: item.oldSlug, updatedAt: new Date() })
-            .where(
-              and(eq(officials.id, item.id), eq(officials.slug, item.newSlug)),
-            ),
-          aliasDelete,
-        ]);
-        restored++;
-      } else {
-        await db.batch([aliasDelete]);
+      try {
+        if (item.action === 'restore') {
+          await db.batch([
+            db
+              .update(officials)
+              .set({ slug: item.oldSlug, updatedAt: new Date() })
+              .where(
+                and(
+                  eq(officials.id, item.id),
+                  eq(officials.slug, item.newSlug),
+                ),
+              ),
+            aliasDelete,
+          ]);
+          restored++;
+        } else {
+          await db.batch([aliasDelete]);
+        }
+      } catch (error) {
+        throw new RestoreError(
+          `restauration interrompue sur la fiche ${item.id} : ${error instanceof Error ? error.message : String(error)}`,
+          restored,
+          plan.length - index + skipped.length,
+        );
       }
     }
   }
