@@ -82,7 +82,7 @@ DATABASE_URL=<url de dev> yarn --cwd packages/ingest ingest:senat:repair-homonym
 
 # Réparation des mandats sénateur et maire à plage vide ou en doublon (#759) : dry-run par défaut, --apply exige --backup (hors dépôt), --restore <fichier> ; DATABASE_URL explicite (voir docs/INGEST.md)
 DATABASE_URL=<url de dev> yarn --cwd packages/ingest ingest:mandats:repair --rule plages-doublons --list <fichier hors dépôt>
-DATABASE_URL=<url de dev> yarn --cwd packages/ingest ingest:mandats:repair --rule plages-doublons --apply --backup <fichier hors dépôt>
+DATABASE_URL=<url de dev> yarn --cwd packages/ingest ingest:mandats:repair --rule plages-doublons --apply --backup <fichier hors dépôt> --expect <n> --expect-hash <sha256>
 DATABASE_URL=<url de dev> yarn --cwd packages/ingest ingest:mandats:repair --restore <fichier de sauvegarde>
 
 # Réparation AN+Sénat (#486) : officials.full restauré depuis la provenance AN ; --dry-run liste, --apply écrit (DATABASE_URL explicite, voir docs/INGEST.md)

@@ -1,5 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
+  checkApplyGuards,
+  planHash,
   planMandateRepair,
   type RepairInput,
   type RepairMandateRow,
@@ -165,5 +167,61 @@ describe('planMandateRepair, plages-doublons', () => {
     expect(
       planMandateRepair(after, ['plages-doublons']).operations,
     ).toHaveLength(0);
+  });
+});
+
+describe('planHash et garde-fous de --apply', () => {
+  const plan = () =>
+    planMandateRepair(
+      input({
+        mandates: [
+          row('a', 'o1', 'maire', '2026-03-15', '2026-03-15'),
+          row('b', 'o1', 'conseiller_municipal', '2020-03-15', null),
+        ],
+        mandateCountByOfficial: new Map([['o1', 2]]),
+      }),
+      ['plages-doublons'],
+    );
+
+  it('is stable for the same plan', () => {
+    expect(planHash(plan().operations)).toBe(planHash(plan().operations));
+  });
+
+  it('changes when the plan changes', () => {
+    const other = planMandateRepair(
+      input({
+        mandates: [
+          row('c', 'o1', 'maire', '2026-04-01', '2026-04-01'),
+          row('b', 'o1', 'conseiller_municipal', '2020-03-15', null),
+        ],
+        mandateCountByOfficial: new Map([['o1', 2]]),
+      }),
+      ['plages-doublons'],
+    );
+    expect(planHash(other.operations)).not.toBe(planHash(plan().operations));
+  });
+
+  it('accepts the plan whose count and hash were read in the dry-run', () => {
+    const p = plan();
+    expect(() =>
+      checkApplyGuards(p, {
+        expect: 1,
+        expectHash: planHash(p.operations),
+      }),
+    ).not.toThrow();
+  });
+
+  it('refuses when the count differs from --expect', () => {
+    const p = plan();
+    expect(() =>
+      checkApplyGuards(p, { expect: 2, expectHash: planHash(p.operations) }),
+    ).toThrow(/--expect vaut 2/);
+  });
+
+  it('refuses when the hash differs from --expect-hash', () => {
+    const p = plan();
+    expect(() =>
+      checkApplyGuards(p, { expect: 1, expectHash: '0'.repeat(64) }),
+    ).toThrow(/--expect-hash/);
   });
 });
