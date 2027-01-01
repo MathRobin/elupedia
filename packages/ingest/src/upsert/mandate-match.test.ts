@@ -152,6 +152,8 @@ describe('isEmptyRange, isClosureAfterStart, endDateAfterDeath', () => {
   });
 
   it('does not reopen a mandate closed after the death date', () => {
-    expect(endDateAfterDeath(null, '2027-02-01', '2026-12-03')).toBeNull();
+    expect(endDateAfterDeath(null, '2027-02-01', '2026-12-03')).toBe(
+      '2027-02-01',
+    );
   });
 });

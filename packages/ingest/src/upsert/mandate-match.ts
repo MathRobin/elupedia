@@ -139,8 +139,8 @@ export function isEmptyRange(start: string, end: string | null): boolean {
  * clôture automatique d'un mandat ouvert : un nouveau cas est signalé au
  * journal (officials.ts) et par check:coherence (règle active_mandate_after_death),
  * la fermeture passe par `ingest:mandats:repair --rule deces`. Un mandat déjà
- * clos à la date de décès par cette réparation reste clos : la source le
- * republiant ouvert ne le rouvre pas. `matchEnd` : fin issue du rapprochement ;
+ * clos (à la date de décès par cette réparation, ou plus tard) reste clos : la
+ * source le republiant ouvert ne le rouvre pas. `matchEnd` : fin issue du rapprochement ;
  * `targetEnd` : fin actuelle en base. Fonction pure.
  */
 export function endDateAfterDeath(
@@ -149,5 +149,6 @@ export function endDateAfterDeath(
   deathDate: string | null | undefined,
 ): string | null {
   if (matchEnd !== null || targetEnd === null || !deathDate) return matchEnd;
-  return targetEnd <= deathDate ? targetEnd : matchEnd;
+  // Élu décédé : un mandat déjà clos n'est jamais rouvert par la source.
+  return targetEnd;
 }

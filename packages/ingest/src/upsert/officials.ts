@@ -14,7 +14,7 @@
  *
  * Garde-fous (#759, #760) : un intervalle vide publié par la source n'est pas
  * écrit ; un mandat en cours d'un élu décédé n'est pas clos ici, il est signalé
- * (#779) ; un mandat clos à la date de décès par la réparation reste clos ; un
+ * (#779) ; un mandat déjà clos d'un élu décédé reste clos ; un
  * mandat sénateur clos à quelques jours près est le même
  * mandat que celui du Sénat (début gardé, voir mandate-match.ts).
  *
@@ -255,7 +255,7 @@ export async function upsertOfficials(
         const match = matchMandate(existingMandates, m);
         const target = match.target;
         // Élu décédé (#760, révisé #779) : un mandat ouvert n'est pas clos
-        // ici, il est signalé ; un mandat clos à la date de décès reste clos.
+        // ici, il est signalé ; un mandat déjà clos reste clos.
         const endDate = endDateAfterDeath(
           match.endDate,
           target?.endDate ?? null,
