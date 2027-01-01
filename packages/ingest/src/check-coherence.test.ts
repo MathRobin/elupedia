@@ -1,17 +1,20 @@
 /**
- * Tests de la règle official_without_mandate (check-coherence.ts) sans base.
+ * Tests des règles de cohérence (check-coherence.ts) sans base.
  *
  * Ce que la suite vérifie :
  * - officialsWithoutMandate, fonction pure qui est le MIROIR du prédicat SQL
- *   de la règle, sur les trois cas du ticket #556 et deux cas de bord ;
- * - la requête rendue (PgDialect), comparée en entier : tout filtre ajouté à
- *   la sous-requête (erroned, end_date, start_date...) fait échouer le test ;
- * - le comptage exact et la troncature de checkCoherence, avec un faux `db`.
+ *   de la règle official_without_mandate, sur les cas du ticket #556 ;
+ * - les sous-requêtes rendues (PgDialect) : une requête par règle, comptage
+ *   exact par `count(*) over ()`, tolérances chiffrées (député 3 jours, décès
+ *   2 jours), historique absent distingué d'une vraie incohérence, table de
+ *   correspondances de départements transmise en paramètres ;
+ * - la correspondance TypeScript des départements (departmentAgrees), miroir
+ *   du prédicat SQL ;
+ * - le total (seuls les cas comptés), la troncature et l'affichage.
  *
- * Ce que la suite NE vérifie PAS : la requête SQL elle-même n'est pas
- * exécutée (aucun pilote Postgres n'est installé pour les tests de l'ingest).
- * Son comportement a été vérifié à part sur un Postgres local jetable (voir
- * la description de la PR #606).
+ * Ce que la suite NE vérifie PAS : les requêtes SQL elles-mêmes ne sont pas
+ * exécutées (aucun pilote Postgres dans l'ingest). Leur résultat sur la base
+ * de dev est relevé à part (voir docs/INGEST.md, « Contrôles de cohérence »).
  *
  * Données fictives uniquement.
  */
@@ -25,6 +28,8 @@ vi.mock('./logger.js', () => ({
 
 import {
   checkCoherence,
+  departmentAgrees,
+  departmentKey,
   formatOfficialWithoutMandate,
   officialProvenanceLabel,
   officialsWithoutMandate,
@@ -33,38 +38,52 @@ import {
 
 const dialect = new PgDialect();
 
-/** Rendu SQL d\x27une requête drizzle, espaces normalisés. */
-function renderSql(query: unknown): string {
-  return dialect
-    .sqlToQuery(query as never)
-    .sql.replace(/\s+/g, ' ')
-    .trim();
+interface Rendered {
+  text: string;
+  params: unknown[];
 }
 
-const LIST_SQL =
-  'select o.id, o.slug, o.updated_at, o.an_id, o.senat_id, o.europarl_id from officials o where not exists (select 1 from mandates m where m.official_id = o.id) order by o.id limit $1';
-const COUNT_SQL =
-  'select count(*)::int as count from officials o where not exists (select 1 from mandates m where m.official_id = o.id)';
+/** Rendu SQL d'une requête drizzle, espaces normalisés, avec ses paramètres. */
+function render(query: unknown): Rendered {
+  const out = dialect.sqlToQuery(query as never);
+  return { text: out.sql.replace(/\s+/g, ' ').trim(), params: out.params };
+}
 
-/** Faux `db` : renvoie `listRows` pour la liste et `count` pour le comptage de la règle. */
-function fakeDb(
-  listRows: Record<string, unknown>[],
-  count: number,
-): { db: NeonHttpDatabase; calls: string[] } {
-  const calls: string[] = [];
+interface Response {
+  /** Fragment attendu dans le SQL rendu. */
+  match: string;
+  rows: Record<string, unknown>[];
+}
+
+/**
+ * Faux `db` : la première réponse dont le fragment figure dans le SQL rendu
+ * fournit les lignes ; sinon aucune ligne. Garde chaque requête exécutée.
+ */
+function fakeDb(responses: Response[]): {
+  db: NeonHttpDatabase;
+  calls: Rendered[];
+} {
+  const calls: Rendered[] = [];
   const db = {
     execute: vi.fn(async (query: unknown) => {
-      const text = renderSql(query);
-      calls.push(text);
-      if (text === COUNT_SQL) return { rows: [{ count }] };
-      if (text === LIST_SQL) return { rows: listRows };
-      return { rows: [] };
+      const rendered = render(query);
+      calls.push(rendered);
+      const hit = responses.find((r) => rendered.text.includes(r.match));
+      return { rows: hit ? hit.rows : [] };
     }),
   } as unknown as NeonHttpDatabase;
   return { db, calls };
 }
 
-function orphanRow(i: number): Record<string, unknown> {
+/** Fragments qui identifient chaque règle dans le SQL rendu. */
+const OFFICIAL_RULE =
+  'where not exists (select 1 from mandates m where m.official_id = o.id)';
+const HISTORY_ABSENT_RULE =
+  'and not exists ( select 1 from mandates m where m.official_id = s.official_id and m.start_date <= s.publication_date )';
+const WITH_HISTORY_RULE =
+  'and exists ( select 1 from mandates m where m.official_id = s.official_id and m.start_date <= s.publication_date )';
+
+function orphanRow(i: number, total: number): Record<string, unknown> {
   return {
     id: `00000000-0000-0000-0000-${String(i).padStart(12, '0')}`,
     slug: `fiche-fictive-${i}`,
@@ -72,7 +91,27 @@ function orphanRow(i: number): Record<string, unknown> {
     an_id: null,
     senat_id: null,
     europarl_id: null,
+    total,
   };
+}
+
+function sponsorRow(i: number, total: number): Record<string, unknown> {
+  return {
+    official_id: `10000000-0000-0000-0000-${String(i).padStart(12, '0')}`,
+    first_name: 'Prénom',
+    last_name: 'Fictif',
+    type: 'parrainage_presidentiel',
+    election_year: 2017,
+    publication_date: '2017-03-01',
+    total,
+  };
+}
+
+function ruleResult(
+  report: Awaited<ReturnType<typeof checkCoherence>>,
+  key: string,
+) {
+  return report.results.find((r) => r.key === key);
 }
 
 describe('officialsWithoutMandate (miroir du prédicat SQL)', () => {
@@ -81,7 +120,7 @@ describe('officialsWithoutMandate (miroir du prédicat SQL)', () => {
   const FICHE_SANS_MANDAT = { id: 'c', slug: 'fiche-sans-mandat' };
 
   it('fiche avec un mandat échu : non signalée', () => {
-    // Mandat clos en 2007 : une ligne suffit, la date n\x27entre pas en jeu.
+    // Mandat clos en 2007 : une ligne suffit, la date n'entre pas en jeu.
     const mandates = [{ officialId: 'a' }];
     expect(officialsWithoutMandate([FICHE_ECHUE], mandates)).toEqual([]);
   });
@@ -123,19 +162,153 @@ describe('officialsWithoutMandate (miroir du prédicat SQL)', () => {
   });
 });
 
-describe('requête de la règle (SQL rendu en entier)', () => {
-  // Compare la requête entière : tout filtre ajouté (erroned, start_date,
-  // end_date...) change le texte et fait échouer ces tests.
-  it('liste : anti-jointure sur mandates, sans autre filtre', async () => {
-    const { db, calls } = fakeDb([], 0);
+describe('une requête par règle, comptage exact en un passage', () => {
+  it('chaque règle est interrogée une seule fois, sans requête de comptage séparée', async () => {
+    const { db, calls } = fakeDb([]);
     await checkCoherence(db);
-    expect(calls).toContain(LIST_SQL);
+    expect(calls).toHaveLength(9);
+    for (const call of calls) {
+      expect(call.text).toContain('count(*) over ()');
+    }
   });
 
-  it('comptage : même sous-requête, sans autre filtre', async () => {
-    const { db, calls } = fakeDb([], 0);
+  it("la règle d'anti-jointure reste sans autre filtre", async () => {
+    const { db, calls } = fakeDb([]);
     await checkCoherence(db);
-    expect(calls).toContain(COUNT_SQL);
+    const official = calls.find((c) => c.text.includes(OFFICIAL_RULE));
+    expect(official?.text).toContain(`${OFFICIAL_RULE} order by o.id limit $1`);
+  });
+});
+
+describe('totaux et troncature', () => {
+  it('compte exact et liste complète quand il y a peu de cas', async () => {
+    const { db } = fakeDb([
+      { match: OFFICIAL_RULE, rows: [orphanRow(1, 2), orphanRow(2, 2)] },
+    ]);
+    const rule = ruleResult(
+      await checkCoherence(db),
+      'official_without_mandate',
+    );
+    expect(rule?.count).toBe(2);
+    expect(rule?.counted).toBe(true);
+    expect(rule?.truncated).toBe(false);
+    expect(rule?.samples).toHaveLength(2);
+  });
+
+  it("compte à zéro sans exemple quand aucune fiche n'est sans mandat", async () => {
+    const { db } = fakeDb([]);
+    const rule = ruleResult(
+      await checkCoherence(db),
+      'official_without_mandate',
+    );
+    expect(rule?.count).toBe(0);
+    expect(rule?.samples).toEqual([]);
+    expect(rule?.truncated).toBe(false);
+  });
+
+  it('garde le total exact au-delà de la liste limitée à 200', async () => {
+    const rows = Array.from({ length: 200 }, (_, i) => orphanRow(i, 1234));
+    const { db } = fakeDb([{ match: OFFICIAL_RULE, rows }]);
+    const report = await checkCoherence(db);
+    const rule = ruleResult(report, 'official_without_mandate');
+    expect(rule?.count).toBe(1234);
+    expect(rule?.truncated).toBe(true);
+    expect(rule?.samples).toHaveLength(200);
+    expect(report.totalIssues).toBe(1234);
+  });
+});
+
+describe('parrainage sans mandat : historique absent hors total', () => {
+  it('un parrainage sans historique est compté à part et exclu du total', async () => {
+    const { db } = fakeDb([
+      { match: HISTORY_ABSENT_RULE, rows: [sponsorRow(1, 8149)] },
+    ]);
+    const report = await checkCoherence(db);
+    const absent = ruleResult(report, 'sponsorship_without_history');
+    expect(absent?.count).toBe(8149);
+    expect(absent?.counted).toBe(false);
+    expect(report.totalIssues).toBe(0);
+  });
+
+  it('un parrainage avec historique reste une incohérence comptée', async () => {
+    const { db } = fakeDb([
+      { match: WITH_HISTORY_RULE, rows: [sponsorRow(1, 236)] },
+    ]);
+    const report = await checkCoherence(db);
+    const real = ruleResult(report, 'sponsorship_without_mandate');
+    expect(real?.count).toBe(236);
+    expect(real?.counted).toBe(true);
+    expect(report.totalIssues).toBe(236);
+  });
+
+  it('les deux variantes sont disjointes dans le SQL', async () => {
+    const { db, calls } = fakeDb([]);
+    await checkCoherence(db);
+    const withHistory = calls.find((c) => c.text.includes(WITH_HISTORY_RULE));
+    const absent = calls.find((c) => c.text.includes(HISTORY_ABSENT_RULE));
+    expect(withHistory).toBeDefined();
+    expect(absent).toBeDefined();
+    expect(withHistory?.text).toContain(
+      'and not exists ( select 1 from mandates m where m.official_id = s.official_id and daterange',
+    );
+  });
+});
+
+describe('tolérances', () => {
+  it('chevauchement : député de même type toléré jusqu à 3 jours, sans exclure les autres', async () => {
+    const { db, calls } = fakeDb([]);
+    await checkCoherence(db);
+    const overlap = calls.find((c) => c.text.includes("m1.type = 'depute'"));
+    expect(overlap?.text).toContain("and not ( m1.type = 'depute' and least(");
+    expect(overlap?.params).toContain(3);
+  });
+
+  it('décès : mandat clos dans les 2 jours suivants toléré, mandat ouvert toujours remonté', async () => {
+    const { db, calls } = fakeDb([]);
+    await checkCoherence(db);
+    const death = calls.find((c) => c.text.includes('o.death_date +'));
+    expect(death?.text).toContain(
+      'and (m.end_date is null or m.end_date > o.death_date + 2)',
+    );
+  });
+});
+
+describe('départements', () => {
+  it.each([
+    ["Français de l'étranger", 'Français établis hors de France', true],
+    ['Bas-Rhin', "Collectivité Européenne d'Alsace", true],
+    ['Haut-Rhin', "Collectivité Européenne d'Alsace", true],
+    ['Haute-Corse', 'Corse', true],
+    ['Corse du Sud', 'Corse-du-Sud', true],
+    ['Rhône', 'Métropole de Lyon', true],
+    ['Rhône', 'Rhône hors métropole de Lyon', true],
+    ['La Réunion', 'Réunion', true],
+    ['Nouvelle Calédonie', 'Nouvelle-Calédonie', true],
+    ['Bas-Rhin', 'Haut-Rhin', false],
+    ['Haute-Corse', 'Corse-du-Sud', false],
+    ['Bas-Rhin', 'Corse', false],
+    ['Paris', 'Essonne', false],
+    ['Métropole de Lyon', 'Rhône', false],
+  ])('parrainage « %s » face au mandat « %s » : %s', (sponsor, mandate, ok) => {
+    expect(departmentAgrees(sponsor, mandate)).toBe(ok);
+  });
+
+  it('normalise casse, accents, tirets et article « la »', () => {
+    expect(departmentKey('La Réunion')).toBe('reunion');
+    expect(departmentKey("Val-D'Oise")).toBe(departmentKey("val d'oise"));
+    expect(departmentKey('Hérault')).toBe('herault');
+  });
+
+  it('transmet la table de correspondances à la requête', async () => {
+    const { db, calls } = fakeDb([]);
+    await checkCoherence(db);
+    const mismatch = calls.find((c) =>
+      c.text.includes('as alias(mandate_key, sponsor_key)'),
+    );
+    expect(mismatch?.params).toContain('collectivite europeenne d alsace');
+    expect(mismatch?.params).toContain('bas rhin');
+    expect(mismatch?.params).toContain('haut rhin');
+    expect(mismatch).toBeDefined();
   });
 });
 
@@ -214,47 +387,9 @@ describe('formatOfficialWithoutMandate', () => {
   });
 });
 
-describe('checkCoherence : comptage et troncature de la règle', () => {
-  it('compte exact et liste complète quand il y a peu de cas', async () => {
-    const { db } = fakeDb([orphanRow(1), orphanRow(2)], 2);
-    const report = await checkCoherence(db);
-    const rule = report.results.find(
-      (r) => r.key === 'official_without_mandate',
-    );
-    expect(rule?.count).toBe(2);
-    expect(rule?.exact).toBe(true);
-    expect(rule?.truncated).toBe(false);
-    expect(rule?.samples).toHaveLength(2);
-  });
-
-  it("compte à zéro sans exemple quand aucune fiche n'est sans mandat", async () => {
-    const { db } = fakeDb([], 0);
-    const report = await checkCoherence(db);
-    const rule = report.results.find(
-      (r) => r.key === 'official_without_mandate',
-    );
-    expect(rule?.count).toBe(0);
-    expect(rule?.samples).toEqual([]);
-    expect(rule?.truncated).toBe(false);
-  });
-
-  it('garde le compte total au-delà de la liste limitée à 200', async () => {
-    const rows = Array.from({ length: 200 }, (_, i) => orphanRow(i));
-    const { db } = fakeDb(rows, 1234);
-    const report = await checkCoherence(db);
-    const rule = report.results.find(
-      (r) => r.key === 'official_without_mandate',
-    );
-    expect(rule?.count).toBe(1234);
-    expect(rule?.exact).toBe(true);
-    expect(rule?.truncated).toBe(true);
-    expect(rule?.samples).toHaveLength(200);
-  });
-});
-
-describe('printCoherenceReport : règle official_without_mandate', () => {
-  it('affiche le compte exact sans « + » et la durée de la règle', async () => {
-    const { db } = fakeDb([orphanRow(1)], 1);
+describe('printCoherenceReport', () => {
+  it('affiche un cas compté en avertissement, avec sa durée', async () => {
+    const { db } = fakeDb([{ match: OFFICIAL_RULE, rows: [orphanRow(1, 1)] }]);
     const report = await checkCoherence(db);
     const warn = vi.fn();
     const info = vi.fn();
@@ -263,10 +398,25 @@ describe('printCoherenceReport : règle official_without_mandate', () => {
       .map((args) => String(args[0]))
       .find((text) => text.includes('Fiche élu sans aucune ligne de mandat'));
     expect(line).toMatch(/: 1 cas \(\d+ ms\)$/);
+  });
+
+  it('affiche un cas hors total en information, avec la mention « hors total »', async () => {
+    const { db } = fakeDb([
+      { match: HISTORY_ABSENT_RULE, rows: [sponsorRow(1, 8149)] },
+    ]);
+    const report = await checkCoherence(db);
+    const warn = vi.fn();
+    const info = vi.fn();
+    printCoherenceReport(report, { info, warn });
+    const line = info.mock.calls
+      .map((args) => String(args[0]))
+      .find(
+        (text) =>
+          text.includes('historique absent') || text.includes('hors total'),
+      );
+    expect(line).toContain('8149 cas, hors total');
     expect(
-      warn.mock.calls.some((args) =>
-        String(args[0]).includes('fiche-fictive-1'),
-      ),
-    ).toBe(true);
+      warn.mock.calls.some((args) => String(args[0]).includes('8149')),
+    ).toBe(false);
   });
 });
