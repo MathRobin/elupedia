@@ -114,7 +114,6 @@ function parseVoteCell($cell: Cheerio<AnyNode>): {
   };
 }
 
-/** Bloc « Sénateurs élus » en tête de page ; vide tant que le scrutin n'est pas dépouillé. */
 /** Nom normalisé (sans accents, casse ni marqueur « (sortant) ») pour comparer un élu à un candidat. */
 function normalizeNameText(raw: string): string {
   return raw
@@ -127,12 +126,13 @@ function normalizeNameText(raw: string): string {
 }
 
 /**
- * Noms des candidats marqués « (sortant) » sur la page. Le marqueur n'est pas
- * dans le bloc « Sénateurs élus » mais dans les listes de candidats : `li`
+ * Noms des candidats élus marqués « (sortant) » sur la page. Le marqueur n'est
+ * pas dans le bloc « Sénateurs élus » mais dans les listes de candidats : `li`
  * (scrutin proportionnel) et bloc `.candidates-names-inner` (scrutin
- * majoritaire). Seul le texte propre de l'élément compte (sans les
- * enfants, comme le vote ou l'étiquette « Élu »), et la comparaison se fait
- * sur le nom entier : « Pierre-Jean DUPONT » ne marque pas « Jean DUPONT ».
+ * majoritaire). Seuls les candidats élus comptent (`li.elected` ou pastille
+ * « Élu ») : un sortant battu homonyme d'un élu ne doit pas le marquer. Seul
+ * le texte propre de l'élément compte (sans les enfants), et la comparaison
+ * se fait sur le nom entier : « Pierre-Jean DUPONT » ne marque pas « Jean DUPONT ».
  */
 function sortantCandidateNames($: cheerio.CheerioAPI): Set<string> {
   const names = new Set<string>();
@@ -145,11 +145,16 @@ function sortantCandidateNames($: cheerio.CheerioAPI): Set<string> {
       .text()
       .replace(/\s+/g, ' ')
       .trim();
-    if (/\(sortant(e)?\)/i.test(own)) names.add(normalizeNameText(own));
+    const elected =
+      $(el).hasClass('elected') || $(el).find('.vote-pin.elected').length > 0;
+    if (elected && /\(sortant(e)?\)/i.test(own)) {
+      names.add(normalizeNameText(own));
+    }
   });
   return names;
 }
 
+/** Bloc « Sénateurs élus » en tête de page ; vide tant que le scrutin n'est pas dépouillé. */
 function parseElusList($: cheerio.CheerioAPI): SenatorialElu[] {
   const elus: SenatorialElu[] = [];
   const sortantNames = sortantCandidateNames($);

@@ -368,6 +368,20 @@ describe('parseDepartementResultPage — marqueur « (sortant) » sur les candid
     ]);
   });
 
+  it('ne marque pas un élu dont le homonyme sortant n\x27est pas élu', () => {
+    const html = proportionnel
+      .replace('Pierre-Jean DUPONT (sortant)', 'Jean DUPONT (sortant)')
+      .replace(
+        '<li class="elected">Jean DUPONT (sortant)',
+        '<li class="">Jean DUPONT (sortant)',
+      );
+    const result = parseDepartementResultPage(html, '33');
+    expect(result?.elus.map((e) => [e.prenom, e.sortant])).toEqual([
+      ['Pierre', false],
+      ['Jean', false],
+    ]);
+  });
+
   it('marque l\x27élu sur le bloc de nom d\x27un scrutin majoritaire', () => {
     const html = `<html><body>
       ${header(1, '50')}
