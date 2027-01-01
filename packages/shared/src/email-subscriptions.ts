@@ -1,19 +1,22 @@
 /**
  * Fonctions de base des inscriptions e-mail (alerte parrainages, liste
- * d'attente), #658 (M32T4) : création, confirmation, désinscription, liste des
- * destinataires, suppression définitive d'une adresse, purge selon les durées
- * de conservation. Ni formulaire ni envoi ici : les routes (#662, #659), la
- * page d'administration (#664) et le DAG appellent ces fonctions.
+ * d'attente), #658 (M32T4) : création, confirmation, désinscription (par type
+ * ou pour tous les types), liste des destinataires, suppression définitive
+ * d'une adresse, purge selon les durées de conservation. Ni formulaire ni
+ * envoi ici : les routes (#662, #659), la page d'administration (#664) et le
+ * DAG appellent ces fonctions.
  *
  * Fonctions exportées, utilisées par les tickets suivants :
- * - `createEmailSubscription` : inscription non confirmée, renvoie le jeton
- *   en clair une seule fois (à mettre dans le lien de confirmation).
- * - `confirmEmailSubscription` : confirme par jeton, retire l'opposition.
- * - `unsubscribeEmailSubscription` : désinscrit l'adresse de tous ses types
- *   et l'inscrit dans `email_opt_outs`.
+ * - `createEmailSubscription` : réponse identique pour toute adresse valide ;
+ *   renvoie le jeton (à mettre dans le lien de confirmation), qui ne sert que
+ *   si une inscription a été créée ou renouvelée.
+ * - `confirmEmailSubscription` : confirme par jeton, retire l'opposition de ce type.
+ * - `unsubscribeEmailSubscription` : désinscrit le type du jeton (défaut) ou
+ *   tous les types de l'adresse (`scope: 'all'`), et l'inscrit dans la liste
+ *   d'opposition pour ces types.
  * - `listEmailRecipients` : la seule fonction qui rend des destinataires
- *   (confirmées, non désinscrites, non opposées).
- * - `recordEmailSubscriptionSent` : à appeler après chaque envoi (alerte).
+ *   (confirmées, non désinscrites, non opposées pour ce type).
+ * - `recordEmailSubscriptionSent` : à appeler après chaque envoi (information).
  * - `deleteEmailAddress` : suppression définitive d'une adresse et de ses inscriptions.
  * - `purgeEmailSubscriptions` : purge selon `EMAIL_RETENTION`, avec `dryRun`.
  *
@@ -22,14 +25,17 @@
  * Pièges :
  * - Le driver Neon HTTP n'a pas de transactions : chaque fonction enchaîne
  *   des requêtes. Un échec entre deux requêtes laisse un état partiel, sans
- *   donnée inventée ; la création renvoie une erreur si deux requêtes se
- *   croisent sur la même adresse (index unique partiel).
- * - Le jeton n'est rendu qu'à la création : il n'est jamais relu.
- * - Désinscrire vaut pour tous les types de l'adresse (opposition globale).
- *   Une nouvelle inscription confirmée retire l'opposition, car c'est un
- *   consentement neuf de la personne.
- * - Les désinscriptions et les non confirmées sont supprimées à la purge ; la
- *   liste d'opposition, elle, n'est jamais purgée.
+ *   donnée inventée.
+ * - Le jeton n'est rendu qu'à la création : il n'est jamais relu. Une adresse
+ *   déjà active pour ce type reçoit un jeton inutilisable et rien n'est modifié :
+ *   le route doit donc répondre et envoyer le même message dans les deux cas,
+ *   sinon la réponse révèle l'inscription.
+ * - Les erreurs de base sont rendues sans détail (`masqueErreurBase`) : leur
+ *   message contient les paramètres (adresse, jeton).
+ * - La purge des alertes n'agit qu'avec une date de dernier envoi donnée
+ *   explicitement ; sans elle, aucune alerte n'est purgée.
+ * - Une désinscription n'écrit dans la liste d'opposition que si elle change
+ *   quelque chose : rejouer un vieux lien ne défait pas une inscription neuve.
  * - Les requêtes de destinataires chargent toute la liste d'opposition en
  *   mémoire pour la comparer par empreinte (petite table attendue).
  */
@@ -50,11 +56,28 @@ import {
   generateSubscriptionToken,
   getEmailOptOutKey,
   hashSubscriptionToken,
+  isConfirmationExpired,
+  masqueErreurBase,
   normalizeEmail,
   normalizeSourcePath,
 } from './email-subscription-utils.js';
 
 type Db = ReturnType<typeof createDb>;
+
+/** Relance une fois une création qui se heurte à une requête concurrente. */
+const CREATE_ATTEMPTS = 2;
+
+/** Exécute une opération de base et remplace toute erreur par un message sans détail. */
+async function sansDetail<T>(
+  operation: string,
+  work: () => Promise<T>,
+): Promise<T> {
+  try {
+    return await work();
+  } catch {
+    throw masqueErreurBase(operation);
+  }
+}
 
 export type CreateEmailSubscriptionInput = {
   email: string;
@@ -69,21 +92,22 @@ export type CreateEmailSubscriptionInput = {
 };
 
 export type CreateEmailSubscriptionResult =
-  | { status: 'created'; token: string; subscriptionId: string }
-  /** Une inscription non confirmée existait : nouveau jeton et nouveau consentement. */
-  | { status: 'pending_renewed'; token: string; subscriptionId: string }
-  /** Déjà confirmée : aucune modification. */
-  | { status: 'already_active' }
-  | { status: 'invalid_email' };
+  /**
+   * Réponse identique pour toute adresse valide, inscrite ou non. `token` est
+   * à mettre dans le lien de confirmation ; il ne correspond à une inscription
+   * que si celle-ci vient d'être créée ou renouvelée.
+   */
+  { status: 'accepted'; token: string } | { status: 'invalid_email' };
 
 /**
- * Crée une inscription non confirmée pour une adresse et un type. L'adresse
- * est créée si besoin. Si une inscription non confirmée existe déjà pour ce
- * type, elle reçoit un nouveau jeton et un nouveau consentement (l'ancien
- * lien cesse de marcher).
+ * Demande d'inscription pour une adresse et un type. Crée l'adresse si besoin.
+ * Si l'inscription du type est non confirmée, elle reçoit un nouveau jeton et
+ * un nouveau consentement (l'ancien lien cesse de marcher). Si elle est
+ * confirmée, rien ne change.
  *
  * Lève une erreur si `plannedFormula` est donnée pour un autre type que la
- * liste d'attente, ou si `consentVersion` est vide.
+ * liste d'attente, si `consentVersion` est vide, ou si la clé HMAC est absente
+ * (échec avant tout envoi de lien).
  */
 export async function createEmailSubscription(
   db: Db,
@@ -109,80 +133,111 @@ export async function createEmailSubscription(
   if (input.consentVersion.trim().length === 0) {
     throw new Error('version du consentement manquante');
   }
+  getEmailOptOutKey();
 
   const now = input.now ?? new Date();
   const token = generateSubscriptionToken();
+  await sansDetail('createEmailSubscription', () =>
+    enregistrerDemande(db, { ...input, email }, token, now),
+  );
+  return { status: 'accepted', token };
+}
+
+async function enregistrerDemande(
+  db: Db,
+  input: CreateEmailSubscriptionInput & { email: string },
+  token: string,
+  now: Date,
+): Promise<void> {
   const tokenHash = hashSubscriptionToken(token);
   const sourcePath = normalizeSourcePath(input.sourcePath);
   const plannedFormula = input.plannedFormula ?? null;
 
-  await db
-    .insert(emailAddresses)
-    .values({ email })
-    .onConflictDoNothing({ target: emailAddresses.email });
-  const [address] = await db
-    .select({ id: emailAddresses.id })
-    .from(emailAddresses)
-    .where(eq(emailAddresses.email, email))
-    .limit(1);
-
-  const [active] = await db
-    .select({
-      id: emailSubscriptions.id,
-      confirmedAt: emailSubscriptions.confirmedAt,
-    })
-    .from(emailSubscriptions)
-    .where(
-      and(
-        eq(emailSubscriptions.addressId, address.id),
-        eq(emailSubscriptions.kind, input.kind),
-        isNull(emailSubscriptions.unsubscribedAt),
-      ),
-    )
-    .limit(1);
-
-  if (active && active.confirmedAt) {
-    return { status: 'already_active' };
-  }
-  if (active) {
+  for (let attempt = 1; attempt <= CREATE_ATTEMPTS; attempt++) {
     await db
-      .update(emailSubscriptions)
-      .set({
-        tokenHash,
+      .insert(emailAddresses)
+      .values({ email: input.email })
+      .onConflictDoNothing({ target: emailAddresses.email });
+    const [address] = await db
+      .select({ id: emailAddresses.id })
+      .from(emailAddresses)
+      .where(eq(emailAddresses.email, input.email))
+      .limit(1);
+
+    const [active] = await db
+      .select({
+        id: emailSubscriptions.id,
+        confirmedAt: emailSubscriptions.confirmedAt,
+      })
+      .from(emailSubscriptions)
+      .where(
+        and(
+          eq(emailSubscriptions.addressId, address.id),
+          eq(emailSubscriptions.kind, input.kind),
+          isNull(emailSubscriptions.unsubscribedAt),
+        ),
+      )
+      .limit(1);
+
+    if (active) {
+      // Confirmée : rien ne change. Non confirmée : nouveau jeton et consentement.
+      if (!active.confirmedAt) {
+        await db
+          .update(emailSubscriptions)
+          .set({
+            tokenHash,
+            consentAt: now,
+            consentVersion: input.consentVersion,
+            sourcePath,
+            plannedFormula,
+            updatedAt: now,
+          })
+          .where(
+            and(
+              eq(emailSubscriptions.id, active.id),
+              isNull(emailSubscriptions.confirmedAt),
+            ),
+          );
+      }
+      return;
+    }
+
+    const inserted = await db
+      .insert(emailSubscriptions)
+      .values({
+        addressId: address.id,
+        kind: input.kind,
         consentAt: now,
         consentVersion: input.consentVersion,
+        tokenHash,
         sourcePath,
         plannedFormula,
+        createdAt: now,
         updatedAt: now,
       })
-      .where(eq(emailSubscriptions.id, active.id));
-    return { status: 'pending_renewed', token, subscriptionId: active.id };
+      .onConflictDoNothing()
+      .returning({ id: emailSubscriptions.id });
+    if (inserted.length > 0) return;
+    // Conflit : une requête concurrente vient d'inscrire cette adresse pour ce
+    // type. Nouvelle lecture : elle tombe sur le cas « active ».
   }
-
-  const [row] = await db
-    .insert(emailSubscriptions)
-    .values({
-      addressId: address.id,
-      kind: input.kind,
-      consentAt: now,
-      consentVersion: input.consentVersion,
-      tokenHash,
-      sourcePath,
-      plannedFormula,
-      createdAt: now,
-      updatedAt: now,
-    })
-    .returning({ id: emailSubscriptions.id });
-  return { status: 'created', token, subscriptionId: row.id };
+  throw new Error('inscription e-mail : conflit persistant');
 }
 
 export type ConfirmEmailSubscriptionResult = {
-  status: 'confirmed' | 'already_confirmed' | 'unsubscribed' | 'not_found';
+  status:
+    | 'confirmed'
+    /** Déjà confirmée, ou confirmée à l'instant par une requête concurrente. */
+    | 'already_confirmed'
+    | 'unsubscribed'
+    /** Délai de confirmation dépassé (voir `EMAIL_RETENTION.unconfirmedDays`). */
+    | 'expired'
+    | 'not_found';
 };
 
 /**
  * Confirme l'inscription liée au jeton. Retire l'adresse de la liste
- * d'opposition : la personne se réinscrit d'elle-même.
+ * d'opposition pour ce type : la personne se réinscrit d'elle-même.
  */
 export async function confirmEmailSubscription(
   db: Db,
@@ -190,89 +245,129 @@ export async function confirmEmailSubscription(
   now: Date = new Date(),
 ): Promise<ConfirmEmailSubscriptionResult> {
   const key = getEmailOptOutKey();
-  const [row] = await db
-    .select({
-      id: emailSubscriptions.id,
-      addressId: emailSubscriptions.addressId,
-      confirmedAt: emailSubscriptions.confirmedAt,
-      unsubscribedAt: emailSubscriptions.unsubscribedAt,
-    })
-    .from(emailSubscriptions)
-    .where(eq(emailSubscriptions.tokenHash, hashSubscriptionToken(token)))
-    .limit(1);
-  if (!row) return { status: 'not_found' };
-  if (row.unsubscribedAt) return { status: 'unsubscribed' };
-  if (row.confirmedAt) return { status: 'already_confirmed' };
+  return sansDetail('confirmEmailSubscription', async () => {
+    const [row] = await db
+      .select({
+        id: emailSubscriptions.id,
+        addressId: emailSubscriptions.addressId,
+        kind: emailSubscriptions.kind,
+        consentAt: emailSubscriptions.consentAt,
+        confirmedAt: emailSubscriptions.confirmedAt,
+        unsubscribedAt: emailSubscriptions.unsubscribedAt,
+      })
+      .from(emailSubscriptions)
+      .where(eq(emailSubscriptions.tokenHash, hashSubscriptionToken(token)))
+      .limit(1);
+    if (!row) return { status: 'not_found' as const };
+    if (row.unsubscribedAt) return { status: 'unsubscribed' as const };
+    if (row.confirmedAt) return { status: 'already_confirmed' as const };
+    if (isConfirmationExpired(row.consentAt, now)) {
+      return { status: 'expired' as const };
+    }
 
-  const [address] = await db
-    .select({ email: emailAddresses.email })
-    .from(emailAddresses)
-    .where(eq(emailAddresses.id, row.addressId))
-    .limit(1);
+    const [address] = await db
+      .select({ email: emailAddresses.email })
+      .from(emailAddresses)
+      .where(eq(emailAddresses.id, row.addressId))
+      .limit(1);
 
-  await db
-    .update(emailSubscriptions)
-    .set({ confirmedAt: now, updatedAt: now })
-    .where(
-      and(
-        eq(emailSubscriptions.id, row.id),
-        isNull(emailSubscriptions.confirmedAt),
-      ),
-    );
-  await db
-    .delete(emailOptOuts)
-    .where(eq(emailOptOuts.fingerprint, fingerprintEmail(address.email, key)));
-  return { status: 'confirmed' };
+    const confirmed = await db
+      .update(emailSubscriptions)
+      .set({ confirmedAt: now, updatedAt: now })
+      .where(
+        and(
+          eq(emailSubscriptions.id, row.id),
+          isNull(emailSubscriptions.confirmedAt),
+          isNull(emailSubscriptions.unsubscribedAt),
+        ),
+      )
+      .returning({ id: emailSubscriptions.id });
+    if (confirmed.length === 0) return { status: 'already_confirmed' as const };
+
+    await db
+      .delete(emailOptOuts)
+      .where(
+        eq(
+          emailOptOuts.fingerprint,
+          fingerprintEmail(address.email, row.kind, key),
+        ),
+      );
+    return { status: 'confirmed' as const };
+  });
 }
+
+export type UnsubscribeScope = 'kind' | 'all';
+
+export type UnsubscribeEmailSubscriptionOptions = {
+  /** `kind` (défaut) : le type du jeton seulement. `all` : tous les types de l'adresse. */
+  scope?: UnsubscribeScope;
+  now?: Date;
+};
 
 export type UnsubscribeEmailSubscriptionResult = {
   status: 'unsubscribed' | 'already_unsubscribed' | 'not_found';
 };
 
 /**
- * Désinscrit l'adresse liée au jeton de tous ses types actifs et ajoute son
- * empreinte à la liste d'opposition. Idempotent.
+ * Désinscrit l'inscription liée au jeton (son type), ou toutes celles de
+ * l'adresse si `scope` vaut `all`. Ajoute l'empreinte de chaque type concerné
+ * à la liste d'opposition, seulement si quelque chose a changé. Idempotent.
  */
 export async function unsubscribeEmailSubscription(
   db: Db,
   token: string,
-  now: Date = new Date(),
+  options: UnsubscribeEmailSubscriptionOptions = {},
 ): Promise<UnsubscribeEmailSubscriptionResult> {
   const key = getEmailOptOutKey();
-  const [row] = await db
-    .select({ addressId: emailSubscriptions.addressId })
-    .from(emailSubscriptions)
-    .where(eq(emailSubscriptions.tokenHash, hashSubscriptionToken(token)))
-    .limit(1);
-  if (!row) return { status: 'not_found' };
+  const scope = options.scope ?? 'kind';
+  const now = options.now ?? new Date();
+  return sansDetail('unsubscribeEmailSubscription', async () => {
+    const [row] = await db
+      .select({
+        id: emailSubscriptions.id,
+        addressId: emailSubscriptions.addressId,
+        kind: emailSubscriptions.kind,
+      })
+      .from(emailSubscriptions)
+      .where(eq(emailSubscriptions.tokenHash, hashSubscriptionToken(token)))
+      .limit(1);
+    if (!row) return { status: 'not_found' as const };
 
-  const [address] = await db
-    .select({ email: emailAddresses.email })
-    .from(emailAddresses)
-    .where(eq(emailAddresses.id, row.addressId))
-    .limit(1);
+    const [address] = await db
+      .select({ email: emailAddresses.email })
+      .from(emailAddresses)
+      .where(eq(emailAddresses.id, row.addressId))
+      .limit(1);
 
-  const updated = await db
-    .update(emailSubscriptions)
-    .set({ unsubscribedAt: now, updatedAt: now })
-    .where(
-      and(
-        eq(emailSubscriptions.addressId, row.addressId),
-        isNull(emailSubscriptions.unsubscribedAt),
-      ),
-    )
-    .returning({ id: emailSubscriptions.id });
-  await db
-    .insert(emailOptOuts)
-    .values({
-      fingerprint: fingerprintEmail(address.email, key),
-      createdAt: now,
-    })
-    .onConflictDoNothing({ target: emailOptOuts.fingerprint });
+    const updated = await db
+      .update(emailSubscriptions)
+      .set({ unsubscribedAt: now, updatedAt: now })
+      .where(
+        and(
+          scope === 'all'
+            ? eq(emailSubscriptions.addressId, row.addressId)
+            : eq(emailSubscriptions.id, row.id),
+          isNull(emailSubscriptions.unsubscribedAt),
+        ),
+      )
+      .returning({ id: emailSubscriptions.id });
 
-  return {
-    status: updated.length > 0 ? 'unsubscribed' : 'already_unsubscribed',
-  };
+    if (updated.length === 0) {
+      return { status: 'already_unsubscribed' as const };
+    }
+    const kinds: readonly string[] =
+      scope === 'all' ? EMAIL_SUBSCRIPTION_KINDS : [row.kind];
+    for (const kind of kinds) {
+      await db
+        .insert(emailOptOuts)
+        .values({
+          fingerprint: fingerprintEmail(address.email, kind, key),
+          createdAt: now,
+        })
+        .onConflictDoNothing({ target: emailOptOuts.fingerprint });
+    }
+    return { status: 'unsubscribed' as const };
+  });
 }
 
 export type EmailRecipient = {
@@ -282,9 +377,9 @@ export type EmailRecipient = {
 
 /**
  * Destinataires d'un type : inscriptions confirmées, non désinscrites, dont
- * l'adresse n'est pas dans la liste d'opposition. C'est la seule fonction qui
- * rend des destinataires : une inscription non confirmée ne reçoit que
- * l'e-mail de confirmation, envoyé hors de cette fonction.
+ * l'adresse n'est pas dans la liste d'opposition pour ce type. C'est la seule
+ * fonction qui rend des destinataires : une inscription non confirmée ne
+ * reçoit que l'e-mail de confirmation, envoyé hors de cette fonction.
  */
 export async function listEmailRecipients(
   db: Db,
@@ -315,7 +410,7 @@ export async function listEmailRecipients(
         .from(emailOptOuts)
     ).map((r) => r.fingerprint),
   );
-  return rows.filter((r) => !optOuts.has(fingerprintEmail(r.email, key)));
+  return rows.filter((r) => !optOuts.has(fingerprintEmail(r.email, kind, key)));
 }
 
 /** Enregistre l'envoi d'un e-mail pour ces inscriptions (date du dernier envoi). */
@@ -346,25 +441,32 @@ export async function deleteEmailAddress(
 ): Promise<DeleteEmailAddressResult> {
   const email = normalizeEmail(rawEmail);
   if (email === null) return { deleted: false, subscriptionsDeleted: 0 };
-  const [address] = await db
-    .select({ id: emailAddresses.id })
-    .from(emailAddresses)
-    .where(eq(emailAddresses.email, email))
-    .limit(1);
-  if (!address) return { deleted: false, subscriptionsDeleted: 0 };
+  return sansDetail('deleteEmailAddress', async () => {
+    const [address] = await db
+      .select({ id: emailAddresses.id })
+      .from(emailAddresses)
+      .where(eq(emailAddresses.email, email))
+      .limit(1);
+    if (!address) return { deleted: false, subscriptionsDeleted: 0 };
 
-  const subs = await db
-    .select({ id: emailSubscriptions.id })
-    .from(emailSubscriptions)
-    .where(eq(emailSubscriptions.addressId, address.id));
-  await db.delete(emailAddresses).where(eq(emailAddresses.id, address.id));
-  return { deleted: true, subscriptionsDeleted: subs.length };
+    const subs = await db
+      .select({ id: emailSubscriptions.id })
+      .from(emailSubscriptions)
+      .where(eq(emailSubscriptions.addressId, address.id));
+    await db.delete(emailAddresses).where(eq(emailAddresses.id, address.id));
+    return { deleted: true, subscriptionsDeleted: subs.length };
+  });
 }
 
 export type EmailPurgeOptions = {
   now?: Date;
   /** Compte sans supprimer. */
   dryRun?: boolean;
+  /**
+   * Date du dernier envoi de la campagne d'alerte, donnée explicitement.
+   * `null` (défaut) : aucune alerte n'est purgée.
+   */
+  alerteLastSendAt?: Date | null;
   /** Date d'annonce d'ouverture de l'offre ; `null` tant qu'elle n'est pas annoncée. */
   waitlistAnnouncedAt?: Date | null;
   /** Offre abandonnée : toute la liste d'attente est supprimée. */
@@ -375,20 +477,22 @@ export type EmailPurgeReport = {
   dryRun: boolean;
   /** Inscriptions désinscrites, supprimées. */
   unsubscribed: number;
-  /** Inscriptions non confirmées de plus de 7 jours. */
+  /** Inscriptions non confirmées dont le délai de confirmation est dépassé. */
   unconfirmed: number;
-  /** Alertes sans envoi depuis 30 jours (ou confirmées depuis 30 jours sans envoi). */
+  /** Alertes confirmées, 30 jours après la date de dernier envoi donnée. */
   alerteExpired: number;
   /** Liste d'attente : offre abandonnée ou 12 mois après l'annonce. */
   waitlistExpired: number;
-  /** La liste d'attente n'a pas été purgée : ni annonce ni abandon renseignés. */
+  /** Les alertes ne sont pas purgées : pas de date de dernier envoi, ou délai non échu. */
+  alertePending: boolean;
+  /** La liste d'attente n'est pas purgée : ni annonce ni abandon, ou délai non échu. */
   waitlistPending: boolean;
   /** Adresses sans aucune inscription restante. */
   orphanAddresses: number;
 };
 
 /**
- * Purge des inscriptions selon `EMAIL_RETENTION` (M32T4). Les catégories sont
+ * Purge des inscriptions selon `EMAIL_RETENTION`. Les catégories sont
  * exclusives et appliquées dans l'ordre : désinscrites, non confirmées,
  * alertes expirées, liste d'attente. Le mode `dryRun` utilise les mêmes
  * critères que la suppression. La liste d'opposition n'est jamais purgée.
@@ -399,17 +503,23 @@ export async function purgeEmailSubscriptions(
 ): Promise<EmailPurgeReport> {
   const now = options.now ?? new Date();
   const dryRun = options.dryRun ?? false;
-  const announced = options.waitlistAnnouncedAt ?? null;
-  const abandoned = options.waitlistAbandoned ?? false;
-  const cutoffs = emailPurgeCutoffs(now, announced);
+  const cutoffs = emailPurgeCutoffs(
+    now,
+    options.alerteLastSendAt ?? null,
+    options.waitlistAnnouncedAt ?? null,
+  );
+  const alerteDue =
+    cutoffs.alerteExpiredAt !== null && now >= cutoffs.alerteExpiredAt;
   const waitlistDue =
-    abandoned ||
+    options.waitlistAbandoned === true ||
     (cutoffs.waitlistExpiredAt !== null && now >= cutoffs.waitlistExpiredAt);
 
   // Chaque règle est entre parenthèses : `and` lie plus fort que `or`.
   const unsubscribedRule = sql`(${emailSubscriptions.unsubscribedAt} is not null)`;
-  const unconfirmedRule = sql`(${emailSubscriptions.confirmedAt} is null and ${emailSubscriptions.createdAt} < ${cutoffs.unconfirmedBefore})`;
-  const alerteRule = sql`(${emailSubscriptions.kind} = 'alerte_parrainages' and ${emailSubscriptions.confirmedAt} is not null and coalesce(${emailSubscriptions.lastSentAt}, ${emailSubscriptions.confirmedAt}) < ${cutoffs.alerteBefore})`;
+  const unconfirmedRule = sql`(${emailSubscriptions.confirmedAt} is null and ${emailSubscriptions.consentAt} < ${cutoffs.unconfirmedBefore})`;
+  const alerteRule = alerteDue
+    ? sql`(${emailSubscriptions.kind} = 'alerte_parrainages' and ${emailSubscriptions.confirmedAt} is not null)`
+    : sql`(false)`;
   const waitlistRule = waitlistDue
     ? sql`(${emailSubscriptions.kind} = 'liste_attente')`
     : sql`(false)`;
@@ -474,6 +584,7 @@ export async function purgeEmailSubscriptions(
     unconfirmed: counts.unconfirmed,
     alerteExpired: counts.alerteExpired,
     waitlistExpired: counts.waitlistExpired,
+    alertePending: !alerteDue,
     waitlistPending: !waitlistDue,
     orphanAddresses,
   };

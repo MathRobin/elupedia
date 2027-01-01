@@ -7,6 +7,7 @@ import {
   fingerprintEmail,
   getEmailOptOutKey,
   emailPurgeCutoffs,
+  isConfirmationExpired,
 } from './email-subscription-utils.js';
 
 const KEY = 'k'.repeat(32);
@@ -68,29 +69,37 @@ describe('jeton d’inscription', () => {
 
 describe('empreinte de la liste d’opposition', () => {
   it('ignore la casse et les espaces : même empreinte', () => {
-    expect(fingerprintEmail('Exemple@Test.fr', KEY)).toBe(
-      fingerprintEmail('  exemple@test.fr ', KEY),
+    expect(fingerprintEmail('Exemple@Test.fr', 'alerte_parrainages', KEY)).toBe(
+      fingerprintEmail('  exemple@test.fr ', 'alerte_parrainages', KEY),
     );
   });
 
   it('dépend de la clé : une autre clé donne une autre empreinte', () => {
-    expect(fingerprintEmail('exemple@test.fr', KEY)).not.toBe(
-      fingerprintEmail('exemple@test.fr', 'autre'.repeat(8)),
+    expect(fingerprintEmail('exemple@test.fr', 'liste_attente', KEY)).not.toBe(
+      fingerprintEmail('exemple@test.fr', 'liste_attente', 'autre'.repeat(8)),
     );
   });
 
   it('ne ressemble pas à un SHA-256 simple de l’adresse', () => {
     const simple = hashSubscriptionToken('exemple@test.fr');
-    expect(fingerprintEmail('exemple@test.fr', KEY)).not.toBe(simple);
+    expect(fingerprintEmail('exemple@test.fr', 'liste_attente', KEY)).not.toBe(
+      simple,
+    );
+  });
+
+  it('dépend du type : une même adresse a une empreinte par type', () => {
+    expect(
+      fingerprintEmail('exemple@test.fr', 'alerte_parrainages', KEY),
+    ).not.toBe(fingerprintEmail('exemple@test.fr', 'liste_attente', KEY));
   });
 
   it('refuse une clé trop courte ou une adresse invalide', () => {
-    expect(() => fingerprintEmail('exemple@test.fr', 'court')).toThrow(
-      /trop courte/,
-    );
-    expect(() => fingerprintEmail('pas-une-adresse', KEY)).toThrow(
-      /adresse invalide/,
-    );
+    expect(() =>
+      fingerprintEmail('exemple@test.fr', 'liste_attente', 'court'),
+    ).toThrow(/trop courte/);
+    expect(() =>
+      fingerprintEmail('pas-une-adresse', 'liste_attente', KEY),
+    ).toThrow(/adresse invalide/);
   });
 });
 
@@ -107,21 +116,39 @@ describe('getEmailOptOutKey', () => {
   });
 });
 
+describe('délai de confirmation', () => {
+  const consent = new Date('2027-06-01T12:00:00Z');
+
+  it('expire 7 jours après le consentement', () => {
+    expect(
+      isConfirmationExpired(consent, new Date('2027-06-07T11:59:59Z')),
+    ).toBe(false);
+    expect(
+      isConfirmationExpired(consent, new Date('2027-06-08T12:00:00Z')),
+    ).toBe(true);
+  });
+});
+
 describe('emailPurgeCutoffs', () => {
   const now = new Date('2027-06-15T12:00:00Z');
 
-  it('non confirmée : 7 jours ; alerte : 30 jours', () => {
-    const c = emailPurgeCutoffs(now, null);
+  it('non confirmée : 7 jours ; pas d’alerte purgée sans date de dernier envoi', () => {
+    const c = emailPurgeCutoffs(now, null, null);
     expect(c.unconfirmedBefore.toISOString()).toBe('2027-06-08T12:00:00.000Z');
-    expect(c.alerteBefore.toISOString()).toBe('2027-05-16T12:00:00.000Z');
+    expect(c.alerteExpiredAt).toBeNull();
+  });
+
+  it('alerte : 30 jours après la date de dernier envoi donnée', () => {
+    const c = emailPurgeCutoffs(now, new Date('2027-05-01T00:00:00Z'), null);
+    expect(c.alerteExpiredAt?.toISOString()).toBe('2027-05-31T00:00:00.000Z');
   });
 
   it('liste d’attente : pas de limite tant que l’offre n’est pas annoncée', () => {
-    expect(emailPurgeCutoffs(now, null).waitlistExpiredAt).toBeNull();
+    expect(emailPurgeCutoffs(now, null, null).waitlistExpiredAt).toBeNull();
   });
 
   it('liste d’attente : 12 mois après l’annonce', () => {
-    const c = emailPurgeCutoffs(now, new Date('2027-03-01T00:00:00Z'));
+    const c = emailPurgeCutoffs(now, null, new Date('2027-03-01T00:00:00Z'));
     expect(c.waitlistExpiredAt?.toISOString()).toBe('2028-03-01T00:00:00.000Z');
   });
 });

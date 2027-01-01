@@ -154,6 +154,8 @@ export {
   type CreateEmailSubscriptionResult,
   type ConfirmEmailSubscriptionResult,
   type UnsubscribeEmailSubscriptionResult,
+  type UnsubscribeEmailSubscriptionOptions,
+  type UnsubscribeScope,
   type EmailRecipient,
   type DeleteEmailAddressResult,
   type EmailPurgeOptions,
@@ -167,6 +169,7 @@ export {
   fingerprintEmail,
   getEmailOptOutKey,
   emailPurgeCutoffs,
+  isConfirmationExpired,
   EMAIL_RETENTION,
   EMAIL_OPT_OUT_KEY_ENV,
 } from './email-subscription-utils.js';

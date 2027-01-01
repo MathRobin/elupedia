@@ -5,8 +5,8 @@
  *
  * Cycle de vie : créée non confirmée (`confirmed_at` nul) avec un jeton dont
  * seule l'empreinte SHA-256 est stockée (`token_hash`) ; confirmée par le lien
- * reçu ; désinscrite (`unsubscribed_at`), ce qui ajoute l'adresse à
- * `email_opt_outs`. Les lignes désinscrites et les non confirmées sont
+ * reçu ; désinscrite (`unsubscribed_at`), ce qui ajoute l'adresse pour ce
+ * type à `email_opt_outs`. Les lignes désinscrites et les non confirmées sont
  * supprimées par `purgeEmailSubscriptions`.
  *
  * Écrite par `createEmailSubscription`, `confirmEmailSubscription`,
@@ -21,8 +21,11 @@
  *   liste d'attente, facultative : contrainte `_formula_check`.
  * - `source_path` : chemin seul, sans paramètres ni ancre (`normalizeSourcePath`).
  * - Aucun type d'organisation, aucune adresse IP, aucune autre donnée personnelle.
- * - La durée de conservation d'une alerte dépend de `last_sent_at` : un envoi
- *   espacé de plus de 30 jours fait expirer l'inscription à la purge.
+ * - `last_sent_at` est une information par inscription (`recordEmailSubscriptionSent`).
+ *   La purge des alertes ne s'en sert pas : elle part de la date de dernier
+ *   envoi de la campagne, donnée à la commande (`--alerte-last-send`).
+ * - Le délai de confirmation court depuis `consent_at` (renouvelé à chaque
+ *   nouvelle demande), pas depuis `created_at`.
  *
  * Appelants : packages/shared/src/email-subscriptions.ts, packages/ingest/src/run-email-purge.ts.
  */

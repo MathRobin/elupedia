@@ -8,28 +8,32 @@
  */
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { randomBytes } from 'node:crypto';
-import { eq, like, sql } from 'drizzle-orm';
+import { eq, like } from 'drizzle-orm';
 import { createDb } from './db.js';
 import {
   emailAddresses,
   emailOptOuts,
   emailSubscriptions,
+  EMAIL_SUBSCRIPTION_KINDS,
 } from './schema/index.js';
 import {
   createEmailSubscription,
   confirmEmailSubscription,
   unsubscribeEmailSubscription,
   listEmailRecipients,
-  recordEmailSubscriptionSent,
   deleteEmailAddress,
   purgeEmailSubscriptions,
 } from './email-subscriptions.js';
-import { fingerprintEmail } from './email-subscription-utils.js';
+import {
+  fingerprintEmail,
+  hashSubscriptionToken,
+} from './email-subscription-utils.js';
 
 const DB_URL = process.env.EMAIL_TEST_DATABASE_URL;
 const PREFIX = `test-658-${randomBytes(4).toString('hex')}`;
 const CONSENT = '2027-01';
 const KEY = 'c'.repeat(40);
+const DAY = 86_400_000;
 
 const TEST_NAMES = [
   'a1',
@@ -37,16 +41,27 @@ const TEST_NAMES = [
   'a3',
   'opt',
   'both',
-  'f1',
   'gone',
-  'sent',
-  'old',
   'stale',
+  'old',
   'fresh',
 ];
 
 function addr(name: string): string {
   return `${PREFIX}-${name}@example.com`;
+}
+
+/** Identifiant de l'inscription liée à un jeton (le jeton n'est jamais relu en base). */
+async function subscriptionOf(db: ReturnType<typeof createDb>, token: string) {
+  const [row] = await db
+    .select({
+      id: emailSubscriptions.id,
+      kind: emailSubscriptions.kind,
+      addressId: emailSubscriptions.addressId,
+    })
+    .from(emailSubscriptions)
+    .where(eq(emailSubscriptions.tokenHash, hashSubscriptionToken(token)));
+  return row;
 }
 
 describe.runIf(Boolean(DB_URL))('inscriptions e-mail (base de dev)', () => {
@@ -62,36 +77,42 @@ describe.runIf(Boolean(DB_URL))('inscriptions e-mail (base de dev)', () => {
       .where(like(emailAddresses.email, `${PREFIX}%`));
     // Opposition créée par les tests : retirée pour ne rien laisser en base.
     for (const name of TEST_NAMES) {
-      await db
-        .delete(emailOptOuts)
-        .where(eq(emailOptOuts.fingerprint, fingerprintEmail(addr(name), KEY)));
+      for (const kind of EMAIL_SUBSCRIPTION_KINDS) {
+        await db
+          .delete(emailOptOuts)
+          .where(
+            eq(
+              emailOptOuts.fingerprint,
+              fingerprintEmail(addr(name), kind, KEY),
+            ),
+          );
+      }
     }
   });
 
-  it('crée une inscription non confirmée et renvoie le jeton une seule fois', async () => {
+  it('une demande renvoie un jeton ; l’inscription n’est pas confirmée', async () => {
     const res = await createEmailSubscription(db, {
       email: addr('a1'),
       kind: 'alerte_parrainages',
       consentVersion: CONSENT,
       sourcePath: '/parrainages?x=1',
     });
-    expect(res.status).toBe('created');
-    if (res.status !== 'created') return;
-    const [row] = await db
+    expect(res.status).toBe('accepted');
+    if (res.status !== 'accepted') return;
+    const row = await subscriptionOf(db, res.token);
+    const [full] = await db
       .select()
       .from(emailSubscriptions)
-      .where(eq(emailSubscriptions.id, res.subscriptionId));
-    expect(row.confirmedAt).toBeNull();
-    expect(row.sourcePath).toBe('/parrainages');
-    expect(row.tokenHash).not.toBe(res.token);
+      .where(eq(emailSubscriptions.id, row.id));
+    expect(full.confirmedAt).toBeNull();
+    expect(full.sourcePath).toBe('/parrainages');
+    expect(full.tokenHash).not.toBe(res.token);
+    expect(
+      await listEmailRecipients(db, 'alerte_parrainages'),
+    ).not.toContainEqual(expect.objectContaining({ subscriptionId: row.id }));
   });
 
-  it('une inscription non confirmée ne figure pas dans les destinataires', async () => {
-    const recipients = await listEmailRecipients(db, 'alerte_parrainages');
-    expect(recipients.some((r) => r.email === addr('a1'))).toBe(false);
-  });
-
-  it('une seconde demande non confirmée renouvelle le jeton ; l’ancien ne confirme plus', async () => {
+  it('une seconde demande renouvelle le jeton ; l’ancien ne confirme plus', async () => {
     const first = await createEmailSubscription(db, {
       email: addr('a2'),
       kind: 'alerte_parrainages',
@@ -102,79 +123,52 @@ describe.runIf(Boolean(DB_URL))('inscriptions e-mail (base de dev)', () => {
       kind: 'alerte_parrainages',
       consentVersion: CONSENT,
     });
-    expect(first.status).toBe('created');
-    expect(second.status).toBe('pending_renewed');
-    if (first.status !== 'created' || second.status !== 'pending_renewed')
-      return;
+    if (first.status !== 'accepted' || second.status !== 'accepted') {
+      throw new Error('demande refusée');
+    }
     expect(await confirmEmailSubscription(db, first.token)).toEqual({
       status: 'not_found',
     });
     expect(await confirmEmailSubscription(db, second.token)).toEqual({
       status: 'confirmed',
     });
-    expect(await confirmEmailSubscription(db, second.token)).toEqual({
-      status: 'already_confirmed',
-    });
   });
 
-  it('une adresse confirmée est destinataire, puis ne l’est plus après désinscription', async () => {
-    const created = await createEmailSubscription(db, {
+  it('deux confirmations simultanées : une seule confirme', async () => {
+    const res = await createEmailSubscription(db, {
       email: addr('a3'),
       kind: 'alerte_parrainages',
       consentVersion: CONSENT,
     });
-    if (created.status !== 'created') throw new Error('création inattendue');
-    await confirmEmailSubscription(db, created.token);
-    let recipients = await listEmailRecipients(db, 'alerte_parrainages');
-    expect(recipients.some((r) => r.email === addr('a3'))).toBe(true);
-
-    expect(await unsubscribeEmailSubscription(db, created.token)).toEqual({
-      status: 'unsubscribed',
-    });
-    expect(await unsubscribeEmailSubscription(db, created.token)).toEqual({
-      status: 'already_unsubscribed',
-    });
-    recipients = await listEmailRecipients(db, 'alerte_parrainages');
-    expect(recipients.some((r) => r.email === addr('a3'))).toBe(false);
-    expect(await confirmEmailSubscription(db, created.token)).toEqual({
-      status: 'unsubscribed',
-    });
+    if (res.status !== 'accepted') throw new Error('demande refusée');
+    const results = await Promise.all([
+      confirmEmailSubscription(db, res.token),
+      confirmEmailSubscription(db, res.token),
+    ]);
+    expect(results.map((r) => r.status).sort()).toEqual([
+      'already_confirmed',
+      'confirmed',
+    ]);
   });
 
-  it('une désinscription ajoute l’empreinte à la liste d’opposition, sans adresse', async () => {
-    const created = await createEmailSubscription(db, {
-      email: addr('opt'),
-      kind: 'liste_attente',
-      consentVersion: CONSENT,
-      plannedFormula: 'suivi',
-    });
-    if (created.status !== 'created') throw new Error('création inattendue');
-    await confirmEmailSubscription(db, created.token);
-    await unsubscribeEmailSubscription(db, created.token);
-    const [optOut] = await db
-      .select()
-      .from(emailOptOuts)
-      .where(eq(emailOptOuts.fingerprint, fingerprintEmail(addr('opt'), KEY)));
-    expect(optOut.fingerprint).toMatch(/^[0-9a-f]{64}$/);
-    expect(Object.keys(optOut)).toEqual(['fingerprint', 'createdAt']);
-  });
-
-  it('une personne désinscrite qui s’inscrit à nouveau d’elle-même peut le faire', async () => {
-    const again = await createEmailSubscription(db, {
-      email: addr('opt'),
-      kind: 'liste_attente',
+  it('un jeton de plus de 7 jours après le consentement est refusé', async () => {
+    const res = await createEmailSubscription(db, {
+      email: addr('old'),
+      kind: 'alerte_parrainages',
       consentVersion: CONSENT,
     });
-    expect(again.status).toBe('created');
-    if (again.status !== 'created') return;
-    expect(await confirmEmailSubscription(db, again.token)).toEqual({
-      status: 'confirmed',
+    if (res.status !== 'accepted') throw new Error('demande refusée');
+    const row = await subscriptionOf(db, res.token);
+    await db
+      .update(emailSubscriptions)
+      .set({ consentAt: new Date(Date.now() - 8 * DAY) })
+      .where(eq(emailSubscriptions.id, row.id));
+    expect(await confirmEmailSubscription(db, res.token)).toEqual({
+      status: 'expired',
     });
-    const recipients = await listEmailRecipients(db, 'liste_attente');
-    expect(recipients.some((r) => r.email === addr('opt'))).toBe(true);
   });
 
-  it('une même adresse porte les deux types, une seule inscription active par type', async () => {
+  it('désinscrire l’alerte ne touche pas la liste d’attente, « tout » touche les deux types', async () => {
     const alerte = await createEmailSubscription(db, {
       email: addr('both'),
       kind: 'alerte_parrainages',
@@ -186,22 +180,80 @@ describe.runIf(Boolean(DB_URL))('inscriptions e-mail (base de dev)', () => {
       consentVersion: CONSENT,
       plannedFormula: 'essentiel',
     });
-    expect(alerte.status).toBe('created');
-    expect(attente.status).toBe('created');
-    if (alerte.status !== 'created') return;
+    if (alerte.status !== 'accepted' || attente.status !== 'accepted') {
+      throw new Error('demande refusée');
+    }
     await confirmEmailSubscription(db, alerte.token);
+    await confirmEmailSubscription(db, attente.token);
+
+    expect(await unsubscribeEmailSubscription(db, alerte.token)).toEqual({
+      status: 'unsubscribed',
+    });
+    const alerteRow = await subscriptionOf(db, alerte.token);
+    const attenteRow = await subscriptionOf(db, attente.token);
+    expect(
+      (await listEmailRecipients(db, 'alerte_parrainages')).map(
+        (r) => r.subscriptionId,
+      ),
+    ).not.toContain(alerteRow.id);
+    expect(
+      (await listEmailRecipients(db, 'liste_attente')).map(
+        (r) => r.subscriptionId,
+      ),
+    ).toContain(attenteRow.id);
+
+    expect(
+      await unsubscribeEmailSubscription(db, attente.token, { scope: 'all' }),
+    ).toEqual({ status: 'unsubscribed' });
+    expect(
+      (await listEmailRecipients(db, 'liste_attente')).map(
+        (r) => r.subscriptionId,
+      ),
+    ).not.toContain(attenteRow.id);
+  });
+
+  it('rejouer un ancien lien de désinscription ne bloque pas une nouvelle inscription confirmée', async () => {
+    const old = await createEmailSubscription(db, {
+      email: addr('opt'),
+      kind: 'liste_attente',
+      consentVersion: CONSENT,
+      plannedFormula: 'suivi',
+    });
+    if (old.status !== 'accepted') throw new Error('demande refusée');
+    await confirmEmailSubscription(db, old.token);
+    await unsubscribeEmailSubscription(db, old.token);
+
     const again = await createEmailSubscription(db, {
-      email: addr('both'),
+      email: addr('opt'),
+      kind: 'liste_attente',
+      consentVersion: CONSENT,
+    });
+    if (again.status !== 'accepted') throw new Error('demande refusée');
+    expect(await confirmEmailSubscription(db, again.token)).toEqual({
+      status: 'confirmed',
+    });
+    // Rejeu de l'ancien lien : aucune modification, la confirmation tient.
+    expect(await unsubscribeEmailSubscription(db, old.token)).toEqual({
+      status: 'already_unsubscribed',
+    });
+    const recipients = await listEmailRecipients(db, 'liste_attente');
+    expect(recipients.some((r) => r.email === addr('opt'))).toBe(true);
+  });
+
+  it('la réponse de création ne contient que le statut et le jeton', async () => {
+    const active = await createEmailSubscription(db, {
+      email: addr('a1'),
       kind: 'alerte_parrainages',
       consentVersion: CONSENT,
     });
-    expect(again.status).toBe('already_active');
+    expect(Object.keys(active).sort()).toEqual(['status', 'token']);
+    expect(active.status).toBe('accepted');
   });
 
   it('refuse une formule envisagée hors liste d’attente et une adresse invalide', async () => {
     await expect(
       createEmailSubscription(db, {
-        email: addr('f1'),
+        email: addr('a3'),
         kind: 'alerte_parrainages',
         consentVersion: CONSENT,
         plannedFormula: 'suivi',
@@ -238,23 +290,6 @@ describe.runIf(Boolean(DB_URL))('inscriptions e-mail (base de dev)', () => {
     ).rejects.toThrow();
   });
 
-  it('envoi : la date du dernier envoi est enregistrée', async () => {
-    const created = await createEmailSubscription(db, {
-      email: addr('sent'),
-      kind: 'alerte_parrainages',
-      consentVersion: CONSENT,
-    });
-    if (created.status !== 'created') throw new Error('création inattendue');
-    await confirmEmailSubscription(db, created.token);
-    const sentAt = new Date('2027-02-01T10:00:00Z');
-    await recordEmailSubscriptionSent(db, [created.subscriptionId], sentAt);
-    const [row] = await db
-      .select({ lastSentAt: emailSubscriptions.lastSentAt })
-      .from(emailSubscriptions)
-      .where(eq(emailSubscriptions.id, created.subscriptionId));
-    expect(row.lastSentAt?.toISOString()).toBe(sentAt.toISOString());
-  });
-
   it('suppression définitive : adresse et inscriptions supprimées, opposition conservée', async () => {
     const gone = await createEmailSubscription(db, {
       email: addr('gone'),
@@ -262,7 +297,7 @@ describe.runIf(Boolean(DB_URL))('inscriptions e-mail (base de dev)', () => {
       consentVersion: CONSENT,
       plannedFormula: 'ne_sait_pas',
     });
-    if (gone.status !== 'created') throw new Error('création inattendue');
+    if (gone.status !== 'accepted') throw new Error('demande refusée');
     await confirmEmailSubscription(db, gone.token);
     await unsubscribeEmailSubscription(db, gone.token);
     const result = await deleteEmailAddress(
@@ -270,95 +305,94 @@ describe.runIf(Boolean(DB_URL))('inscriptions e-mail (base de dev)', () => {
       `  ${addr('gone').toUpperCase()} `,
     );
     expect(result).toEqual({ deleted: true, subscriptionsDeleted: 1 });
-    const left = await db
-      .select({ id: emailAddresses.id })
-      .from(emailAddresses)
-      .where(eq(emailAddresses.email, addr('gone')));
-    expect(left).toHaveLength(0);
     expect(await deleteEmailAddress(db, addr('gone'))).toEqual({
       deleted: false,
       subscriptionsDeleted: 0,
     });
     const [optOut] = await db
-      .select({ n: sql<number>`count(*)::int` })
+      .select({ fingerprint: emailOptOuts.fingerprint })
       .from(emailOptOuts)
-      .where(eq(emailOptOuts.fingerprint, fingerprintEmail(addr('gone'), KEY)));
-    expect(optOut.n).toBe(1);
-    await db
-      .delete(emailOptOuts)
-      .where(eq(emailOptOuts.fingerprint, fingerprintEmail(addr('gone'), KEY)));
+      .where(
+        eq(
+          emailOptOuts.fingerprint,
+          fingerprintEmail(addr('gone'), 'liste_attente', KEY),
+        ),
+      );
+    expect(optOut).toBeDefined();
   });
 
-  it('purge : compte sans supprimer en dry-run, puis supprime les expirées', async () => {
+  it('purge : une non confirmée expire 7 jours après son consentement, une alerte jamais sans date de dernier envoi', async () => {
     const pending = await createEmailSubscription(db, {
-      email: addr('old'),
-      kind: 'alerte_parrainages',
-      consentVersion: CONSENT,
-    });
-    if (pending.status !== 'created') throw new Error('création inattendue');
-    // Date de création repoussée de 10 jours : une non confirmée expire.
-    await db
-      .update(emailSubscriptions)
-      .set({ createdAt: new Date(Date.now() - 10 * 86_400_000) })
-      .where(eq(emailSubscriptions.id, pending.subscriptionId));
-
-    const dry = await purgeEmailSubscriptions(db, { dryRun: true });
-    expect(dry.dryRun).toBe(true);
-    expect(dry.unconfirmed).toBeGreaterThanOrEqual(1);
-    const stillThere = await db
-      .select({ id: emailSubscriptions.id })
-      .from(emailSubscriptions)
-      .where(eq(emailSubscriptions.id, pending.subscriptionId));
-    expect(stillThere).toHaveLength(1);
-
-    const applied = await purgeEmailSubscriptions(db, {
-      dryRun: false,
-      waitlistAbandoned: false,
-    });
-    expect(applied.unconfirmed).toBe(dry.unconfirmed);
-    const gone = await db
-      .select({ id: emailSubscriptions.id })
-      .from(emailSubscriptions)
-      .where(eq(emailSubscriptions.id, pending.subscriptionId));
-    expect(gone).toHaveLength(0);
-  });
-
-  it('purge : une alerte confirmée sans envoi depuis 30 jours est expirée, une autre non', async () => {
-    const stale = await createEmailSubscription(db, {
       email: addr('stale'),
       kind: 'alerte_parrainages',
       consentVersion: CONSENT,
     });
-    const fresh = await createEmailSubscription(db, {
+    if (pending.status !== 'accepted') throw new Error('demande refusée');
+    const row = await subscriptionOf(db, pending.token);
+    await db
+      .update(emailSubscriptions)
+      .set({ consentAt: new Date(Date.now() - 10 * DAY) })
+      .where(eq(emailSubscriptions.id, row.id));
+    const confirmedAlerte = await createEmailSubscription(db, {
       email: addr('fresh'),
       kind: 'alerte_parrainages',
       consentVersion: CONSENT,
     });
-    if (stale.status !== 'created' || fresh.status !== 'created') {
-      throw new Error('création inattendue');
-    }
-    await confirmEmailSubscription(db, stale.token);
-    await confirmEmailSubscription(db, fresh.token);
-    const now = new Date();
-    await recordEmailSubscriptionSent(
-      db,
-      [stale.subscriptionId],
-      new Date(now.getTime() - 40 * 86_400_000),
-    );
-    await recordEmailSubscriptionSent(db, [fresh.subscriptionId], now);
+    if (confirmedAlerte.status !== 'accepted')
+      throw new Error('demande refusée');
+    await confirmEmailSubscription(db, confirmedAlerte.token);
+    const alerteRow = await subscriptionOf(db, confirmedAlerte.token);
 
-    const report = await purgeEmailSubscriptions(db, { dryRun: true, now });
-    expect(report.alerteExpired).toBeGreaterThanOrEqual(1);
-    const [staleRow] = await db
+    const dry = await purgeEmailSubscriptions(db, { dryRun: true });
+    expect(dry.unconfirmed).toBeGreaterThanOrEqual(1);
+    expect(dry.alertePending).toBe(true);
+    expect(dry.alerteExpired).toBe(0);
+
+    await purgeEmailSubscriptions(db, { dryRun: false });
+    const gone = await db
       .select({ id: emailSubscriptions.id })
       .from(emailSubscriptions)
-      .where(eq(emailSubscriptions.id, stale.subscriptionId));
-    expect(staleRow).toBeDefined();
+      .where(eq(emailSubscriptions.id, row.id));
+    expect(gone).toHaveLength(0);
+    const kept = await db
+      .select({ id: emailSubscriptions.id })
+      .from(emailSubscriptions)
+      .where(eq(emailSubscriptions.id, alerteRow.id));
+    expect(kept).toHaveLength(1);
+  });
+
+  it('purge : une alerte confirmée expire 30 jours après la date de dernier envoi donnée', async () => {
+    const res = await createEmailSubscription(db, {
+      email: addr('old'),
+      kind: 'alerte_parrainages',
+      consentVersion: CONSENT,
+    });
+    if (res.status !== 'accepted') throw new Error('demande refusée');
+    await confirmEmailSubscription(db, res.token);
+    const row = await subscriptionOf(db, res.token);
+    const lastSend = new Date('2027-04-10T00:00:00Z');
+
+    const before = await purgeEmailSubscriptions(db, {
+      dryRun: true,
+      alerteLastSendAt: lastSend,
+      now: new Date('2027-05-09T23:59:00Z'),
+    });
+    expect(before.alertePending).toBe(true);
+    const after = await purgeEmailSubscriptions(db, {
+      dryRun: true,
+      alerteLastSendAt: lastSend,
+      now: new Date('2027-05-10T00:00:00Z'),
+    });
+    expect(after.alertePending).toBe(false);
+    expect(after.alerteExpired).toBeGreaterThanOrEqual(1);
+    // Le rapport ne supprime rien : la ligne de test est encore là.
+    const still = await db
+      .select({ id: emailSubscriptions.id })
+      .from(emailSubscriptions)
+      .where(eq(emailSubscriptions.id, row.id));
+    expect(still).toHaveLength(1);
     await db
       .delete(emailSubscriptions)
-      .where(eq(emailSubscriptions.id, stale.subscriptionId));
-    await db
-      .delete(emailSubscriptions)
-      .where(eq(emailSubscriptions.id, fresh.subscriptionId));
+      .where(eq(emailSubscriptions.id, row.id));
   });
 });

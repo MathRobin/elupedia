@@ -1,8 +1,8 @@
 /**
  * Helpers purs des inscriptions e-mail (alerte parrainages, liste d'attente),
  * #658 (M32T4) : normalisation de l'adresse et du chemin d'origine, jeton
- * aléatoire et son empreinte, empreinte HMAC de la liste d'opposition, durées
- * de conservation.
+ * aléatoire et son empreinte, empreinte HMAC de la liste d'opposition par
+ * type, durées de conservation, masquage des erreurs de base.
  *
  * Appelants : packages/shared/src/email-subscriptions.ts (fonctions de base),
  * et à terme les routes du site (#662, #659) et l'admin (#664).
@@ -13,9 +13,15 @@
  *   écart de casse sur des caractères non ASCII est possible entre JS et
  *   Postgres ; ne pas élargir la validation sans tester.
  * - La clé `EMAIL_OPT_OUT_KEY` n'est jamais écrite dans le dépôt ni en base.
- *   Sans elle, `fingerprintEmail` lève une erreur : aucune désinscription ni
- *   confirmation ne peut alors s'exécuter, ce qui est voulu.
+ *   Sans elle, `getEmailOptOutKey` lève une erreur : aucune désinscription,
+ *   confirmation ni liste de destinataires ne peut alors s'exécuter, ce qui
+ *   est voulu (pas de repli silencieux).
+ * - L'empreinte d'opposition inclut le type : une désinscription de l'alerte
+ *   ne bloque pas la liste d'attente, et réciproquement (choix de l'agent,
+ *   à valider par Mathieu). Changer cette règle change toutes les empreintes.
  * - Le jeton n'est jamais stocké en clair : seule son empreinte SHA-256 va en base.
+ * - Les erreurs de base peuvent contenir les paramètres de la requête (adresse,
+ *   jeton) : `masqueErreurBase` les remplace par un message sans détail ni cause.
  */
 import { createHash, createHmac, randomBytes } from 'node:crypto';
 
@@ -30,12 +36,18 @@ const OPT_OUT_KEY_MIN_LENGTH = 32;
 /** Octets aléatoires du jeton : 32 octets, soit 256 bits (minimum exigé : 128). */
 const TOKEN_BYTES = 32;
 
-/** Durées de conservation décidées par Mathieu le 2027-01-01 (M32T4). */
+const DAY_MS = 86_400_000;
+
+/**
+ * Durées de conservation décidées par Mathieu le 2027-01-01 (M32T4).
+ * Le ticket ne fixe pas de durée pour les désinscrites : elles sont purgées
+ * à la purge suivante (choix de l'agent, à valider par Mathieu).
+ */
 export const EMAIL_RETENTION = {
-  /** Inscription non confirmée : supprimée après ce nombre de jours. */
+  /** Inscription non confirmée : supprimée, et lien refusé, après ce nombre de jours suivant le consentement. */
   unconfirmedDays: 7,
-  /** Alerte parrainages : supprimée après ce nombre de jours sans envoi. */
-  alerteAfterLastSendDays: 30,
+  /** Alerte parrainages : supprimée 30 jours après la date de dernier envoi de la campagne (fournie explicitement). */
+  alerteDaysAfterLastSend: 30,
   /** Liste d'attente : supprimée après ce nombre de mois suivant l'annonce. */
   waitlistMonthsAfterAnnouncement: 12,
 } as const;
@@ -77,11 +89,15 @@ export function hashSubscriptionToken(token: string): string {
 }
 
 /**
- * Empreinte de la liste d'opposition : HMAC-SHA256 de l'adresse normalisée.
- * `key` vient de `getEmailOptOutKey()` ; elle ne doit jamais être une valeur
- * codée en dur.
+ * Empreinte de la liste d'opposition pour un type : HMAC-SHA256 de l'adresse
+ * normalisée, précédée du type (séparés par un saut de ligne, qui ne peut pas
+ * figurer dans une adresse normalisée). `key` vient de `getEmailOptOutKey()`.
  */
-export function fingerprintEmail(email: string, key: string): string {
+export function fingerprintEmail(
+  email: string,
+  kind: string,
+  key: string,
+): string {
   const normalized = normalizeEmail(email);
   if (normalized === null) {
     throw new Error('fingerprintEmail : adresse invalide');
@@ -89,7 +105,9 @@ export function fingerprintEmail(email: string, key: string): string {
   if (key.length < OPT_OUT_KEY_MIN_LENGTH) {
     throw new Error('fingerprintEmail : clé HMAC trop courte');
   }
-  return createHmac('sha256', key).update(normalized).digest('hex');
+  return createHmac('sha256', key)
+    .update(`${kind}\n${normalized}`)
+    .digest('hex');
 }
 
 /**
@@ -111,25 +129,38 @@ export function getEmailOptOutKey(
   return key;
 }
 
+/** Vrai si une inscription non confirmée ne peut plus être confirmée (délai dépassé). */
+export function isConfirmationExpired(consentAt: Date, now: Date): boolean {
+  return (
+    now.getTime() - consentAt.getTime() >=
+    EMAIL_RETENTION.unconfirmedDays * DAY_MS
+  );
+}
+
 /**
- * Dates limites de la purge, calculées à partir de l'instant courant et de
- * la date d'annonce de la liste d'attente (`null` si pas encore annoncée).
- * Une inscription dont la date est antérieure à la limite est expirée.
+ * Dates limites de la purge. `alerteLastSendAt` et `waitlistAnnouncedAt` sont
+ * fournies explicitement par l'opérateur (options de la commande) ; `null`
+ * signifie que la règle correspondante ne purge rien.
  */
 export function emailPurgeCutoffs(
   now: Date,
+  alerteLastSendAt: Date | null,
   waitlistAnnouncedAt: Date | null,
 ): {
   unconfirmedBefore: Date;
-  alerteBefore: Date;
+  alerteExpiredAt: Date | null;
   waitlistExpiredAt: Date | null;
 } {
   const unconfirmedBefore = new Date(
-    now.getTime() - EMAIL_RETENTION.unconfirmedDays * 86_400_000,
+    now.getTime() - EMAIL_RETENTION.unconfirmedDays * DAY_MS,
   );
-  const alerteBefore = new Date(
-    now.getTime() - EMAIL_RETENTION.alerteAfterLastSendDays * 86_400_000,
-  );
+  let alerteExpiredAt: Date | null = null;
+  if (alerteLastSendAt) {
+    alerteExpiredAt = new Date(
+      alerteLastSendAt.getTime() +
+        EMAIL_RETENTION.alerteDaysAfterLastSend * DAY_MS,
+    );
+  }
   let waitlistExpiredAt: Date | null = null;
   if (waitlistAnnouncedAt) {
     waitlistExpiredAt = new Date(waitlistAnnouncedAt.getTime());
@@ -138,5 +169,15 @@ export function emailPurgeCutoffs(
         EMAIL_RETENTION.waitlistMonthsAfterAnnouncement,
     );
   }
-  return { unconfirmedBefore, alerteBefore, waitlistExpiredAt };
+  return { unconfirmedBefore, alerteExpiredAt, waitlistExpiredAt };
+}
+
+/**
+ * Message d'erreur de base sans détail : le message et la cause d'une erreur
+ * Drizzle contiennent la requête et ses paramètres (adresse, jeton).
+ */
+export function masqueErreurBase(operation: string): Error {
+  return new Error(
+    `${operation} : erreur de base de données (détail masqué, il peut contenir une adresse ou un jeton)`,
+  );
 }
