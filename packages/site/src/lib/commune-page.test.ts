@@ -7,8 +7,12 @@ import { describe, it, expect } from 'vitest';
 import {
   buildCouncil,
   indexableOfficialIds,
+  groupMunicipalElections,
   isUndefinedTableError,
+  madadaHref,
   memberFunctionLabel,
+  municipalPanoramaHref,
+  participationPercent,
   officialHref,
   rankLabel,
   subdivisionTypeLabel,
@@ -173,5 +177,61 @@ describe('isUndefinedTableError', () => {
     expect(isUndefinedTableError({ code: '08006' })).toBe(false);
     expect(isUndefinedTableError(null)).toBe(false);
     expect(isUndefinedTableError('42P01')).toBe(false);
+  });
+});
+
+describe('blocs élections et transparence (#644)', () => {
+  it('regroupe les tours par année, tour 1 avant tour 2, année la plus récente d’abord', () => {
+    const blocks = groupMunicipalElections([
+      {
+        electionId: '2026_t2',
+        communeName: 'Exemple',
+        round: 2,
+        electionDate: '2026-03-22',
+        inscrits: 100,
+        votants: 60,
+      },
+      {
+        electionId: '2026_t1',
+        communeName: 'Exemple',
+        round: 1,
+        electionDate: '2026-03-15',
+        inscrits: 100,
+        votants: 55,
+      },
+      {
+        electionId: '2020_t1',
+        communeName: 'Exemple',
+        round: 1,
+        electionDate: '2020-03-15',
+        inscrits: 90,
+        votants: 50,
+      },
+    ]);
+    expect(blocks.map((block) => block.year)).toEqual(['2026', '2020']);
+    expect(blocks[0]?.rounds.map((round) => round.electionId)).toEqual([
+      '2026_t1',
+      '2026_t2',
+    ]);
+  });
+
+  it('calcule la participation, sans division par zéro', () => {
+    expect(participationPercent(200, 150)).toBe(75);
+    expect(participationPercent(0, 0)).toBeNull();
+  });
+
+  it('construit le lien du panorama avec le nom de commune encodé', () => {
+    expect(municipalPanoramaHref('2026_t1', 'Exemple Sud')).toBe(
+      '/elections/municipale/2026_t1?q=Exemple%20Sud',
+    );
+    expect(municipalPanoramaHref('2026_t1', null)).toBe(
+      '/elections/municipale/2026_t1',
+    );
+  });
+
+  it('construit le lien MaDada de la commune', () => {
+    expect(madadaHref('ville-exemple')).toBe(
+      'https://madada.fr/body/ville-exemple',
+    );
   });
 });

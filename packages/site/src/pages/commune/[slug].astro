@@ -16,6 +16,10 @@
  *   vers src/pages/404.astro, statut 404) ;
  * - table `communes` absente (production avant l'ingestion) : 404, jamais 500.
  *
+ * Blocs (#644) : élections municipales (lien vers le panorama du scrutin), député(s)
+ * (logique de /api/commune/[code]), transparence MaDada. Un bloc sans donnée
+ * n'est pas rendu. Pas de parrainage (pas de clé de commune fiable) ni de Bursae.
+ *
  * Indexabilité : la page n'a pas de balise `noindex`. Les noms du conseil ne
  * sont liés que si la fiche est indexable (`isIndexableOfficial`, #728).
  *
@@ -35,6 +39,9 @@ import { getDb } from '../../lib/db.js';
 import {
   isUndefinedTableError,
   loadCommunePage,
+  madadaHref,
+  municipalPanoramaHref,
+  participationPercent,
   rankLabel,
   subdivisionTypeLabel,
 } from '../../lib/commune-page.js';
@@ -89,6 +96,18 @@ const lastUpdateLabel = page.lastUpdate
   : null;
 
 const councilFolded = page.council.length > COUNCIL_FOLD_THRESHOLD;
+
+/** Date `YYYY-MM-DD` de la base, en français, sans décalage de fuseau. */
+function dateLabel(isoDate: string | Date): string {
+  const date = typeof isoDate === 'string' ? new Date(`${isoDate}T00:00:00Z`) : isoDate;
+  return date.toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
+}
+
+function roundLabel(round: number): string {
+  return round === 1 ? '1er tour' : `${round}e tour`;
+}
+
+const showTransparency = page.transparency !== null && page.transparency.requestsCount > 0;
 ---
 
 <BaseLayout title={title} description={description}>
@@ -157,6 +176,88 @@ const councilFolded = page.council.length > COUNCIL_FOLD_THRESHOLD;
         <CommuneCouncilTable members={page.council} communeName={commune.name} />
       )}
     </section>
+
+    {page.municipalElections.length > 0 && (
+      <section aria-labelledby="municipales-titre" class="mb-8">
+        <h2 id="municipales-titre" class="text-xl font-semibold text-slate-900 dark:text-slate-100">Élections municipales</h2>
+        <ul class="mt-2 space-y-4">
+          {page.municipalElections.map((election) => (
+            <li>
+              <p class="font-medium text-slate-900 dark:text-slate-100">Municipales {election.year}</p>
+              <ul class="mt-1 space-y-2 text-sm text-slate-700 dark:text-slate-300">
+                {election.rounds.map((round) => {
+                  const percent = participationPercent(round.inscrits, round.votants);
+                  return (
+                    <li>
+                      {roundLabel(round.round)}, le {dateLabel(round.electionDate)} : {round.inscrits.toLocaleString('fr-FR')} inscrits, {round.votants.toLocaleString('fr-FR')} votants
+                      {percent !== null && ` (participation ${percent} %)`}
+                      {' '}
+                      <a href={municipalPanoramaHref(round.electionId, round.communeName)} class="text-indigo-700 underline dark:text-indigo-300">
+                        candidats du {roundLabel(round.round)}
+                      </a>
+                    </li>
+                  );
+                })}
+              </ul>
+            </li>
+          ))}
+        </ul>
+        <p class="mt-3 text-xs text-slate-500 dark:text-slate-400">Source : ministère de l'Intérieur, résultats des élections municipales (data.gouv.fr).</p>
+      </section>
+    )}
+
+    {page.deputes.length > 0 && (
+      <section aria-labelledby="deputes-titre" class="mb-8">
+        <h2 id="deputes-titre" class="text-xl font-semibold text-slate-900 dark:text-slate-100">Député(s)</h2>
+        <p class="mt-2 text-sm text-slate-600 dark:text-slate-300">
+          Députés en exercice ayant été candidats à la dernière élection législative tenue dans la commune.
+        </p>
+        <ul class="mt-2 space-y-1 text-base">
+          {page.deputes.map((depute) => (
+            <li>
+              {depute.href ? (
+                <a href={depute.href} class="font-medium text-indigo-700 underline dark:text-indigo-300">{depute.name}</a>
+              ) : (
+                <span class="font-medium text-slate-900 dark:text-slate-100">{depute.name}</span>
+              )}
+            </li>
+          ))}
+        </ul>
+      </section>
+    )}
+
+    {showTransparency && page.transparency && (
+      <section aria-labelledby="transparence-titre" class="mb-8">
+        <h2 id="transparence-titre" class="text-xl font-semibold text-slate-900 dark:text-slate-100">Transparence</h2>
+        <p class="mt-2 text-sm text-slate-600 dark:text-slate-300">
+          Demandes d'accès aux documents administratifs (CADA) adressées à la mairie, suivies sur MaDada.fr.
+        </p>
+        <dl class="mt-3 grid grid-cols-2 gap-4 sm:grid-cols-4">
+          <div>
+            <dt class="text-xs text-slate-500 dark:text-slate-400">Demandes</dt>
+            <dd class="text-2xl font-bold text-slate-900 dark:text-slate-100">{page.transparency.requestsCount}</dd>
+          </div>
+          <div>
+            <dt class="text-xs text-slate-500 dark:text-slate-400">Abouties</dt>
+            <dd class="text-2xl font-bold text-slate-900 dark:text-slate-100">{page.transparency.requestsSuccessful}</dd>
+          </div>
+          <div>
+            <dt class="text-xs text-slate-500 dark:text-slate-400">En retard</dt>
+            <dd class="text-2xl font-bold text-slate-900 dark:text-slate-100">{page.transparency.requestsOverdue}</dd>
+          </div>
+          <div>
+            <dt class="text-xs text-slate-500 dark:text-slate-400">Non détenues</dt>
+            <dd class="text-2xl font-bold text-slate-900 dark:text-slate-100">{page.transparency.requestsNotHeld}</dd>
+          </div>
+        </dl>
+        <p class="mt-3 text-sm">
+          <a href={madadaHref(page.transparency.madadaUrlName)} target="_blank" rel="noopener noreferrer" class="text-indigo-700 underline dark:text-indigo-300">
+            Voir les demandes sur MaDada.fr
+          </a>
+        </p>
+        <p class="mt-1 text-xs text-slate-500 dark:text-slate-400">Source : MaDada.fr, dernière récupération le {dateLabel(page.transparency.updatedAt)}.</p>
+      </section>
+    )}
 
     {page.subdivisions.length > 0 && (
       <section aria-labelledby="subdivisions-titre" class="mb-8">
