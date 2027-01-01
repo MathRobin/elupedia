@@ -336,12 +336,17 @@ describe('scripts/dagu-git-pull.sh (#490)', () => {
   });
 });
 
+// Exception (#764) : rebuild-site-pending ne lit et n'écrit qu'un fichier d'état ; un
+// git-pull toutes les 20 min dans le checkout partagé pourrait modifier l'arbre pendant une ingestion.
+const GIT_PULL_EXEMPT = new Set(['rebuild-site-pending.yaml']);
+
 describe('DAGs Dagu (#490)', () => {
   it('chaque DAG appelle le script partagé pour git-pull', () => {
     const dir = join(root, 'dagu-dags');
     const files = readdirSync(dir).filter((f) => f.endsWith('.yaml'));
     expect(files.length).toBeGreaterThan(0);
     for (const f of files) {
+      if (GIT_PULL_EXEMPT.has(f)) continue;
       const content = readFileSync(join(dir, f), 'utf-8');
       expect(content, f).toContain('command: bash scripts/dagu-git-pull.sh');
       expect(content, f).not.toContain('git merge --ff-only');

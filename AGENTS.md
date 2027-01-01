@@ -155,6 +155,8 @@ yarn --cwd packages/ingest merge:duplicate-officials
 yarn --cwd packages/ingest ingest:official-slugs --dry-run
 # Relance du site (étape finale des DAG) : workflow rebuild-site (GitHub) si un rapport signale des changements
 yarn --cwd packages/ingest rebuild:site --report ingest-report-an.json
+# Reprise de la reconstruction en attente (DAG rebuild-site-pending, toutes les 20 min, #764) ; code 1 si une demande échue ne peut pas partir
+yarn --cwd packages/ingest rebuild:site:pending
 # Verdict d'un DAG Dagu d'ingestion (#763) : étape finale, sort en 1 si une étape wrappée (scripts/dagu-step.sh) a échoué ou n'a pas été notée ; purge les suivis de plus de 7 jours
 yarn --cwd packages/ingest dagu:verdict <nom-etape> [<nom-etape>…]
 

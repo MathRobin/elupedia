@@ -24,8 +24,8 @@
  * un jeton absent laissent la demande en attente.
  *
  * Un jeton absent, un rapport illisible ou un échec réseau sont logués, jamais
- * levés sauf dans les CLI qui fixent le code de sortie. Le jeton n'est jamais
- * écrit dans un log ni dans le fichier d'état.
+ * levés. Le code de sortie de la CLI de reprise est fixé par pendingExitCode.
+ * Le jeton n'est jamais écrit dans un log ni dans le fichier d'état.
  *
  * Appelé par : main-rebuild-site.ts (triggerSiteRebuild) et
  * main-rebuild-site-pending.ts (flushPendingRebuild).
@@ -266,4 +266,14 @@ export async function flushPendingRebuild(options: {
     stateFile: options.stateFile ?? STATE_FILE,
     now: options.now ?? new Date(),
   });
+}
+
+/**
+ * Code de sortie de `rebuild:site:pending` (#763 : un échec doit se voir dans
+ * Dagu). Une demande échue qui ne peut pas partir (jeton absent, refus ou
+ * réseau coupé) sort en 1 et reste en attente pour la passe suivante. Pas de
+ * demande, ou demande pas encore échue : 0.
+ */
+export function pendingExitCode(outcome: RebuildOutcome): number {
+  return outcome === 'no_token' || outcome === 'failed' ? 1 : 0;
 }
