@@ -1,0 +1,104 @@
+---
+/**
+ * Liste des parrainages par candidat, ou état vide (#661). Rendu seul : les
+ * bilans viennent de `lib/parrainages-2027.ts` (`resumeCandidats`), et le lien
+ * vers chaque fiche est décidé par la page appelante (`ficheSlug`, non nul
+ * seulement si la fiche est rattachée et indexable).
+ *
+ * Accessibilité : les seuils et le plafond sont écrits en texte, avec une
+ * icône décorative (`aria-hidden`), jamais par la couleur seule (daltonisme).
+ * Les parrains sont dans un `<details>` replié, pour garder la page lisible.
+ *
+ * Appelants : `pages/elections/presidentielle-2027/parrainages.astro`.
+ */
+import { formatFrDate } from '../lib/presidentielle-2027.js';
+import {
+  PLAFOND_PAR_DEPARTEMENT,
+  SEUIL_DEPARTEMENTS,
+  SEUIL_PARRAINAGES,
+  type CandidatParrainages,
+} from '../lib/parrainages-2027.js';
+
+interface Props {
+  candidats: CandidatParrainages[];
+}
+
+const { candidats } = Astro.props;
+
+const linkClass =
+  'font-medium text-indigo-600 underline underline-offset-2 hover:text-indigo-800 dark:text-indigo-400 dark:hover:text-indigo-300';
+const cardClass =
+  'flex flex-col rounded-2xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-700 dark:bg-slate-800';
+---
+
+{candidats.length === 0 ? (
+  <div class="mt-4 rounded-2xl border border-slate-200 bg-slate-50 p-6 dark:border-slate-700 dark:bg-slate-800/50" data-etat-vide>
+    <p class="font-semibold text-slate-900 dark:text-white">Aucun parrainage n’est publié à ce jour.</p>
+    <p class="mt-2 text-slate-700 dark:text-slate-300">
+      Dès leur publication par le Conseil constitutionnel, les parrainages apparaissent ici, candidat par
+      candidat, avec la date de la dernière publication et un lien vers la source.
+    </p>
+  </div>
+) : (
+  <ul class="mt-4 grid gap-4">
+    {candidats.map((c) => (
+      <li class={cardClass} data-candidat>
+        <h3 class="text-lg font-semibold text-slate-900 dark:text-white">{c.nom}</h3>
+        <dl class="mt-3 grid gap-2 text-sm sm:grid-cols-3">
+          <div>
+            <dt class="text-slate-500 dark:text-slate-400">Parrainages publiés</dt>
+            <dd class="font-semibold text-slate-900 dark:text-white">{c.total}</dd>
+          </div>
+          <div>
+            <dt class="text-slate-500 dark:text-slate-400">Départements représentés</dt>
+            <dd class="font-semibold text-slate-900 dark:text-white">{c.departements}</dd>
+          </div>
+          <div>
+            <dt class="text-slate-500 dark:text-slate-400">Plus grand nombre pour un même département</dt>
+            <dd class="font-semibold text-slate-900 dark:text-white">{c.plusDeParDepartement}</dd>
+          </div>
+        </dl>
+
+        {(c.seuilParrainagesAtteint || c.seuilDepartementsAtteint || c.plafondDepasse) && (
+          <div class="mt-3 border-t border-slate-100 pt-3 text-sm dark:border-slate-700">
+            <ul class="flex flex-col gap-1 text-slate-700 dark:text-slate-300">
+              {c.seuilParrainagesAtteint && (
+                <li><i class="fa-solid fa-circle-check mr-1" aria-hidden="true"></i>Seuil de {SEUIL_PARRAINAGES} parrainages atteint dans les données publiées.</li>
+              )}
+              {c.seuilDepartementsAtteint && (
+                <li><i class="fa-solid fa-circle-check mr-1" aria-hidden="true"></i>Seuil de {SEUIL_DEPARTEMENTS} départements atteint dans les données publiées.</li>
+              )}
+              {c.plafondDepasse && (
+                <li><i class="fa-solid fa-triangle-exclamation mr-1" aria-hidden="true"></i>Plus de {PLAFOND_PAR_DEPARTEMENT} parrainages pour un même département dans les données publiées : à vérifier auprès du Conseil constitutionnel.</li>
+              )}
+            </ul>
+            <p class="mt-2 text-xs text-slate-500 dark:text-slate-400">Seule la liste officielle du Conseil constitutionnel fait foi.</p>
+          </div>
+        )}
+
+        <details class="mt-3 border-t border-slate-100 pt-3 text-sm dark:border-slate-700">
+          <summary class="cursor-pointer font-medium text-indigo-600 hover:text-indigo-800 dark:text-indigo-400 dark:hover:text-indigo-300">
+            Voir les {c.total} parrains de {c.nom}
+          </summary>
+          <ul class="mt-3 flex flex-col gap-2 text-slate-700 dark:text-slate-300">
+            {c.parrains.map((p) => (
+              <li>
+                {p.ficheSlug ? (
+                  <a href={`/elus/${p.ficheSlug}`} class={linkClass}>{p.elu}</a>
+                ) : (
+                  <span>{p.elu}</span>
+                )}
+                <span class="text-slate-500 dark:text-slate-400">
+                  {' '}· {p.fonction}
+                  {p.circonscription ? `, ${p.circonscription}` : ''}
+                  {p.departement ? ` (${p.departement})` : ''}
+                  {p.datePublication ? `, publié le ${formatFrDate(p.datePublication)}` : ''}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </details>
+      </li>
+    ))}
+  </ul>
+)}

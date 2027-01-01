@@ -1,0 +1,152 @@
+---
+/**
+ * Page « Parrainages pour la présidentielle 2027 » (route
+ * /elections/presidentielle-2027/parrainages, #661).
+ *
+ * Contenu : pour chaque candidat ayant des parrainages publiés, le nombre de
+ * parrainages, le nombre de départements représentés, le plus grand nombre
+ * venant d'un même département, et la liste des parrains. Un parrain n'a un
+ * lien vers sa fiche que si elle est rattachée ET indexable (même règle que
+ * `isIndexableOfficial`, lue en SQL par `indexableOfficialSql`). Les seuils
+ * légaux ne sont signalés que lorsqu'ils sont atteints, avec la mention que
+ * seule la liste officielle du Conseil constitutionnel fait foi.
+ *
+ * Source : table `sponsorships` (type `parrainage_presidentiel`, année 2027),
+ * alimentée par `ingest:parrainages 2027` (DAG `ingest-parrainages-2027`). La
+ * page est prérendue : l'ingestion qui écrit des lignes déclenche `rebuild:site`,
+ * donc la page se reconstruit à chaque publication. Aucun parrainage n'est
+ * publié à la date du commit : la page rend alors l'état vide.
+ *
+ * Neutralité (charte M23) : candidats par ordre alphabétique, même gabarit de
+ * carte, aucun classement ni mise en avant. Les états (publié ou non, seuil
+ * atteint) sont écrits en texte, jamais par la seule couleur.
+ *
+ * Pas de bloc d'inscription (#662, hors périmètre).
+ *
+ * Logique de mise en forme : `lib/parrainages-2027.ts` (testée). Liste des
+ * candidats : `components/ParrainagesCandidats.astro`. Ce fichier ne fait que la
+ * lecture base et la mise en page.
+ */
+import BaseLayout from '../../../layouts/BaseLayout.astro';
+import ParrainagesCandidats from '../../../components/ParrainagesCandidats.astro';
+import { getDb } from '../../../lib/db.js';
+import { indexableOfficialSql } from '../../../lib/indexability.js';
+import {
+  PLAFOND_PAR_DEPARTEMENT,
+  SEUIL_DEPARTEMENTS,
+  SEUIL_PARRAINAGES,
+  derniereDatePublication,
+  formaterDatePublication,
+  resumeCandidats,
+  type ParrainageLigne,
+} from '../../../lib/parrainages-2027.js';
+import { officials, sponsorships } from '@elupedia/shared';
+import { and, eq, sql } from 'drizzle-orm';
+
+const ELECTION_YEAR = 2027;
+const db = getDb();
+
+// Une ligne par parrainage ; `indexable` vaut vrai seulement si la fiche est
+// rattachée et indexable. Le lien vers la fiche ne part que de là.
+const lignesBrutes = await db
+  .select({
+    candidat: sponsorships.candidateName,
+    elu: sponsorships.rawElectedName,
+    fonction: sponsorships.rawFunction,
+    circonscription: sponsorships.rawCircumscription,
+    departement: sponsorships.rawDepartment,
+    datePublication: sponsorships.publicationDate,
+    slug: officials.slug,
+    indexable: sql<boolean>`(${officials.id} is not null and ${indexableOfficialSql(sql`${officials.id}`)})`,
+  })
+  .from(sponsorships)
+  .leftJoin(officials, eq(sponsorships.officialId, officials.id))
+  .where(
+    and(
+      eq(sponsorships.type, 'parrainage_presidentiel'),
+      eq(sponsorships.electionYear, ELECTION_YEAR),
+    ),
+  );
+
+const lignes: ParrainageLigne[] = lignesBrutes.map((r) => ({
+  candidat: r.candidat,
+  elu: r.elu,
+  fonction: r.fonction,
+  circonscription: r.circonscription,
+  departement: r.departement,
+  datePublication: r.datePublication,
+  ficheSlug: r.indexable && r.slug ? r.slug : null,
+}));
+
+const candidats = resumeCandidats(lignes);
+const derniere = formaterDatePublication(derniereDatePublication(lignes));
+
+const title = 'Parrainages pour la présidentielle 2027';
+const description =
+  "Parrainages publiés pour la présidentielle 2027, par candidat, avec un lien vers la fiche Élupedia de chaque parrain rattaché. La liste du Conseil constitutionnel fait seule foi.";
+
+const CONSEIL_URL = 'https://www.conseil-constitutionnel.fr/';
+const linkClass =
+  'font-medium text-indigo-600 underline underline-offset-2 hover:text-indigo-800 dark:text-indigo-400 dark:hover:text-indigo-300';
+---
+
+<BaseLayout title={title} description={description}>
+  <div class="mx-auto flex max-w-4xl flex-col gap-12">
+    <nav aria-label="Fil d'Ariane" class="text-sm text-slate-500 dark:text-slate-400">
+      <a href="/" class="hover:text-indigo-600 dark:hover:text-indigo-400">Accueil</a>
+      <span aria-hidden="true"> / </span>
+      <a href="/elections" class="hover:text-indigo-600 dark:hover:text-indigo-400">Élections</a>
+      <span aria-hidden="true"> / </span>
+      <a href="/elections/presidentielle-2027" class="hover:text-indigo-600 dark:hover:text-indigo-400">Présidentielle 2027</a>
+      <span aria-hidden="true"> / </span>
+      <span aria-current="page">Parrainages</span>
+    </nav>
+
+    <header class="rounded-2xl border border-blue-200/60 bg-gradient-to-br from-blue-50 to-indigo-50 p-6 sm:p-8 dark:border-blue-500/30 dark:from-blue-950/30 dark:to-indigo-950/30">
+      <h1 class="text-3xl font-extrabold tracking-tight text-slate-900 sm:text-4xl dark:text-white">
+        {title}
+      </h1>
+      <p class="mt-3 max-w-2xl text-slate-600 dark:text-slate-400">
+        Les parrainages publiés par le Conseil constitutionnel, candidat par candidat. Élupedia ne note
+        ni ne classe aucun candidat : les noms sont présentés par ordre alphabétique, tous de la même façon.
+      </p>
+      <dl class="mt-5 grid gap-3 text-sm sm:grid-cols-2">
+        <div>
+          <dt class="font-medium text-slate-700 dark:text-slate-300">Dernière publication</dt>
+          <dd class="text-slate-600 dark:text-slate-400" data-derniere-publication>
+            {derniere ?? 'Aucune publication à ce jour.'}
+          </dd>
+        </div>
+        <div>
+          <dt class="font-medium text-slate-700 dark:text-slate-300">Source</dt>
+          <dd class="text-slate-600 dark:text-slate-400">
+            <a href={CONSEIL_URL} target="_blank" rel="noopener noreferrer" class={linkClass}>Conseil constitutionnel</a>
+          </dd>
+        </div>
+      </dl>
+    </header>
+
+    <section aria-labelledby="regle">
+      <h2 id="regle" class="text-2xl font-bold text-slate-900 dark:text-white">La règle</h2>
+      <ul class="mt-4 list-disc space-y-1 pl-6 text-slate-700 dark:text-slate-300">
+        <li>{SEUIL_PARRAINAGES} parrainages d’élus au moins pour être candidat.</li>
+        <li>Des parrains venant d’au moins {SEUIL_DEPARTEMENTS} départements ou collectivités d’outre-mer.</li>
+        <li>Au plus {PLAFOND_PAR_DEPARTEMENT} parrainages venant d’un même département.</li>
+      </ul>
+      <p class="mt-3 text-sm text-slate-600 dark:text-slate-400">
+        Seule la liste officielle du Conseil constitutionnel fait foi. Élupedia reprend ses publications et
+        n’en tire aucune décision.
+      </p>
+    </section>
+
+    <section aria-labelledby="candidats">
+      <h2 id="candidats" class="text-2xl font-bold text-slate-900 dark:text-white">Parrainages par candidat</h2>
+
+      <ParrainagesCandidats candidats={candidats} />
+    </section>
+
+    <p class="text-sm text-slate-500 dark:text-slate-400">
+      <a href="/elections/presidentielle-2027" class={linkClass}>Retour à la page de la présidentielle 2027</a>
+    </p>
+  </div>
+</BaseLayout>

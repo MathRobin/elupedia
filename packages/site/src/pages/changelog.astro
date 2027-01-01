@@ -10,9 +10,10 @@
  *
  * Règle de rédaction : une entrée publique par évolution visible, en langage
  * clair, sans jugement sur un élu et sans annoncer ce qui n'est pas en ligne.
- * Dernière mise à jour : 2027-01-01 (trois entrées validées par Mathieu : lien
- * vers la Commission des sondages sur la page présidentielle, #633 ; crédit des
- * photos Commons, #727 ; adresses de 1 414 fiches simplifiées, sans ticket).
+ * Dernière mise à jour : 2027-01-01 (quatre entrées validées par Mathieu : page
+ * des parrainages 2027, #661 ; lien vers la Commission des sondages sur la page
+ * présidentielle, #633 ; crédit des photos Commons, #727 ; adresses de 1 414 fiches
+ * simplifiées, sans ticket).
  * Précédente : 2026-12-31 (trois entrées sans ticket, validées par
  * Mathieu : lien du décret des mandats gouvernementaux, #538 ; indexation des
  * fiches à mandats locaux secondaires, #728 ; accessibilité, #692 et #693).
@@ -39,6 +40,12 @@ interface ChangelogEntry {
 // Journal maintenu à la main, dans l'ordre d'écriture : le regroupement par
 // date et le tri anti-chronologique sont recalculés plus bas.
 const changelog: ChangelogEntry[] = [
+  {
+    date: '2027-01-01',
+    title: 'Présidentielle 2027 : page des parrainages',
+    description: "Une page liste les parrainages de la présidentielle 2027 publiés par le Conseil constitutionnel, candidat par candidat, par ordre alphabétique. Elle indique la date de la dernière publication et la source, et rappelle les seuils de la règle des parrainages, avec la mention que seule la liste officielle fait foi. Aucun parrainage n'est encore publié : la page l'indique.",
+    tag: 'feature',
+  },
   {
     date: '2027-01-01',
     title: 'Présidentielle 2027 : lien vers la Commission des sondages',
