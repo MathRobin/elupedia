@@ -50,6 +50,12 @@ export const EMAIL_RETENTION = {
   alerteDaysAfterLastSend: 30,
   /** Liste d'attente : supprimée après ce nombre de mois suivant l'annonce. */
   waitlistMonthsAfterAnnouncement: 12,
+  /**
+   * Adresse sans inscription : supprimée seulement si elle n'a pas été touchée
+   * depuis ce nombre d'heures. Évite qu'une purge efface une adresse dont une
+   * demande est en cours (choix technique de l'agent : la base HTTP n'a pas de transaction).
+   */
+  orphanGraceHours: 24,
 } as const;
 
 const EMAIL_SHAPE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -150,7 +156,11 @@ export function emailPurgeCutoffs(
   unconfirmedBefore: Date;
   alerteExpiredAt: Date | null;
   waitlistExpiredAt: Date | null;
+  orphanBefore: Date;
 } {
+  const orphanBefore = new Date(
+    now.getTime() - EMAIL_RETENTION.orphanGraceHours * 3_600_000,
+  );
   const unconfirmedBefore = new Date(
     now.getTime() - EMAIL_RETENTION.unconfirmedDays * DAY_MS,
   );
@@ -169,7 +179,12 @@ export function emailPurgeCutoffs(
         EMAIL_RETENTION.waitlistMonthsAfterAnnouncement,
     );
   }
-  return { unconfirmedBefore, alerteExpiredAt, waitlistExpiredAt };
+  return {
+    unconfirmedBefore,
+    alerteExpiredAt,
+    waitlistExpiredAt,
+    orphanBefore,
+  };
 }
 
 /**

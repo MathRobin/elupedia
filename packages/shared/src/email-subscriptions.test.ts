@@ -3,8 +3,9 @@
  *
  * Exécutés seulement si `EMAIL_TEST_DATABASE_URL` est définie, et jamais
  * contre la production : cette URL doit pointer vers la branche Neon de dev.
- * Les lignes de test portent le domaine `example.com` et un préfixe unique,
- * et sont supprimées à la fin. Sans la variable, la suite est ignorée.
+ * Les lignes de test portent le domaine `example.invalid` et un préfixe unique ;
+ * toutes les purges de ce fichier sont limitées à ce préfixe (`addressLike`),
+ * et les lignes sont supprimées à la fin. Sans la variable, la suite est ignorée.
  */
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { randomBytes } from 'node:crypto';
@@ -34,6 +35,8 @@ const PREFIX = `test-658-${randomBytes(4).toString('hex')}`;
 const CONSENT = '2027-01';
 const KEY = 'c'.repeat(40);
 const DAY = 86_400_000;
+/** Adresse hors du périmètre de la purge : la purge limitée ne doit pas la toucher. */
+const HORS = `test-658-hors-${randomBytes(4).toString('hex')}`;
 
 const TEST_NAMES = [
   'a1',
@@ -48,7 +51,7 @@ const TEST_NAMES = [
 ];
 
 function addr(name: string): string {
-  return `${PREFIX}-${name}@example.com`;
+  return `${PREFIX}-${name}@example.invalid`;
 }
 
 /** Identifiant de l'inscription liée à un jeton (le jeton n'est jamais relu en base). */
@@ -75,6 +78,9 @@ describe.runIf(Boolean(DB_URL))('inscriptions e-mail (base de dev)', () => {
     await db
       .delete(emailAddresses)
       .where(like(emailAddresses.email, `${PREFIX}%`));
+    await db
+      .delete(emailAddresses)
+      .where(like(emailAddresses.email, `${HORS}%`));
     // Opposition créée par les tests : retirée pour ne rien laisser en base.
     for (const name of TEST_NAMES) {
       for (const kind of EMAIL_SUBSCRIPTION_KINDS) {
@@ -272,7 +278,7 @@ describe.runIf(Boolean(DB_URL))('inscriptions e-mail (base de dev)', () => {
     await expect(
       db
         .insert(emailAddresses)
-        .values({ email: `  ${PREFIX}-Brut@example.com` }),
+        .values({ email: `  ${PREFIX}-Brut@example.invalid` }),
     ).rejects.toThrow();
     const [address] = await db
       .select({ id: emailAddresses.id })
@@ -288,6 +294,42 @@ describe.runIf(Boolean(DB_URL))('inscriptions e-mail (base de dev)', () => {
         plannedFormula: 'suivi',
       }),
     ).rejects.toThrow();
+  });
+
+  it('purge : une adresse sans inscription n’est supprimée qu’après le délai de grâce', async () => {
+    const [old] = await db
+      .insert(emailAddresses)
+      .values({ email: addr('orph-old') })
+      .returning({ id: emailAddresses.id });
+    const [fresh] = await db
+      .insert(emailAddresses)
+      .values({ email: addr('orph-new') })
+      .returning({ id: emailAddresses.id });
+    await db
+      .update(emailAddresses)
+      .set({ updatedAt: new Date(Date.now() - 2 * DAY) })
+      .where(eq(emailAddresses.id, old.id));
+
+    const report = await purgeEmailSubscriptions(db, {
+      addressLike: `${PREFIX}%`,
+    });
+    expect(report.scope).toBe(`${PREFIX}%`);
+    const left = await db
+      .select({ id: emailAddresses.id })
+      .from(emailAddresses)
+      .where(eq(emailAddresses.id, old.id));
+    expect(left).toHaveLength(0);
+    const kept = await db
+      .select({ id: emailAddresses.id })
+      .from(emailAddresses)
+      .where(eq(emailAddresses.id, fresh.id));
+    expect(kept).toHaveLength(1);
+  });
+
+  it('purge : un motif hors préfixe de test est refusé', async () => {
+    await expect(
+      purgeEmailSubscriptions(db, { dryRun: true, addressLike: '%' }),
+    ).rejects.toThrow(/test-/);
   });
 
   it('suppression définitive : adresse et inscriptions supprimées, opposition conservée', async () => {
@@ -343,12 +385,18 @@ describe.runIf(Boolean(DB_URL))('inscriptions e-mail (base de dev)', () => {
     await confirmEmailSubscription(db, confirmedAlerte.token);
     const alerteRow = await subscriptionOf(db, confirmedAlerte.token);
 
-    const dry = await purgeEmailSubscriptions(db, { dryRun: true });
+    const dry = await purgeEmailSubscriptions(db, {
+      dryRun: true,
+      addressLike: `${PREFIX}%`,
+    });
     expect(dry.unconfirmed).toBeGreaterThanOrEqual(1);
     expect(dry.alertePending).toBe(true);
     expect(dry.alerteExpired).toBe(0);
 
-    await purgeEmailSubscriptions(db, { dryRun: false });
+    await purgeEmailSubscriptions(db, {
+      dryRun: false,
+      addressLike: `${PREFIX}%`,
+    });
     const gone = await db
       .select({ id: emailSubscriptions.id })
       .from(emailSubscriptions)
@@ -374,12 +422,14 @@ describe.runIf(Boolean(DB_URL))('inscriptions e-mail (base de dev)', () => {
 
     const before = await purgeEmailSubscriptions(db, {
       dryRun: true,
+      addressLike: `${PREFIX}%`,
       alerteLastSendAt: lastSend,
       now: new Date('2027-05-09T23:59:00Z'),
     });
     expect(before.alertePending).toBe(true);
     const after = await purgeEmailSubscriptions(db, {
       dryRun: true,
+      addressLike: `${PREFIX}%`,
       alerteLastSendAt: lastSend,
       now: new Date('2027-05-10T00:00:00Z'),
     });
@@ -391,8 +441,34 @@ describe.runIf(Boolean(DB_URL))('inscriptions e-mail (base de dev)', () => {
       .from(emailSubscriptions)
       .where(eq(emailSubscriptions.id, row.id));
     expect(still).toHaveLength(1);
+    // Hors périmètre : une inscription non confirmée et échue, non couverte par le filtre.
+    const hors = await createEmailSubscription(db, {
+      email: `${HORS}@example.invalid`,
+      kind: 'liste_attente',
+      consentVersion: CONSENT,
+      plannedFormula: 'suivi',
+    });
+    if (hors.status !== 'accepted') throw new Error('demande refusée');
+    const horsRow = await subscriptionOf(db, hors.token);
     await db
-      .delete(emailSubscriptions)
+      .update(emailSubscriptions)
+      .set({ consentAt: new Date(Date.now() - 10 * DAY) })
+      .where(eq(emailSubscriptions.id, horsRow.id));
+    // Purge réelle, limitée aux lignes de test : l’alerte part à l’échéance.
+    await purgeEmailSubscriptions(db, {
+      addressLike: `${PREFIX}%`,
+      alerteLastSendAt: lastSend,
+      now: new Date('2027-05-10T00:00:00Z'),
+    });
+    const purged = await db
+      .select({ id: emailSubscriptions.id })
+      .from(emailSubscriptions)
       .where(eq(emailSubscriptions.id, row.id));
+    expect(purged).toHaveLength(0);
+    const horsAfter = await db
+      .select({ id: emailSubscriptions.id })
+      .from(emailSubscriptions)
+      .where(eq(emailSubscriptions.id, horsRow.id));
+    expect(horsAfter).toHaveLength(1);
   });
 });

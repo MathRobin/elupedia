@@ -18,7 +18,8 @@
  *   (confirmées, non désinscrites, non opposées pour ce type).
  * - `recordEmailSubscriptionSent` : à appeler après chaque envoi (information).
  * - `deleteEmailAddress` : suppression définitive d'une adresse et de ses inscriptions.
- * - `purgeEmailSubscriptions` : purge selon `EMAIL_RETENTION`, avec `dryRun`.
+ * - `purgeEmailSubscriptions` : purge selon `EMAIL_RETENTION`, avec `dryRun`
+ *   (et `addressLike`, réservé aux tests, qui limite le périmètre).
  *
  * Appelants : packages/ingest/src/run-email-purge.ts ; à venir : #662, #659, #664.
  *
@@ -35,6 +36,8 @@
  *   sinon la réponse révèle l'inscription.
  * - Les erreurs de base sont rendues sans détail (`masqueErreurBase`) : leur
  *   message contient les paramètres (adresse, jeton).
+ * - Une adresse sans inscription n'est purgée qu'après 24 heures sans demande
+ *   (`updated_at` est rafraîchi à chaque demande) : pas de course avec une demande.
  * - La purge des alertes n'agit qu'avec une date de dernier envoi donnée
  *   explicitement ; sans elle, aucune alerte n'est purgée.
  * - Une désinscription n'écrit dans la liste d'opposition que si elle change
@@ -68,7 +71,7 @@ import {
 type Db = ReturnType<typeof createDb>;
 
 /** Relance une fois une création qui se heurte à une requête concurrente. */
-const CREATE_ATTEMPTS = 2;
+const CREATE_ATTEMPTS = 3;
 
 /** Exécute une opération de base et remplace toute erreur par un message sans détail. */
 async function sansDetail<T>(
@@ -161,11 +164,15 @@ async function enregistrerDemande(
       .insert(emailAddresses)
       .values({ email: input.email })
       .onConflictDoNothing({ target: emailAddresses.email });
+    // Rafraîchit l'adresse : la purge ne supprime pas une adresse touchée depuis
+    // moins de `orphanGraceHours`. Si une purge l'a supprimée entre-temps, rien
+    // n'est mis à jour : on recommence.
     const [address] = await db
-      .select({ id: emailAddresses.id })
-      .from(emailAddresses)
+      .update(emailAddresses)
+      .set({ updatedAt: now })
       .where(eq(emailAddresses.email, input.email))
-      .limit(1);
+      .returning({ id: emailAddresses.id });
+    if (!address) continue;
 
     const [active] = await db
       .select({
@@ -474,10 +481,20 @@ export type EmailPurgeOptions = {
   waitlistAnnouncedAt?: Date | null;
   /** Offre abandonnée : toute la liste d'attente est supprimée. */
   waitlistAbandoned?: boolean;
+  /**
+   * Motif LIKE sur l'adresse, réservé aux tests d'intégration : la purge ne
+   * touche alors que les adresses qui correspondent. Doit commencer par
+   * `test-` sinon la fonction lève une erreur. La commande
+   * `ingest:email:purge` ne le passe jamais. Le rapport indique le périmètre
+   * (`scope`).
+   */
+  addressLike?: string;
 };
 
 export type EmailPurgeReport = {
   dryRun: boolean;
+  /** Périmètre : `toutes les adresses`, ou le motif de test (`addressLike`). */
+  scope: string;
   /** Inscriptions désinscrites, supprimées. */
   unsubscribed: number;
   /** Inscriptions non confirmées dont le délai de confirmation est dépassé. */
@@ -534,11 +551,25 @@ export async function purgeEmailSubscriptions(
   const waitlistOnly = sql`(${waitlistRule} and not (${unsubscribedRule} or ${unconfirmedRule} or ${alerteRule}))`;
   const anyExpired = sql`(${unsubscribedRule} or ${unconfirmedRule} or ${alerteRule} or ${waitlistRule})`;
 
+  // Périmètre optionnel (tests) : adresses correspondant à `addressLike`.
+  if (
+    options.addressLike !== undefined &&
+    !options.addressLike.startsWith('test-')
+  ) {
+    throw new Error('purge : addressLike doit commencer par « test- »');
+  }
+  const scopeSubs = options.addressLike
+    ? sql`${emailSubscriptions.addressId} in (select ${emailAddresses.id} from ${emailAddresses} where ${emailAddresses.email} like ${options.addressLike})`
+    : sql`true`;
+  const scopeAddresses = options.addressLike
+    ? sql`${emailAddresses.email} like ${options.addressLike}`
+    : sql`true`;
+
   const steps = [
-    { key: 'unsubscribed', where: unsubscribedOnly },
-    { key: 'unconfirmed', where: unconfirmedOnly },
-    { key: 'alerteExpired', where: alerteOnly },
-    { key: 'waitlistExpired', where: waitlistOnly },
+    { key: 'unsubscribed', where: sql`(${unsubscribedOnly}) and ${scopeSubs}` },
+    { key: 'unconfirmed', where: sql`(${unconfirmedOnly}) and ${scopeSubs}` },
+    { key: 'alerteExpired', where: sql`(${alerteOnly}) and ${scopeSubs}` },
+    { key: 'waitlistExpired', where: sql`(${waitlistOnly}) and ${scopeSubs}` },
   ] as const;
 
   const counts: Record<(typeof steps)[number]['key'], number> = {
@@ -565,7 +596,8 @@ export async function purgeEmailSubscriptions(
 
   // Adresse sans inscription restante : on compte les inscriptions qui
   // resteraient (non expirées). En mode réel, les expirées sont déjà supprimées.
-  const orphanWhere = sql`not exists (select 1 from ${emailSubscriptions} where ${emailSubscriptions.addressId} = ${emailAddresses.id} and not (${anyExpired}))`;
+  // Grâce : une adresse touchée depuis moins de `orphanGraceHours` reste (demande en cours).
+  const orphanWhere = sql`(not exists (select 1 from ${emailSubscriptions} where ${emailSubscriptions.addressId} = ${emailAddresses.id} and not (${anyExpired}))) and ${emailAddresses.updatedAt} < ${cutoffs.orphanBefore} and ${scopeAddresses}`;
   let orphanAddresses: number;
   if (dryRun) {
     const [row] = await db
@@ -583,6 +615,7 @@ export async function purgeEmailSubscriptions(
 
   return {
     dryRun,
+    scope: options.addressLike ?? 'toutes les adresses',
     unsubscribed: counts.unsubscribed,
     unconfirmed: counts.unconfirmed,
     alerteExpired: counts.alerteExpired,

@@ -208,6 +208,7 @@ DATABASE_URL=<url de dev> yarn --cwd packages/ingest ingest:email:purge --abando
 
 - Règles (`EMAIL_RETENTION`, `packages/shared/src/email-subscription-utils.ts`) : non confirmée depuis 7 jours après le consentement ; désinscrite (supprimée à cette purge, l'empreinte d'opposition reste) ; alerte confirmée, 30 jours après `--alerte-last-send` ; liste d'attente : supprimée si `--abandoned`, sinon 12 mois après `--announced`. Sans `--alerte-last-send`, aucune alerte n'est purgée (`alertePending` dans le rapport) ; sans `--announced` ni `--abandoned`, la liste d'attente n'est pas purgée (`waitlistPending`).
 - `--alerte-last-send AAAA-MM-JJ` : date du dernier envoi de la campagne d'alerte, à renseigner à la clôture. Toute alerte confirmée est alors supprimée 30 jours après cette date, y compris une inscription faite après la clôture (décision à valider avant #662).
+- Adresses sans inscription : supprimées seulement si non touchées depuis 24 heures (grâce, choix technique, voir `docs/DOMAINS.md`).
 - `--dry-run` applique les mêmes critères, sans écrire. Sortie : nombre par règle et adresses orphelines. Code 1 sur erreur de base ou d'option.
 - Tables : `email_subscriptions`, `email_addresses` (écrites) ; `email_opt_outs` (jamais purgée).
 - Fréquence proposée : une fois par jour, en fin de journée, en DAG Dagu (à décider, non créé).
