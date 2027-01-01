@@ -8,9 +8,11 @@
  * - une date de naissance ne départage un rattachement que si elle est présente
  *   des deux côtés et identique (`birthVerdict` = « concordante ») ; une date
  *   divergente refuse, une date absente ne rattache pas d'office ;
- * - un sortant réélu est rattaché par son matricule Sénat : c'est la fiche qui
+ * - un sortant réélu est rattaché par son matricule Sénat : la page des
+ *   résultats le marque « (sortant) » (`sourceSortant`), et c'est la fiche qui
  *   porte un matricule ET un mandat sénateur actif dans le département de
- *   l'élu, de même clé nom + prénom (`resolveSenatElu`) ;
+ *   l'élu, de même clé nom + prénom (`resolveSenatElu`). Un élu non marqué
+ *   « sortant » n'est jamais rattaché à un sortant, même homonyme ;
  * - une clé portée par plusieurs élus de la source est ambiguë (#609), et une
  *   clé portée par plusieurs fiches sans sortant unique aussi.
  *
@@ -82,6 +84,8 @@ export type SenatEluResolution =
  */
 export function resolveSenatElu(input: {
   sourceHomonyms: number;
+  /** L'élu est marqué « (sortant) » sur la page des résultats (#762). */
+  sourceSortant: boolean;
   candidates: string[];
   sortantCandidates: string[];
 }): SenatEluResolution {
@@ -89,6 +93,7 @@ export function resolveSenatElu(input: {
   if (input.candidates.length === 0) return { kind: 'create' };
   const [sortant] = input.sortantCandidates;
   if (
+    input.sourceSortant &&
     input.sortantCandidates.length === 1 &&
     input.candidates.includes(sortant!)
   ) {

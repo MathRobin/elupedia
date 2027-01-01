@@ -24,7 +24,9 @@
  *   (`unverified`, signalé au journal). Le rattachement d'un sortant réélu se
  *   fait par son matricule Sénat et son mandat actif dans le département
  *   (`resolveSenatElu`, upsert/senat-rattachement.ts), même si son nom est
- *   partagé. Seul ce rattachement sûr ferme le mandat de député de la fiche ;
+ *   partagé, et seulement si la page le marque « (sortant) » : la source ne
+ *   publie ni matricule ni date de naissance. Seul ce rattachement sûr ferme
+ *   le mandat de député de la fiche ;
  * - sortants : un mandat sénateur actif du département n'est clos comme
  *   sortant que si son titulaire ne correspond à aucun élu non rattaché du
  *   département (`outgoingHeld`) ;
@@ -235,6 +237,7 @@ export async function upsertSenatMandats2026(
         );
       const resolution = resolveSenatElu({
         sourceHomonyms: electedPerKey.get(nameKey) ?? 0,
+        sourceSortant: elu.sortant,
         candidates,
         sortantCandidates,
       });

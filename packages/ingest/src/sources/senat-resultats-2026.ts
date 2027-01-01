@@ -17,6 +17,9 @@
  * La cellule `.candidates-vote` est lue en texte (« 709 / 19 % ») car son
  * balisage varie selon les circonscriptions (voir parseVoteCell).
  *
+ * Le suffixe « (sortant) » des élus (liste « Sénateurs élus ») est publié dans
+ * `SenatorialElu.sortant` : il sert au rattachement des sortants réélus (#762).
+ *
  * Appelé par run-senat-resultats.ts, consommé par upsert/senat-resultats-2026.ts
  * et upsert/senat-mandats-2026.ts. parseDepartementResultPage est exporté pour
  * les tests.
@@ -59,6 +62,8 @@ export interface SenatorialElu {
   nom: string;
   prenom: string;
   nuance: string | null;
+  /** Suffixe « (sortant) » publié sur la page : sénateur sortant réélu (#762). */
+  sortant: boolean;
 }
 
 export interface SenatorialResultDepartement {
@@ -113,9 +118,13 @@ function parseElusList($: cheerio.CheerioAPI): SenatorialElu[] {
   const elus: SenatorialElu[] = [];
   $('.senators-list .senator-item').each((_, item) => {
     const $item = $(item);
-    const name = stripSortant(
-      $item.find('.senator-name .label').text().replace(/\s+/g, ' ').trim(),
-    );
+    const rawName = $item
+      .find('.senator-name .label')
+      .text()
+      .replace(/\s+/g, ' ')
+      .trim();
+    const sortant = /\(sortant(e)?\)/i.test(rawName);
+    const name = stripSortant(rawName);
     const nuance = $item
       .find('.senator-group')
       .text()
@@ -124,7 +133,7 @@ function parseElusList($: cheerio.CheerioAPI): SenatorialElu[] {
     if (!name) return;
     const { nom, prenom } = splitNomPrenom(name);
     if (nom && prenom) {
-      elus.push({ nom, prenom, nuance: nuance || null });
+      elus.push({ nom, prenom, nuance: nuance || null, sortant });
     }
   });
   return elus;

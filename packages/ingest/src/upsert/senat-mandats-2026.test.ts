@@ -120,7 +120,7 @@ function createFakeDb(fixture: { officials: Row[]; mandates: Row[] }) {
 function dept(
   code: string,
   name: string,
-  elus: { nom: string; prenom: string }[],
+  elus: { nom: string; prenom: string; sortant?: boolean }[],
 ): SenatorialResultDepartement {
   return {
     electionYear: '2026',
@@ -130,7 +130,11 @@ function dept(
     electionDate: '2026-09-27',
     siegesAPourvoir: elus.length,
     electeursSenatoriaux: null,
-    elus: elus.map((e) => ({ ...e, nuance: null })),
+    elus: elus.map((e) => ({
+      ...e,
+      nuance: null,
+      sortant: e.sortant ?? false,
+    })),
     rounds: [],
   };
 }
@@ -292,7 +296,7 @@ describe('upsertSenatMandats2026 : sortant réélu et mandat de député (#762)'
         ],
         mandates: [senateurMandate('m1', 'o1', 'Ain', '2023-10-01')],
       },
-      [dept('01', 'Ain', [{ nom: 'EXEMPLE', prenom: 'Jean' }])],
+      [dept('01', 'Ain', [{ nom: 'EXEMPLE', prenom: 'Jean', sortant: true }])],
     );
     expect(summary.ambiguous).toBe(0);
     expect(summary.reelected).toBe(1);
@@ -308,7 +312,7 @@ describe('upsertSenatMandats2026 : sortant réélu et mandat de député (#762)'
         officials: [official('o1', 'Jean', 'Exemple', { senatId: 'S-1' })],
         mandates: [senateurMandate('m1', 'o1', 'Ain', '2023-10-01')],
       },
-      [dept('01', 'Ain', [{ nom: 'EXEMPLE', prenom: 'Jean' }])],
+      [dept('01', 'Ain', [{ nom: 'EXEMPLE', prenom: 'Jean', sortant: true }])],
     );
     expect(summary.reelected).toBe(1);
     expect(state.insertedMandates[0]!.officialId).toBe('o1');
@@ -329,6 +333,21 @@ describe('upsertSenatMandats2026 : sortant réélu et mandat de député (#762)'
     expect(state.insertedMandates).toHaveLength(0);
     expect(summary.outgoingHeld).toBe(1);
     expect(state.updatedMandateIds).not.toContain('m1');
+  });
+
+  it('ne rattache pas à un sortant un nouvel élu homonyme non marqué « (sortant) » (#762)', async () => {
+    const { summary, state } = await run(
+      {
+        officials: [official('o1', 'Jean', 'Exemple', { senatId: 'S-1' })],
+        mandates: [senateurMandate('m1', 'o1', 'Ain', '2023-10-01')],
+      },
+      [dept('01', 'Ain', [{ nom: 'EXEMPLE', prenom: 'Jean' }])],
+    );
+    expect(summary.reelected).toBe(0);
+    expect(summary.unverified).toBe(1);
+    expect(state.insertedMandates).toHaveLength(0);
+    expect(state.updatedMandateIds).not.toContain('m1');
+    expect(summary.outgoingHeld).toBe(1);
   });
 
   it("laisse ouvert le mandat du sortant homonyme d'un élu non rattaché faute de date (#762)", async () => {

@@ -42,7 +42,10 @@ describe('parseDepartementResultPage — scrutin proportionnel', () => {
   const html = `<html><body>
     ${header(2, '3 743')}
     ${elusList([
-      { name: 'Nathalie DELATTRE', nuance: "Liste d'union au centre" },
+      {
+        name: 'Nathalie DELATTRE (sortant)',
+        nuance: "Liste d'union au centre",
+      },
       { name: 'Edwige DIAZ', nuance: 'Rassemblement National' },
     ])}
     <table class="table table-bordered district-listing">
@@ -88,8 +91,14 @@ describe('parseDepartementResultPage — scrutin proportionnel', () => {
         nom: 'DELATTRE',
         prenom: 'Nathalie',
         nuance: "Liste d'union au centre",
+        sortant: true,
       },
-      { nom: 'DIAZ', prenom: 'Edwige', nuance: 'Rassemblement National' },
+      {
+        nom: 'DIAZ',
+        prenom: 'Edwige',
+        nuance: 'Rassemblement National',
+        sortant: false,
+      },
     ]);
   });
 

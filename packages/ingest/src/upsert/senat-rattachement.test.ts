@@ -89,6 +89,7 @@ describe('resolveSenatElu (#762)', () => {
     expect(
       resolveSenatElu({
         sourceHomonyms: 1,
+        sourceSortant: false,
         candidates: [],
         sortantCandidates: [],
       }),
@@ -99,6 +100,7 @@ describe('resolveSenatElu (#762)', () => {
     expect(
       resolveSenatElu({
         sourceHomonyms: 1,
+        sourceSortant: true,
         candidates: ['o1', 'o2'],
         sortantCandidates: ['o1'],
       }),
@@ -109,6 +111,7 @@ describe('resolveSenatElu (#762)', () => {
     expect(
       resolveSenatElu({
         sourceHomonyms: 1,
+        sourceSortant: false,
         candidates: ['o1'],
         sortantCandidates: [],
       }),
@@ -119,6 +122,7 @@ describe('resolveSenatElu (#762)', () => {
     expect(
       resolveSenatElu({
         sourceHomonyms: 1,
+        sourceSortant: false,
         candidates: ['o1', 'o2'],
         sortantCandidates: [],
       }),
@@ -129,16 +133,29 @@ describe('resolveSenatElu (#762)', () => {
     expect(
       resolveSenatElu({
         sourceHomonyms: 2,
+        sourceSortant: false,
         candidates: ['o1'],
         sortantCandidates: ['o1'],
       }),
     ).toEqual({ kind: 'ambiguous' });
   });
 
+  it('ne rattache pas à un sortant un élu non marqué « sortant », même homonyme', () => {
+    expect(
+      resolveSenatElu({
+        sourceHomonyms: 1,
+        sourceSortant: false,
+        candidates: ['o1'],
+        sortantCandidates: ['o1'],
+      }),
+    ).toEqual({ kind: 'unverified' });
+  });
+
   it('ne retient pas un sortant dont la fiche ne fait pas partie des candidats', () => {
     expect(
       resolveSenatElu({
         sourceHomonyms: 1,
+        sourceSortant: false,
         candidates: ['o2'],
         sortantCandidates: ['o1'],
       }),
