@@ -5,9 +5,36 @@
  * Écriture avec le flag `wx` : refus si le fichier existe. Un journal déjà
  * présent contient le plan d'un run précédent, il ne doit jamais être écrasé.
  *
+ * Le journal est refusé s'il est abîmé : JSON invalide, entrée incomplète, id
+ * en double, ou empreinte absente ou différente de celle de ses corrections.
+ *
+ * Fichiers de sortie hors dépôt : `assertOutsideRepo` refuse un chemin situé
+ * dans un dépôt git (un journal ou une liste versionnés fuiteraient des slugs).
+ *
  * Appelants : main-official-slug-repair.ts (CLI), run-official-slug-suffix.ts.
  */
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { dirname, resolve } from 'node:path';
+import { planHash } from './official-slug-apply.js';
+
+/**
+ * Refuse un chemin de sortie situé dans un dépôt git : un ancêtre du fichier
+ * (dossier existant ou non) porte un `.git` (dossier, ou fichier pour un
+ * worktree). Lève une erreur au message explicite.
+ */
+export function assertOutsideRepo(path: string): void {
+  let dir = dirname(resolve(path));
+  for (;;) {
+    if (existsSync(resolve(dir, '.git'))) {
+      throw new Error(
+        `${path} est dans le dépôt git ${dir} : journal et liste doivent être hors dépôt (ils contiennent des slugs d'élus).`,
+      );
+    }
+    const parent = dirname(dir);
+    if (parent === dir) return;
+    dir = parent;
+  }
+}
 
 export function writeNewFile(path: string, content: string): void {
   try {
@@ -29,7 +56,26 @@ export interface JournalEntry {
   newSlug: string;
 }
 
-/** Lit un journal écrit par `--apply --suffixes` (champ `fixes`). */
+/**
+ * Hôte noté dans le journal (champ `host`, écrit par `buildJournalContent`).
+ * `null` si le fichier est illisible ou n'en porte pas.
+ */
+export function readJournalHost(path: string): string | null {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(readFileSync(path, 'utf8'));
+  } catch {
+    return null;
+  }
+  const host = (parsed as { host?: unknown }).host;
+  return typeof host === 'string' ? host : null;
+}
+
+/**
+ * Lit un journal écrit par `--apply` (lot 2 ou `--suffixes`, champ `fixes`).
+ * Refuse un journal abîmé : le champ `hash` doit exister et égaler l'empreinte
+ * recalculée à partir de `fixes`, et un id ne peut figurer qu'une fois.
+ */
 export function readJournal(path: string): JournalEntry[] {
   let parsed: unknown;
   try {
@@ -40,11 +86,11 @@ export function readJournal(path: string): JournalEntry[] {
       { cause: error },
     );
   }
-  const fixes = (parsed as { fixes?: unknown }).fixes;
+  const { fixes, hash } = parsed as { fixes?: unknown; hash?: unknown };
   if (!Array.isArray(fixes) || fixes.length === 0) {
     throw new Error(`journal sans corrections : ${path}`);
   }
-  return fixes.map((entry, index) => {
+  const entries = fixes.map((entry, index) => {
     const e = entry as Partial<JournalEntry>;
     if (
       typeof e.id !== 'string' ||
@@ -55,6 +101,15 @@ export function readJournal(path: string): JournalEntry[] {
     }
     return { id: e.id, oldSlug: e.oldSlug, newSlug: e.newSlug };
   });
+  if (typeof hash !== 'string' || hash !== planHash(entries)) {
+    throw new Error(
+      `journal abîmé : empreinte absente ou différente de ses corrections : ${path}`,
+    );
+  }
+  if (new Set(entries.map((e) => e.id)).size !== entries.length) {
+    throw new Error(`journal abîmé : une fiche figure deux fois : ${path}`);
+  }
+  return entries;
 }
 
 /** Contenu TSV de la liste des corrections (en-tête + une ligne par fiche). */

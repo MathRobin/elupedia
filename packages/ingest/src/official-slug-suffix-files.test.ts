@@ -2,6 +2,7 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import {
   existsSync,
+  mkdirSync,
   mkdtempSync,
   readFileSync,
   rmSync,
@@ -9,8 +10,10 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { planHash } from './official-slug-apply.js';
 import {
   assertAbsent,
+  assertOutsideRepo,
   formatList,
   readJournal,
   writeNewFile,
@@ -43,17 +46,46 @@ describe('writeNewFile', () => {
 describe('readJournal', () => {
   it('lit les entrées de fixes', () => {
     const path = join(dir, 'journal.json');
-    writeFileSync(
-      path,
-      JSON.stringify({
-        fixes: [
-          { id: 'i1', oldSlug: 'x-1', newSlug: 'x', principalType: 'maire' },
-        ],
-      }),
-    );
+    const fixes = [
+      { id: 'i1', oldSlug: 'x-1', newSlug: 'x', principalType: 'maire' },
+    ];
+    writeFileSync(path, JSON.stringify({ fixes, hash: planHash(fixes) }));
     expect(readJournal(path)).toEqual([
       { id: 'i1', oldSlug: 'x-1', newSlug: 'x' },
     ]);
+  });
+
+  it('refuse un journal sans empreinte ou dont les corrections ont été modifiées', () => {
+    const path = join(dir, 'journal.json');
+    const fixes = [{ id: 'i1', oldSlug: 'x-1', newSlug: 'x' }];
+    writeFileSync(path, JSON.stringify({ fixes }));
+    expect(() => readJournal(path)).toThrow(/journal abîmé/);
+    writeFileSync(
+      path,
+      JSON.stringify({
+        fixes: [{ id: 'i1', oldSlug: 'x-1', newSlug: 'autre' }],
+        hash: planHash(fixes),
+      }),
+    );
+    expect(() => readJournal(path)).toThrow(/journal abîmé/);
+  });
+
+  it('refuse une fiche qui figure deux fois', () => {
+    const path = join(dir, 'journal.json');
+    const fixes = [
+      { id: 'i1', oldSlug: 'x-1', newSlug: 'x' },
+      { id: 'i1', oldSlug: 'y-1', newSlug: 'y' },
+    ];
+    writeFileSync(path, JSON.stringify({ fixes, hash: planHash(fixes) }));
+    expect(() => readJournal(path)).toThrow(/deux fois/);
+  });
+
+  it('assertOutsideRepo : refuse un chemin dans un dépôt git, accepte un dossier hors dépôt', () => {
+    expect(() => assertOutsideRepo(join(dir, 'journal.json'))).not.toThrow();
+    mkdirSync(join(dir, 'depot', '.git'), { recursive: true });
+    expect(() =>
+      assertOutsideRepo(join(dir, 'depot', 'sous', 'journal.json')),
+    ).toThrow(/dans le dépôt git/);
   });
 
   it('refuse un journal sans corrections', () => {

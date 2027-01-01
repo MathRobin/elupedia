@@ -154,9 +154,10 @@ yarn --cwd packages/ingest rebuild:site --report ingest-report-an.json
 # Dédoublonnage des commissions (fusionne « nom » et « nom (abrégé) »)
 yarn --cwd packages/ingest dedupe:committees --dry-run
 
-# Correction des slugs élus mal translittérés (#504, lot 2) : exactement un flag ; DATABASE_URL doit être dans l'environnement (le .env racine pointe vers la prod, ce script ne le charge pas)
+# Correction des slugs élus mal translittérés (#504, lot 2) : --apply exige --journal <fichier> (hors dépôt, absent), --expect <n> et --expect-hash <sha256> relus dans le dry-run ; DATABASE_URL doit être dans l'environnement (le .env racine pointe vers la prod, ce script ne le charge pas)
 yarn --cwd packages/ingest ingest:official-slugs --dry-run
-yarn --cwd packages/ingest ingest:official-slugs --apply
+yarn --cwd packages/ingest ingest:official-slugs --dry-run --list <fichier hors dépôt>
+yarn --cwd packages/ingest ingest:official-slugs --apply --journal <fichier hors dépôt> --expect <n> --expect-hash <sha256>
 # Suffixes orphelins -N (#553) : option --suffixes ; --apply exige --journal <fichier>, --list <fichier> écrit la liste hors dépôt
 yarn --cwd packages/ingest ingest:official-slugs --suffixes --dry-run
 yarn --cwd packages/ingest ingest:official-slugs --suffixes --apply --journal <fichier> --expect <n> --expect-hash <sha256>

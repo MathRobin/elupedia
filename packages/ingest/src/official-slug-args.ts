@@ -6,15 +6,18 @@
  *
  * Modes :
  * - `lot2` : `--dry-run` ou `--apply` (écarts de translittération, official-slug-repair.ts) ;
- * - `suffix` : `--suffixes` + `--dry-run`, ou `--suffixes --apply --journal --expect --expect-hash` ;
+ * - `suffix` : `--suffixes` avec `--dry-run` ou `--apply` (suffixes orphelins, official-slug-suffix.ts) ;
  * - `restore` : `--restore <journal>` (dry-run par défaut), `--restore <journal> --apply` écrit.
+ *
+ * Pour `lot2` et `suffix`, les options d'écriture ont le même sens et les mêmes
+ * refus : `--journal`, `--expect` et `--expect-hash` ne s'utilisent qu'avec
+ * `--apply`, qui exige les trois. `--list` est accepté dans les deux modes.
  *
  * Appelant : main-official-slug-repair.ts.
  */
 export type OfficialSlugMode =
-  | { kind: 'lot2'; apply: boolean }
   | {
-      kind: 'suffix';
+      kind: 'lot2' | 'suffix';
       apply: boolean;
       listFile: string | null;
       journalFile: string | null;
@@ -85,22 +88,11 @@ export function parseOfficialSlugArgs(
     );
   }
 
-  if (!suffixes) {
-    if (list || journal || expectRaw !== undefined || expectHash) {
-      throw new Error(
-        "--list, --journal, --expect et --expect-hash ne s'utilisent qu'avec --suffixes",
-      );
-    }
-    return { kind: 'lot2', apply };
-  }
-
   if (journal && !apply) {
-    throw new Error("--journal ne s'utilise qu'avec --suffixes --apply");
+    throw new Error("--journal ne s'utilise qu'avec --apply");
   }
   if (!apply && (expectRaw !== undefined || expectHash)) {
-    throw new Error(
-      "--expect et --expect-hash ne s'utilisent qu'avec --suffixes --apply",
-    );
+    throw new Error("--expect et --expect-hash ne s'utilisent qu'avec --apply");
   }
 
   let expect: number | null = null;
@@ -117,22 +109,23 @@ export function parseOfficialSlugArgs(
   }
 
   if (apply) {
-    if (!journal)
-      throw new Error('--apply --suffixes exige --journal <fichier>');
+    if (!journal) {
+      throw new Error('--apply exige --journal <fichier> (hors du dépôt)');
+    }
     if (expect === null) {
       throw new Error(
-        '--apply --suffixes exige --expect <n> (nombre de corrections relu dans le dry-run)',
+        '--apply exige --expect <n> (nombre de corrections relu dans le dry-run)',
       );
     }
     if (expectHash === null) {
       throw new Error(
-        '--apply --suffixes exige --expect-hash <sha256> (empreinte affichée par le dry-run)',
+        '--apply exige --expect-hash <sha256> (empreinte affichée par le dry-run)',
       );
     }
   }
 
   return {
-    kind: 'suffix',
+    kind: suffixes ? 'suffix' : 'lot2',
     apply,
     listFile: list,
     journalFile: journal,

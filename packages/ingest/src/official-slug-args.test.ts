@@ -1,4 +1,4 @@
-/** Tests de official-slug-args.ts : combinaisons d'arguments (#504, #553). */
+/** Tests de official-slug-args.ts : combinaisons d'arguments (#504 lot 2, #553). */
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -7,15 +7,65 @@ import { parseOfficialSlugArgs } from './official-slug-args.js';
 
 const HASH = 'a'.repeat(64);
 
-describe('parseOfficialSlugArgs', () => {
-  it('lot 2 : --dry-run ou --apply', () => {
+describe('parseOfficialSlugArgs — lot 2', () => {
+  it('--dry-run ou --apply seul', () => {
     expect(parseOfficialSlugArgs(['--dry-run'])).toEqual({
       kind: 'lot2',
       apply: false,
+      listFile: null,
+      journalFile: null,
+      expect: null,
+      expectHash: null,
     });
-    expect(parseOfficialSlugArgs(['--apply'])).toEqual({
+  });
+
+  it('--apply sans journal, nombre ou empreinte : refus', () => {
+    expect(() => parseOfficialSlugArgs(['--apply'])).toThrow(/exige --journal/);
+    expect(() =>
+      parseOfficialSlugArgs(['--apply', '--journal', 'j.json']),
+    ).toThrow(/exige --expect /);
+    expect(() =>
+      parseOfficialSlugArgs([
+        '--apply',
+        '--journal',
+        'j.json',
+        '--expect',
+        '104',
+      ]),
+    ).toThrow(/exige --expect-hash/);
+  });
+
+  it('--apply complet, avec liste', () => {
+    expect(
+      parseOfficialSlugArgs([
+        '--apply',
+        '--journal',
+        'j.json',
+        '--expect',
+        '104',
+        '--expect-hash',
+        HASH,
+        '--list',
+        'l.tsv',
+      ]),
+    ).toEqual({
       kind: 'lot2',
       apply: true,
+      listFile: 'l.tsv',
+      journalFile: 'j.json',
+      expect: 104,
+      expectHash: HASH,
+    });
+  });
+
+  it('dry-run avec liste, sans option d écriture', () => {
+    expect(parseOfficialSlugArgs(['--dry-run', '--list', 'l.tsv'])).toEqual({
+      kind: 'lot2',
+      apply: false,
+      listFile: 'l.tsv',
+      journalFile: null,
+      expect: null,
+      expectHash: null,
     });
   });
 
@@ -27,19 +77,73 @@ describe('parseOfficialSlugArgs', () => {
       /Exactement un des deux flags/,
     );
   });
+});
 
-  it('refuse --journal, --list, --expect sans --suffixes', () => {
+describe('parseOfficialSlugArgs — options d écriture (lot 2 et suffixes)', () => {
+  it.each([[[]], [['--suffixes']]])(
+    '--journal, --expect et --expect-hash exigent --apply (%j)',
+    (prefix) => {
+      expect(() =>
+        parseOfficialSlugArgs([...prefix, '--dry-run', '--journal', 'j.json']),
+      ).toThrow(/--journal ne s'utilise qu'avec --apply/);
+      expect(() =>
+        parseOfficialSlugArgs([...prefix, '--dry-run', '--expect', '3']),
+      ).toThrow(/--expect et --expect-hash ne s'utilisent qu'avec --apply/);
+      expect(() =>
+        parseOfficialSlugArgs([...prefix, '--dry-run', '--expect-hash', HASH]),
+      ).toThrow(/--expect et --expect-hash ne s'utilisent qu'avec --apply/);
+    },
+  );
+
+  it.each([[[]], [['--suffixes']]])(
+    '--apply exige --journal, --expect et --expect-hash (%j)',
+    (prefix) => {
+      expect(() => parseOfficialSlugArgs([...prefix, '--apply'])).toThrow(
+        /exige --journal/,
+      );
+      expect(() =>
+        parseOfficialSlugArgs([...prefix, '--apply', '--journal', 'j.json']),
+      ).toThrow(/exige --expect /);
+      expect(() =>
+        parseOfficialSlugArgs([
+          ...prefix,
+          '--apply',
+          '--journal',
+          'j.json',
+          '--expect',
+          '3',
+        ]),
+      ).toThrow(/exige --expect-hash/);
+    },
+  );
+
+  it('valide le format de --expect et --expect-hash', () => {
     expect(() =>
-      parseOfficialSlugArgs(['--apply', '--journal', 'j.json']),
-    ).toThrow(/ne s'utilisent qu'avec --suffixes/);
+      parseOfficialSlugArgs([
+        '--apply',
+        '--journal',
+        'j',
+        '--expect',
+        '-2',
+        '--expect-hash',
+        HASH,
+      ]),
+    ).toThrow(/entier positif/);
     expect(() =>
-      parseOfficialSlugArgs(['--dry-run', '--list', 'l.tsv']),
-    ).toThrow(/ne s'utilisent qu'avec --suffixes/);
-    expect(() => parseOfficialSlugArgs(['--apply', '--expect', '3'])).toThrow(
-      /ne s'utilisent qu'avec --suffixes/,
-    );
+      parseOfficialSlugArgs([
+        '--apply',
+        '--journal',
+        'j',
+        '--expect',
+        '2',
+        '--expect-hash',
+        'xyz',
+      ]),
+    ).toThrow(/sha256/);
   });
+});
 
+describe('parseOfficialSlugArgs — suffixes', () => {
   it('suffixes dry-run avec liste', () => {
     expect(
       parseOfficialSlugArgs(['--suffixes', '--dry-run', '--list', 'l.tsv']),
@@ -51,39 +155,6 @@ describe('parseOfficialSlugArgs', () => {
       expect: null,
       expectHash: null,
     });
-  });
-
-  it('--journal exige --apply (suffixes)', () => {
-    expect(() =>
-      parseOfficialSlugArgs(['--suffixes', '--dry-run', '--journal', 'j.json']),
-    ).toThrow(/--journal ne s'utilise qu'avec --suffixes --apply/);
-  });
-
-  it('--expect et --expect-hash exigent --apply (suffixes)', () => {
-    expect(() =>
-      parseOfficialSlugArgs(['--suffixes', '--dry-run', '--expect', '3']),
-    ).toThrow(
-      /--expect et --expect-hash ne s'utilisent qu'avec --suffixes --apply/,
-    );
-  });
-
-  it('--apply --suffixes exige --journal, --expect et --expect-hash', () => {
-    expect(() => parseOfficialSlugArgs(['--suffixes', '--apply'])).toThrow(
-      /exige --journal/,
-    );
-    expect(() =>
-      parseOfficialSlugArgs(['--suffixes', '--apply', '--journal', 'j.json']),
-    ).toThrow(/exige --expect/);
-    expect(() =>
-      parseOfficialSlugArgs([
-        '--suffixes',
-        '--apply',
-        '--journal',
-        'j.json',
-        '--expect',
-        '3',
-      ]),
-    ).toThrow(/exige --expect-hash/);
   });
 
   it('--apply --suffixes complet', () => {
@@ -109,35 +180,10 @@ describe('parseOfficialSlugArgs', () => {
       expectHash: HASH,
     });
   });
+});
 
-  it('valide le format de --expect et --expect-hash', () => {
-    expect(() =>
-      parseOfficialSlugArgs([
-        '--suffixes',
-        '--apply',
-        '--journal',
-        'j',
-        '--expect',
-        '-2',
-        '--expect-hash',
-        HASH,
-      ]),
-    ).toThrow(/entier positif/);
-    expect(() =>
-      parseOfficialSlugArgs([
-        '--suffixes',
-        '--apply',
-        '--journal',
-        'j',
-        '--expect',
-        '2',
-        '--expect-hash',
-        'xyz',
-      ]),
-    ).toThrow(/sha256/);
-  });
-
-  it('restauration : dry-run par défaut, --apply écrit', () => {
+describe('parseOfficialSlugArgs — restauration', () => {
+  it('dry-run par défaut, --apply écrit', () => {
     expect(parseOfficialSlugArgs(['--restore', 'j.json'])).toEqual({
       kind: 'restore',
       apply: false,
@@ -150,7 +196,7 @@ describe('parseOfficialSlugArgs', () => {
     });
   });
 
-  it("restauration incompatible avec --dry-run et les options d'application", () => {
+  it("incompatible avec --dry-run et les options d'application", () => {
     expect(() =>
       parseOfficialSlugArgs(['--restore', 'j.json', '--dry-run']),
     ).toThrow(/inutile avec --restore/);
@@ -161,8 +207,10 @@ describe('parseOfficialSlugArgs', () => {
       parseOfficialSlugArgs(['--restore', 'j.json', '--suffixes']),
     ).toThrow(/ne s'utilise qu'avec --apply/);
   });
+});
 
-  it('erreurs de forme : valeur manquante, flag inconnu, flag répété', () => {
+describe('parseOfficialSlugArgs — erreurs de forme', () => {
+  it('valeur manquante, flag inconnu, flag répété', () => {
     expect(() =>
       parseOfficialSlugArgs(['--suffixes', '--dry-run', '--list']),
     ).toThrow(/--list exige une valeur/);

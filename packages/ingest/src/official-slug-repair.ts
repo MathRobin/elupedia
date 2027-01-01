@@ -22,7 +22,8 @@
  * ne la porte aujourd'hui. Le runner (run-official-slug-repair.ts) lit les
  * redirections et les passe à `planSlugRepairs`.
  *
- * Écriture : pour chaque fiche, un `batch` Neon (transaction HTTP) insère
+ * Garde-fous, journal et boucle d'écriture : official-slug-apply.ts (#553, les
+ * mêmes pour les deux périmètres). Écriture : pour chaque fiche, un `batch` Neon (transaction HTTP) insère
  * l'ancien slug dans `official_slug_redirects` puis met à jour `officials.slug`.
  * Si la fiche a changé entre la lecture et l'écriture, le `where` ne touche
  * aucune ligne mais l'insertion de l'alias reste validée : un alias orphelin est
