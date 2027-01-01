@@ -1,12 +1,18 @@
 /**
  * Liens de rattachement de la fiche élu (#646) : commune (maire, adjoint,
- * conseiller municipal) et département (tous les élus rattachés à un département),
- * et le fil d'Ariane qui en découle. Choix purs ici ; une seule lecture base,
- * `loadCommunesPourFiche`, pour toutes les communes de la fiche.
+ * conseiller municipal) et département, et le fil d'Ariane qui en découle.
+ * Choix purs ici ; une seule lecture base, `loadCommunesPourFiche`.
  *
  * Règles :
+ * - seul le mandat principal de la fiche (`pickPrimaryMandate`) compte : un
+ *   ancien maire devant un sénateur en cours est rattaché par le sénat ;
+ * - table `communes` vide ou absente : aucun rattachement, fiche identique
+ *   (JSON-LD compris), y compris pour un député (lien département) ;
  * - un lien vers une commune n'existe que si la ligne `communes` existe, de
- *   type `commune` et active ; sinon rien (la fiche reste identique) ;
+ *   type `commune` et active. Une commune déléguée partage son code avec la
+ *   commune nouvelle (584 codes) : seule la ligne `commune` sert, le nom est
+ *   le libellé officiel du COG ; un maire délégué est un `conseiller_municipal`
+ *   de la commune nouvelle (la fonction n'est pas stockée) ;
  * - pas de commune pour les conseillers d'arrondissement (le code est celui de
  *   la ville), les conseillers communautaires et régionaux, les Français de
  *   l'étranger : aucun lien faux ;
@@ -19,12 +25,11 @@
  *
  * Appelants : pages/elus/[slug]/index.astro ; tests : fiche-rattachements.test.ts.
  */
-import { and, eq, inArray } from 'drizzle-orm';
+import { sql } from 'drizzle-orm';
 import {
   DEPARTEMENT_PAGE_NAMES,
   buildDepartementSlug,
   communeHref,
-  communes,
   departementHref,
   departementSlugFromLabel,
   parseDepartementSlug,
@@ -159,36 +164,71 @@ export function rattachementsFiche(
   return { commune: null, departement: null };
 }
 
+/** Lecture des communes de la fiche : présence de la table et lignes trouvées. */
+export interface CommunesLues {
+  /** Table `communes` non vide. Faux : aucun rattachement, fiche identique. */
+  presente: boolean;
+  communes: Map<string, CommuneFiche>;
+}
+
+/** Lignes d'un résultat `db.execute` (tableau, ou objet avec `rows`). */
+function lignesDe<T>(result: unknown): T[] {
+  if (Array.isArray(result)) return result as T[];
+  return (result as { rows: T[] }).rows;
+}
+
 /**
- * Une seule requête pour toutes les communes de la fiche : actives et de type
- * `commune`. Table absente (avant ingestion) ou erreur : aucune commune, la
- * fiche s'affiche comme avant.
+ * Une seule requête, pour toutes les communes de la fiche (actives, type
+ * `commune`) et pour la présence de la table. `LEFT JOIN` sur une ligne :
+ * la présence revient même si aucune commune ne correspond (département seul,
+ * codes absents). Table absente (avant ingestion) ou erreur : rien, la fiche
+ * s'affiche comme avant.
  */
 export async function loadCommunesPourFiche(
   codes: readonly string[],
   db: ReturnType<typeof getDb> = getDb(),
-): Promise<Map<string, CommuneFiche>> {
-  if (codes.length === 0) return new Map();
+): Promise<CommunesLues> {
+  const vide: CommunesLues = { presente: false, communes: new Map() };
+  const filtre =
+    codes.length > 0
+      ? sql`c.code_insee in (${sql.join(
+          codes.map((code) => sql`${code}`),
+          sql`, `,
+        )})`
+      : sql`false`;
   try {
-    const lignes = await db
-      .select({
-        codeInsee: communes.codeInsee,
-        name: communes.name,
-        slug: communes.slug,
-        departmentCode: communes.departmentCode,
-      })
-      .from(communes)
-      .where(
-        and(
-          inArray(communes.codeInsee, [...codes]),
-          eq(communes.type, 'commune'),
-          eq(communes.isActive, true),
-        ),
-      );
-    return new Map(lignes.map((l) => [l.codeInsee, l]));
+    const result = await db.execute(sql`
+      select
+        exists (select 1 from communes) as presente,
+        c.code_insee as "codeInsee",
+        c.name as "name",
+        c.slug as "slug",
+        c.department_code as "departmentCode"
+      from (select 1) as v
+      left join communes c
+        on c.type = 'commune' and c.is_active = true and ${filtre}
+    `);
+    const lignes = lignesDe<{
+      presente: boolean;
+      codeInsee: string | null;
+      name: string;
+      slug: string;
+      departmentCode: string | null;
+    }>(result);
+    const communes = new Map<string, CommuneFiche>();
+    for (const l of lignes) {
+      if (l.codeInsee === null) continue;
+      communes.set(l.codeInsee, {
+        codeInsee: l.codeInsee,
+        name: l.name,
+        slug: l.slug,
+        departmentCode: l.departmentCode,
+      });
+    }
+    return { presente: lignes[0]?.presente === true, communes };
   } catch (e) {
     if (!isUndefinedTable(e))
       console.error('[fiche] lecture des communes impossible', e);
-    return new Map();
+    return vide;
   }
 }

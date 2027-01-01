@@ -5,9 +5,11 @@
  * ou publics du COG.
  */
 import { describe, it, expect } from 'vitest';
+import type { getDb } from './db.js';
 import {
   choisirCommune,
   codesCommunesFiche,
+  loadCommunesPourFiche,
   rattachementsFiche,
   type CommuneFiche,
   type RattachementMandat,
@@ -171,5 +173,64 @@ describe('rattachementsFiche : département seul', () => {
         new Map(),
       ).departement,
     ).toBeNull();
+  });
+});
+
+/** Faux client `db.execute` : renvoie les lignes données, ou lève l'erreur. */
+function fauxDb(resultat: unknown): ReturnType<typeof getDb> {
+  return {
+    execute: async () => {
+      if (resultat instanceof Error) throw resultat;
+      return resultat;
+    },
+  } as unknown as ReturnType<typeof getDb>;
+}
+
+describe('loadCommunesPourFiche : table communes', () => {
+  it('table vide : présente faux, aucune commune', async () => {
+    const lu = await loadCommunesPourFiche(
+      ['33063'],
+      fauxDb({ rows: [{ presente: false, codeInsee: null }] }),
+    );
+    expect(lu.presente).toBe(false);
+    expect(lu.communes.size).toBe(0);
+  });
+
+  it('table non vide sans correspondance : présente vrai, pas de commune', async () => {
+    const lu = await loadCommunesPourFiche(
+      [],
+      fauxDb({ rows: [{ presente: true, codeInsee: null }] }),
+    );
+    expect(lu.presente).toBe(true);
+    expect(lu.communes.size).toBe(0);
+  });
+
+  it('lit les communes trouvées par code INSEE', async () => {
+    const lu = await loadCommunesPourFiche(
+      ['33063'],
+      fauxDb([
+        {
+          presente: true,
+          codeInsee: '33063',
+          name: 'Bordeaux',
+          slug: '33063-bordeaux',
+          departmentCode: '33',
+        },
+      ]),
+    );
+    expect(lu.presente).toBe(true);
+    expect(lu.communes.get('33063')?.slug).toBe('33063-bordeaux');
+  });
+
+  it('table absente (42P01) : présente faux, sans erreur', async () => {
+    const erreur = Object.assign(
+      new Error('relation "communes" does not exist'),
+      {
+        code: '42P01',
+      },
+    );
+    const lu = await loadCommunesPourFiche(['33063'], fauxDb(erreur));
+    expect(lu.presente).toBe(false);
+    expect(lu.communes.size).toBe(0);
   });
 });
