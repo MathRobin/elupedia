@@ -87,6 +87,8 @@ Lecture : deux requêtes (`parliamentary_activity` et `municipal_candidates`) fo
 
 Les valeurs ci-dessous sont des options à trancher par Mathieu. Aucune n'est décidée ici.
 
+Décision du 2027-01-01 (#640) : sitemaps en option C (24 h plus pré-chauffage après déploiement), script `scripts/prechauffage-sitemaps.mjs`. Fiches : statu quo (1 h), pas de pré-chauffage des fiches.
+
 Durées de cache des sitemaps (code actuel : `s-maxage=86400`) :
 
 - A. Statu quo, 24 h. Un premier appel par heure et par edge paie le froid (1,0 à 4,3 s).
