@@ -30,11 +30,11 @@ import { createDb } from '@elupedia/shared';
 import { logger } from './logger.js';
 import {
   buildJournalContent,
+  journalHostMismatch,
   SlugApplyError,
   type ApplyPlan,
 } from './official-slug-apply.js';
 import { parseOfficialSlugArgs } from './official-slug-args.js';
-import { journalHostMismatch } from './official-slug-apply.js';
 import {
   assertAbsent,
   assertOutsideRepo,
