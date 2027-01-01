@@ -12,9 +12,10 @@
  * - mandat : official + type + date de début, puis, pour un mandat en cours,
  *   le mandat actif du même type (voir les commentaires dans la boucle).
  *
- * Garde-fous (#759) : un intervalle vide publié par la source n'est pas écrit ;
- * un mandat sénateur clos à quelques jours près est le même mandat que celui du
- * Sénat (début gardé, voir mandate-match.ts).
+ * Garde-fous (#759, #760) : un intervalle vide publié par la source n'est pas
+ * écrit ; un mandat en cours d'un élu décédé se clôt à la date de décès (il ne
+ * se rouvre pas) ; un mandat sénateur clos à quelques jours près est le même
+ * mandat que celui du Sénat (début gardé, voir mandate-match.ts).
  *
  * Idempotent. Jamais écrasés : le `slug` existant (URLs publiques), la
  * `photo_url` Sénat quand l'AN n'en a pas, le `department` d'un mandat déjà
@@ -51,6 +52,7 @@ import { eq, and, isNull, isNotNull, inArray } from 'drizzle-orm';
 import type { Depute } from '../sources/assemblee-nationale.js';
 import { writeProvenance } from './provenance.js';
 import {
+  endDateAfterDeath,
   isEmptyRange,
   matchMandate,
   type ExistingMandate,
@@ -251,7 +253,13 @@ export async function upsertOfficials(
         }
         const match = matchMandate(existingMandates, m);
         const target = match.target;
-        const endDate = match.endDate;
+        // Élu décédé : un mandat ouvert dans la source se clôt à la date de
+        // décès, il ne se rouvre pas (#760).
+        const endDate = endDateAfterDeath(
+          match.endDate,
+          m.mandat_debut,
+          depute.death_date,
+        );
 
         // Le mandat sénateur en cours peut aussi provenir de senators.ts (open
         // data Sénat, toujours renseigné en département) : ne pas écraser un

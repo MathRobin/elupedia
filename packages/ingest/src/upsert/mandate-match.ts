@@ -20,8 +20,9 @@
  *    début légèrement différentes pour un même mandat en cours).
  * 3. Sinon : aucun, à insérer.
  *
- * Fonctions voisines : `isEmptyRange` (fin ≤ début, jamais écrit, #759) et
- * `isClosureAfterStart` (clôture d'un prédécesseur, #759).
+ * Fonctions voisines : `isEmptyRange` (fin ≤ début, jamais écrit, #759),
+ * `isClosureAfterStart` (clôture d'un prédécesseur, #759) et
+ * `endDateAfterDeath` (mandat ouvert d'un élu décédé, #760).
  */
 
 export interface ExistingMandate {
@@ -131,4 +132,18 @@ export function isClosureAfterStart(start: string, closeAt: string): boolean {
  */
 export function isEmptyRange(start: string, end: string | null): boolean {
   return end !== null && end <= start;
+}
+
+/**
+ * Fin à écrire pour un mandat en cours d'un élu décédé : la date de décès,
+ * quand le mandat a commencé avant elle (#760). Un mandat qui serait ouvert
+ * après le décès ne se rouvre donc pas à chaque ingestion. Fonction pure.
+ */
+export function endDateAfterDeath(
+  end: string | null,
+  start: string,
+  deathDate: string | null | undefined,
+): string | null {
+  if (end !== null || !deathDate) return end;
+  return start <= deathDate ? deathDate : null;
 }

@@ -381,6 +381,26 @@ Ordre en production (Mathieu, une étape après l'autre) : 1) dry-run et liste, 
 
 Ingestion corrigée (#759) : `upsert/mandate-match.ts` (règle 1 bis, sénateur clos à 10 jours près, rapprochement « tolérant » : la date de début n'est pas réécrite par l'AN) ; `upsert/officials.ts` et `upsert/senators.ts` (un intervalle vide publié par la source n'est pas écrit) ; `upsert/mayors.ts` (clôture ignorée et comptée, `summary.skippedZeroLength`, quand la prise de fonction n'est pas postérieure au début du mandat précédent). Le rattrapage des lignes existantes reste la commande ci-dessus.
 
+### `ingest:mandats:repair --rule deces` — mandats ouverts après décès (#760)
+
+```
+DATABASE_URL=<url de dev> yarn --cwd packages/ingest ingest:mandats:repair --rule deces --list <fichier hors dépôt>   # dry-run (défaut)
+DATABASE_URL=<url de dev> yarn --cwd packages/ingest ingest:mandats:repair --rule deces --apply --backup <fichier hors dépôt>
+DATABASE_URL=<url de dev> yarn --cwd packages/ingest ingest:mandats:repair --restore <fichier de sauvegarde>
+```
+
+Règle : un mandat sans fin, d'un élu dont la fiche porte une date de décès, commencé avant ce décès, est clôturé à la date de décès. La ligne reste (mise à jour, pas de suppression). Un mandat commencé après le décès n'est pas touché (listé « intact »).
+
+Cas de la base de dev (2027-01-01) : 3 mandats ouverts d'élus décédés, 3 lignes à clôturer (un mandat de chargé de mission commencé en 2002, un mandat de membre d'assemblée à statut particulier et un mandat de conseiller départemental, commencés en 2021). Dates de décès vérifiées dans la source : AN (`etatCivil.dateDeces` du dernier instantané `officials.full`) pour les trois, Sénat (`Date_de_deces`, `ODSEN_GENERAL`) pour le conseiller départemental, qui a aussi un matricule. Le RNE ne publie pas de date de décès. Les dates de décès de la base coïncident avec ces sources.
+
+Ingestion : `upsert/officials.ts` (`ingest:an`, étape `deputes`) applique `endDateAfterDeath` : un mandat que l'AN publie en cours pour un élu décédé se clôt à la date de décès au lieu de se rouvrir (le rapprochement par date de début réécrivait `end_date` à vide). `upsert/senators.ts` ne rouvre pas un mandat clos (la fin déjà en base est conservée). Les upserts RNE (conseillers, membres d'assemblée) ne rapprochent que les mandats ouverts : ils ne rouvrent pas un mandat clos, et une même date de début tombe sur la contrainte unique (ligne ignorée, comptée).
+
+Contrôle : `check:coherence`, règle `active_mandate_after_death` (existante), signale un mandat actif après décès (tolérance de 2 jours pour un mandat clos). Aucune fermeture automatique : un nouveau cas se traite par cette commande, après vérification des dates.
+
+Répétition sur la base de dev : dry-run 3 ; `--apply` 3 ; contrôle : 0 mandat ouvert commencé avant le décès ; `--restore` : 3 lignes rétablies, empreinte de la table `mandates` identique à l'état de départ.
+
+Ordre en production : dry-run et liste, vérifier les trois cas ; `--apply --backup` ; vérifier l'absence de mandat ouvert après décès ; garder la sauvegarde hors dépôt.
+
 ### `ingest:press:maires`, `ingest:press:conseillers-dep` — Presse, tous mandats
 
 ```bash

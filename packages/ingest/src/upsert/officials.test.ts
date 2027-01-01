@@ -464,6 +464,45 @@ describe('upsertOfficials — mandat en cours cross-source (AN + Sénat)', () =>
     expect(inserts.filter((i) => i.table === 'mandates')).toHaveLength(0);
     expect(updates.filter((u) => u.table === 'mandates')).toHaveLength(0);
   });
+
+  // #760 : l'AN publie en cours un mandat d'un élu décédé : il se clôt à la
+  // date de décès, il ne se rouvre pas.
+  it('closes an ongoing source mandate at the death date of the official instead of reopening it (#760)', async () => {
+    const { db, updates } = createQueueMockDb([
+      [],
+      [],
+      [existingOfficial],
+      [
+        {
+          id: 'mandate-clos',
+          type: 'senateur',
+          startDate: '2021-07-02',
+          endDate: '2026-09-30',
+          department: 'Haute-Marne',
+        },
+      ],
+      [],
+    ]);
+    const deceasedFromAn: Depute = {
+      ...senateurMandateFromAn,
+      death_date: '2026-09-30',
+      allMandates: [
+        {
+          type: 'senateur',
+          nom_circo: '',
+          num_deptmt: '',
+          num_circo: 0,
+          mandat_debut: '2021-07-02',
+        },
+      ],
+    };
+
+    const { upsertOfficials } = await import('./officials.js');
+    await upsertOfficials(db as never, [deceasedFromAn]);
+
+    const mandateUpdate = updates.find((u) => u.table === 'mandates');
+    expect(mandateUpdate?.set).toMatchObject({ endDate: '2026-09-30' });
+  });
 });
 
 describe('upsertOfficials — propositions gouvernementales (#475)', () => {
