@@ -16,6 +16,7 @@
  * faut reconstruire le site. Logique dans `run.ts`.
  */
 import { logger } from './logger.js';
+import { exitCodeFor } from './run-helpers.js';
 import { parseCliArgs } from './cli.js';
 import { run } from './run.js';
 import {
@@ -45,7 +46,7 @@ run(enabledSteps)
 
     logger.info(`Rebuild needed: ${report.hasChanges ? 'YES' : 'NO'}`);
 
-    process.exit(0);
+    process.exit(exitCodeFor(results));
   })
   .catch((error) => {
     logger.error(`Ingestion failed: ${error}`);

@@ -16,6 +16,7 @@
  * faut reconstruire le site. Logique dans `run-an-partial.ts`.
  */
 import { logger } from './logger.js';
+import { exitCodeFor } from './run-helpers.js';
 import { runAnPartial } from './run-an-partial.js';
 import {
   detectChanges,
@@ -31,7 +32,7 @@ runAnPartial()
 
     logger.info(`Rebuild needed: ${report.hasChanges ? 'YES' : 'NO'}`);
 
-    process.exit(0);
+    process.exit(exitCodeFor(results));
   })
   .catch((error) => {
     logger.error(`Ingestion AN partielle failed: ${error}`);

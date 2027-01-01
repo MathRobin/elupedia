@@ -17,6 +17,7 @@
  * faut reconstruire le site. Logique dans `run-conseillers-municipaux.ts`.
  */
 import { logger } from './logger.js';
+import { exitCodeFor } from './run-helpers.js';
 import { parseCliArgs, CONSEILLERS_MUNICIPAUX_STEP_NAMES } from './cli.js';
 import { runConseillersMunicipaux } from './run-conseillers-municipaux.js';
 import {
@@ -47,7 +48,7 @@ if (!enabledSteps) {
 runConseillersMunicipaux(enabledSteps, { dryRun })
   .then((results) => {
     if (dryRun) {
-      process.exit(results.some((r) => r.error) ? 1 : 0);
+      process.exit(exitCodeFor(results));
     }
 
     const report = detectChanges(results);
@@ -56,7 +57,7 @@ runConseillersMunicipaux(enabledSteps, { dryRun })
 
     logger.info(`Rebuild needed: ${report.hasChanges ? 'YES' : 'NO'}`);
 
-    process.exit(0);
+    process.exit(exitCodeFor(results));
   })
   .catch((error) => {
     logger.error(`Ingestion Conseillers municipaux failed: ${error}`);

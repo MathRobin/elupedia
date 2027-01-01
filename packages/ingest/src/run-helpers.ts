@@ -1,11 +1,13 @@
 /**
  * Briques communes aux orchestrateurs `run-*.ts` : le type StepResult (bilan
- * d'une étape), runStep() qui isole une étape, et printSummary() qui affiche
- * le bilan d'un run.
+ * d'une étape), runStep() qui isole une étape, allFailedError() (étape en
+ * erreur quand tout un lot a échoué, #763), exitCodeFor() (code de sortie du
+ * main) et printSummary() qui affiche le bilan d'un run.
  *
  * Invariant du package : une étape qui échoue ne doit jamais faire tomber le
- * run — runStep attrape l'erreur et la range dans `StepResult.error`, le
- * main décide ensuite du code de sortie (ou pas) à partir des résultats.
+ * run — runStep attrape l'erreur et la range dans `StepResult.error`. Le main
+ * fixe ensuite son code de sortie avec exitCodeFor() : une étape en erreur
+ * fait sortir le processus en 1, donc le DAG en échec (#763).
  */
 import { withRetry, type RetryOptions } from './utils/retry.js';
 
@@ -88,4 +90,32 @@ export function printSummary(
   logger.info(
     `\nTotal: ${results.length} sources, ${errors.length} error(s), ${humanDuration(totalMs)}`,
   );
+}
+
+/**
+ * Erreur d'un lot où chaque élément peut échouer sans faire tomber le run
+ * (#763) : une erreur isolée reste consignée, mais si TOUS les éléments du lot
+ * ont échoué (source en panne, clé ou quota), l'étape est en erreur. Un lot
+ * vide n'est pas une erreur. Fonction pure.
+ */
+export function allFailedError(
+  failed: number,
+  total: number,
+  label: string,
+): string | undefined {
+  if (total === 0 || failed < total) return undefined;
+  return `${label} : les ${total} élément(s) du lot sont en erreur`;
+}
+
+/**
+ * Code de sortie d'un `main-*.ts` à partir de ses StepResult : 1 dès qu'une
+ * étape porte une erreur, 0 sinon. Le wrapper de DAG (scripts/dagu-step.sh)
+ * lit ce code : une étape en erreur fait donc échouer l'ingestion, même si
+ * les autres étapes du run ont réussi (#763). À appeler après
+ * writeChangeReport, pour que le rapport soit écrit avant la sortie en erreur.
+ */
+export function exitCodeFor(
+  results: readonly Pick<StepResult, 'error'>[],
+): 0 | 1 {
+  return results.some((result) => result.error) ? 1 : 0;
 }

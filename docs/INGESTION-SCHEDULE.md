@@ -224,6 +224,35 @@ interdit dans ce checkout (voir la règle plus haut) : seul `next start` y tourn
   `ingest:an:partial` (variante manuelle de `ingest:an`), l'étape `campaign-accounts`
   du pipeline générique (CNCCFP — publié une fois par cycle électoral, pas de rythme
   récurrent pertinent ; à relancer manuellement quand un nouveau cycle est publié).
+- **Une étape en erreur fait échouer le DAG** (#763). Chaque commande d'ingestion
+  (`yarn --cwd packages/ingest …`) passe par `scripts/dagu-step.sh <nom> <commande>` : le
+  wrapper note le code de sortie dans `packages/ingest/.dagu-steps/<DAG_RUN_ID>`, puis sort avec
+  ce code. L'étape a `continue_on: failure`, donc les étapes suivantes tournent (autres sources
+  du même DAG, `rebuild-site`) ; Dagu seul passerait « partiellement réussi ». L'étape finale
+  `verdict` (`yarn --cwd packages/ingest dagu:verdict <noms des étapes wrappées>`, voir
+  `utils/dagu-steps.ts`) tourne après toutes les étapes terminales et sort en 1 si une étape
+  nommée a un code non nul ou n'a rien noté : le run est alors en échec dans Dagu. Le fichier de
+  suivi n'est pas supprimé à la lecture : un retry Dagu (même `DAG_RUN_ID`, seules les étapes
+  échouées sont rejouées) doit retrouver les codes déjà notés. Le verdict purge au passage les
+  fichiers de plus de 7 jours (runs interrompus avant le verdict).
+  - Dans chaque main, le code de sortie vient de `exitCodeFor(results)` (`run-helpers.ts`) : une
+    source en erreur (`StepResult.error`) fait sortir en 1, après l'écriture du rapport. Les
+    mains qui comptent des erreurs par ligne (`ingest:decorations`, `ingest:madada`) sortent en 1
+    dès qu'une erreur est comptée. `ingest:parrainages` sort en 1 dès qu'une élection est en erreur.
+    `ingest:press` et `ingest:press:maires` sortent en 1 seulement quand tous les élus du périmètre
+    (ou du lot) sont en erreur (`allFailedError`, `run-helpers.ts`).
+  - Étapes qui restent dures (pas de `continue_on`) : `git-pull`, `enable-corepack`,
+    `install-dependencies`. Leur échec arrête tout le run, sans `verdict`, et le DAG est en échec.
+  - Exception : `merge-duplicate-officials` (recensement, `continue_on` déjà posé) est hors du
+    verdict. Son échec laisse le DAG en « partiellement réussi » : point à trancher (voir
+    `docs/KNOWN-ISSUES.md`).
+  - Rapports : `writeChangeReport` ajoute `runId` (DAG_RUN_ID). `rebuild:site` ignore un rapport
+    dont le `runId` n'est pas celui du run en cours : un main qui plante avant d'écrire ne laisse pas
+    passer le rapport de la passe précédente. Hors Dagu, la clé est `manuel`, et tout rapport compte.
+  - Vérification du comportement Dagu 2.18.1 (DAG factices, DAGU_HOME temporaire, 01/01/2027) :
+    ingestion en échec → rebuild exécuté, verdict en échec, statut `Failed` ; git-pull en échec →
+    tout abandonné, statut `Failed` ; tout réussi → `Succeeded`. Un `continue_on` posé sur la
+    seule étape suivante n'est pas suffisant (l'étape est abandonnée).
 - **Rebuild du site en fin de DAG** : chaque `ingest-*.yaml` se termine par l'étape
   `rebuild-site` (sauf `ingest-group-directories`, sans rebuild, voir plus bas ; `yarn --cwd packages/ingest rebuild:site --report …`), qui lance le
   workflow GitHub `.github/workflows/rebuild-site.yml` (dispatch sur `main`) si un

@@ -72,17 +72,21 @@ describe('ingest-conseillers-municipaux.yaml (#566)', () => {
     }
   });
 
-  it('ingestion puis relance du site (rebuild-site, #562)', () => {
+  it('ingestion puis relance du site (rebuild-site, #562), verdict en dernier (#763)', () => {
     expect(dag.steps.map((s) => s.name)).toEqual([
       'git-pull',
       'enable-corepack',
       'install-dependencies',
       'ingestion-conseillers-municipaux',
       'rebuild-site',
+      'verdict',
     ]);
     expect(step('ingestion-conseillers-municipaux').command).toBe(
-      'yarn --cwd packages/ingest ingest:conseillers-municipaux',
+      'bash scripts/dagu-step.sh ingestion-conseillers-municipaux yarn --cwd packages/ingest ingest:conseillers-municipaux',
     );
+    expect(step('ingestion-conseillers-municipaux').continue_on).toEqual({
+      failure: true,
+    });
     expect(step('ingestion-conseillers-municipaux').depends).toEqual([
       'install-dependencies',
     ]);
@@ -92,6 +96,9 @@ describe('ingest-conseillers-municipaux.yaml (#566)', () => {
     expect(step('rebuild-site').depends).toEqual([
       'ingestion-conseillers-municipaux',
     ]);
+    expect(step('verdict').command).toBe(
+      'yarn --cwd packages/ingest dagu:verdict ingestion-conseillers-municipaux',
+    );
   });
 
   it('le run écrit le rapport de changements attendu', () => {
@@ -115,9 +122,12 @@ describe('ingest-senat.yaml : étape ingestion-senat-seats', () => {
   it('lance ingest:senat:seats, sans --accept-large-change, après ingestion-senat', () => {
     const seats = step('ingestion-senat-seats');
     expect(seats).toBeDefined();
-    expect(seats.command).toBe('yarn --cwd packages/ingest ingest:senat:seats');
+    expect(seats.command).toBe(
+      'bash scripts/dagu-step.sh ingestion-senat-seats yarn --cwd packages/ingest ingest:senat:seats',
+    );
     expect(seats.depends).toEqual(['ingestion-senat']);
-    expect(seats.continue_on).toBeUndefined();
+    // Après une erreur de ingestion-senat, les étapes suivantes tournent (#763).
+    expect(seats.continue_on).toEqual({ failure: true });
   });
 
   it('le script ingest:senat:seats existe dans packages/ingest', () => {
@@ -130,5 +140,82 @@ describe('ingest-senat.yaml : étape ingestion-senat-seats', () => {
   it("DATABASE_URL vient de l'environnement du DAG (le script ne charge pas .env)", () => {
     const vars = dag.env.map((e) => Object.keys(e)[0]);
     expect(vars).toContain('DATABASE_URL');
+  });
+});
+
+// #763 : une étape d'ingestion en erreur fait échouer le DAG, sans empêcher les
+// étapes suivantes. Chaque commande d'ingestion passe par le wrapper, avec
+// continue_on, et une étape finale dagu:verdict relit le suivi après le rebuild.
+describe("ingestion : échec d'une étape fait échouer le DAG (#763)", () => {
+  const ingestDags = dagFiles
+    .filter((f) => /^ingest-/.test(f))
+    .map((f) => ({
+      file: f,
+      dag: load(readFileSync(join(dagsDir, f), 'utf-8')),
+    }))
+    .filter(({ dag }) =>
+      dag.steps.some((st) =>
+        /yarn --cwd packages\/ingest (?!rebuild:site|dagu:verdict)/.test(
+          st.command ?? '',
+        ),
+      ),
+    );
+
+  it("trouve les DAG d'ingestion à contrôler", () => {
+    expect(ingestDags.length).toBeGreaterThan(20);
+  });
+
+  for (const { file, dag } of ingestDags) {
+    it(`${file} : chaque commande d'ingestion passe par le wrapper avec continue_on`, () => {
+      const raw = dag.steps.filter((st) =>
+        /yarn --cwd packages\/ingest (?!rebuild:site|dagu:verdict)/.test(
+          st.command ?? '',
+        ),
+      );
+      // Seule exception documentée : merge-duplicate-officials (recensement, continue_on déjà posé).
+      for (const st of raw) {
+        if (st.name === 'merge-duplicate-officials') continue;
+        expect(st.command, st.name).toMatch(
+          new RegExp(
+            `^bash scripts/dagu-step\\.sh ${st.name} yarn --cwd packages/ingest `,
+          ),
+        );
+        expect(st.continue_on, st.name).toEqual({ failure: true });
+      }
+    });
+
+    it(`${file} : le verdict est la dernière étape et relit toutes les étapes wrappées`, () => {
+      const verdict = dag.steps.find((st) => st.name === 'verdict');
+      expect(verdict, 'verdict').toBeDefined();
+      expect(dag.steps[dag.steps.length - 1].name).toBe('verdict');
+      const wrapped = dag.steps
+        .filter((st) => /^bash scripts\/dagu-step\.sh /.test(st.command ?? ''))
+        .map((st) => st.name);
+      expect(verdict.command).toBe(
+        `yarn --cwd packages/ingest dagu:verdict ${wrapped.join(' ')}`,
+      );
+      // Le verdict attend chaque étape terminale, donc le rebuild et les étapes suivantes.
+      const others = dag.steps.filter((st) => st.name !== 'verdict');
+      const dependedOn = new Set(others.flatMap((st) => st.depends ?? []));
+      const terminals = others
+        .map((st) => st.name)
+        .filter((n) => !dependedOn.has(n));
+      expect([...verdict.depends].sort()).toEqual(
+        [...new Set(terminals)].sort(),
+      );
+    });
+  }
+
+  it("git-pull, install-dependencies et corepack restent sans continue_on : tout s'arrête", () => {
+    for (const { dag } of ingestDags) {
+      for (const name of [
+        'git-pull',
+        'enable-corepack',
+        'install-dependencies',
+      ]) {
+        const st = dag.steps.find((x) => x.name === name);
+        if (st) expect(st.continue_on, `${name}`).toBeUndefined();
+      }
+    }
   });
 });

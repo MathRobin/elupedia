@@ -15,6 +15,7 @@
  * faut reconstruire le site. Logique dans `run-membres-afe.ts`.
  */
 import { logger } from './logger.js';
+import { exitCodeFor } from './run-helpers.js';
 import { parseCliArgs, MEMBRES_AFE_STEP_NAMES } from './cli.js';
 import { runMembresAfe } from './run-membres-afe.js';
 import {
@@ -44,7 +45,7 @@ runMembresAfe(enabledSteps)
 
     logger.info(`Rebuild needed: ${report.hasChanges ? 'YES' : 'NO'}`);
 
-    process.exit(0);
+    process.exit(exitCodeFor(results));
   })
   .catch((error) => {
     logger.error(

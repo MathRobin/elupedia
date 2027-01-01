@@ -11,7 +11,13 @@ vi.mock('./logger.js', () => ({
   logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() },
 }));
 
-import { runStep, humanDuration, type StepResult } from './run-helpers.js';
+import {
+  runStep,
+  humanDuration,
+  exitCodeFor,
+  allFailedError,
+  type StepResult,
+} from './run-helpers.js';
 
 const ok = (source: string): StepResult => ({
   source,
@@ -58,5 +64,34 @@ describe('humanDuration', () => {
     expect(humanDuration(12_300)).toBe('12.3s');
     expect(humanDuration(245_000)).toBe('4min 5s');
     expect(humanDuration(240_000)).toBe('4min');
+  });
+});
+
+describe('exitCodeFor', () => {
+  it('returns 0 when no step carries an error', () => {
+    expect(exitCodeFor([ok('a'), ok('b')])).toBe(0);
+    expect(exitCodeFor([])).toBe(0);
+  });
+
+  it('returns 1 as soon as one step carries an error, even if the others passed', () => {
+    expect(exitCodeFor([ok('a'), { ...ok('b'), error: 'boom' }])).toBe(1);
+  });
+});
+
+describe('allFailedError (#763)', () => {
+  it('ne signale rien tant qu’un élément du lot a réussi', () => {
+    expect(allFailedError(0, 10, 'presse')).toBeUndefined();
+    expect(allFailedError(9, 10, 'presse')).toBeUndefined();
+  });
+
+  it('signale une erreur quand tout le lot a échoué', () => {
+    expect(allFailedError(10, 10, 'presse')).toBe(
+      'presse : les 10 élément(s) du lot sont en erreur',
+    );
+    expect(allFailedError(1, 1, 'presse')).toBeDefined();
+  });
+
+  it('ne signale rien pour un lot vide', () => {
+    expect(allFailedError(0, 0, 'presse')).toBeUndefined();
   });
 });

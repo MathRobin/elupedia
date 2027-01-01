@@ -14,6 +14,7 @@
  * faut reconstruire le site. Logique dans `run-conseillers-epci.ts`.
  */
 import { logger } from './logger.js';
+import { exitCodeFor } from './run-helpers.js';
 import { parseCliArgs, CONSEILLERS_EPCI_STEP_NAMES } from './cli.js';
 import { runConseillersEpci } from './run-conseillers-epci.js';
 import {
@@ -43,7 +44,7 @@ runConseillersEpci(enabledSteps)
 
     logger.info(`Rebuild needed: ${report.hasChanges ? 'YES' : 'NO'}`);
 
-    process.exit(0);
+    process.exit(exitCodeFor(results));
   })
   .catch((error) => {
     logger.error(`Ingestion Conseillers communautaires failed: ${error}`);

@@ -18,7 +18,9 @@ steps:
     depends:
       - enable-corepack
   - name: ingestion-liens-sociaux
-    command: yarn --cwd packages/ingest ingest:social-links
+    command: bash scripts/dagu-step.sh ingestion-liens-sociaux yarn --cwd packages/ingest ingest:social-links
+    continue_on:
+      failure: true
     depends:
       - install-dependencies
   # Rebuild du site (workflow GitHub rebuild-site) : pages statiques si l'ingestion a changé quelque chose
@@ -27,3 +29,10 @@ steps:
     command: yarn --cwd packages/ingest rebuild:site --report ingest-report-social-links.json
     depends:
       - ingestion-liens-sociaux
+  # Verdict (#763) : relit le suivi des étapes d'ingestion (scripts/dagu-step.sh)
+  # et échoue si l'une a échoué, en dernier : le DAG finit en échec sans
+  # empêcher les étapes suivantes (continue_on). Voir docs/INGESTION-SCHEDULE.md.
+  - name: verdict
+    command: yarn --cwd packages/ingest dagu:verdict ingestion-liens-sociaux
+    depends:
+      - rebuild-site

@@ -15,6 +15,7 @@
 import { parseArgs } from 'node:util';
 import { DEPARTMENT_NAMES, MANDATE_TYPE_LABELS } from '@elupedia/shared';
 import { logger } from './logger.js';
+import { exitCodeFor } from './run-helpers.js';
 import {
   runPressAllOfficials,
   DEFAULT_BATCH_SIZE,
@@ -80,7 +81,7 @@ runPressAllOfficials(batchSize, values.department, values.type)
 
     logger.info(`Rebuild needed: ${report.hasChanges ? 'YES' : 'NO'}`);
 
-    process.exit(0);
+    process.exit(exitCodeFor(results));
   })
   .catch((error) => {
     logger.error(`Press maires ingestion failed: ${error}`);

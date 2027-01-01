@@ -16,8 +16,9 @@
  * Une élection sans adresse de fichier (2027 avant publication) est signalée
  * en avertissement : rien n'est lu ni écrit, le run sort avec le code 0 et le
  * rapport éventuel porte `notPublished: true` (pas de rebuild du site).
- * Une élection en erreur est loguée et n'empêche pas les suivantes ; le code
- * de sortie reste 0 dans ce cas (le rapport porte `errors`).
+ * Une élection en erreur est loguée et n'empêche pas les suivantes, mais le
+ * code de sortie passe à 1 après écriture du rapport (#763) : le DAG signale
+ * l'échec (le rapport porte `errors`).
  *
  * La logique (boucle, rapport, liste, garde hors dépôt) est dans
  * `run-parrainages.ts` ; ce fichier ne fait que l'argv, la base et les écritures.
@@ -64,7 +65,7 @@ const { values, positionals } = parseArgs({
 const yearArg = positionals[0] ? parseInt(positionals[0], 10) : null;
 const dryRun = values['dry-run'] === true;
 
-async function main() {
+async function main(): Promise<0 | 1> {
   if (yearArg !== null && Number.isNaN(yearArg)) {
     logger.error(USAGE);
     process.exit(1);
@@ -108,10 +109,11 @@ async function main() {
   }
 
   logger.info('Done.');
+  return result.errors > 0 ? 1 : 0;
 }
 
 main()
-  .then(() => process.exit(0))
+  .then((code) => process.exit(code))
   .catch((error) => {
     logger.error(`Parrainages ingestion failed: ${error}`);
     process.exit(1);

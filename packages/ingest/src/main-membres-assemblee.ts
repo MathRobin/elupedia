@@ -15,6 +15,7 @@
  * faut reconstruire le site. Logique dans `run-membres-assemblee.ts`.
  */
 import { logger } from './logger.js';
+import { exitCodeFor } from './run-helpers.js';
 import { parseCliArgs, MEMBRES_ASSEMBLEE_STEP_NAMES } from './cli.js';
 import { runMembresAssemblee } from './run-membres-assemblee.js';
 import {
@@ -44,7 +45,7 @@ runMembresAssemblee(enabledSteps)
 
     logger.info(`Rebuild needed: ${report.hasChanges ? 'YES' : 'NO'}`);
 
-    process.exit(0);
+    process.exit(exitCodeFor(results));
   })
   .catch((error) => {
     logger.error(

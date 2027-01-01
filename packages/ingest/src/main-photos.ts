@@ -10,7 +10,7 @@
  * ingest-report-photos.json. Code de sortie 1 si l'étape a échoué.
  */
 import { createDb } from '@elupedia/shared';
-import { runStep, printSummary } from './run-helpers.js';
+import { runStep, printSummary, exitCodeFor } from './run-helpers.js';
 import { detectChanges, writeChangeReport } from './utils/change-detector.js';
 import { uploadPhotos } from './upsert/upload-photos.js';
 import { logger } from './logger.js';
@@ -36,8 +36,7 @@ async function main() {
   // Date et résultat du dernier run, lus par l'admin (page Ingestions).
   writeChangeReport(detectChanges(results), 'ingest-report-photos.json');
 
-  const hasErrors = results.some((result) => result.error);
-  process.exit(hasErrors ? 1 : 0);
+  process.exit(exitCodeFor(results));
 }
 
 main();

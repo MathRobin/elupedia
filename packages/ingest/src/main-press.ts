@@ -16,6 +16,7 @@
  * faut reconstruire le site. Logique dans `run-press.ts`.
  */
 import { logger } from './logger.js';
+import { exitCodeFor } from './run-helpers.js';
 import { runPress } from './run-press.js';
 import {
   detectChanges,
@@ -31,7 +32,7 @@ runPress()
 
     logger.info(`Rebuild needed: ${report.hasChanges ? 'YES' : 'NO'}`);
 
-    process.exit(0);
+    process.exit(exitCodeFor(results));
   })
   .catch((error) => {
     logger.error(`Press ingestion failed: ${error}`);

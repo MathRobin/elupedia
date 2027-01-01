@@ -5,11 +5,16 @@
  * valeurs dans $GITHUB_OUTPUT quand cette variable existe (aucun DAG ne la
  * pose : reliquat de l'ancienne exécution sur GitHub Actions).
  *
+ * Le rapport porte l'identifiant du DAG-run (runId, #763) : deploy-hook.ts ignore
+ * un rapport d'un autre run, pour qu'un main qui plante avant d'écrire ne
+ * laisse pas passer le rapport de la passe précédente.
+ *
  * Appelé par chaque main-*.ts après son run-*.ts. Le StepResult local est
  * un sous-ensemble structurel de celui de run-helpers.ts (durationMs
  * inutile ici) ; les deux doivent rester compatibles.
  */
 import { writeFileSync, appendFileSync } from 'node:fs';
+import { currentDagRunId } from './dagu-steps.js';
 
 interface StepResult {
   source: string;
@@ -25,6 +30,8 @@ export interface ChangeReport {
   totalUpdated: number;
   totalErrors: number;
   changedSources: string[];
+  /** Identifiant du DAG-run qui a écrit le rapport, null hors Dagu (#763). */
+  runId?: string | null;
 }
 
 /** Agrège les compteurs ; `hasChanges` dès qu'une ligne a été créée ou mise à jour. */
@@ -64,12 +71,17 @@ export function reportFromCounts(
   };
 }
 
-/** Écrit le rapport en JSON indenté (chemin relatif au cwd du script). */
+/**
+ * Écrit le rapport en JSON indenté (chemin relatif au cwd du script), avec
+ * l'identifiant du DAG-run courant (DAG_RUN_ID). À appeler avant la sortie en
+ * erreur du main : le rapport doit exister même quand une étape a échoué.
+ */
 export function writeChangeReport(
   report: ChangeReport,
   filePath: string,
 ): void {
-  writeFileSync(filePath, JSON.stringify(report, null, 2) + '\n');
+  const stamped: ChangeReport = { ...report, runId: currentDagRunId() };
+  writeFileSync(filePath, JSON.stringify(stamped, null, 2) + '\n');
 }
 
 /**
