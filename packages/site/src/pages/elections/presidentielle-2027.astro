@@ -18,6 +18,12 @@
  * de carte pour tous, aucun score, aucun classement, aucune reprise de
  * programme. Les chambres s'affichent toujours dans le même ordre.
  *
+ * Slugs (#553) : les slugs de `DECLARED_CANDIDATES` sont écrits en dur et
+ * peuvent devenir anciens quand l'ingestion corrige un suffixe (`-1`). Ils sont
+ * ramenés au slug courant par `resolveCurrentOfficialSlugs`
+ * (lib/official-slug-redirect.ts, alias `official_slug_redirects`) avant toute
+ * requête et tout lien : la page rend le même contenu avant et après correction.
+ *
  * La chambre d'un scrutin se lit sur le préfixe de `ballots.an_id`, comme
  * `ballotChamber()` (packages/shared/src/ballot-chamber.ts) : le CASE SQL
  * ci-dessous doit rester aligné avec cette fonction.
@@ -43,14 +49,21 @@ import {
   formatFrDate,
   sortCandidates,
 } from '../../lib/presidentielle-2027.js';
+import { resolveCurrentOfficialSlugs } from '../../lib/official-slug-redirect.js';
 
 const db = getDb();
 
 const candidates = sortCandidates(DECLARED_CANDIDATES);
-const slugs = candidates.flatMap((c) => (c.slug ? [c.slug] : []));
+const editorialSlugs = candidates.flatMap((c) => (c.slug ? [c.slug] : []));
+
+// Slugs écrits en dur : ramenés au slug courant de la fiche (#553). Un slug
+// corrigé en base reste lisible grâce à official_slug_redirects ; les liens
+// et les requêtes ci-dessous utilisent le slug courant.
+const currentSlugByEditorial = await resolveCurrentOfficialSlugs(db, editorialSlugs);
+const slugs = [...new Set([...currentSlugByEditorial.values()].flatMap((s) => (s ? [s] : [])))];
 
 // Fiches encore présentes en base : pas de lien vers une fiche supprimée.
-const existingRows = await db
+const existingRows = slugs.length === 0 ? [] : await db
   .select({
     slug: officials.slug,
     // Photo hébergée (S3) d'abord, sinon celle de la source : même ordre que /elus.
@@ -82,7 +95,7 @@ const chamberExpr = sql<string | null>`case
   when coalesce(${ballots.anId}, '') = '' and ${ballots.type} = 'europarl' then 'parlement_europeen'
   else null end`;
 
-const coverageRows = await db
+const coverageRows = slugs.length === 0 ? [] : await db
   .select({
     slug: officials.slug,
     chamber: chamberExpr,
@@ -231,10 +244,12 @@ const linkClass =
 
       <ul class="mt-6 grid gap-4 sm:grid-cols-2">
         {candidates.map((c) => {
-          const hasFiche = c.slug !== null && existingSlugs.has(c.slug);
-          const chambers = hasFiche ? (coverage.get(c.slug!) ?? []) : [];
+          // Slug courant de la fiche (#553) : celui de la liste, ou son alias résolu.
+          const slug = c.slug ? (currentSlugByEditorial.get(c.slug) ?? null) : null;
+          const hasFiche = slug !== null && existingSlugs.has(slug);
+          const chambers = hasFiche ? (coverage.get(slug) ?? []) : [];
           // Photo de la fiche si elle existe ; sinon placeholder neutre (pas de genre).
-          const photo = hasFiche ? (photoBySlug.get(c.slug!) ?? null) : null;
+          const photo = hasFiche ? (photoBySlug.get(slug) ?? null) : null;
           return (
             <li class="flex flex-col rounded-2xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-700 dark:bg-slate-800">
               <div class="flex items-center gap-4">
@@ -248,7 +263,7 @@ const linkClass =
                 <div class="min-w-0">
                   <h3 class="text-lg font-semibold text-slate-900 dark:text-white">
                     {hasFiche ? (
-                      <a href={`/elus/${c.slug}`} class="hover:text-indigo-600 dark:hover:text-indigo-400">
+                      <a href={`/elus/${slug}`} class="hover:text-indigo-600 dark:hover:text-indigo-400">
                         {c.firstName} {c.lastName}
                       </a>
                     ) : (
@@ -275,7 +290,7 @@ const linkClass =
                     ) : (
                       <p class="text-slate-500 dark:text-slate-400">Aucun vote parlementaire dans les données d’Élupedia.</p>
                     )}
-                    <a href={`/elus/${c.slug}`} class={`mt-2 inline-block ${linkClass}`}>
+                    <a href={`/elus/${slug}`} class={`mt-2 inline-block ${linkClass}`}>
                       Voir la fiche<span class="sr-only"> de {c.firstName} {c.lastName}</span>
                     </a>
                   </>

@@ -14,7 +14,13 @@
 import { test, expect } from '../fixtures/test.js';
 
 const FAMILIES = ['parlementaires', 'maires', 'autres'] as const;
-const PARLEMENTAIRE_SLUG = 'paul-midy-1';
+/**
+ * Slug de la fiche de Paul Midy dans le sitemap : `paul-midy-1` aujourd'hui,
+ * `paul-midy` après correction du suffixe orphelin (#553). Le sitemap liste le
+ * slug courant ; l'ancien reste servi en 301 (non listé). Le test accepte les
+ * deux formes, sans les confondre avec une autre fiche.
+ */
+const PARLEMENTAIRE_SLUG_RE = /^paul-midy(?:-1)?$/;
 const MAX_URLS = 50_000;
 const W3C_DATETIME =
   /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?(Z|[+-]\d{2}:\d{2})$/;
@@ -89,10 +95,18 @@ test.describe('Sitemaps des élus par famille (#552)', () => {
     const body = await (
       await request.get('/sitemap-elus-parlementaires-1.xml')
     ).text();
-    expect(body).toContain(
-      `<loc>https://www.elupedia.fr/elus/${PARLEMENTAIRE_SLUG}</loc>`,
-    );
-    const response = await request.get(`/elus/${PARLEMENTAIRE_SLUG}`);
+    const slug = [
+      ...body.matchAll(
+        /<loc>https:\/\/www\.elupedia\.fr\/elus\/([^<]+)<\/loc>/g,
+      ),
+    ]
+      .map((m) => m[1]!)
+      .find((s) => PARLEMENTAIRE_SLUG_RE.test(s));
+    expect(
+      slug,
+      'fiche Paul Midy absente du sitemap parlementaires',
+    ).toBeDefined();
+    const response = await request.get(`/elus/${slug}`);
     expect(response.status()).toBe(200);
   });
 
