@@ -47,6 +47,12 @@ function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
+/**
+ * Lance l'ingestion presse d'un lot d'élus. `departmentCode` est un code
+ * INSEE (ex. « 94 », « 2A ») déjà validé contre DEPARTMENT_NAMES ;
+ * `mandateType` une valeur de `mandates.type`. Écrit en base, y compris
+ * `press_checked_at` pour chaque élu du lot.
+ */
 export async function runPressAllOfficials(
   batchSize: number = DEFAULT_BATCH_SIZE,
   departmentCode?: string,
