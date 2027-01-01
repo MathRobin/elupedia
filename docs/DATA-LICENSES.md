@@ -302,6 +302,7 @@ Inventaire des sources de données utilisées par Elupedia et de leurs condition
 - **Licence** : intégration par oEmbed — aucune donnée n'est stockée en base (cache mémoire du site seulement, 24 h)
 - **Obligations** :
   - Le contenu reste servi et affiché par Bursae dans une iframe : Elupedia n'en est pas l'éditeur
+  - Page commune (#644) : l'iframe n'est chargée qu'au clic du visiteur ; le visiteur est alors informé que la fiche est servie par un site tiers
   - Attribution native via les champs `provider_name` et `provider_url` de la réponse oEmbed
   - Dépendance externe : la disponibilité de la fiche dépend de celle de Bursae (voir M22T4)
 - **URL** : https://www.bursae.fr

@@ -1,0 +1,111 @@
+---
+/**
+ * Bloc « Finances communales » de la page commune (#644, Bursae rouvert pour
+ * cette page seule). Rendu seulement si `bursae` est renseigné (fiche
+ * disponible) : voir `lib/commune-bursae.ts` et `pages/commune/[slug].astro`.
+ *
+ * Aucun appel à Bursae avant le clic : l'iframe est créée par le script
+ * (bouton « Afficher la fiche budgétaire ») à partir de l'adresse validée par
+ * `lib/commune-bursae.ts` (hôte bursae.fr, https). Sans JavaScript, seul le
+ * lien vers la page Bursae reste visible, dans un nouvel onglet.
+ *
+ * Textes de source et de décalage : ceux de la fiche élu
+ * (`pages/elus/[slug]/index.astro`). Aucun chiffre ni jugement ajouté ici.
+ *
+ * Pièges :
+ * - Le HTML reçu de Bursae n'est jamais injecté : seul l'attribut `src` est repris.
+ * - Le script ne tourne qu'une fois par page ; un clic sans JavaScript est impossible.
+ *
+ * Appelants : pages/commune/[slug].astro.
+ */
+interface Props {
+  bursae: {
+    pageUrl: string;
+    title: string;
+    width: number;
+    height: number;
+    providerName: string;
+    providerUrl: string;
+  };
+  communeName: string;
+}
+
+const { bursae, communeName } = Astro.props;
+---
+
+<section id="finances" aria-labelledby="finances-titre" class="mb-8" data-bursae>
+  <h2 id="finances-titre" class="text-xl font-semibold text-slate-900 dark:text-slate-100">Finances communales</h2>
+  <div class="mt-3 rounded-2xl bg-white p-5 shadow-sm ring-1 ring-slate-900/5 dark:bg-slate-800 dark:ring-slate-700">
+    <p class="text-sm text-slate-600 dark:text-slate-300">
+      Budget de {communeName}, publié par{' '}
+      <a href={bursae.providerUrl} target="_blank" rel="noopener noreferrer" class="text-indigo-600 hover:underline dark:text-indigo-400">{bursae.providerName}</a>{' '}
+      à partir des comptes de la <abbr title="Direction générale des finances publiques" class="no-underline">DGFiP</abbr>.
+    </p>
+    <p class="mt-2 text-sm text-slate-600 dark:text-slate-300">
+      La fiche est servie par Bursae, un site tiers : elle se charge à votre demande, et votre navigateur contacte alors Bursae.
+    </p>
+
+    <button
+      type="button"
+      data-bursae-load
+      hidden
+      class="mt-4 inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-3.5 py-2 text-sm font-medium text-white hover:bg-indigo-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+    >
+      Afficher la fiche budgétaire (Bursae)
+    </button>
+    <div data-bursae-frame class="mt-4 overflow-hidden rounded-xl ring-1 ring-slate-200 dark:ring-slate-700" hidden></div>
+
+    <p class="mt-3 text-xs text-slate-500 dark:text-slate-400">
+      Les comptes publics sont publiés avec un décalage de 12 à 18 mois : l'exercice présenté n'est pas l'exercice en cours. L'exercice exact figure sur la fiche Bursae.
+    </p>
+    <a
+      href={bursae.pageUrl}
+      target="_blank"
+      rel="noopener noreferrer"
+      data-bursae-link
+      class="mt-3 inline-flex items-center gap-1.5 text-sm font-medium text-indigo-600 hover:text-indigo-800 transition-colors no-underline dark:text-indigo-400"
+    >
+      <i class="fa-solid fa-arrow-up-right-from-square h-3.5 w-3.5" aria-hidden="true"></i>
+      Voir la fiche complète sur {bursae.providerName}
+    </a>
+  </div>
+
+  <p class="mt-3 text-xs italic text-slate-500 dark:text-slate-400">
+    Source tierce : Bursae n'est pas un producteur officiel de données. Elupedia n'en copie aucune — la fiche est servie et mise à jour par Bursae, à partir des comptes publiés par la DGFiP.
+  </p>
+</section>
+
+<script define:vars={{ pageUrl: bursae.pageUrl, title: bursae.title, width: bursae.width, height: bursae.height }}>
+  // Création de l'iframe au clic, à partir de l'adresse validée côté serveur.
+  // Contrôle supplémentaire ici : https et hôte bursae.fr / www.bursae.fr uniquement.
+  const root = document.querySelector('[data-bursae]');
+  const button = root?.querySelector('[data-bursae-load]');
+  const frameBox = root?.querySelector('[data-bursae-frame]');
+  const link = root?.querySelector('[data-bursae-link]');
+  const allowed = (raw) => {
+    try {
+      const url = new URL(raw);
+      return url.protocol === 'https:' && ['bursae.fr', 'www.bursae.fr'].includes(url.hostname);
+    } catch {
+      return false;
+    }
+  };
+  if (button && frameBox && link && allowed(pageUrl)) {
+    button.hidden = false;
+    button.addEventListener('click', () => {
+      const iframe = document.createElement('iframe');
+      iframe.src = pageUrl;
+      iframe.title = title;
+      iframe.width = String(width);
+      iframe.height = String(height);
+      iframe.loading = 'lazy';
+      iframe.referrerPolicy = 'no-referrer-when-downgrade';
+      iframe.className = 'block w-full border-0';
+      iframe.style.aspectRatio = `${width}/${height}`;
+      iframe.style.height = 'auto';
+      frameBox.replaceChildren(iframe);
+      frameBox.hidden = false;
+      button.hidden = true;
+    });
+  }
+</script>
