@@ -201,12 +201,13 @@ Pas de source externe : lit et supprime dans `email_subscriptions`, `email_addre
 ```bash
 DATABASE_URL=<url de dev> yarn --cwd packages/ingest ingest:email:purge --dry-run
 DATABASE_URL=<url de dev> yarn --cwd packages/ingest ingest:email:purge
+DATABASE_URL=<url de dev> yarn --cwd packages/ingest ingest:email:purge --alerte-last-send 2027-04-10
 DATABASE_URL=<url de dev> yarn --cwd packages/ingest ingest:email:purge --announced 2027-03-01
 DATABASE_URL=<url de dev> yarn --cwd packages/ingest ingest:email:purge --abandoned
 ```
 
-- Règles (`EMAIL_RETENTION`, `packages/shared/src/email-subscription-utils.ts`) : non confirmée depuis 7 jours ; désinscrite (supprimée immédiatement, l'empreinte d'opposition reste) ; alerte sans envoi depuis 30 jours (ou confirmée depuis 30 jours sans envoi) ; liste d'attente : supprimée si `--abandoned`, sinon 12 mois après `--announced`. Sans l'une des deux options, la liste d'attente n'est pas purgée (`waitlistPending` dans le rapport).
-- Une alerte envoyée moins souvent que tous les 30 jours expire à la purge : l'envoi doit donc être plus fréquent, ou la règle revue (décision à prendre avant #662).
+- Règles (`EMAIL_RETENTION`, `packages/shared/src/email-subscription-utils.ts`) : non confirmée depuis 7 jours après le consentement ; désinscrite (supprimée à cette purge, l'empreinte d'opposition reste) ; alerte confirmée, 30 jours après `--alerte-last-send` ; liste d'attente : supprimée si `--abandoned`, sinon 12 mois après `--announced`. Sans `--alerte-last-send`, aucune alerte n'est purgée (`alertePending` dans le rapport) ; sans `--announced` ni `--abandoned`, la liste d'attente n'est pas purgée (`waitlistPending`).
+- `--alerte-last-send AAAA-MM-JJ` : date du dernier envoi de la campagne d'alerte, à renseigner à la clôture. Toute alerte confirmée est alors supprimée 30 jours après cette date, y compris une inscription faite après la clôture (décision à valider avant #662).
 - `--dry-run` applique les mêmes critères, sans écrire. Sortie : nombre par règle et adresses orphelines. Code 1 sur erreur de base ou d'option.
 - Tables : `email_subscriptions`, `email_addresses` (écrites) ; `email_opt_outs` (jamais purgée).
 - Fréquence proposée : une fois par jour, en fin de journée, en DAG Dagu (à décider, non créé).
