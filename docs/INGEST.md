@@ -369,6 +369,8 @@ Règles de la réparation :
 - `doublon-senat` : ligne sénateur qui ne correspond à aucun terme publié par le Sénat, face à un terme publié exactement (même fin, début à 10 jours près) : supprimée, même garde-fous.
 - `chevauchement-senat` : non traité. Les 187 cas sont listés « intacts » avec la raison ; décision à prendre (voir ci-dessous).
 
+**Pourquoi supprimer les lignes maire à plage vide plutôt que les clôturer en « fin constatée » (#778)** : une clôture à la date du constat donnerait à ce mandat une durée (début → date de la passe) qui chevaucherait le mandat du successeur, pris en fonction le même jour. Deux maires sur la même période seraient faux, et aucune date de fin n'est vérifiable : la source ne dit pas quand le prédécesseur a cessé. La ligne ne porte donc aucune information que le successeur ne couvre déjà. La suppression tient dans la durée : l'ingestion ne recrée une ligne maire que pour le titulaire RNE actuel (un seul par commune), et la garde de clôture ne produit plus de plage vide (voir « Ingestion corrigée » ci-dessous). Les lignes supprimées figurent dans la sauvegarde.
+
 Tables qui référencent `mandates` : seulement `mandate_corrections` (`mandate_id`, clé étrangère) et `mandate_proposals` (idem), vérifié par `pg_constraint` et par la liste des colonnes `mandate_id`. Aucune suppression n'emporte de ligne liée : une ligne référencée est refusée.
 
 Sauvegarde (`--apply` exige `--backup`) : fichier neuf hors dépôt, état complet de chaque ligne supprimée, empreinte de l'hôte de la base (jamais l'hôte lui-même). `--restore` réinsère les lignes et refuse une base dont l'empreinte ne correspond pas. Liste `--list` : identifiants et dates, sans nom.
@@ -379,7 +381,7 @@ Ordre en production (Mathieu, une étape après l'autre) : 1) dry-run et liste, 
 
 **Décision à prendre (non traitée par le code)** : faut-il retenir le Sénat comme source des mandats sénatoriaux (suppression des lignes AN qui chevauchent un terme publié par le Sénat) ? Les 187 lignes n'ont pas été touchées.
 
-Ingestion corrigée (#759) : `upsert/mandate-match.ts` (règle 1 bis, sénateur clos à 10 jours près, rapprochement « tolérant » : la date de début n'est pas réécrite par l'AN) ; `upsert/officials.ts` et `upsert/senators.ts` (un intervalle vide publié par la source n'est pas écrit) ; `upsert/mayors.ts` (clôture ignorée et comptée, `summary.skippedZeroLength`, quand la prise de fonction n'est pas postérieure au début du mandat précédent). Le rattrapage des lignes existantes reste la commande ci-dessus.
+Ingestion corrigée (#759) : `upsert/mandate-match.ts` (règle 1 bis, sénateur clos à 10 jours près, rapprochement « tolérant » : la date de début n'est pas réécrite par l'AN) ; `upsert/officials.ts` et `upsert/senators.ts` (un intervalle vide publié par la source n'est pas écrit) ; `upsert/mayors.ts` (#778) : quand la prise de fonction du successeur n'est pas postérieure au début du prédécesseur, le prédécesseur est clos à la date du constat (passe du jour, où il ne figure plus au RNE), avec une ligne de provenance « fin constatée » (`data_provenance`, `source_table` = `mandates`, `rawData.motif` = `fin-constatee`, compteur `summary.endedConstatee`). Le successeur ne crée ainsi jamais deux maires en cours. Seul cas restant : prédécesseur commencé le jour même du constat, non clos, compté en `summary.skippedZeroLength` ; il se clôt à la passe suivante. Le rattrapage des lignes existantes reste la commande ci-dessus.
 
 ### `ingest:press:maires`, `ingest:press:conseillers-dep` — Presse, tous mandats
 
