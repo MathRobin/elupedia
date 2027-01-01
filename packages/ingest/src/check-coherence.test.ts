@@ -578,7 +578,7 @@ describe('sièges de député et sénateurs en cours (#761)', () => {
     const rule = ruleResult(await checkCoherence(db), 'senate_seat_count');
     expect(rule?.count).toBe(8);
     expect(rule?.samples).toEqual([
-      '340 sénateurs en cours en base, 348 sièges : écart de 8',
+      '340 sénateurs en cours en base, 348 sièges : déficit de 8',
     ]);
   });
 
@@ -588,6 +588,9 @@ describe('sièges de député et sénateurs en cours (#761)', () => {
     ]);
     const report = await checkCoherence(db);
     expect(ruleResult(report, 'senate_seat_count')?.count).toBe(2);
+    expect(ruleResult(report, 'senate_seat_count')?.samples).toEqual([
+      '350 sénateurs en cours en base, 348 sièges : dépassement de 2',
+    ]);
     expect(report.totalIssues).toBeGreaterThanOrEqual(2);
   });
 
@@ -608,5 +611,16 @@ describe('siège sans titulaire : restreint à la législature en cours (#761)',
     const without = calls.find((c) => c.text.includes(WITHOUT_HOLDER_RULE));
     expect(without?.text).toContain('max(m.start_date) >= $');
     expect(without?.params).toContain('2024-06-10');
+  });
+});
+
+describe('conflit de maires : mandats erronés exclus (#761)', () => {
+  it('deux maires actifs sur une commune ne comptent que si les deux mandats ne sont pas erronés', async () => {
+    const { db, calls } = fakeDb([]);
+    await checkCoherence(db);
+    const conflict = calls.find((c) => c.text.includes("'maire'"));
+    expect(conflict?.text).toContain(
+      'm1.erroneous = false and m2.erroneous = false',
+    );
   });
 });

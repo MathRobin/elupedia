@@ -37,12 +37,13 @@
  * seulement pour les sièges de la législature en cours (un mandat commençant
  * depuis CURRENT_LEGISLATURE_START) : les sièges disparus par le découpage de
  * 2012 restent en base sans successeur et ne sont pas comptés. Il n'y a pas de
- * référentiel des 577 circonscriptions dans le dépôt : un siège jamais ingéré
- * n'est pas vu. La
- * base ne porte aucune mention de vacance : le message dit « sans titulaire en
- * base », et ajoute seulement qu'un ancien titulaire a un mandat de sénateur en
- * cours. Le nombre de sénateurs en cours (personnes distinctes, mandats
- * `senateur` non erronés) est comparé à SENATE_SEATS_TOTAL (`senate_seat_count`).
+ * référentiel des 577 circonscriptions dans le dépôt : ces règles ne voient
+ * que les sièges déjà présents en base, jamais les 577. Un siège jamais ingéré
+ * n'est pas vu. La base ne porte aucune mention de vacance : le message dit
+ * « sans titulaire en base », et ajoute seulement qu'un ancien titulaire a un
+ * mandat de sénateur en cours. Le nombre de sénateurs en cours (personnes
+ * distinctes, mandats `senateur` non erronés) est comparé à SENATE_SEATS_TOTAL
+ * (`senate_seat_count`) ; le message dit s'il y a dépassement ou déficit.
  * Pas de comparaison par département : la base n'a pas de nombre de sièges par
  * département. « En cours » = fin absente ou postérieure à la date du jour.
  *
@@ -86,10 +87,14 @@ const PRINTED_SAMPLES = 10;
 const DEPUTY_OVERLAP_TOLERANCE_DAYS = 3;
 // Délai toléré entre un décès et la fin d'un mandat clos, en jours.
 const DEATH_TOLERANCE_DAYS = 2;
-// Début de la 17e législature (la 16e prend fin à la dissolution du 9 juin 2024).
-// Un siège sans titulaire dont aucun mandat ne commence après cette date n'est pas
-// compté : la carte des circonscriptions a changé en 2012 (ex. 4e d'Allier
-// disparue), et ces anciens sièges restent en base sans successeur.
+// Borne basse des dates de début des mandats de la 17e législature, en base.
+// Pas la date d'ouverture officielle (18/07/2024, voir CURRENT_LEGISLATURE_START
+// de packages/shorts) : des mandats de la 17e commencent entre le 10 juin et le
+// 17 juillet 2024, et la borne 18/07 ferait disparaître 12 sièges sans titulaire.
+// Un siège dont aucun mandat ne commence après cette date n'est pas compté : la
+// carte des circonscriptions a changé en 2012 (ex. 4e d'Allier disparue), et ces
+// anciens sièges restent en base sans successeur.
+// À remettre à jour à chaque législature (voir docs/INGEST.md).
 const CURRENT_LEGISLATURE_START = '2024-06-10';
 
 /**
@@ -558,6 +563,7 @@ const checks: {
       join officials oa on oa.id = m1.official_id
       join officials ob on ob.id = m2.official_id
       where m1.type = 'maire' and m2.type = 'maire'
+        and m1.erroneous = false and m2.erroneous = false
         and m1.end_date is null and m2.end_date is null
         and m1.commune_code is not null
       limit ${SAMPLE_LIMIT}
@@ -730,7 +736,7 @@ async function senateSeatCountResult(
       gap === 0
         ? []
         : [
-            `${current} sénateurs en cours en base, ${SENATE_SEATS_TOTAL} sièges : écart de ${gap}`,
+            `${current} sénateurs en cours en base, ${SENATE_SEATS_TOTAL} sièges : ${current > SENATE_SEATS_TOTAL ? 'dépassement' : 'déficit'} de ${gap}`,
           ],
     durationMs: Date.now() - started,
   };
