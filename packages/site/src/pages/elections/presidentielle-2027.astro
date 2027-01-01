@@ -12,7 +12,10 @@
  * (`lib/presidentielle-2027.ts`, non officielles), et pour chaque candidat
  * qui a une fiche, la photo de la fiche (sinon un placeholder neutre) et les
  * chambres où Élupedia a des votes (première et dernière date), sans compteur
- * ni comparaison.
+ * ni comparaison. Section « Sondages » (#633) : une phrase d'explication et
+ * un lien vers la Commission des sondages, sans aucune donnée de sondage.
+ * Lien vers la page des parrainages 2027 (#661, `presidentielle-2027/parrainages.astro`)
+ * dans la section des règles.
  *
  * Neutralité (docs/DOMAINS.md, charte M23) : ordre alphabétique, même gabarit
  * de carte pour tous, aucun score, aucun classement, aucune reprise de
@@ -128,6 +131,7 @@ const LEGAL_TEXT_URL =
 const CONSTITUTION_URL =
   'https://www.conseil-constitutionnel.fr/le-bloc-de-constitutionnalite/texte-integral-de-la-constitution-du-4-octobre-1958-en-vigueur';
 const CONSEIL_URL = 'https://www.conseil-constitutionnel.fr/';
+const COMMISSION_SONDAGES_URL = 'https://www.commission-des-sondages.fr/';
 const DOMAINS_URL =
   'https://github.com/MathRobin/elupedia/blob/main/docs/DOMAINS.md#programmes-pr%C3%A9sidentielle-2027-m23t1-investigation';
 
@@ -223,6 +227,10 @@ const linkClass =
           Élupedia affichera les parrainages 2027 sur la fiche des élus concernés quand le Conseil
           constitutionnel les publiera, comme pour 2017 et 2022.
         </p>
+        <p>
+          <a href="/elections/presidentielle-2027/parrainages" class={linkClass}>Voir la page des parrainages 2027</a>
+          : candidat par candidat, dès leur publication.
+        </p>
         <p class="text-sm text-slate-500 dark:text-slate-400">
           Sources :{' '}
           <a href={LEGAL_TEXT_URL} target="_blank" rel="noopener noreferrer" class={linkClass}>loi n° 62-1292 du 6 novembre 1962</a>,{' '}
@@ -315,6 +323,11 @@ const linkClass =
         Méthode et sources du recensement :{' '}
         <a href={DOMAINS_URL} target="_blank" rel="noopener noreferrer" class={linkClass}>docs/DOMAINS.md</a>.
       </p>
+    </section>
+
+    <section aria-labelledby="sondages" class="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm dark:border-slate-700 dark:bg-slate-800">
+      <h2 id="sondages" class="text-xl font-bold text-slate-900 dark:text-white">Sondages</h2>
+      <p class="mt-3 text-slate-700 dark:text-slate-300">Un sondage mesure des intentions de vote à une date donnée, il n'annonce pas un résultat. <a href={COMMISSION_SONDAGES_URL} target="_blank" rel="noopener noreferrer" class={linkClass}>La Commission des sondages</a> est l'autorité qui contrôle les sondages électoraux.</p>
     </section>
 
     <section aria-labelledby="a-venir" class="rounded-2xl border border-slate-200 bg-slate-50 p-6 dark:border-slate-700 dark:bg-slate-800/50">
