@@ -136,6 +136,7 @@ describe('emailPurgeCutoffs', () => {
     const c = emailPurgeCutoffs(now, null, null);
     expect(c.unconfirmedBefore.toISOString()).toBe('2027-06-08T12:00:00.000Z');
     expect(c.alerteExpiredAt).toBeNull();
+    expect(c.orphanBefore.toISOString()).toBe('2027-06-14T12:00:00.000Z');
   });
 
   it('alerte : 30 jours après la date de dernier envoi donnée', () => {

@@ -296,6 +296,42 @@ describe.runIf(Boolean(DB_URL))('inscriptions e-mail (base de dev)', () => {
     ).rejects.toThrow();
   });
 
+  it('purge : une adresse sans inscription n’est supprimée qu’après le délai de grâce', async () => {
+    const [old] = await db
+      .insert(emailAddresses)
+      .values({ email: addr('orph-old') })
+      .returning({ id: emailAddresses.id });
+    const [fresh] = await db
+      .insert(emailAddresses)
+      .values({ email: addr('orph-new') })
+      .returning({ id: emailAddresses.id });
+    await db
+      .update(emailAddresses)
+      .set({ updatedAt: new Date(Date.now() - 2 * DAY) })
+      .where(eq(emailAddresses.id, old.id));
+
+    const report = await purgeEmailSubscriptions(db, {
+      addressLike: `${PREFIX}%`,
+    });
+    expect(report.scope).toBe(`${PREFIX}%`);
+    const left = await db
+      .select({ id: emailAddresses.id })
+      .from(emailAddresses)
+      .where(eq(emailAddresses.id, old.id));
+    expect(left).toHaveLength(0);
+    const kept = await db
+      .select({ id: emailAddresses.id })
+      .from(emailAddresses)
+      .where(eq(emailAddresses.id, fresh.id));
+    expect(kept).toHaveLength(1);
+  });
+
+  it('purge : un motif hors préfixe de test est refusé', async () => {
+    await expect(
+      purgeEmailSubscriptions(db, { dryRun: true, addressLike: '%' }),
+    ).rejects.toThrow(/test-/);
+  });
+
   it('suppression définitive : adresse et inscriptions supprimées, opposition conservée', async () => {
     const gone = await createEmailSubscription(db, {
       email: addr('gone'),
