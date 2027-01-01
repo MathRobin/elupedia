@@ -5,7 +5,8 @@
  * mandats, et corrections manuelles limitées à des champs que l'ingestion
  * ne réécrit pas systématiquement (date de naissance, date de décès, photo,
  * fin d'un mandat). L'URL de photo doit être en https sur un hôte de
- * `PHOTO_HOSTS` (`@elupedia/shared`), car des scripts la téléchargent. Chaque correction est tracée dans `data_provenance`
+ * `PHOTO_HOSTS` (`@elupedia/shared`), car des scripts la téléchargent. Changer
+ * la photo vide son crédit photo (#727) dans la même écriture. Chaque correction est tracée dans `data_provenance`
  * (source « Admin Elupedia », valeur avant/après, auteur). Réservé aux admins.
  *
  * « Information fausse » sur un mandat gouvernemental en cours (#514) passe par
@@ -28,6 +29,7 @@ import {
   isAllowedPhotoUrl,
   officials,
   PHOTO_HOSTS,
+  photoCreditResetFor,
 } from '@elupedia/shared';
 import { auth } from '@/lib/auth';
 
@@ -302,9 +304,15 @@ export async function updateOfficialField(
     .where(eq(officials.id, id))
     .limit(1);
   if (!before) throw new Error('Fiche introuvable');
+  // Changer la photo vide son crédit dans la même écriture (#727) : le crédit
+  // Commons de l'ancienne photo ne reste pas sur la nouvelle.
   await db
     .update(officials)
-    .set({ [field]: v, updatedAt: new Date() })
+    .set({
+      [field]: v,
+      ...(field === 'photoUrl' ? photoCreditResetFor(v) : {}),
+      updatedAt: new Date(),
+    })
     .where(eq(officials.id, id));
   await trace('officials', id, field, before[field], v, by);
 }

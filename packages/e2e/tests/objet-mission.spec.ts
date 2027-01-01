@@ -11,7 +11,7 @@ test.describe('Objet de la mission : détail sans « — » orphelin (#546)', ()
   test('aucune ligne de mandat ne finit par « — » sur la fiche de Jérôme Guedj', async ({
     page,
   }) => {
-    await page.goto('/elus/jerome-guedj-1');
+    await page.goto('/elus/jerome-guedj');
     const texte = await page.locator('#tous-mandats').innerText();
     expect(texte).not.toMatch(/—\s*$/m);
   });
@@ -37,7 +37,7 @@ test.describe('Objet de la mission : affichage (#546)', () => {
       true,
       'attend le lot 2 (#546) : objet de Jérôme Guedj non encore saisi en base',
     );
-    await page.goto('/elus/jerome-guedj-1');
+    await page.goto('/elus/jerome-guedj');
     await expect(page.locator('#tous-mandats')).toContainText('Objet :');
     await expect(page.locator('#tous-mandats')).toContainText('laïcité');
     await expect(page.locator('#mandat')).toContainText('Objet :');

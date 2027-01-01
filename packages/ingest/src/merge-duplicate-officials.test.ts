@@ -465,3 +465,45 @@ describe('liens de décret différents lors d’une fusion (#538, lot 3)', () =>
     expect(query).toMatch(/dup\.decree_url is not null/);
   });
 });
+
+describe('crédit photo suit la photo lors d’une fusion (#727)', () => {
+  it('reprend le crédit du doublon seulement si la fiche conservée n’a pas de photo', async () => {
+    const statements: string[] = [];
+    const db = {
+      execute: vi.fn(async (query: Parameters<PgDialect['sqlToQuery']>[0]) => {
+        const text = dialect.sqlToQuery(query).sql.toLowerCase();
+        statements.push(text);
+        if (text.includes('count(*) filter'))
+          return { rows: [{ dropped: 0, moved: 0 }] };
+        if (text.includes('from mandate_proposals p'))
+          return { rows: [{ n: 0 }] };
+        return { rows: [] };
+      }),
+    };
+    await mergeDuplicateOfficials(db as never, {
+      dryRun: false,
+      pairs: [
+        {
+          name: 'x',
+          birthDate: '1980-01-01',
+          keptId: 'kept-1',
+          keptSlug: 'kept-1-slug',
+          keptAnId: null,
+          keptEuroparlId: null,
+          dupId: 'dup-1',
+          dupSlug: 'dup-1-slug',
+          dupAnId: null,
+          dupEuroparlId: null,
+        },
+      ],
+    });
+    const fill = statements.find((s) => s.includes('photo_credit_author ='));
+    expect(fill).toBeDefined();
+    expect(fill).toContain(
+      'case when kept.photo_url is null then dup.photo_credit_author',
+    );
+    expect(fill).toContain(
+      'photo_credit_source_url = case when kept.photo_url is null',
+    );
+  });
+});
