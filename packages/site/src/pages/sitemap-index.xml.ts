@@ -1,7 +1,7 @@
 /**
  * `GET /sitemap-index.xml` : index Sitemaps principal (#570, #552). Liste les
  * pages statiques, chaque partie des sitemaps des élus (une famille après
- * l'autre : `sitemap-elus-<famille>-N.xml`, 50 000 URLs au plus) et chaque partie
+ * l'autre : `sitemap-elus-<famille>-N.xml`, 25 000 URLs au plus, #640) et chaque partie
  * des scrutins (`sitemap-scrutins-N.xml`, 10 000 URLs au plus, #640).
  * C'est l'URL déclarée dans `public/robots.txt`. Les totaux viennent des bornes
  * (une requête ; cache mémoire des bornes 5 min, `lib/sitemap-elus.ts`).

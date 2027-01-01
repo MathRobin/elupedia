@@ -4,9 +4,12 @@
  * 10 Mo d'une réponse mise en cache par le CDN Vercel ; en production le
  * fichier unique faisait 10,0 Mo et n'était jamais servi depuis le cache).
  *
- * Ordre des parties : identifiant de scrutin (uuid), stable d'une requête à
- * l'autre. Le total, lu pour l'index, est gardé 5 min en mémoire, comme les
- * bornes des élus (`lib/sitemap-elus.ts`).
+ * Ordre des parties : date du scrutin puis identifiant (`ballots.date`, `ballots.id`),
+ * stable d'une requête à l'autre. Un scrutin récent s'ajoute en fin de liste : les
+ * parties déjà lues ne bougent pas. Un scrutin daté d'avant les derniers ajoutés
+ * (import historique) décale les suivants d'une partie à l'autre, jusqu'à la
+ * génération suivante (cache CDN 24 h). Le total, lu pour l'index, est gardé 5 min
+ * en mémoire, comme les bornes des élus (`lib/sitemap-elus.ts`).
  *
  * Appelants : pages/sitemap-scrutins.xml.ts (index des parties),
  * pages/sitemap-scrutins-[part].xml.ts (une partie), pages/sitemap-index.xml.ts
@@ -98,7 +101,7 @@ export async function scrutinsPartResponse(raw: string): Promise<Response> {
   const rows = await getDb()
     .select({ id: ballots.id })
     .from(ballots)
-    .orderBy(ballots.id)
+    .orderBy(ballots.date, ballots.id)
     .limit(SCRUTINS_SITEMAP_PART_SIZE)
     .offset((part - 1) * SCRUTINS_SITEMAP_PART_SIZE);
   return new Response(scrutinsPartXml(rows.map((r) => r.id)), {

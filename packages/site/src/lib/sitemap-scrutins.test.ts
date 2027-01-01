@@ -51,6 +51,8 @@ describe('adresses des parties', () => {
     expect(xml).toContain('<sitemapindex');
     expect(xml.match(/<sitemap>/g)).toHaveLength(2);
     expect(xml).toContain('sitemap-scrutins-2.xml');
+    // Un index ne doit jamais référencer un autre index : pas d'ancienne adresse.
+    expect(xml).not.toContain('/sitemap-scrutins.xml<');
   });
 });
 
