@@ -1,6 +1,6 @@
 /**
  * Tests des fonctions pures de la page commune (#643) : conseil dédoublonné
- * et trié, lien seulement si indexable, libellés de rang et de subdivision.
+ * et trié, lien seulement si indexable, libellés accordés et de subdivision.
  * Noms fictifs.
  */
 import { describe, it, expect } from 'vitest';
@@ -10,7 +10,6 @@ import {
   isUndefinedTableError,
   memberFunctionLabel,
   officialHref,
-  rankLabel,
   subdivisionTypeLabel,
   type CouncilRow,
 } from './commune-page.js';
@@ -25,6 +24,7 @@ function row(
     slug: `elu-${officialId}`,
     firstName: 'Prénom',
     lastName: `Nom ${officialId}`,
+    civ: null,
     mandateType,
     rank: null,
     ...overrides,
@@ -59,6 +59,20 @@ describe('buildCouncil', () => {
     );
     expect(council).toHaveLength(1);
     expect(council[0]?.role).toBe('maire');
+  });
+
+  it('accorde le libellé selon la civilité (Mme = féminin)', () => {
+    const council = buildCouncil(
+      [
+        row('f', 'maire', { civ: 'Mme' }),
+        row('h', 'adjoint_maire', { rank: 1, civ: 'M.' }),
+      ],
+      new Set(),
+    );
+    expect(council.map((member) => memberFunctionLabel(member))).toEqual([
+      'Mairesse',
+      '1er adjoint au maire',
+    ]);
   });
 
   it('range un adjoint sans rang en dernier parmi les adjoints', () => {
@@ -134,19 +148,32 @@ describe('indexableOfficialIds', () => {
 });
 
 describe('libellés', () => {
-  it('formate le rang des adjoints', () => {
-    expect(rankLabel(1)).toBe('1er adjoint');
-    expect(rankLabel(3)).toBe('3e adjoint');
-    expect(rankLabel(null)).toBe('Adjoint au maire');
-  });
-
-  it("donne la fonction d'un membre en texte", () => {
-    expect(memberFunctionLabel({ role: 'maire', rank: null })).toBe('Maire');
-    expect(memberFunctionLabel({ role: 'adjoint_maire', rank: 2 })).toBe(
-      '2e adjoint',
-    );
+  it("donne la fonction d'un membre en texte, accordée comme sur le site", () => {
     expect(
-      memberFunctionLabel({ role: 'conseiller_municipal', rank: null }),
+      memberFunctionLabel({ role: 'maire', rank: null, isFemale: false }),
+    ).toBe('Maire');
+    expect(
+      memberFunctionLabel({ role: 'maire', rank: null, isFemale: true }),
+    ).toBe('Mairesse');
+    expect(
+      memberFunctionLabel({ role: 'adjoint_maire', rank: 2, isFemale: false }),
+    ).toBe('2e adjoint au maire');
+    expect(
+      memberFunctionLabel({ role: 'adjoint_maire', rank: 1, isFemale: true }),
+    ).toBe('1re adjointe au maire');
+    expect(
+      memberFunctionLabel({
+        role: 'adjoint_maire',
+        rank: null,
+        isFemale: false,
+      }),
+    ).toBe('Adjoint au maire');
+    expect(
+      memberFunctionLabel({
+        role: 'conseiller_municipal',
+        rank: null,
+        isFemale: false,
+      }),
     ).toBe('Conseiller municipal');
   });
 

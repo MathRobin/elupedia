@@ -20,6 +20,9 @@
  *   propre : elle ne doit jamais être résolue ici.
  * - Une commune `is_active = false` (absente du dernier millésime) est
  *   renvoyée telle quelle ; c'est à la page de décider de son affichage.
+ * - Seul le code en tête de slug compte pour les étapes 3 et 4 : un nom mal
+ *   écrit, en majuscules ou avec accents derrière un code valide donne 301
+ *   (`2a004-ajaccio` donne `2A004`). Sans code valide : `missing`.
  *
  * Appelants : packages/site/src/pages/commune/[slug].astro (#643).
  * Tests : communes-queries.test.ts (base factice).
@@ -28,7 +31,6 @@ import { and, eq } from 'drizzle-orm';
 import type { createDb } from './db.js';
 import { communes } from './schema/communes.js';
 import { communeSlugRedirects } from './schema/commune-slug-redirects.js';
-import { parseCommuneSlug } from './communes.js';
 
 export type CommuneRow = typeof communes.$inferSelect;
 
@@ -53,14 +55,23 @@ async function findCommuneByCode(
 }
 
 /**
+ * Code INSEE en tête de slug (casse libre, nom non examiné), ou null. Le nom
+ * est vérifié ensuite, par la base : un nom mal écrit ne doit pas donner 404.
+ */
+function leadingCommuneCode(slug: string): string | null {
+  const match = /^(?:\d{2}|2[AB])\d{3}(?=-|$)/i.exec(slug);
+  return match ? match[0].toUpperCase() : null;
+}
+
+/**
  * Résout un slug de page commune : slug courant, ancien slug redirigé, code
- * valide avec nom différent, ou rien. Un slug mal formé ne touche pas la base.
+ * valide avec nom différent, ou rien. Un slug sans code valide ne touche pas la base.
  */
 export async function resolveCommuneSlug(
   db: Db,
   slug: string,
 ): Promise<CommuneSlugResolution> {
-  const code = parseCommuneSlug(slug);
+  const code = leadingCommuneCode(slug);
   if (code === null) {
     return { kind: 'missing' };
   }

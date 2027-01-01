@@ -9,7 +9,9 @@
  *
  * Fonctions pures (testées dans commune-page.test.ts) : `buildCouncil`
  * (dédoublonnage par élu, ordre du conseil, lien seulement si indexable),
- * `officialHref`, `rankLabel`, `subdivisionTypeLabel`. `loadCommunePage`
+ * `officialHref`, `memberFunctionLabel`, `subdivisionTypeLabel`. Les libellés
+ * de fonction sont ceux du reste du site (`mandateBadgeLabel`, `adjointTitle`),
+ * accordés selon la civilité (`CIVILITY_SQL`, comme l'annuaire). `loadCommunePage`
  * lit la base en trois temps : deux requêtes en parallèle (conseil, subdivisions),
  * puis deux en parallèle (mandats des élus, exceptions).
  *
@@ -37,6 +39,9 @@ import {
 } from '@elupedia/shared';
 import type { getDb } from './db.js';
 import { loadIndexabilityExceptionsBatch } from './indexability.js';
+import { CIVILITY_SQL } from './annuaire-elus.js';
+import { adjointTitle } from './mandate-display.js';
+import { mandateBadgeLabel } from './officials-directory.js';
 
 type Db = ReturnType<typeof getDb>;
 
@@ -49,6 +54,8 @@ export interface CouncilRow {
   slug: string | null;
   firstName: string;
   lastName: string;
+  /** Civilité lue dans la fiche (`Mme` pour le féminin), ou null. */
+  civ: string | null;
   mandateType: string;
   rank: number | null;
 }
@@ -59,6 +66,8 @@ export interface CouncilMember {
   name: string;
   role: CouncilRole;
   rank: number | null;
+  /** Accord du libellé de fonction (« Mairesse », « 1re adjointe »). */
+  isFemale: boolean;
   /** Chemin de la fiche, ou null si la fiche n'est pas indexable (texte seul). */
   href: string | null;
 }
@@ -71,7 +80,8 @@ export interface Subdivision {
 
 export interface CommunePageData {
   commune: CommuneRow;
-  maire: CouncilMember | null;
+  /** Maires en exercice (en général un seul), dans l'ordre du conseil. */
+  maires: CouncilMember[];
   adjoints: CouncilMember[];
   /** Conseil complet : maire, adjoints puis conseillers. */
   council: CouncilMember[];
@@ -97,19 +107,19 @@ export function officialHref(slug: string | null, id: string): string {
   return `/elus/${slug ?? id}`;
 }
 
-/** Libellé du rang d'un adjoint : « 1er adjoint », « 2e adjoint ». */
-export function rankLabel(rank: number | null): string {
-  if (rank === null) return 'Adjoint au maire';
-  return `${rank === 1 ? '1er' : `${rank}e`} adjoint`;
-}
-
-/** Fonction d'un membre du conseil, en texte : « Maire », « 2e adjoint », « Conseiller municipal ». */
+/**
+ * Fonction d'un membre du conseil, en texte, accordée : « Maire » ou « Mairesse »,
+ * « 2e adjoint au maire », « 1re adjointe au maire », « Conseiller municipal ».
+ */
 export function memberFunctionLabel(
-  member: Pick<CouncilMember, 'role' | 'rank'>,
+  member: Pick<CouncilMember, 'role' | 'rank' | 'isFemale'>,
 ): string {
-  if (member.role === 'maire') return 'Maire';
-  if (member.role === 'adjoint_maire') return rankLabel(member.rank);
-  return 'Conseiller municipal';
+  if (member.role === 'maire')
+    return mandateBadgeLabel('maire', member.isFemale);
+  if (member.role === 'adjoint_maire') {
+    return adjointTitle(member.rank, null, member.isFemale);
+  }
+  return mandateBadgeLabel('conseiller_municipal', member.isFemale);
 }
 
 /** Libellé du type de subdivision, au singulier. */
@@ -149,6 +159,7 @@ export function buildCouncil(
     name: `${row.firstName} ${row.lastName}`,
     role: row.mandateType as CouncilRole,
     rank: row.mandateType === 'adjoint_maire' ? row.rank : null,
+    isFemale: row.civ === 'Mme',
     href: linkable.has(row.officialId)
       ? officialHref(row.slug, row.officialId)
       : null,
@@ -228,6 +239,7 @@ export async function loadCommunePage(
         slug: officials.slug,
         firstName: officials.firstName,
         lastName: officials.lastName,
+        civ: CIVILITY_SQL,
         mandateType: mandates.type,
         rank: mandates.rank,
         updatedAt: mandates.updatedAt,
@@ -291,7 +303,7 @@ export async function loadCommunePage(
 
   return {
     commune,
-    maire: council.find((member) => member.role === 'maire') ?? null,
+    maires: council.filter((member) => member.role === 'maire'),
     adjoints: council.filter((member) => member.role === 'adjoint_maire'),
     council,
     subdivisions: subdivisionRows.map((row) => ({
