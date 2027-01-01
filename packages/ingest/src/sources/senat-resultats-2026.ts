@@ -17,8 +17,9 @@
  * La cellule `.candidates-vote` est lue en texte (« 709 / 19 % ») car son
  * balisage varie selon les circonscriptions (voir parseVoteCell).
  *
- * Le suffixe « (sortant) » des élus (liste « Sénateurs élus ») est publié dans
- * `SenatorialElu.sortant` : il sert au rattachement des sortants réélus (#762).
+ * Le suffixe « (sortant) » n'est pas dans le bloc « Sénateurs élus » mais sur
+ * les candidats élus (`li` en proportionnel, `.candidates-names-inner` en
+ * majoritaire) : il est lu là et publié dans `SenatorialElu.sortant` (#762).
  *
  * Appelé par run-senat-resultats.ts, consommé par upsert/senat-resultats-2026.ts
  * et upsert/senat-mandats-2026.ts. parseDepartementResultPage est exporté pour
@@ -114,8 +115,44 @@ function parseVoteCell($cell: Cheerio<AnyNode>): {
 }
 
 /** Bloc « Sénateurs élus » en tête de page ; vide tant que le scrutin n'est pas dépouillé. */
+/** Nom normalisé (sans accents, casse ni marqueur « (sortant) ») pour comparer un élu à un candidat. */
+function normalizeNameText(raw: string): string {
+  return raw
+    .normalize('NFD')
+    .replace(/[̀-ͯ]/g, '')
+    .replace(/\(sortant(e)?\)/gi, ' ')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim();
+}
+
+/**
+ * Noms des candidats marqués « (sortant) » sur la page. Le marqueur n'est pas
+ * dans le bloc « Sénateurs élus » mais dans les listes de candidats : `li`
+ * (scrutin proportionnel) et bloc `.candidates-names-inner` (scrutin
+ * majoritaire). Seul le texte propre de l'élément compte (sans les
+ * enfants, comme le vote ou l'étiquette « Élu »), et la comparaison se fait
+ * sur le nom entier : « Pierre-Jean DUPONT » ne marque pas « Jean DUPONT ».
+ */
+function sortantCandidateNames($: cheerio.CheerioAPI): Set<string> {
+  const names = new Set<string>();
+  $('li, .candidates-names-inner').each((_, el) => {
+    const own = $(el)
+      .clone()
+      .children()
+      .remove()
+      .end()
+      .text()
+      .replace(/\s+/g, ' ')
+      .trim();
+    if (/\(sortant(e)?\)/i.test(own)) names.add(normalizeNameText(own));
+  });
+  return names;
+}
+
 function parseElusList($: cheerio.CheerioAPI): SenatorialElu[] {
   const elus: SenatorialElu[] = [];
+  const sortantNames = sortantCandidateNames($);
   $('.senators-list .senator-item').each((_, item) => {
     const $item = $(item);
     const rawName = $item
@@ -123,8 +160,10 @@ function parseElusList($: cheerio.CheerioAPI): SenatorialElu[] {
       .text()
       .replace(/\s+/g, ' ')
       .trim();
-    const sortant = /\(sortant(e)?\)/i.test(rawName);
     const name = stripSortant(rawName);
+    const sortant =
+      /\(sortant(e)?\)/i.test(rawName) ||
+      sortantNames.has(normalizeNameText(name));
     const nuance = $item
       .find('.senator-group')
       .text()
