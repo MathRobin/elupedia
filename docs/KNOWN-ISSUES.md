@@ -401,6 +401,6 @@ Relevé Vercel du 2026-11-29 au 2026-12-28 : 2 015 575 requêtes, dont 986 989 d
 - **Pages rendues à chaque visite de robot** : cache CDN d'une heure sur les fiches, sans effet pour un robot qui lit chaque adresse une seule fois. Mesure du 2026-12-30 (#639, `docs/investigations/M31-temps-de-reponse.md`) : une machine, une nuit, une requête par URL ; 83 fiches sur 83 en `MISS` au premier appel, TTFB médiane 0,6 s et p95 0,9 s ; sitemaps à froid de 1,0 à 4,3 s. SQL en local sur la base de dev (pas la production) : 26 requêtes par fiche de maire, 21 par fiche de député. Reste ouverte la cause des 5xx du relevé du 2026-12-29. Suivi par #639 (mesure) et #640 (cache long).
 - **Plafond de dépenses commun** : il est partagé par tous les projets de l'équipe Vercel, une mise en pause touche donc aussi les autres projets.
 
-## CI : image Playwright et build de déploiement (#709)
+## CI : build de déploiement (#709)
 
 - **Le build de l'adaptateur Vercel n'est pas exercé sur les PR** : `vercel build` ne tourne qu'au push sur `main`. Le 2026-12-27 (run 52159309051), satori est passé de 0.64 à 0.67 (#615) et n'a plus dépendu de `harfbuzzjs`, alors que `includeFiles` (`packages/site/astro.config.ts`) pointait encore vers `harfbuzzjs/hb.wasm` : le déploiement a échoué avec `ENOENT`, la PR était verte. Corrigé par #616, qui a retiré `includeFiles`. Ce cas ne peut pas revenir tel quel, mais une erreur du même type (hook `astro:build:done` de l'adaptateur) resterait invisible avant la fusion. Un `astro build` du site sur les PR l'aurait montrée ; non ajouté.
