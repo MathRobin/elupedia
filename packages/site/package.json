@@ -16,11 +16,11 @@
     "@resvg/resvg-js": "^2.6.2",
     "@tailwindcss/typography": "^0.5.20",
     "@vercel/analytics": "^2.0.1",
-    "astro": "^7.5.3",
+    "astro": "^7.5.4",
     "qrcode-generator": "^2.0.4",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
-    "satori": "^0.67.1"
+    "satori": "^0.67.2"
   },
   "devDependencies": {
     "@tailwindcss/vite": "^4.3.5",
