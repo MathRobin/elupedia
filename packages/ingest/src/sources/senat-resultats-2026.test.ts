@@ -42,7 +42,10 @@ describe('parseDepartementResultPage — scrutin proportionnel', () => {
   const html = `<html><body>
     ${header(2, '3 743')}
     ${elusList([
-      { name: 'Nathalie DELATTRE', nuance: "Liste d'union au centre" },
+      {
+        name: 'Nathalie DELATTRE',
+        nuance: "Liste d'union au centre",
+      },
       { name: 'Edwige DIAZ', nuance: 'Rassemblement National' },
     ])}
     <table class="table table-bordered district-listing">
@@ -88,8 +91,14 @@ describe('parseDepartementResultPage — scrutin proportionnel', () => {
         nom: 'DELATTRE',
         prenom: 'Nathalie',
         nuance: "Liste d'union au centre",
+        sortant: true,
       },
-      { nom: 'DIAZ', prenom: 'Edwige', nuance: 'Rassemblement National' },
+      {
+        nom: 'DIAZ',
+        prenom: 'Edwige',
+        nuance: 'Rassemblement National',
+        sortant: false,
+      },
     ]);
   });
 
@@ -307,5 +316,87 @@ describe('parseDepartementResultPage — pas encore dépouillé', () => {
   it('returns null when there is no "Sénateurs élus" list', () => {
     const html = `<html><body>${header(2, '100')}</body></html>`;
     expect(parseDepartementResultPage(html, '33')).toBeNull();
+  });
+});
+
+describe('parseDepartementResultPage — marqueur « (sortant) » sur les candidats (#762)', () => {
+  // Fiches fictives. Le bloc « Sénateurs élus » ne porte jamais le marqueur,
+  // seules les listes de candidats le portent (comme sur les pages réelles).
+  const proportionnel = `<html><body>
+    ${header(2, '100')}
+    ${elusList([
+      { name: 'Pierre DUPONT', nuance: 'Liste A' },
+      { name: 'Jean DUPONT', nuance: 'Liste B' },
+    ])}
+    <table class="table table-bordered district-listing"><tbody>
+      <tr class="elected">
+        <td class="candidates-party">Liste A</td>
+        <td class="candidates-names"><ol class="candidates-list">
+          <li class="elected">Pierre DUPONT</li>
+        </ol></td>
+        <td class="text-center middle"><div class="candidates-vote"><span>10</span><span>/</span><span>5 %</span></div></td>
+        <td class="text-center middle">1</td>
+      </tr>
+      <tr class="elected">
+        <td class="candidates-party">Liste B</td>
+        <td class="candidates-names"><ol class="candidates-list">
+          <li class="elected">Pierre-Jean DUPONT (sortant)</li>
+        </ol></td>
+        <td class="text-center middle"><div class="candidates-vote"><span>20</span><span>/</span><span>9 %</span></div></td>
+        <td class="text-center middle">1</td>
+      </tr>
+    </tbody></table>
+  </body></html>`;
+
+  it('ne marque pas un élu dont le nom n\x27est qu\x27une partie du nom marqué', () => {
+    const result = parseDepartementResultPage(proportionnel, '33');
+    expect(result?.elus.map((e) => [e.prenom, e.sortant])).toEqual([
+      ['Pierre', false],
+      ['Jean', false],
+    ]);
+  });
+
+  it('marque l\x27élu dont le candidat porte « (sortant) » sur la liste proportionnelle', () => {
+    const html = proportionnel.replace(
+      'Pierre-Jean DUPONT (sortant)',
+      'Jean DUPONT (sortant)',
+    );
+    const result = parseDepartementResultPage(html, '33');
+    expect(result?.elus.map((e) => [e.prenom, e.sortant])).toEqual([
+      ['Pierre', false],
+      ['Jean', true],
+    ]);
+  });
+
+  it('ne marque pas un élu dont le homonyme sortant n\x27est pas élu', () => {
+    const html = proportionnel
+      .replace('Pierre-Jean DUPONT (sortant)', 'Jean DUPONT (sortant)')
+      .replace(
+        '<li class="elected">Jean DUPONT (sortant)',
+        '<li class="">Jean DUPONT (sortant)',
+      );
+    const result = parseDepartementResultPage(html, '33');
+    expect(result?.elus.map((e) => [e.prenom, e.sortant])).toEqual([
+      ['Pierre', false],
+      ['Jean', false],
+    ]);
+  });
+
+  it('marque l\x27élu sur le bloc de nom d\x27un scrutin majoritaire', () => {
+    const html = `<html><body>
+      ${header(1, '50')}
+      ${elusList([{ name: 'Paul MARTIN', nuance: 'Divers' }])}
+      <table class="table table-bordered district-simple"><tbody>
+        <tr class="elected">
+          <td class="candidates-party">Divers</td>
+          <td><div class="candidates-names-inner">Paul MARTIN (sortant)<span class="vote-pin elected">Élu</span></div></td>
+          <td class="text-center middle"><div class="candidates-vote"><span>300</span><span>/</span><span>60 %</span></div></td>
+        </tr>
+      </tbody></table>
+    </body></html>`;
+    const result = parseDepartementResultPage(html, '01');
+    expect(result?.elus).toEqual([
+      { nom: 'MARTIN', prenom: 'Paul', nuance: 'Divers', sortant: true },
+    ]);
   });
 });

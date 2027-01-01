@@ -30,6 +30,11 @@ test.describe('Annuaire — une carte par élu (#501)', () => {
     expect(hrefs.length).toBeGreaterThan(0);
     expect(new Set(hrefs).size).toBe(hrefs.length);
 
+    // L'îlot React de l'annuaire ne réagit qu'après hydratation (client:load) :
+    // sans ce point d'attente, la saisie arrive avant le gestionnaire et la
+    // liste reste non filtrée (124 000 élus). Même attente qu'annuaire-echelle.
+    await page.waitForLoadState('networkidle');
+    await expect(page.locator('#officials-sort')).toBeVisible();
     await page.getByPlaceholder('Nom ou prénom…').fill('Anne-Marie Nédélec');
     // Deux homonymes (sénateur et conseillère municipale, #562) : on vérifie la
     // carte du sénateur, pas un compteur fixe.
