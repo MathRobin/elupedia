@@ -241,12 +241,12 @@ Cartographie des domaines couverts par Elupedia, avec les tables DB et sources a
 
 ## Sitemaps des communes et des départements (#647)
 
-- `/sitemap-communes-N.xml` : une URL par commune active de type `commune` (`communes.type = 'commune'`, `is_active = true`), au slug canonique. Parties de 50 000 URL au plus ; à ce jour une seule partie (environ 34 960 communes). Ni déléguées, ni associées, ni arrondissements, ni anciens slugs.
+- `/sitemap-communes-N.xml` : une URL par commune active de type `commune` (`communes.type = 'commune'`, `is_active = true`), au slug canonique. Parties de 25 000 URL au plus (taille visée : moins de 5 Mo par partie, sous les 10 Mo de Vercel) ; à ce jour deux parties (environ 34 960 communes). Ni déléguées, ni associées, ni arrondissements, ni anciens slugs.
 - `/sitemap-departements.xml` : une URL par code de `DEPARTEMENT_PAGE_CODES`, à `departementHref(buildDepartementSlug(code))`. Pas de lastmod.
-- `lastmod` de commune : le plus récent de `communes.updated_at` et de `mandates.updated_at` des mandats en cours et non erronés de la commune. Omis si aucune date.
+- `lastmod` de commune : `communes.updated_at`, seul. Il ne bouge qu'au changement réel du référentiel (`planCommuneChanges`). Les mandats ne sont pas pris en compte : `ingest:maires` réécrit `mandates.updated_at` de chaque maire à chaque passage (voir `docs/KNOWN-ISSUES.md`), ce qui ferait bouger `lastmod` partout.
 - Table `communes` absente (erreur 42P01) ou vide : zéro partie, index sans partie commune, réponses en cache court (300 s). Pas d'erreur.
-- L'index `sitemap-index.xml` liste les parties communes, la page départements puis les scrutins. Le pré-chauffage après déploiement (`scripts/prechauffage-sitemaps.mjs`, #640, PR #771 non encore fusionnée) lit l'index et appelle chaque adresse listée : aucune liste à tenir à jour ailleurs.
-- Mesure (dev, une requête après démarrage) : partie 1 à 1,7 s à froid, 0,9 à 1,2 s à chaud ; index à 0,04 à 0,14 s à chaud. Contrôle de 40 URL communes aléatoires et des 107 départements : 200 partout.
+- L'index `sitemap-index.xml` liste le sitemap statique (qui contient `/departements`), les parties communes, `sitemap-departements.xml` puis les scrutins. Une requête par partie commune (`order by slug limit 50 000 offset`). Le pré-chauffage après déploiement (`scripts/prechauffage-sitemaps.mjs`, #640) lit l'index et appelle chaque adresse listée : aucune liste à tenir à jour ailleurs.
+- Mesure (dev, une requête après démarrage, avant la requête paginée par partie et sans jointure sur les mandats) : partie 1 à 1,7 s à froid, 0,9 à 1,2 s à chaud ; index à 0,04 à 0,14 s à chaud. Contrôle de 40 URL communes aléatoires et des 107 départements : 200 partout.
 
 Code : `lib/sitemap-communes.ts`, `pages/sitemap-communes-[part].xml.ts`, `pages/sitemap-departements.xml.ts`, `pages/sitemap-index.xml.ts`. Tests : `lib/sitemap-communes.test.ts`, `packages/e2e/tests/sitemap-communes.spec.ts`.
 

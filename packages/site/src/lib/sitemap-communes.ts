@@ -1,6 +1,7 @@
 /**
  * Sitemaps des pages commune et département (#647) : `sitemap-communes-N.xml`
- * (parties de 50 000 URL au plus, limite sitemaps.org) et `sitemap-departements.xml`,
+ * (parties de 25 000 URL au plus : limite sitemaps.org de 50 000 et taille de 10 Mo
+ * visée par partie, voir `COMMUNES_SITEMAP_PART_SIZE`) et `sitemap-departements.xml`,
  * listés par `sitemap-index.xml.ts`.
  *
  * Contenu d'un sitemap commune : une URL par commune ACTIVE de type `commune`
@@ -8,17 +9,22 @@
  * (`communes.slug`). Ni les communes déléguées ou associées, ni les
  * arrondissements (pas de page propre : 404), ni les anciens slugs
  * (`commune_slug_redirects` : 301, jamais listés), ni les communes absentes du
- * dernier millésime. Toutes les pages listées répondent 200 sans `noindex`.
+ * dernier millésime.
  *
- * `lastmod` : la date de la dernière mise à jour connue de la commune, soit le
- * plus récent de `communes.updated_at` et de `mandates.updated_at` des mandats
- * en cours et non erronés de la commune (ce qui alimente la page). Omis si les
- * deux sont absents. Pas de date inventée.
+ * `lastmod` : `communes.updated_at`, seul champ fiable. `planCommuneChanges`
+ * (ingest/upsert/communes.ts) n'écrit une ligne que si son contenu change, donc
+ * la date bouge au changement réel. Les dates des mandats ne sont PAS utilisées :
+ * `ingest:maires` réécrit `mandates.updated_at` à chaque passage (tous les maires,
+ * tous les 5 jours, docs/KNOWN-ISSUES.md), ce qui ferait bouger `lastmod` partout.
+ * Omis si la date est absente (aucune date inventée).
  *
  * Table `communes` absente (production avant l'ingestion, erreur 42P01) ou
  * vide : 0 URL, sans erreur. L'index ne liste alors aucune partie commune, et
  * les réponses portent un cache court (`COURT_CACHE`) pour qu'une ingestion
  * soit visible vite.
+ *
+ * Une requête par partie : `order by slug limit 25 000 offset (N-1) * 25 000`.
+ * Une partie hors des bornes donne une liste vide (404 côté route).
  *
  * Départements : une URL par code de `DEPARTEMENT_PAGE_CODES`, à l'adresse
  * canonique `departementHref(buildDepartementSlug(code))`. Sans lastmod (aucune
@@ -45,7 +51,12 @@ const URLSET_NS = 'http://www.sitemaps.org/schemas/sitemap/0.9';
 const LISTED = and(eq(communes.type, 'commune'), eq(communes.isActive, true));
 
 /** Taille maximale d'une partie (limite du protocole sitemaps.org). */
-export const COMMUNES_SITEMAP_PART_SIZE = 50_000;
+/**
+ * URL par partie. 25 000 et non 50 000 : une partie de 50 000 adresses pèse environ
+ * 10 Mo en XML (mesure sur des slugs fictifs de 45 caractères), au-delà de ce que
+ * Vercel met en cache. À 25 000, une partie reste sous 5 Mo.
+ */
+export const COMMUNES_SITEMAP_PART_SIZE = 25_000;
 
 /** Cache d'une réponse qui dépend d'une table vide ou absente : court. */
 export const COURT_CACHE = 'public, s-maxage=300, stale-while-revalidate=300';
@@ -74,18 +85,6 @@ export function communesPartLocs(total: number): string[] {
   return Array.from({ length: communesPartCount(total) }, (_, index) =>
     communesPartLoc(index + 1),
   );
-}
-
-/** `lastmod` W3C (UTC), le plus récent des dates connues, ou null. */
-export function communeLastmod(
-  communeUpdatedAt: Date | null,
-  mandatesUpdatedAt: Date | null,
-): Date | null {
-  const dates = [communeUpdatedAt, mandatesUpdatedAt].filter(
-    (d): d is Date => d instanceof Date && !Number.isNaN(d.getTime()),
-  );
-  if (dates.length === 0) return null;
-  return dates.reduce((latest, d) => (d > latest ? d : latest));
 }
 
 /** Entrée `<url>` d'une page commune. Le slug est déjà un segment d'URL sûr. */
@@ -120,14 +119,9 @@ ${entries.join('\n')}
 </urlset>`;
 }
 
-/** XML d'une partie `part` (à partir de 1) : tranche de 50 000 communes. */
-export function communesPartXml(
-  rows: readonly CommuneSitemapRow[],
-  part: number,
-): string {
-  const start = (part - 1) * COMMUNES_SITEMAP_PART_SIZE;
-  const slice = rows.slice(start, start + COMMUNES_SITEMAP_PART_SIZE);
-  return urlset(slice.map((row) => communeUrlEntry(row.slug, row.lastmod)));
+/** XML d'une partie : les lignes déjà lues pour cette partie (au plus COMMUNES_SITEMAP_PART_SIZE). */
+export function communesPartXml(rows: readonly CommuneSitemapRow[]): string {
+  return urlset(rows.map((row) => communeUrlEntry(row.slug, row.lastmod)));
 }
 
 /** XML du sitemap des départements. */
@@ -152,23 +146,24 @@ export async function countCommunesForSitemap(): Promise<number> {
 }
 
 /**
- * Lignes du sitemap commune, triées par slug (ordre stable d'une génération à
- * l'autre). Table absente : liste vide. Une autre erreur remonte (500).
+ * Lignes d'une partie (à partir de 1), triées par slug : une requête bornée à
+ * COMMUNES_SITEMAP_PART_SIZE lignes. Vide si la partie dépasse le total, ou si la table est absente
+ * (erreur 42P01 : liste vide). Une autre erreur remonte (500).
  */
-export async function loadCommuneSitemapRows(): Promise<CommuneSitemapRow[]> {
+export async function loadCommuneSitemapRows(
+  part: number,
+): Promise<CommuneSitemapRow[]> {
   try {
     const rows = await getDb()
-      .select({
-        slug: communes.slug,
-        communeUpdatedAt: communes.updatedAt,
-        mandatesUpdatedAt: sql<Date | null>`(select max(m.updated_at) from mandates m where m.commune_code = ${communes.codeInsee} and m.end_date is null and m.erroneous = false)`,
-      })
+      .select({ slug: communes.slug, updatedAt: communes.updatedAt })
       .from(communes)
       .where(LISTED)
-      .orderBy(communes.slug);
+      .orderBy(communes.slug)
+      .limit(COMMUNES_SITEMAP_PART_SIZE)
+      .offset((part - 1) * COMMUNES_SITEMAP_PART_SIZE);
     return rows.map((row) => ({
       slug: row.slug,
-      lastmod: communeLastmod(row.communeUpdatedAt, row.mandatesUpdatedAt),
+      lastmod: row.updatedAt,
     }));
   } catch (error) {
     if (isUndefinedTable(error)) return [];

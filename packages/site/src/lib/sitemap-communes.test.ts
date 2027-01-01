@@ -6,7 +6,6 @@
 import { describe, it, expect } from 'vitest';
 import {
   COMMUNES_SITEMAP_PART_SIZE,
-  communeLastmod,
   communeUrlEntry,
   communesPartCount,
   communesPartLocs,
@@ -17,12 +16,12 @@ import {
 import { DEPARTEMENT_PAGE_CODES } from '@elupedia/shared';
 
 describe('découpage en parties', () => {
-  it('compte une partie par tranche de 50 000 communes, aucune si le total est nul', () => {
-    expect(COMMUNES_SITEMAP_PART_SIZE).toBe(50_000);
+  it('compte une partie par tranche de 25 000 communes, aucune si le total est nul', () => {
+    expect(COMMUNES_SITEMAP_PART_SIZE).toBe(25_000);
     expect(communesPartCount(0)).toBe(0);
-    expect(communesPartCount(34_960)).toBe(1);
-    expect(communesPartCount(50_000)).toBe(1);
-    expect(communesPartCount(50_001)).toBe(2);
+    expect(communesPartCount(34_960)).toBe(2);
+    expect(communesPartCount(25_000)).toBe(1);
+    expect(communesPartCount(25_001)).toBe(2);
   });
 
   it('liste les adresses des parties à partir de 1, sans partie si vide', () => {
@@ -30,20 +29,8 @@ describe('découpage en parties', () => {
     expect(communesPartLocs(60_000)).toEqual([
       'https://www.elupedia.fr/sitemap-communes-1.xml',
       'https://www.elupedia.fr/sitemap-communes-2.xml',
+      'https://www.elupedia.fr/sitemap-communes-3.xml',
     ]);
-  });
-});
-
-describe('lastmod', () => {
-  it('prend la plus récente des dates connues', () => {
-    const a = new Date('2026-12-01T10:00:00Z');
-    const b = new Date('2026-12-20T08:00:00Z');
-    expect(communeLastmod(a, b)).toEqual(b);
-    expect(communeLastmod(b, null)).toEqual(b);
-  });
-
-  it('ne fabrique pas de date : null si aucune date', () => {
-    expect(communeLastmod(null, null)).toBeNull();
   });
 });
 
@@ -69,12 +56,12 @@ describe('entrées XML', () => {
     expect(entry).toContain('/commune/32221-a&amp;b');
   });
 
-  it('une partie contient la tranche demandée et un urlset valide', () => {
+  it('une partie contient les lignes lues et un urlset valide', () => {
     const rows = [
       { slug: '01001-a', lastmod: null },
       { slug: '01002-b', lastmod: null },
     ];
-    const xml = communesPartXml(rows, 1);
+    const xml = communesPartXml(rows);
     expect(xml.startsWith('<?xml version="1.0" encoding="UTF-8"?>')).toBe(true);
     expect(xml).toContain(
       '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">',
@@ -84,7 +71,7 @@ describe('entrées XML', () => {
   });
 
   it('une partie vide donne un urlset sans URL, sans erreur', () => {
-    const xml = communesPartXml([], 1);
+    const xml = communesPartXml([]);
     expect(xml).toContain('<urlset');
     expect(xml).not.toContain('<url>');
   });
