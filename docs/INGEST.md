@@ -313,7 +313,7 @@ yarn --cwd packages/ingest ingest:senat:resultats     # post-scrutin : résultat
 
 Chaîne : candidatures (tour 1) → résultats (tour 2 + élus) → ouverture des mandats au 1er octobre et clôture des sortants → `ingest:senat` complète ensuite matricule et date de naissance.
 
-Rattachement (#609) : la source ne donne ni date de naissance ni matricule, donc aucun élu n'est rattaché ou créé sur une clé nom + prénom ambiguë (plusieurs fiches en base, ou plusieurs élus homonymes dans la source). Ces élus sont signalés dans le journal (`Non rattaché`, compteur `élus non rattachés`) et se rattachent à la main. Un sortant homonyme d'un élu ambigu n'est pas clos (`sortants laissés ouverts`).
+Rattachement (#609, #762) : la source ne donne ni date de naissance ni matricule. Un élu n'est ni rattaché ni créé sur une clé nom + prénom ambiguë (plusieurs élus homonymes dans la source, ou plusieurs fiches en base sans sortant unique) : compteur `élus non rattachés`, journal `Non rattaché`. Une clé unique en base sans sortant au matricule n'est pas rattachée d'office, faute de date de naissance (compteur `non rattachés faute de date de naissance`, à rattacher par `ingest:senat` ou à la main). Un sortant réélu se rattache par son matricule Sénat et son mandat actif dans le département, même si son nom est partagé ; seul ce rattachement ferme le mandat de député de la fiche. Un sortant homonyme d'un élu non rattaché n'est pas clos (`sortants laissés ouverts`). `ingest:senat` (`upsert/senators.ts`) refuse aussi le repli sur slug quand la naissance diverge ou manque (compteur `non rattachés`).
 
 ### `ingest:senat:audit-homonymes` — audit des homonymes sénat (#609)
 
