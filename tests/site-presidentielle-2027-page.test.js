@@ -27,6 +27,25 @@ describe('Page « Présidentielle 2027 »', () => {
     expect(home).not.toContain('Voir les élections');
   });
 
+  it('porte la section Sondages : texte validé et lien vers la Commission des sondages', () => {
+    const content = read(pagePath);
+    expect(content).toContain(
+      "Un sondage mesure des intentions de vote à une date donnée, il n'annonce pas un résultat.",
+    );
+    expect(content).toContain(
+      '<a href={COMMISSION_SONDAGES_URL} target="_blank" rel="noopener noreferrer" class={linkClass}>La Commission des sondages</a> est l\'autorité qui contrôle les sondages électoraux.',
+    );
+    expect(content).toContain(
+      "const COMMISSION_SONDAGES_URL = 'https://www.commission-des-sondages.fr/';",
+    );
+  });
+
+  it('a une entrée au journal des changements pour la section Sondages', () => {
+    expect(read('packages/site/src/pages/changelog.astro')).toContain(
+      "title: 'Présidentielle 2027 : lien vers la Commission des sondages'",
+    );
+  });
+
   it('figure dans le sitemap statique', () => {
     expect(read('packages/site/src/pages/sitemap-static.xml.ts')).toContain(
       "'/elections/presidentielle-2027'",
