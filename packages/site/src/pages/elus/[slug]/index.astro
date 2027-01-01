@@ -20,6 +20,10 @@
  * MaDada, budget Bursae, élections municipales), puis construit les libellés,
  * le JSON-LD Person et la chronologie.
  *
+ * Fil d'Ariane et maillage (#646) : commune (maire, adjoint, conseiller municipal)
+ * si sa page existe, département (tous les élus rattachés à un département).
+ * Résolution dans lib/fiche-rattachements.ts ; fil visible = composant FilDAriane.
+ *
  * JSON-LD (#555) : le `Person` et le `BreadcrumbList` sont construits par
  * lib/person-jsonld.ts (fonctions pures, testées), puis sérialisés par
  * lib/json-ld.ts (`serializeJsonLd`, jamais de `JSON.stringify` nu).
@@ -176,6 +180,8 @@ import {
 import { adjointTitle, mandateDetailText } from '../../../lib/mandate-display.js';
 import { birthYearLabel, deathYearForJsonLd } from '../../../lib/birth-year.js';
 import { buildPersonJsonLd, buildBreadcrumbJsonLd, sameAsLinks } from '../../../lib/person-jsonld.js';
+import { codesCommunesFiche, loadCommunesPourFiche, rattachementsFiche } from '../../../lib/fiche-rattachements.js';
+import FilDAriane from '../../../components/FilDAriane.astro';
 import { serializeJsonLd } from '../../../lib/json-ld.js';
 
 export const prerender = false;
@@ -1139,11 +1145,34 @@ const personJsonLd = buildPersonJsonLd({
   addresses: deputyAddresses.map((a) => ({ street: a.street, city: a.city, postalCode: a.postalCode })),
 });
 
-const breadcrumbJsonLd = buildBreadcrumbJsonLd([
-  { name: 'Accueil', url: 'https://www.elupedia.fr/' },
-  { name: 'Élus', url: 'https://www.elupedia.fr/elus' },
-  { name: fullName, url: personUrl },
-]);
+// Rattachements (#646) : commune si sa page existe (une requête groupée),
+// département par la commune ou par le libellé du mandat. Sans échelon
+// intermédiaire, le fil d'Ariane visible et le JSON-LD restent ceux d'avant.
+const rattachementMandats = mandateRows.map((m) => ({
+  type: m.mandateType,
+  communeCode: m.communeCode,
+  department: m.department,
+  endDate: m.endDate,
+}));
+const communesFiche = await loadCommunesPourFiche(codesCommunesFiche(rattachementMandats));
+const rattachements = rattachementsFiche(rattachementMandats, communesFiche);
+const echelonsFiche = [rattachements.departement, rattachements.commune].filter((e) => e !== null);
+const filAriane = [
+  { name: 'Accueil', href: '/' },
+  ...echelonsFiche.map((e) => ({ name: e.name, href: e.href })),
+  { name: fullName },
+];
+const breadcrumbJsonLd = echelonsFiche.length > 0
+  ? buildBreadcrumbJsonLd([
+      { name: 'Accueil', url: 'https://www.elupedia.fr/' },
+      ...echelonsFiche.map((e) => ({ name: e.name, url: new URL(e.href, 'https://www.elupedia.fr/').href })),
+      { name: fullName, url: personUrl },
+    ])
+  : buildBreadcrumbJsonLd([
+      { name: 'Accueil', url: 'https://www.elupedia.fr/' },
+      { name: 'Élus', url: 'https://www.elupedia.fr/elus' },
+      { name: fullName, url: personUrl },
+    ]);
 
 const contactSource = deputy.mandateType === 'maire'
   ? { name: 'DILA', url: 'https://api-lannuaire.service-public.fr' }
@@ -1334,6 +1363,11 @@ for (const sp of deputySponsorships) {
     {breadcrumbJsonLd && <script type="application/ld+json" set:html={serializeJsonLd(breadcrumbJsonLd)} />}
   </Fragment>
   <div class="max-w-3xl">
+    {echelonsFiche.length > 0 && (
+      <div class="mb-4">
+        <FilDAriane items={filAriane} />
+      </div>
+    )}
     <a href="/elus" class="inline-flex items-center gap-1 text-sm font-medium text-slate-500 hover:text-indigo-600 transition-colors no-underline dark:text-slate-400 dark:hover:text-indigo-400">
       <i class="fa-solid fa-chevron-left h-4 w-4" aria-hidden="true"></i>
       Retour à l'annuaire

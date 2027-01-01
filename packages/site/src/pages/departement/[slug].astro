@@ -20,11 +20,14 @@
  * (Bas-Rhin, Haut-Rhin, Paris, Corse, Martinique, Guyane), la section des
  * conseillers dit pourquoi (phrase de `CONSEIL_DEPARTEMENTAL_ABSENT`).
  *
+ * Fil d'Ariane : composant FilDAriane (#646).
+ *
  * Appelants : liens depuis pages/departements.astro, pages/deputes.astro,
  * pages/senateurs.astro et components/ParlementairesPage.astro.
  */
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import PaginationLiens from '../../components/PaginationLiens.astro';
+import FilDAriane from '../../components/FilDAriane.astro';
 import {
   DEPARTEMENT_PAGE_NAMES,
   buildDepartementSlug,
@@ -115,13 +118,11 @@ const carte = 'rounded-xl bg-white p-6 text-slate-700 shadow-sm ring-1 ring-slat
   canonicalSearch={canonicalSearch}
 >
   <div class="max-w-4xl">
-    <nav aria-label="Fil d'Ariane" class="text-sm text-slate-500 dark:text-slate-400">
-      <ol class="flex flex-wrap gap-1">
-        <li><a href="/" class="underline hover:text-slate-700 dark:hover:text-slate-200">Accueil</a> /</li>
-        <li><a href="/departements" class="underline hover:text-slate-700 dark:hover:text-slate-200">Départements</a> /</li>
-        <li aria-current="page">{titre}</li>
-      </ol>
-    </nav>
+    <FilDAriane items={[
+      { name: 'Accueil', href: '/' },
+      { name: 'Départements', href: '/departements' },
+      { name: titre },
+    ]} />
 
     <h1 class="mt-4 text-2xl font-bold tracking-tight dark:text-white">{titre}</h1>
     <p class="mt-2 text-sm text-slate-600 dark:text-slate-400">

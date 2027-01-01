@@ -207,6 +207,7 @@ Site Astro avec composants React et Tailwind CSS. Mode hybrid : pages statiques 
   - `src/pages/docs/oembed.astro` — documentation de l'endpoint oEmbed
   - `src/pages/docs/og-images.astro` — documentation des images Open Graph dynamiques
   - `src/pages/docs/commune-api.astro` — documentation de l'API Commune (élus par code INSEE)
+  - `src/components/FilDAriane.astro` — fil d'Ariane visible commun (fiches élu, départements) ; la fiche élu n'affiche le fil que s'il a un échelon commune ou département (#646, `lib/fiche-rattachements.ts`, une requête groupée sur `communes`)
   - `src/pages/departements.astro` — index des départements (métropole, outre-mer), lien statique sans requête (#645)
   - `src/pages/departement/[slug].astro` — page département `/departement/{code}-{nom}` : communes en liens (ordre alphabétique, pagination `?page=N`), parlementaires et conseillers départementaux en mandat (#645). Lit la table `communes` ; vide ou absente : message, pas d'erreur. Logique dans `lib/departement-pages.ts` et `lib/departement-data.ts`, slugs dans `@elupedia/shared` (`departements.ts`)
   - `src/pages/commune/[slug].astro` — page d'une commune `/commune/{code-insee}-{nom}` (#643) : maire, adjoints, conseil ; SSR, cache CDN 1 h ; 301 pour un ancien slug, 404 pour une commune déléguée ou un slug inconnu (lib/commune-page.ts, shared communes-queries.ts)
