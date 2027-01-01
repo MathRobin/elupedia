@@ -8,7 +8,9 @@
  * `main-*.ts` du même nom (`yarn --cwd packages/ingest ingest:press`).
  * Ouvre sa propre connexion DB via createDb(). Chaque étape passe par
  * runStep() : fetch + upsert rejoués en cas d'échec, erreur consignée dans
- * le StepResult sans interrompre les étapes suivantes.
+ * le StepResult sans interrompre les étapes suivantes. Une erreur par élu
+ * n'est pas une erreur du run ; si tous les élus ont échoué, l'étape l'est
+ * (allFailedError, #763).
  *
  * Contrairement à run-press-maires.ts, aucun lot ni date de dernière
  * vérification : tous les parlementaires sont parcourus à chaque run, avec
@@ -18,7 +20,12 @@ import { createDb, officials, mandates } from '@elupedia/shared';
 import { isNull, and, inArray, eq } from 'drizzle-orm';
 
 import { logger } from './logger.js';
-import { type StepResult, runStep, printSummary } from './run-helpers.js';
+import {
+  type StepResult,
+  allFailedError,
+  runStep,
+  printSummary,
+} from './run-helpers.js';
 import { fetchPressMentions } from './sources/google-news.js';
 import { upsertPressMentions } from './upsert/press-mentions.js';
 
@@ -61,6 +68,7 @@ export async function runPress(): Promise<StepResult[]> {
     await runStep('google-news', async () => {
       let totalCreated = 0;
       let totalUpdated = 0;
+      let failed = 0;
 
       for (let i = 0; i < livingOfficials.length; i++) {
         const official = livingOfficials[i];
@@ -81,6 +89,7 @@ export async function runPress(): Promise<StepResult[]> {
             `    → ${mentions.length} articles, ${upsert.created} new`,
           );
         } catch (err) {
+          failed++;
           logger.warn(
             `    → error: ${err instanceof Error ? err.message : String(err)}`,
           );
@@ -96,6 +105,7 @@ export async function runPress(): Promise<StepResult[]> {
         created: totalCreated,
         updated: totalUpdated,
         durationMs: 0,
+        error: allFailedError(failed, livingOfficials.length, 'presse'),
       };
     }),
   );

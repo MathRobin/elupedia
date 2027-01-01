@@ -1,7 +1,8 @@
 /**
  * Briques communes aux orchestrateurs `run-*.ts` : le type StepResult (bilan
- * d'une étape), runStep() qui isole une étape, et printSummary() qui affiche
- * le bilan d'un run.
+ * d'une étape), runStep() qui isole une étape, allFailedError() (étape en
+ * erreur quand tout un lot a échoué, #763), exitCodeFor() (code de sortie du
+ * main) et printSummary() qui affiche le bilan d'un run.
  *
  * Invariant du package : une étape qui échoue ne doit jamais faire tomber le
  * run — runStep attrape l'erreur et la range dans `StepResult.error`. Le main
@@ -89,6 +90,21 @@ export function printSummary(
   logger.info(
     `\nTotal: ${results.length} sources, ${errors.length} error(s), ${humanDuration(totalMs)}`,
   );
+}
+
+/**
+ * Erreur d'un lot où chaque élément peut échouer sans faire tomber le run
+ * (#763) : une erreur isolée reste consignée, mais si TOUS les éléments du lot
+ * ont échoué (source en panne, clé ou quota), l'étape est en erreur. Un lot
+ * vide n'est pas une erreur. Fonction pure.
+ */
+export function allFailedError(
+  failed: number,
+  total: number,
+  label: string,
+): string | undefined {
+  if (total === 0 || failed < total) return undefined;
+  return `${label} : les ${total} élément(s) du lot sont en erreur`;
 }
 
 /**

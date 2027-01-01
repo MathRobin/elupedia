@@ -197,9 +197,11 @@ Inventaire par lecture du code, sans exécution en prod : à confirmer au premie
 - `ingest-europe` : un `upsert.errors > 0` devient une erreur d'étape (`run-europe.ts`), donc rouge.
 - Toutes les ingestions à `runStep` (AN, Sénat, maires, conseillers, presse, intérêts, HATVP,
   liens sociaux, Wikipedia, réconciliation…) : une source qui échoue après ses tentatives devient rouge.
-- Restent verts à tort : `ingest-press` et `ingest-press-maires` (une erreur par élu est journalisée
-  sans être comptée dans les résultats) ; `ingest-factchecks` sans clé API (exit 0, voir « Logique
-  d'ingestion »).
+- `ingest-press` et `ingest-press-maires` : rouges seulement si tous les élus du périmètre (ou du lot)
+  sont en erreur ; une erreur isolée reste journalisée sans faire échouer le DAG. `ingest-parrainages-2027`
+  passe au rouge dès qu'une élection est en erreur.
+- Reste vert à tort : `ingest-factchecks` sans `GOOGLE_FACTCHECK_API_KEY` (exit 0, voir « Logique
+  d'ingestion »). Décision à prendre : faut-il qu'une clé absente soit une erreur ?
 - Point à trancher : `merge-duplicate-officials` (recensement, `continue_on` déjà posé) est hors du
   verdict. Son échec laisse le DAG `ingest-senat` en « partiellement réussi ». Mathieu doit décider s'il
   compte dans le verdict.

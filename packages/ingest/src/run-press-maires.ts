@@ -10,7 +10,9 @@
  * `main-*.ts` du même nom (`yarn --cwd packages/ingest ingest:press:maires`).
  * Ouvre sa propre connexion DB via createDb(). Chaque étape passe par
  * runStep() : fetch + upsert rejoués en cas d'échec, erreur consignée dans
- * le StepResult sans interrompre les étapes suivantes.
+ * le StepResult sans interrompre les étapes suivantes. Une erreur par élu
+ * n'est pas une erreur du run ; un lot où tous les élus ont échoué en est une
+ * (allFailedError, #763), et le DAG passe alors en échec.
  *
  * Filtres optionnels (validés par le main) : code département et/ou type de
  * mandat, qui restreignent aux élus ayant un mandat *en cours* correspondant.
@@ -26,7 +28,12 @@ import {
 import { isNull, eq, and, ilike, sql } from 'drizzle-orm';
 
 import { logger } from './logger.js';
-import { type StepResult, runStep, printSummary } from './run-helpers.js';
+import {
+  type StepResult,
+  allFailedError,
+  runStep,
+  printSummary,
+} from './run-helpers.js';
 import { fetchPressMentions } from './sources/google-news.js';
 import { upsertPressMentions } from './upsert/press-mentions.js';
 
@@ -40,12 +47,6 @@ function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
-/**
- * Lance l'ingestion presse d'un lot d'élus. `departmentCode` est un code
- * INSEE (ex. « 94 », « 2A ») déjà validé contre DEPARTMENT_NAMES ;
- * `mandateType` une valeur de `mandates.type`. Écrit en base, y compris
- * `press_checked_at` pour chaque élu du lot.
- */
 export async function runPressAllOfficials(
   batchSize: number = DEFAULT_BATCH_SIZE,
   departmentCode?: string,
@@ -114,6 +115,7 @@ export async function runPressAllOfficials(
     await runStep('google-news-maires', async () => {
       let totalCreated = 0;
       let totalUpdated = 0;
+      let failed = 0;
 
       for (let i = 0; i < batch.length; i++) {
         const official = batch[i];
@@ -134,6 +136,7 @@ export async function runPressAllOfficials(
             `    → ${mentions.length} articles, ${upsert.created} new`,
           );
         } catch (err) {
+          failed++;
           logger.warn(
             `    → error: ${err instanceof Error ? err.message : String(err)}`,
           );
@@ -156,6 +159,7 @@ export async function runPressAllOfficials(
         created: totalCreated,
         updated: totalUpdated,
         durationMs: 0,
+        error: allFailedError(failed, batch.length, 'presse maires'),
       };
     }),
   );

@@ -15,6 +15,7 @@ import {
   runStep,
   humanDuration,
   exitCodeFor,
+  allFailedError,
   type StepResult,
 } from './run-helpers.js';
 
@@ -74,5 +75,23 @@ describe('exitCodeFor', () => {
 
   it('returns 1 as soon as one step carries an error, even if the others passed', () => {
     expect(exitCodeFor([ok('a'), { ...ok('b'), error: 'boom' }])).toBe(1);
+  });
+});
+
+describe('allFailedError (#763)', () => {
+  it('ne signale rien tant qu’un élément du lot a réussi', () => {
+    expect(allFailedError(0, 10, 'presse')).toBeUndefined();
+    expect(allFailedError(9, 10, 'presse')).toBeUndefined();
+  });
+
+  it('signale une erreur quand tout le lot a échoué', () => {
+    expect(allFailedError(10, 10, 'presse')).toBe(
+      'presse : les 10 élément(s) du lot sont en erreur',
+    );
+    expect(allFailedError(1, 1, 'presse')).toBeDefined();
+  });
+
+  it('ne signale rien pour un lot vide', () => {
+    expect(allFailedError(0, 0, 'presse')).toBeUndefined();
   });
 });
