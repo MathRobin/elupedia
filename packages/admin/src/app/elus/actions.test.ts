@@ -56,6 +56,25 @@ describe('updateOfficialField', () => {
     state.inserts = 0;
   });
 
+  it('vide le crédit photo dans la même écriture quand la photo change', async () => {
+    await updateOfficialField(
+      'official-1',
+      'photoUrl',
+      'https://www.assemblee-nationale.fr/dyn/static/tribun/17/photos/carre/1.jpg',
+    );
+    const [update] = state.updates;
+    expect(update).toHaveProperty('photoUrl');
+    expect(update).toHaveProperty('photoCreditAuthor');
+    expect(update).toHaveProperty('photoCreditLicense');
+    expect(update).toHaveProperty('photoCreditLicenseUrl');
+    expect(update).toHaveProperty('photoCreditSourceUrl');
+  });
+
+  it('ne touche pas au crédit quand on change une date', async () => {
+    await updateOfficialField('official-1', 'birthDate', '1970-01-01');
+    expect(state.updates[0]).not.toHaveProperty('photoCreditAuthor');
+  });
+
   it('accepte une photo https sur un hôte autorisé', async () => {
     await updateOfficialField(
       'o1',

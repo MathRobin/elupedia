@@ -41,6 +41,7 @@ import {
   mandates,
   mandateProposals,
   GOVERNMENT_MANDATE_TYPES,
+  photoCreditResetFor,
 } from '@elupedia/shared';
 import { eq, and, isNull, isNotNull, inArray } from 'drizzle-orm';
 import type { Depute } from '../sources/assemblee-nationale.js';
@@ -137,6 +138,8 @@ export async function upsertOfficials(
             // (dateNais nul côté AN) : une chaîne vide n'est pas une date.
             birthDate: depute.date_naissance || null,
             photoUrl: depute.photo_url ?? null,
+            // Crédit vidé seulement si la photo change (#727).
+            ...photoCreditResetFor(depute.photo_url ?? null),
             deathDate: depute.death_date ?? null,
             slug: existing[0].slug ?? computeSlug(),
             full: depute.full,
@@ -175,6 +178,9 @@ export async function upsertOfficials(
               lastName: depute.nom,
               birthDate: depute.date_naissance || null,
               photoUrl: depute.photo_url ?? senatMatch[0].photoUrl,
+              ...photoCreditResetFor(
+                depute.photo_url ?? senatMatch[0].photoUrl,
+              ),
               deathDate: depute.death_date ?? null,
               slug: senatMatch[0].slug ?? computeSlug(),
               full: depute.full,

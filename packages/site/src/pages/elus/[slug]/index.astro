@@ -8,6 +8,8 @@
  *
  * Photo : `s3_photo_url` puis `photo_url` ; sans photo (ou photo cassée), une
  * silhouette neutre décorative `PortraitSilhouette` (#542, tous les élus).
+ * Crédit de la photo, sous la fiche (#727) : `photoCreditView` puis
+ * `components/PhotoCredit.astro`. Sans photo, aucun crédit.
  *
  * Rendu à la demande (SSR, `prerender = false`, cache CDN 1 h). Le paramètre
  * est le slug de l'élu ou, à défaut, son UUID. Le frontmatter charge en une
@@ -151,6 +153,8 @@ import { officials, mandates, votes, ballots, affiliations, staffers, interests,
 import { eq, isNull, desc, and, isNotNull, or, inArray, gte, lte, sql, count } from 'drizzle-orm';
 import { createHash } from 'node:crypto';
 import PortraitSilhouette from '../../../components/PortraitSilhouette.tsx';
+import PhotoCredit from '../../../components/PhotoCredit.astro';
+import { photoCreditView } from '@elupedia/shared';
 import QuestionDetailDrawer from '../../../components/QuestionDetailDrawer.tsx';
 import InterestDetailDrawer from '../../../components/InterestDetailDrawer.tsx';
 import TimelineDrawer from '../../../components/TimelineDrawer.tsx';
@@ -218,6 +222,10 @@ const mandateRows = await db
     birthYear: sql<number | null>`extract(year from ${officials.birthDate})::int`,
     photoUrl: officials.photoUrl,
     s3PhotoUrl: officials.s3PhotoUrl,
+    photoCreditAuthor: officials.photoCreditAuthor,
+    photoCreditLicense: officials.photoCreditLicense,
+    photoCreditLicenseUrl: officials.photoCreditLicenseUrl,
+    photoCreditSourceUrl: officials.photoCreditSourceUrl,
     anId: officials.anId,
     senatId: officials.senatId,
     europarlId: officials.europarlId,
@@ -973,6 +981,14 @@ if (ungroupedInterests.length > 0) {
 
 const fullName = `${deputy.firstName} ${deputy.lastName}`;
 const photo = deputy.s3PhotoUrl ?? deputy.photoUrl;
+// Crédit de la photo, en bas de fiche (#727) : d'après l'origine (`photo_url`).
+const photoCredit = photoCreditView({
+  photoUrl: deputy.photoUrl,
+  photoCreditAuthor: deputy.photoCreditAuthor,
+  photoCreditLicense: deputy.photoCreditLicense,
+  photoCreditLicenseUrl: deputy.photoCreditLicenseUrl,
+  photoCreditSourceUrl: deputy.photoCreditSourceUrl,
+});
 let mandateLabel = mandateTypeLabels[deputy.mandateType] ?? deputy.mandateType;
 // Membre du Gouvernement : `district` porte l'intitulé du portefeuille
 // (« Ministre des Armées »), plus parlant que le type seul.
@@ -2806,6 +2822,7 @@ for (const sp of deputySponsorships) {
       <p class="mt-3 text-xs text-slate-500 dark:text-slate-400">Source : {nominativeUrl && <Fragment><a href={nominativeUrl} target="_blank" rel="noopener noreferrer" class="underline hover:text-slate-600">Fiche de l'élu</a>{' · '}</Fragment>}<a href={parliamentSource.url} target="_blank" rel="noopener noreferrer" class="underline hover:text-slate-600">{parliamentSource.name}</a>{fmtRetrieval(sectionDates.links)}</p>
     </section>
   </div>
+  {photoCredit && <PhotoCredit credit={photoCredit} officialUrl={nominativeUrl} />}
 
   <QuestionDetailDrawer client:idle />
   <InterestDetailDrawer client:idle />

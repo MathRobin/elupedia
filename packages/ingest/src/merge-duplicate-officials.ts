@@ -404,6 +404,12 @@ async function fillKeptOfficialFromDup(
     set
       birth_date = coalesce(kept.birth_date, dup.birth_date),
       photo_url = coalesce(kept.photo_url, dup.photo_url),
+      -- Le crédit suit la photo (#727) : repris du doublon seulement si la fiche
+      -- conservée n'a pas de photo. Sinon il reste celui de sa propre photo.
+      photo_credit_author = case when kept.photo_url is null then dup.photo_credit_author else kept.photo_credit_author end,
+      photo_credit_license = case when kept.photo_url is null then dup.photo_credit_license else kept.photo_credit_license end,
+      photo_credit_license_url = case when kept.photo_url is null then dup.photo_credit_license_url else kept.photo_credit_license_url end,
+      photo_credit_source_url = case when kept.photo_url is null then dup.photo_credit_source_url else kept.photo_credit_source_url end,
       s3_photo_url = coalesce(kept.s3_photo_url, dup.s3_photo_url),
       death_date = coalesce(kept.death_date, dup.death_date),
       hatvp_status = coalesce(kept.hatvp_status, dup.hatvp_status),

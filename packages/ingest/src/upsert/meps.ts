@@ -33,7 +33,12 @@
  * `official_slug_redirects`.
  */
 import { type NeonHttpDatabase } from 'drizzle-orm/neon-http';
-import { officials, mandates, affiliations } from '@elupedia/shared';
+import {
+  officials,
+  mandates,
+  affiliations,
+  photoCreditResetFor,
+} from '@elupedia/shared';
 import { eq, and, isNull, isNotNull } from 'drizzle-orm';
 import type { FrenchMep, MepDetail } from '../sources/parlement-europeen.js';
 import { CURRENT_LEGISLATURE } from '../sources/parlement-europeen.js';
@@ -204,6 +209,9 @@ export async function resolveMepOfficial(
       .set({
         birthDate: detail.birthDate ?? existingByEuroparlId[0].birthDate,
         photoUrl: existingByEuroparlId[0].photoUrl ?? mepPhotoUrl(mep.id),
+        ...photoCreditResetFor(
+          existingByEuroparlId[0].photoUrl ?? mepPhotoUrl(mep.id),
+        ),
         updatedAt: new Date(),
       })
       .where(eq(officials.id, officialId));
@@ -238,6 +246,7 @@ export async function resolveMepOfficial(
         .set({
           europarlId: mep.id,
           photoUrl: match.photoUrl ?? mepPhotoUrl(mep.id),
+          ...photoCreditResetFor(match.photoUrl ?? mepPhotoUrl(mep.id)),
           updatedAt: new Date(),
         })
         .where(eq(officials.id, officialId));

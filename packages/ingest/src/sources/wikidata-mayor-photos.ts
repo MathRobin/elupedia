@@ -1,29 +1,26 @@
 /**
- * Photos de maires depuis Wikidata / Wikimedia Commons.
+ * Photos de maires depuis Wikidata (requête SPARQL sur query.wikidata.org).
  *
- * 1. fetchWikidataMayorPhotos : une requête SPARQL sur query.wikidata.org
- *    renvoyant les personnes de nationalité française (P27 = Q142) ayant une
- *    image (P18), une date de naissance (P569, utile pour le rapprochement
- *    avec le RNE) et une position « maire » (P39 = Q382617) en cours (pas de
- *    date de fin P582), rattachée à une commune via « applies to jurisdiction »
- *    (P1001) ou « electoral district » (P768), commune dont on lit le code
- *    INSEE (P374). Réponse en JSON SPARQL (`results.bindings`), libellés en
- *    français. Une même personne peut sortir plusieurs fois (plusieurs
- *    images, plusieurs qualificatifs) : dédoublonnée sur (personne, commune).
- * 2. fetchCommonsLicense : pour une URL d'image Commons, interroge l'API
- *    MediaWiki (prop=imageinfo, extmetadata) pour la licence courte et son URL.
+ * fetchWikidataMayorPhotos : renvoie les personnes de nationalité française
+ * (P27 = Q142) ayant une image (P18), une date de naissance (P569, utile pour
+ * le rapprochement avec le RNE) et une position « maire » (P39 = Q382617) en
+ * cours (pas de date de fin P582), rattachée à une commune via « applies to
+ * jurisdiction » (P1001) ou « electoral district » (P768), commune dont on lit
+ * le code INSEE (P374). Réponse en JSON SPARQL (`results.bindings`), libellés
+ * en français. Une même personne peut sortir plusieurs fois (plusieurs images,
+ * plusieurs qualificatifs) : dédoublonnée sur (personne, commune).
  *
- * Les deux endpoints limitent le débit (429) : appels encapsulés dans withRetry
- * avec un User-Agent identifiant le projet, comme le demande la politique
- * Wikimedia. Appelé par run-maires.ts et upsert/mayor-photos.ts.
+ * Le crédit des images (auteur, licence) n'est plus lu ici : il vient de
+ * l'API Commons par lots (`sources/commons-credits.ts`, #727).
+ *
+ * Appelé par run-maires.ts et upsert/mayor-photos.ts. Requête encapsulée dans
+ * withRetry, avec le User-Agent générique du projet (sans contact personnel).
  */
 import { logger } from '../logger.js';
 import { withRetry } from '../utils/retry.js';
+import { COMMONS_USER_AGENT } from './commons-credits.js';
 
 const WIKIDATA_SPARQL = 'https://query.wikidata.org/sparql';
-const COMMONS_API = 'https://commons.wikimedia.org/w/api.php';
-/** Politique Wikimedia : un User-Agent descriptif avec un contact. */
-const USER_AGENT = 'Elupedia/1.0 (https://www.elupedia.fr; mthrobin@gmail.com)';
 
 const SPARQL_QUERY = `
 SELECT DISTINCT ?person ?personLabel ?birthDate ?image ?commune ?communeLabel ?communeCode WHERE {
@@ -86,7 +83,7 @@ export async function fetchWikidataMayorPhotos(
       const attempt = await fetchFn(url, {
         headers: {
           Accept: 'application/sparql-results+json',
-          'User-Agent': USER_AGENT,
+          'User-Agent': COMMONS_USER_AGENT,
         },
       });
       // Le 429 est signalé explicitement : withRetry applique alors un délai plus long.
@@ -127,69 +124,4 @@ export async function fetchWikidataMayorPhotos(
 
   logger.info(`Wikidata: ${results.length} mayor photos fetched`);
   return results;
-}
-
-export interface CommonsLicense {
-  name: string;
-  url: string;
-}
-
-/**
- * Licence d'un fichier Commons à partir de son URL (le nom de fichier est le
- * dernier segment, décodé). Un GET avec jusqu'à 2 tentatives. Retourne null
- * si l'URL n'a pas de nom de fichier ou si Commons n'a pas de métadonnées
- * pour ce fichier ; « Unknown » / '' si la licence n'y est pas renseignée.
- */
-export async function fetchCommonsLicense(
-  commonsUrl: string,
-  fetchFn: typeof fetch = fetch,
-): Promise<CommonsLicense | null> {
-  const filename = decodeURIComponent(commonsUrl.split('/').pop() ?? '');
-  if (!filename) return null;
-
-  const apiUrl = new URL(COMMONS_API);
-  apiUrl.searchParams.set('action', 'query');
-  apiUrl.searchParams.set('titles', `File:${filename}`);
-  apiUrl.searchParams.set('prop', 'imageinfo');
-  apiUrl.searchParams.set('iiprop', 'extmetadata');
-  apiUrl.searchParams.set('format', 'json');
-
-  const response = await withRetry(
-    async () => {
-      const attempt = await fetchFn(apiUrl.toString(), {
-        headers: { 'User-Agent': USER_AGENT },
-      });
-      if (attempt.status === 429)
-        throw new Error('Rate limited by Commons (429)');
-      if (!attempt.ok) throw new Error(`Commons API error: ${attempt.status}`);
-      return attempt;
-    },
-    { source: 'commons-license', maxAttempts: 2, baseDelayMs: 3000 },
-  );
-
-  const data = (await response.json()) as {
-    query: {
-      pages: Record<
-        string,
-        {
-          imageinfo?: Array<{
-            extmetadata?: {
-              LicenseShortName?: { value: string };
-              LicenseUrl?: { value: string };
-            };
-          }>;
-        }
-      >;
-    };
-  };
-
-  // `pages` est indexé par id de page (« -1 » si le fichier est inconnu) ; on n'en a demandé qu'une.
-  const pages = Object.values(data.query.pages);
-  const meta = pages[0]?.imageinfo?.[0]?.extmetadata;
-  if (!meta) return null;
-
-  return {
-    name: meta.LicenseShortName?.value ?? 'Unknown',
-    url: meta.LicenseUrl?.value ?? '',
-  };
 }

@@ -36,6 +36,7 @@
     "ingest:parrainages": "tsx --env-file-if-exists=../../.env src/main-parrainages.ts",
     "ingest:rip": "tsx --env-file-if-exists=../../.env src/main-rip-signatures.ts",
     "ingest:photos": "tsx --env-file-if-exists=../../.env src/main-photos.ts",
+    "ingest:photos:credits": "tsx src/main-photo-credits.ts",
     "ingest:press:maires": "tsx --env-file-if-exists=../../.env src/main-press-maires.ts",
     "ingest:press:conseillers-dep": "tsx --env-file-if-exists=../../.env src/main-press-maires.ts --type conseiller_departemental",
     "ingest:hatvp-status": "tsx --env-file-if-exists=../../.env src/main-hatvp-status.ts",

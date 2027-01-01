@@ -44,7 +44,7 @@
  * Détail et suivi : docs/KNOWN-ISSUES.md, « Slugs élus mal translittérés (#504) ».
  */
 import { type NeonHttpDatabase } from 'drizzle-orm/neon-http';
-import { officials, mandates } from '@elupedia/shared';
+import { officials, mandates, photoCreditResetFor } from '@elupedia/shared';
 import { eq, and, isNull } from 'drizzle-orm';
 import type { Senateur } from '../sources/senat.js';
 import { logger } from '../logger.js';
@@ -149,6 +149,7 @@ async function processSenateurRecord(
         lastName: senateur.nom,
         birthDate: senateur.date_naissance,
         photoUrl: senateur.photo_url,
+        ...photoCreditResetFor(senateur.photo_url),
         slug: existing[0].slug ?? (await newSlug()),
         // Fiche AN+Sénat : `full` reste le JSON AN (#486).
         ...(existing[0].anId ? {} : { full: senateur.full }),
@@ -184,6 +185,7 @@ async function processSenateurRecord(
         .set({
           senatId: senateur.matricule,
           photoUrl: senateur.photo_url ?? anMatch[0].photoUrl,
+          ...photoCreditResetFor(senateur.photo_url ?? anMatch[0].photoUrl),
           ...(anMatch[0].anId ? {} : { full: senateur.full }),
           updatedAt: new Date(),
         })
@@ -227,6 +229,7 @@ async function processSenateurRecord(
           .set({
             senatId: senateur.matricule,
             photoUrl: senateur.photo_url ?? bySlug[0].photoUrl,
+            ...photoCreditResetFor(senateur.photo_url ?? bySlug[0].photoUrl),
             ...(bySlug[0].anId ? {} : { full: senateur.full }),
             updatedAt: new Date(),
           })
