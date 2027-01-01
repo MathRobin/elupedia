@@ -135,17 +135,30 @@ function matchOfficial(
 /** Taille des INSERT groupés (limite de paramètres Postgres). */
 const BATCH_SIZE = 500;
 
+export interface UpsertSponsorshipsOptions {
+  /** Lit la base pour compter, n'insère rien. `created` = lignes qui seraient insérées. */
+  dryRun?: boolean;
+}
+
 /**
  * Insère les parrainages inconnus d'une élection présidentielle. Écrit dans
- * `sponsorships`. Retourne `{ created, updated, matched }` — attention,
- * `updated` est en réalité le nombre de lignes ignorées car déjà présentes.
+ * `sponsorships` (sauf `dryRun`). Retourne `{ created, updated, matched,
+ * unmatched }` — attention, `updated` est en réalité le nombre de lignes
+ * ignorées car déjà présentes. `unmatched` liste les lignes du fichier sans
+ * fiche élu (y compris les lignes ignorées), pour le rapport hors dépôt.
  */
 export async function upsertSponsorships(
   db: NeonHttpDatabase,
   rows: ParrainageRow[],
   electionYear: number,
   type: string = 'parrainage_presidentiel',
-): Promise<{ created: number; updated: number; matched: number }> {
+  options: UpsertSponsorshipsOptions = {},
+): Promise<{
+  created: number;
+  updated: number;
+  matched: number;
+  unmatched: ParrainageRow[];
+}> {
   const officialCache = await buildOfficialCache(db);
   const existingKeys = await buildExistingKeys(db, electionYear, type);
   let created = 0;
@@ -161,6 +174,7 @@ export async function upsertSponsorships(
   }
 
   const toInsert: (typeof sponsorships.$inferInsert)[] = [];
+  const unmatched: ParrainageRow[] = [];
 
   for (const row of rows) {
     const nameKey = `${normalize(row.nom)}|${normalize(row.prenom)}`;
@@ -169,6 +183,7 @@ export async function upsertSponsorships(
         ? null
         : matchOfficial(row, officialCache);
     if (officialId) matched++;
+    else unmatched.push(row);
 
     const rawName = `${row.nom} ${row.prenom}`;
     const key = sponsorshipKey({
@@ -199,19 +214,23 @@ export async function upsertSponsorships(
     });
   }
 
-  for (let i = 0; i < toInsert.length; i += BATCH_SIZE) {
-    const batch = toInsert.slice(i, i + BATCH_SIZE);
-    await db.insert(sponsorships).values(batch);
-    created += batch.length;
-    logger.info(
-      `[Parrainages] ${electionYear}: inserted ${Math.min(i + BATCH_SIZE, toInsert.length)}/${toInsert.length}`,
-    );
+  if (options.dryRun) {
+    created = toInsert.length;
+  } else {
+    for (let i = 0; i < toInsert.length; i += BATCH_SIZE) {
+      const batch = toInsert.slice(i, i + BATCH_SIZE);
+      await db.insert(sponsorships).values(batch);
+      created += batch.length;
+      logger.info(
+        `[Parrainages] ${electionYear}: inserted ${Math.min(i + BATCH_SIZE, toInsert.length)}/${toInsert.length}`,
+      );
+    }
   }
 
   logger.info(
-    `[Parrainages] ${electionYear}: ${created} created, ${skipped} skipped (existing), ${matched}/${rows.length} matched`,
+    `[Parrainages] ${electionYear}${options.dryRun ? ' (dry-run, rien écrit)' : ''}: ${created} ${options.dryRun ? 'to create' : 'created'}, ${skipped} skipped (existing), ${matched}/${rows.length} matched`,
   );
-  return { created, updated: skipped, matched };
+  return { created, updated: skipped, matched, unmatched };
 }
 
 /**

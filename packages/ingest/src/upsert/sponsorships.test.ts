@@ -135,3 +135,64 @@ describe('upsertSponsorships', () => {
     expect(byName['DUPONT Jean|Maire']).toBe('o-dupont');
   });
 });
+
+describe('upsertSponsorships : dry-run et non-rattachés', () => {
+  it('dry-run compte les insertions sans rien écrire', async () => {
+    const { upsertSponsorships } = await import('./sponsorships.js');
+    const { db, inserted } = fakeDb([], []);
+    const res = await upsertSponsorships(
+      db as never,
+      [row({}), row({ nom: 'EXEMPLE', prenom: 'Jean', candidat: 'X Y' })],
+      2027,
+      'parrainage_presidentiel',
+      { dryRun: true },
+    );
+    expect(res.created).toBe(2);
+    expect(inserted).toHaveLength(0);
+  });
+
+  it('liste les lignes sans fiche élu, y compris les noms en doublon', async () => {
+    const { upsertSponsorships } = await import('./sponsorships.js');
+    const { db } = fakeDb(
+      [{ id: 'o-exemple', firstName: 'Jean', lastName: 'Exemple' }],
+      [],
+    );
+    const res = await upsertSponsorships(
+      db as never,
+      [
+        row({ nom: 'EXEMPLE', prenom: 'Jean', candidat: 'X Y' }),
+        row({ nom: 'INCONNU', prenom: 'Paul' }),
+        row({ nom: 'INCONNU', prenom: 'Paul', departement: 'Lozère' }),
+      ],
+      2027,
+    );
+    expect(res.matched).toBe(1);
+    expect(res.unmatched.map((r) => r.nom)).toEqual(['INCONNU', 'INCONNU']);
+  });
+});
+
+describe('upsertSponsorships : idempotence', () => {
+  it('un second passage sur les mêmes lignes ne crée rien', async () => {
+    const { upsertSponsorships } = await import('./sponsorships.js');
+    const rows = [
+      row({ nom: 'EXEMPLE', prenom: 'Jean', candidat: 'X Y' }),
+      row({ nom: 'INCONNU', prenom: 'Paul', departement: 'Lozère' }),
+    ];
+    const first = fakeDb([], []);
+    const r1 = await upsertSponsorships(first.db as never, rows, 2027);
+    expect(r1.created).toBe(2);
+
+    // Lignes désormais en base : même forme que loadExisting.
+    const existing: Existing[] = first.inserted.map((r) => ({
+      rawElectedName: r.rawElectedName as string,
+      rawFunction: r.rawFunction as string,
+      rawCircumscription: r.rawCircumscription as string | null,
+      rawDepartment: r.rawDepartment as string | null,
+      candidateName: r.candidateName as string,
+    }));
+    const second = fakeDb([], existing);
+    const r2 = await upsertSponsorships(second.db as never, rows, 2027);
+    expect(r2.created).toBe(0);
+    expect(second.inserted).toHaveLength(0);
+  });
+});

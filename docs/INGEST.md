@@ -211,11 +211,16 @@ Pas d'options. Google News RSS, élus vivants uniquement, délai 3s entre chaque
 ### `ingest:parrainages` — Parrainages présidentiels
 
 ```bash
-yarn --cwd packages/ingest ingest:parrainages          # toutes les élections (2017 + 2022)
+yarn --cwd packages/ingest ingest:parrainages          # toutes les élections configurées avec une adresse (2017 + 2022)
 yarn --cwd packages/ingest ingest:parrainages 2022      # une seule année
+yarn --cwd packages/ingest ingest:parrainages 2022 --dry-run                          # lit la base, compte, n'écrit rien en base (rapport et --list sont écrits)
+yarn --cwd packages/ingest ingest:parrainages 2022 --report <fichier.json>            # rapport (compteurs, taux de rattachement)
+yarn --cwd packages/ingest ingest:parrainages 2022 --list <fichier absolu hors dépôt> # lignes non rattachées (CSV, noms : hors dépôt)
 ```
 
-Argument optionnel : année d'élection. Sans argument, ingère toutes les élections configurées dans `PARRAINAGES_ELECTIONS`.
+Argument optionnel : année d'élection. Sans argument, ingère toutes les élections configurées dans `PARRAINAGES_ELECTIONS`. `--report` et `--list` exigent une année ; `--list` refuse un chemin relatif ou situé dans le dépôt.
+
+Une élection configurée sans adresse (`url: null`, 2027 avant publication) n'est ni lue ni écrite : avertissement dans le journal, code de sortie 0, rapport avec `notPublished: true`. Le DAG `dagu-dags/ingest-parrainages-2027.yaml` n'a pas de planification (voir `docs/INGESTION-SCHEDULE.md`).
 
 ### `ingest:rip` — Signatures RIP
 
