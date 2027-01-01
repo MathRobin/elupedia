@@ -207,10 +207,11 @@ Site Astro avec composants React et Tailwind CSS. Mode hybrid : pages statiques 
   - `src/pages/docs/oembed.astro` — documentation de l'endpoint oEmbed
   - `src/pages/docs/og-images.astro` — documentation des images Open Graph dynamiques
   - `src/pages/docs/commune-api.astro` — documentation de l'API Commune (élus par code INSEE)
+  - `src/components/FilDAriane.astro` — fil d'Ariane visible commun (fiches élu, départements, communes) ; la fiche élu n'affiche le fil que pour son mandat principal, s'il a un échelon commune ou département, et jamais tant que `communes` est vide ou absente (#646, `lib/fiche-rattachements.ts`, une requête sur `communes` lancée en parallèle)
   - `src/pages/departements.astro` — index des départements (métropole, outre-mer), lien statique sans requête (#645)
   - `src/pages/departement/[slug].astro` — page département `/departement/{code}-{nom}` : communes en liens (ordre alphabétique, pagination `?page=N`), parlementaires et conseillers départementaux en mandat (#645). Lit la table `communes` ; vide ou absente : message, pas d'erreur. Logique dans `lib/departement-pages.ts` et `lib/departement-data.ts`, slugs dans `@elupedia/shared` (`departements.ts`)
   - `src/pages/sitemap-communes-[part].xml.ts` — parties du sitemap des communes (#647) ; `src/pages/sitemap-departements.xml.ts` — sitemap des départements (lib/sitemap-communes.ts)
-  - `src/pages/commune/[slug].astro` — page d'une commune `/commune/{code-insee}-{nom}` (#643) : maire, adjoints, conseil ; SSR, cache CDN 1 h (5 min sans conseil en base) ; 301 pour un ancien slug ou un nom mal écrit derrière un code valide, 404 pour une commune déléguée ou un slug inconnu (lib/commune-page.ts, shared communes-queries.ts)
+  - `src/pages/commune/[slug].astro` — page d'une commune `/commune/{code-insee}-{nom}` (#643) : maire, adjoints, conseil ; SSR, cache CDN 1 h (5 min sans conseil en base) ; 301 pour un ancien slug ou un nom mal écrit derrière un code valide, 404 pour une commune déléguée ou un slug inconnu (lib/commune-page.ts, shared communes-queries.ts) ; fil et `BreadcrumbList` dans `lib/commune-fil.ts` (#646)
 - API endpoints :
   - `src/pages/api/oembed.ts` — endpoint oEmbed 1.0 (JSON + XML, CORS)
   - `src/pages/api/og/official/[slug].png.ts` — image OG dynamique pour un élu
@@ -355,7 +356,7 @@ Contient le client DB (Drizzle + Neon), le schéma complet, les types TypeScript
 Seule brique du site alimentée en direct par un service tiers au moment du rendu, et non par une ingestion en base.
 
 - **Ce qui est consommé** : l'endpoint oEmbed de Bursae, `https://www.bursae.fr/api/oembed?url=<url>&format=json`. La réponse contient une iframe servie et rendue par Bursae. Aucune donnée budgétaire n'est copiée ni stockée chez nous.
-- **Client** : `packages/site/src/lib/bursae.ts`. Affiché par la section « Finances communales » de `/elus/[slug]`, pour les maires uniquement.
+- **Client** : `packages/site/src/lib/bursae.ts`. Affiché par la section « Finances communales » de `/elus/[slug]`, pour les maires uniquement, et par le bloc « Finances communales » de `/commune/[slug]` (#644, `lib/commune-bursae.ts`, iframe chargée au clic seulement : aucune requête navigateur vers Bursae avant l'action du visiteur).
 - **Clé de correspondance** : le **code INSEE**, via `https://bursae.fr/collectivite/insee/{code}`. Ne jamais revenir au slug de nom : 4 369 communes sur 46 416 partagent leur slug avec une autre, et Bursae répond alors 409. La réponse porte `code_insee`, qui permet de vérifier la collectivité obtenue.
 - **Origine surchargeable** : la variable d'environnement `BURSAE_ORIGIN` remplace l'hôte appelé — utile pour tester une indisponibilité, ou pour couper la dépendance sans redéployer le code.
 

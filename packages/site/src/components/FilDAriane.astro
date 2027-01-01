@@ -1,0 +1,38 @@
+---
+/**
+ * Fil d'Ariane visible (#646), commun aux fiches élu, pages département et
+ * index des départements. Liens `<a href>` rendus côté serveur, sans script.
+ *
+ * Props : `items`, du premier (Accueil) au dernier. Un item sans `href` est écrit
+ * en texte ; le dernier item porte `aria-current="page"` (texte, pas la couleur seule).
+ *
+ * Appelants : pages/elus/[slug]/index.astro (si un échelon intermédiaire existe),
+ * pages/departement/[slug].astro, pages/departements.astro,
+ * components/ParlementairesPage.astro.
+ */
+interface Item {
+  name: string;
+  href?: string;
+}
+
+interface Props {
+  items: Item[];
+}
+
+const { items } = Astro.props;
+const lien = 'underline hover:text-slate-700 dark:hover:text-slate-200';
+---
+
+<nav aria-label="Fil d'Ariane" class="text-sm text-slate-500 dark:text-slate-400">
+  <ol class="flex flex-wrap gap-1">
+    {items.map((item, index) => {
+      const dernier = index === items.length - 1;
+      return (
+        <li aria-current={dernier ? 'page' : undefined}>
+          {item.href && !dernier ? <a href={item.href} class={lien}>{item.name}</a> : <span>{item.name}</span>}
+          {!dernier && ' /'}
+        </li>
+      );
+    })}
+  </ol>
+</nav>
