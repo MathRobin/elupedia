@@ -457,6 +457,8 @@ Restauration écrite : les fiches signalées par le dry-run ne sont pas touchée
 yarn --cwd packages/ingest ingest:official-slugs --restore <journal> --apply
 ```
 
+**Statut : appliqué en production le 2027-01-01** (par Mathieu, lot 2 puis suffixes). Lot 2 (#504) : 104 corrections à 12:50 UTC. Suffixes (#553) : 1 310 corrections à 12:55 UTC. `official_slug_redirects` : 2 lignes avant, 1 416 après ; 0 doublon de slug, 0 alias en conflit, 0 alias orphelin. Sauvegarde : branche Neon `prod-avant-slugs-2027-01-01`. Contrôle HTTP : 20 redirections tirées au hasard, toutes en 301 vers la bonne fiche, puis 200. Restent non corrigés : 29 cas du lot 2 (25 dont la cible est portée par une autre fiche, 2 parenthèses dans le nom, 2 écarts nom/slug), 2 suffixes ambigus, 11 non tranchés. Les étapes ci-dessous restent la procédure de référence, pour un rejeu ou un retour arrière.
+
 Ordre complet de la mise en production (#504 lot 2, puis #553 suffixes), par Mathieu. Ne rien lancer avant les prérequis.
 
 - P0. Prérequis : #750 fusionnée et déployée sur la prod (elle corrige les slugs en dur de la présidentielle 2027 ; sans elle, une correction casse des liens) ; #751 fusionnée.
@@ -474,7 +476,7 @@ DATABASE_URL=<prod> yarn --cwd packages/ingest ingest:official-slugs --apply --j
 
 Étapes du lot des suffixes (#553) : `<prod>` désigne la `DATABASE_URL` de prod, passée sur la ligne de commande seulement ; aucun fichier ne doit la contenir. Chaque tentative d'application a son propre journal : `journal-553-prod-1.json`, puis `-2`, etc. Un journal n'est jamais réutilisé ni supprimé avant la dernière étape.
 
-1. Relire la liste du dry-run de dev. Comptes mesurés sur la copie de dev à la répétition du 2027-01-01 : 1 310 corrigeables, 43 044 base prise, 2 ambigus, 52 non tranchés, 0 déjà redirigé (la valeur 43 046 de l'ancienne copie ne se retrouve plus ; en début de répétition, le compte des non tranchés était de 11, sans effet sur le plan, à élucider avant la prod). Ces chiffres sont une référence seulement : l'empreinte de référence est celle du dry-run **prod** relu par Mathieu à l'étape 5, pas celle du dry-run de dev (elles ne coïncident que si la prod n'a pas bougé depuis la copie). Sans validation, ne rien écrire.
+1. Relire la liste du dry-run de dev. Comptes mesurés sur la copie de dev à la répétition du 2027-01-01 : 1 310 corrigeables, 43 044 base prise, 2 ambigus, 52 non tranchés, 0 déjà redirigé (la valeur 43 046 de l'ancienne copie ne se retrouve plus). Sur ces 52 non tranchés, 41 sont corrigées par le lot 2 (#504) appliqué avant ; il en reste 11, constatées en prod après application (voir le statut en tête de section). Ces chiffres sont une référence seulement : l'empreinte de référence est celle du dry-run **prod** relu par Mathieu à l'étape 5, pas celle du dry-run de dev (elles ne coïncident que si la prod n'a pas bougé depuis la copie). Sans validation, ne rien écrire.
 
 2. Suspendre les DAG d'ingestion (Dagu).
 
@@ -534,7 +536,7 @@ DATABASE_URL=<prod> yarn --cwd packages/ingest ingest:official-slugs --apply --j
 
    Attendu : 301 vers `/api/og/official/<base>.png`. Ouvrir aussi la fiche `<base>` dans un navigateur : la page doit afficher l'élu.
 
-9. Tests e2e : repérer les slugs suffixés codés en dur, mettre à jour ceux qui figurent dans le journal, puis lancer les e2e.
+9. Tests e2e : repérer les slugs suffixés codés en dur, mettre à jour ceux qui figurent dans le journal, puis lancer les e2e. Fait dans la PR de mise à jour de la doc (slugs courants dans `packages/e2e/tests/` et `packages/site/src/lib/presidentielle-2027.ts`). Sur la base de dev, ces e2e ne passent qu'après recopie depuis la prod (la dev porte encore les anciens slugs).
 
    ```bash
    grep -rnE "/elus/[a-z0-9-]+-[0-9]+" packages/e2e/tests

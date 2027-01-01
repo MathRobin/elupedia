@@ -10,7 +10,7 @@ import { test, expect } from '../fixtures/test.js';
 
 test.describe('Décret de mission : Jérôme Guedj (#536)', () => {
   test.beforeEach(async ({ page }) => {
-    await page.goto('/elus/jerome-guedj-1');
+    await page.goto('/elus/jerome-guedj');
   });
 
   test('lien « Décret de mission » vers la source, ouvert dans un nouvel onglet', async ({
