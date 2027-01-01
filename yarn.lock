@@ -1220,7 +1220,6 @@ __metadata:
     "@aws-sdk/client-s3": "npm:^3.1198.0"
     "@elupedia/shared": "npm:*"
     "@types/adm-zip": "npm:^0.6.0"
-    "@types/sax": "npm:^1.2.7"
     "@types/staticmaps": "npm:^1.12.5"
     "@types/unzipper": "npm:^0"
     adm-zip: "npm:^0.7.2"
@@ -5450,15 +5449,6 @@ __metadata:
   dependencies:
     "@types/node": "npm:*"
   checksum: 10c0/a58ba341cb9e7d74f71810a88862da7b2a6fa42e2a1fc0ce40498f6ea1d44382f0640117057da779f74c47039f7166bf48fad02dc876f94e005c7afa50f5e129
-  languageName: node
-  linkType: hard
-
-"@types/sax@npm:^1.2.7":
-  version: 1.2.7
-  resolution: "@types/sax@npm:1.2.7"
-  dependencies:
-    "@types/node": "npm:*"
-  checksum: 10c0/d077a761a0753b079bf8279b3993948030ca86ed9125437b9b29c1de40db9b2deb7fddc369f014b58861d450e8b8cc75f163aa29dc8cea81952efbfd859168cf
   languageName: node
   linkType: hard
 

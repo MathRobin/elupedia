@@ -25,13 +25,14 @@
  *   `currentXxx`) ; le texte d'une balise feuille est copié tel quel dans
  *   l'item courant sous le nom de la balise.
  * - Les dates de début/fin sont au format MM/AAAA → ramenées au 1er du mois.
+ * - sax 2 (`SAXStream`, un WritableStream) : sans `onerror`, une erreur XML
+ *   fait rejeter `fetchDeclarations` (comportement inchangé depuis sax 1).
  * - Le nom est forcé en majuscules et le prénom capitalisé pour faciliter le
  *   rapprochement avec les fiches.
  *
  * Appelé par run-interests.ts via upsert/interests.ts et
  * upsert/declaration-snapshots.ts.
  */
-import { Readable } from 'node:stream';
 import sax from 'sax';
 
 import {
@@ -111,7 +112,9 @@ export async function fetchDeclarations(
 async function parseDeclarationsStream(
   response: Response,
 ): Promise<Declaration[]> {
-  const parser = sax.createStream(true, { trim: true });
+  // SAXStream (sax 2) est un WritableStream : un pipeTo qui échoue sur une
+  // erreur XML rejette la promesse, comme l'ancien événement « error ».
+  const parser = new sax.SAXStream(true, { trim: true });
   const results: Declaration[] = [];
 
   let current: RawDeclaration | null = null;
@@ -134,7 +137,7 @@ async function parseDeclarationsStream(
   let inMandatElectif = false;
   let currentMandatElectif: RawItem = {};
 
-  parser.on('opentag', (node) => {
+  parser.onopentag = (node) => {
     const tag = node.name;
     path.push(tag);
     textBuf = '';
@@ -190,17 +193,17 @@ async function parseDeclarationsStream(
       inMandatElectif = true;
       currentMandatElectif = {};
     }
-  });
+  };
 
-  parser.on('text', (text) => {
+  parser.ontext = (text) => {
     textBuf += text;
-  });
+  };
 
-  parser.on('cdata', (cdata) => {
+  parser.oncdata = (cdata) => {
     textBuf += cdata;
-  });
+  };
 
-  parser.on('closetag', (tag) => {
+  parser.onclosetag = (tag) => {
     const text = textBuf.trim();
 
     if (current) {
@@ -338,19 +341,12 @@ async function parseDeclarationsStream(
 
     path.pop();
     textBuf = '';
-  });
+  };
 
-  return new Promise<Declaration[]>((resolve, reject) => {
-    parser.on('end', () => resolve(results));
-    parser.on('error', reject);
-
-    const body = response.body;
-    if (!body) {
-      resolve([]);
-      return;
-    }
-    Readable.fromWeb(body as never).pipe(parser);
-  });
+  const body = response.body;
+  if (!body) return [];
+  await body.pipeTo(parser);
+  return results;
 }
 
 /**

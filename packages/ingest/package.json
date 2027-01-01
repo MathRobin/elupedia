@@ -72,7 +72,6 @@
   },
   "devDependencies": {
     "@types/adm-zip": "^0.6.0",
-    "@types/sax": "^1.2.7",
     "@types/staticmaps": "^1.12.5",
     "@types/unzipper": "^0",
     "adm-zip": "^0.7.2",
