@@ -22,7 +22,7 @@
  *
  * Fonctions voisines : `isEmptyRange` (fin ≤ début, jamais écrit, #759),
  * `isClosureAfterStart` (clôture d'un prédécesseur, #759) et
- * `endDateAfterDeath` (mandat ouvert d'un élu décédé, #760).
+ * `endDateAfterDeath` (mandat d'un élu décédé : pas de clôture automatique, #779).
  */
 
 export interface ExistingMandate {
@@ -135,15 +135,19 @@ export function isEmptyRange(start: string, end: string | null): boolean {
 }
 
 /**
- * Fin à écrire pour un mandat en cours d'un élu décédé : la date de décès,
- * quand le mandat a commencé avant elle (#760). Un mandat qui serait ouvert
- * après le décès ne se rouvre donc pas à chaque ingestion. Fonction pure.
+ * Fin à écrire pour un mandat d'un élu décédé (#760, révisé #779). Aucune
+ * clôture automatique d'un mandat ouvert : un nouveau cas est signalé au
+ * journal (officials.ts) et par check:coherence (règle active_mandate_after_death),
+ * la fermeture passe par `ingest:mandats:repair --rule deces`. Un mandat déjà
+ * clos à la date de décès par cette réparation reste clos : la source le
+ * republiant ouvert ne le rouvre pas. `matchEnd` : fin issue du rapprochement ;
+ * `targetEnd` : fin actuelle en base. Fonction pure.
  */
 export function endDateAfterDeath(
-  end: string | null,
-  start: string,
+  matchEnd: string | null,
+  targetEnd: string | null,
   deathDate: string | null | undefined,
 ): string | null {
-  if (end !== null || !deathDate) return end;
-  return start <= deathDate ? deathDate : null;
+  if (matchEnd !== null || targetEnd === null || !deathDate) return matchEnd;
+  return targetEnd <= deathDate ? targetEnd : matchEnd;
 }

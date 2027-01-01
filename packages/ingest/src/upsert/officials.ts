@@ -13,8 +13,9 @@
  *   le mandat actif du même type (voir les commentaires dans la boucle).
  *
  * Garde-fous (#759, #760) : un intervalle vide publié par la source n'est pas
- * écrit ; un mandat en cours d'un élu décédé se clôt à la date de décès (il ne
- * se rouvre pas) ; un mandat sénateur clos à quelques jours près est le même
+ * écrit ; un mandat en cours d'un élu décédé n'est pas clos ici, il est signalé
+ * (#779) ; un mandat clos à la date de décès par la réparation reste clos ; un
+ * mandat sénateur clos à quelques jours près est le même
  * mandat que celui du Sénat (début gardé, voir mandate-match.ts).
  *
  * Idempotent. Jamais écrasés : le `slug` existant (URLs publiques), la
@@ -253,13 +254,22 @@ export async function upsertOfficials(
         }
         const match = matchMandate(existingMandates, m);
         const target = match.target;
-        // Élu décédé : un mandat ouvert dans la source se clôt à la date de
-        // décès, il ne se rouvre pas (#760).
+        // Élu décédé (#760, révisé #779) : un mandat ouvert n'est pas clos
+        // ici, il est signalé ; un mandat clos à la date de décès reste clos.
         const endDate = endDateAfterDeath(
           match.endDate,
-          m.mandat_debut,
+          target?.endDate ?? null,
           depute.death_date,
         );
+        if (
+          endDate === null &&
+          depute.death_date &&
+          m.mandat_debut <= depute.death_date
+        ) {
+          logger.warn(
+            `  Mandat ouvert d'un élu décédé le ${depute.death_date} (non clos automatiquement, #779) : ${depute.prenom} ${depute.nom} ; voir check:coherence (active_mandate_after_death) et ingest:mandats:repair --rule deces`,
+          );
+        }
 
         // Le mandat sénateur en cours peut aussi provenir de senators.ts (open
         // data Sénat, toujours renseigné en département) : ne pas écraser un

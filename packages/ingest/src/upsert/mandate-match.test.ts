@@ -129,24 +129,29 @@ describe('isEmptyRange, isClosureAfterStart, endDateAfterDeath', () => {
     expect(isClosureAfterStart('2026-03-15', '2026-03-20')).toBe(true);
   });
 
-  it('closes an ongoing mandate at the death date, and never reopens it', () => {
-    expect(endDateAfterDeath(null, '2002-12-24', '2017-09-15')).toBe(
-      '2017-09-15',
-    );
-    expect(endDateAfterDeath(null, '2021-07-01', '2026-12-03')).toBe(
+  it('never closes an ongoing mandate automatically at the death (#779)', () => {
+    expect(endDateAfterDeath(null, null, '2017-09-15')).toBeNull();
+    expect(endDateAfterDeath(null, null, '2026-12-03')).toBeNull();
+  });
+
+  it('keeps a mandate closed at the death date closed when the source republishes it open (#779)', () => {
+    expect(endDateAfterDeath(null, '2026-12-03', '2026-12-03')).toBe(
       '2026-12-03',
     );
   });
 
   it('keeps the source end date and leaves living officials alone', () => {
-    expect(endDateAfterDeath('2020-01-01', '2002-12-24', '2017-09-15')).toBe(
+    expect(endDateAfterDeath('2020-01-01', null, '2017-09-15')).toBe(
       '2020-01-01',
     );
-    expect(endDateAfterDeath(null, '2002-12-24', null)).toBeNull();
-    expect(endDateAfterDeath(null, '2002-12-24', undefined)).toBeNull();
+    expect(endDateAfterDeath('2020-01-01', '2019-01-01', '2017-09-15')).toBe(
+      '2020-01-01',
+    );
+    expect(endDateAfterDeath(null, '2026-12-03', null)).toBeNull();
+    expect(endDateAfterDeath(null, '2026-12-03', undefined)).toBeNull();
   });
 
-  it('does not close a mandate that starts after the death', () => {
+  it('does not reopen a mandate closed after the death date', () => {
     expect(endDateAfterDeath(null, '2027-02-01', '2026-12-03')).toBeNull();
   });
 });
