@@ -158,4 +158,16 @@ test.describe("Fil d'Ariane de la page commune (#646)", () => {
       breadcrumb.itemListElement.map((e: { name: string }) => e.name),
     ).toEqual(['Accueil', 'Départements', 'Gers', 'Lussan']);
   });
+
+  test('le fil tient dans la largeur d’un téléphone (390 px)', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto(`/commune/${COMMUNE_CODE}-lussan`);
+    const fil = page.getByRole('navigation', { name: "Fil d'Ariane" });
+    await expect(fil).toBeVisible();
+    const boite = await fil.boundingBox();
+    expect(boite).not.toBeNull();
+    expect(boite!.x + boite!.width).toBeLessThanOrEqual(390);
+  });
 });
