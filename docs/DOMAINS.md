@@ -403,6 +403,19 @@ Relevé Vercel du 2026-11-29 au 2026-12-28 (UTC), requêtes reçues par le proje
 - **Description** : Adresses de permanence (constituency_office) et de l'assemblée (assembly_office), coordonnées (téléphone, email).
 - **Pages** : fiche élu (section coordonnées, section liens extérieurs)
 
+## Référentiel des communes (#642)
+
+- **Tables** : `communes` (une ligne par code INSEE et type : commune, commune déléguée, commune associée, arrondissement municipal ; clé `code_insee` + `type`) et `commune_slug_redirects` (anciens slugs vers la ligne).
+- **Source** : Code officiel géographique de l'Insee, millésime 2026, licence Ouverte 2.0 (voir `docs/DATA-LICENSES.md`). Aucune population, aucune donnée personnelle, aucun appel à l'API Géo.
+- **Adresse** : `/commune/{code-insee}-{nom}` (fonctions `buildCommuneSlug`, `communeHref`, `parseCommuneSlug` dans `packages/shared/src/communes.ts`). Le slug est unique pour les seules communes (`type = commune`) : une déléguée peut porter le même code et le même nom que sa commune nouvelle.
+- **Lecture** : `resolveCommuneSlug(db, slug)` (`packages/shared/src/communes-queries.ts`) renvoie `current`, `redirect` (vers le slug courant) ou `missing`.
+- **Communes déléguées et associées** : pas de page propre. Elles sont listées sur la commune nouvelle (décision du 2027-01-01).
+- **Maires sur code délégué** : les 581 maires en exercice dont le code est celui d'une déléguée ou d'une associée partagent aussi le code de la commune nouvelle (`mandates` non modifié). Ils se rattachent donc à la ligne `commune` ; aucun maire en exercice n'est sans ligne.
+- **Mesures sur dev (2027-01-01)** : 37 581 lignes (34 960 communes, dont 85 d'outre-mer ; 2 105 déléguées ; 471 associées ; 45 arrondissements municipaux). 34 842 codes de maires en exercice, 0 sans ligne. 118 communes sans maire en exercice (à comparer aux 116 de la note M31).
+- **Arrondissements municipaux** : 20 à Paris, 9 à Lyon, 16 à Marseille. Les conseillers d'arrondissement sont stockés sous le code de la ville (`mandates.commune_code`), avec le secteur en libellé (`district`). Écarts relevés : Paris a 17 libellés distincts sur 20 (secteurs 2e, 3e et 4e sans libellé), Marseille 8 sur 16, Lyon 9 sur 9. Soit 11 secteurs sans conseiller trouvé. Cause non établie : à trancher avant tout rattachement d'un élu à un arrondissement.
+- **Collectivités d'outre-mer** : `department_code` porte le code de la collectivité (975, 977, 978, 986, 987, 988), `region_code` est nul. Les CIR (circonscriptions de Wallis-et-Futuna, Nouvelle-Calédonie), DIS (TAAF), CDM et CPT ne sont pas importées.
+- **Pas de base ni de schéma pour la population** : absente du référentiel.
+
 ## Historique électoral
 
 - **Tables** : `electoral_results`

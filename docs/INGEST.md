@@ -175,6 +175,25 @@ yarn --cwd packages/ingest ingest:senat:restore-an-full --apply     # écrit ful
 
 Restaure `officials.full` des fiches ayant `an_id` et `senat_id` depuis la provenance AN (`source_table` = `officials`, source « Assemblée nationale - Open Data »). Fiches sans provenance AN : non touchées, listées. Idempotent. Exige `--dry-run` ou `--apply` (sinon erreur) et affiche l'hôte visé. `DATABASE_URL` doit viser la branche voulue : le `.env` de la racine pointe vers la prod, ne pas lancer `--apply` sans l'avoir vérifié. Pas de sauvegarde ni de `--restore` : la trace du JSON Sénat est dans `data_provenance` (`senateurs`), le JSON AN écrasé n'est plus conservé hors de `full` après un run `--apply`.
 
+### `ingest:communes` — Référentiel des communes (COG Insee, #642)
+
+Commande annuelle lancée à la main (pas de DAG). Lit le Code officiel géographique de l'Insee et écrit `communes` et `commune_slug_redirects`. Ne charge pas le `.env` racine : `DATABASE_URL` doit être dans l'environnement.
+
+```bash
+DATABASE_URL=<url de dev> yarn --cwd packages/ingest ingest:communes --dry-run
+DATABASE_URL=<url de dev> yarn --cwd packages/ingest ingest:communes
+DATABASE_URL=<url de dev> yarn --cwd packages/ingest ingest:communes --millesime 2026 --dir <dossier hors dépôt>
+```
+
+- `--millesime` : défaut 2026. Un millésime sans article connu (`COG_ARTICLE_IDS`, `sources/insee-cog.ts`) exige `--dir`.
+- `--dir` : dossier contenant `v_commune_<m>.csv`, `v_commune_comer_<m>.csv`, `v_departement_<m>.csv`, `v_region_<m>.csv`. Sans `--dir`, téléchargement depuis l'Insee.
+- `--dry-run` : lit, compare et compte, sans écrire.
+- Contrôles : en-têtes exacts (sinon échec, rien n'est écrit), codes valides, commune mère présente, jointure département et région, au moins 30 000 communes (fichier tronqué). Une nature de collectivité inconnue fait échouer la commande.
+- Écriture : clé (`code_insee`, `type`). Une déléguée peut garder le code de sa commune nouvelle (584 cas). Un changement de nom crée la redirection de l'ancien slug. Une ligne absente du millésime passe `is_active = false`, jamais supprimée. Communes d'outre-mer : seules les `COM` sont importées (CIR, DIS, CDM, CPT exclues et comptées).
+- Rapport (JSON sur la sortie) : fichiers (taille, SHA-256), comptes par type, plan (insertions, mises à jour, désactivations), couverture des maires en exercice (codes sans ligne, codes sur commune déléguée ou associée, communes sans maire).
+- Idempotence : une seconde exécution sur le même millésime ne prévoit aucune écriture.
+- Tables : `communes`, `commune_slug_redirects` (écrites) ; `mandates` (lue, maires en exercice, `erroneous = false`).
+
 ### `ingest:maires` — Maires
 
 ```bash

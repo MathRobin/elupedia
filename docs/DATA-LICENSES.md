@@ -201,6 +201,19 @@ Inventaire des sources de données utilisées par Elupedia et de leurs condition
 - **Données collectées** :
   - Populations municipales par commune (fichier `donnees_communes.csv`), utilisé pour identifier les communes >20 000 habitants soumises à obligation de déclaration HATVP
 
+### Insee, Code officiel géographique (référentiel des communes, #642)
+
+- **Données** : liste des communes, communes déléguées, communes associées, arrondissements municipaux, départements, régions et collectivités d'outre-mer, millésime 2026 (libellés et codes uniquement, pas de population).
+- **Licence** : Licence Ouverte 2.0 (Etalab), relevée le 2027-01-01 sur la page « Mentions légales et crédits » de l'Insee (https://www.insee.fr/fr/information/2008466, section « Propriété intellectuelle et liens », mise à jour du 13/04/2026) : les données et fichiers téléchargeables du site sont sous licence ouverte, sauf mention contraire.
+- **Vérifications faites le 2027-01-01** :
+  - page du COG 2026 (https://www.insee.fr/fr/information/8740222, mise à jour du 24/02/2026) : aucune mention contraire ;
+  - page « Diffusion du Code officiel géographique » (https://www.insee.fr/fr/information/5230987, dernière mise à jour du 04/03/2025) : aucune condition de réutilisation ; elle renvoie vers les fichiers et l'API Métadonnées, sans restriction ;
+  - mention à reprendre : « Source : Insee », avec la date de mise à jour du millésime.
+- **Fichiers lus** (téléchargés de l'article 8740222, non conservés dans le dépôt) : `v_commune_2026.csv` (3 565 935 octets, SHA-256 `7be1153de3a63df48fa0ca77f8490c8a0c5c9c4eb12f5cec1ca7f70b0237b1d3`), `v_commune_comer_2026.csv` (8 012 octets, SHA-256 `9ca82ec1104c9a2307ad368ab40e47afa801137845901ca844bb700dc8d7c9d8`), `v_departement_2026.csv` (6 076 octets, SHA-256 `513900ca23edc682ef9b912d7bfc317129eac3a7d71ff19bc22b40ea4838e6eb`), `v_region_2026.csv` (1 245 octets, SHA-256 `d903566d9c0d263389d279baea6761917b7460749a07bec8ba37dd8f2ff7d98a`). Encodage UTF-8 selon l'Insee.
+- **Fréquence** : annuelle (« chaque année au cours du premier trimestre »), commande lancée à la main.
+- **Données personnelles** : aucune (codes et libellés de collectivités). Pas de base légale RGPD à établir.
+- **Table** : `communes` (provenance par ligne : `source`, `source_url`, `licence`, `fetched_at`, `millesime`).
+
 ### RNE, Répertoire national des élus (data.gouv.fr, #566, #561, #562, #584)
 
 - **Éditeur** : Ministère de l'Intérieur (DGCL, via data.gouv.fr)
