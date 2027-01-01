@@ -7,49 +7,84 @@
  * est une requête ensembliste unique plutôt qu'une boucle ligne à ligne, les
  * tables concernées comptant des dizaines de milliers de lignes.
  *
+ * Comptage : chaque requête porte `count(*) over ()`, total exact de ses
+ * lignes avant la limite d'échantillon, en un seul passage. La liste
+ * d'exemples est limitée à SAMPLE_LIMIT ; `truncated` dit si elle est plus
+ * courte que le total.
+ *
  * Les plages de dates utilisent la borne '[)' (début inclus, fin exclue) :
  * end_date est la date à laquelle le mandat suivant commence, pas le
  * dernier jour du mandat courant. Deux mandats consécutifs qui se touchent
  * exactement à cette date (fin de l'un = début de l'autre) ne doivent donc
  * pas remonter comme un chevauchement.
  *
+ * Tolérances (seules celles-ci, chiffrées) :
+ * - chevauchement de deux mandats de député de même type, au plus
+ *   DEPUTY_OVERLAP_TOLERANCE_DAYS jours ;
+ * - mandat clos au plus DEATH_TOLERANCE_DAYS jours après le décès ; un mandat
+ *   encore ouvert après un décès remonte toujours.
+ *
+ * Parrainage sans mandat à la date : « historique absent » quand aucun mandat
+ * de l'élu ne commence avant la date de publication (la base ne couvre pas
+ * ce moment-là). Ce cas est compté à part (`counted: false`), hors total. Un
+ * élu qui a un mandat commençant avant la date, mais sans mandat couvrant
+ * cette date, reste une incohérence comptée.
+ *
  * Règle « fiche sans mandat » : une fiche `officials` sans aucune ligne dans
  * `mandates` est servie en 404 par le site (aucune ligne de mandat = 404 ; un
- * mandat échu ou entièrement erroné compte comme une ligne). Le comptage est
- * exact (requête `count(*)` séparée) ; la liste est limitée à SAMPLE_LIMIT.
+ * mandat échu ou entièrement erroné compte comme une ligne).
+ *
+ * Départements : le libellé d'un parrainage et celui d'un mandat se comparent
+ * après normalisation (`normalizeSearchText` de `@elupedia/shared`, article
+ * « la » retiré). Les correspondances de territoire (Alsace, Corse, Métropole
+ * de Lyon, Français établis hors de France) sont dans DEPARTMENT_ALIASES, en
+ * sens unique, et appliquées en SQL comme en TypeScript (`departmentAgrees`).
+ * Un mandat au département vide (chaîne vide) compte comme écart ; un mandat
+ * au département NULL n'est pas comparé.
+ *
+ * Période d'un mandat : une fin antérieure au début n'a pas de plage
+ * (Postgres refuserait `daterange`) ; `mandatePeriodSql` la rend NULL, donc
+ * elle ne couvre ni ne chevauche rien. Ces lignes sont signalées par
+ * mandate_chronology.
  *
  * Lancé par main-check-coherence.ts (`yarn --cwd packages/ingest
- * check:coherence`). Pour ajouter un contrôle : une interface de ligne, une
- * entrée dans `checks` (clé stable, description, requête limitée à
- * SAMPLE_LIMIT, formateur d'exemple).
+ * check:coherence`). Pour ajouter un contrôle : une entrée dans `checks`
+ * (clé stable, description, requête avec `count(*) over ()` et LIMIT
+ * SAMPLE_LIMIT, formateur d'exemple, `counted`).
  */
 
 import { type NeonHttpDatabase } from 'drizzle-orm/neon-http';
-import { sql } from 'drizzle-orm';
+import { sql, type SQL } from 'drizzle-orm';
+import { normalizeSearchText, normalizedNameSql } from '@elupedia/shared';
 import { logger } from './logger.js';
 
 // Nombre maximal de lignes remontées par contrôle ; au-delà, `truncated`.
 const SAMPLE_LIMIT = 200;
 // Nombre d'exemples imprimés par contrôle dans printCoherenceReport.
 const PRINTED_SAMPLES = 10;
+// Chevauchement toléré entre deux mandats de député successifs, en jours.
+const DEPUTY_OVERLAP_TOLERANCE_DAYS = 3;
+// Délai toléré entre un décès et la fin d'un mandat clos, en jours.
+const DEATH_TOLERANCE_DAYS = 2;
 
 /**
- * Résultat d'un contrôle : nombre de cas et exemples formatés (≤ SAMPLE_LIMIT).
- * `exact` : `count` est le total réel ; faux quand il s'agit d'une borne
- * basse (liste limitée, comptage par `rows.length`). `truncated` : la liste
- * `samples` est plus courte que le nombre de cas. `durationMs` : durée de la requête.
+ * Résultat d'un contrôle : nombre de cas (total exact) et exemples formatés
+ * (≤ SAMPLE_LIMIT). `counted` : faux pour un cas hors total (historique
+ * absent), affiché mais pas compté dans `totalIssues`. `truncated` : la liste
+ * `samples` est plus courte que le nombre de cas. `durationMs` : durée de la
+ * requête.
  */
 export interface CoherenceCheckResult {
   key: string;
   description: string;
   count: number;
-  exact: boolean;
+  counted: boolean;
   truncated: boolean;
   samples: string[];
   durationMs: number;
 }
 
-/** Résultat de tous les contrôles ; `totalIssues` = somme des `count`. */
+/** Résultat de tous les contrôles ; `totalIssues` = somme des `count` comptés. */
 export interface CoherenceReport {
   results: CoherenceCheckResult[];
   totalIssues: number;
@@ -58,9 +93,10 @@ export interface CoherenceReport {
 interface CheckDefinition<Row> {
   key: string;
   description: string;
-  query: ReturnType<typeof sql>;
-  /** Comptage exact à part (ligne `{ count }`) ; sans lui, le compte est `rows.length`. */
-  countQuery?: ReturnType<typeof sql>;
+  /** Requête complète : `count(*) over ()` as total, LIMIT SAMPLE_LIMIT. */
+  query: SQL;
+  /** false : cas hors total (historique absent), exclu de totalIssues. */
+  counted: boolean;
   format: (row: Row) => string;
 }
 
@@ -75,27 +111,15 @@ async function runCheck(
   const { rows } = (await db.execute(def.query)) as unknown as {
     rows: never[];
   };
-
-  let count = rows.length;
-  let exact = rows.length < SAMPLE_LIMIT;
-  if (def.countQuery) {
-    const { rows: countRows } = (await db.execute(
-      def.countQuery,
-    )) as unknown as {
-      rows: { count: number | string }[];
-    };
-    count = Number(countRows[0]?.count ?? 0);
-    exact = true;
-  }
+  const first = rows[0] as unknown as { total: number | string } | undefined;
+  const count = first ? Number(first.total) : 0;
 
   return {
     key: def.key,
     description: def.description,
     count,
-    exact,
-    truncated: def.countQuery
-      ? rows.length < count
-      : rows.length === SAMPLE_LIMIT,
+    counted: def.counted,
+    truncated: rows.length < count,
     samples: rows.map(def.format),
     durationMs: Date.now() - started,
   };
@@ -212,14 +236,108 @@ export function officialsWithoutMandate<T extends { id: string }>(
   return officials.filter((official) => !withMandate.has(official.id));
 }
 
-interface DecorationOutsideLifetimeRow {
-  official_id: string;
-  first_name: string;
-  last_name: string;
-  birth_date: string | null;
-  death_date: string | null;
-  order_name: string;
-  decree_date: string;
+/**
+ * Clé de comparaison d'un libellé de département : normalisation de
+ * `@elupedia/shared` (casse, accents, tirets et apostrophes en espaces),
+ * article « la » en tête retiré. Miroir exact de `departmentKeySql`.
+ */
+export function departmentKey(label: string): string {
+  return normalizeSearchText(label).trim().replace(/^la /, '');
+}
+
+/**
+ * Correspondances de territoire entre le libellé d'un mandat (clé) et les
+ * libellés de parrainage acceptés pour ce mandat (valeurs). Sens unique :
+ * un mandat « Bas-Rhin » n'accepte pas un parrainage « Haut-Rhin ». Ne couvre
+ * que les collectivités qui recouvrent des départements et les libellés
+ * différents d'un même territoire ; une forme d'écriture (casse, tirets,
+ * « la ») est déjà gérée par `departmentKey`.
+ */
+const DEPARTMENT_ALIASES: Record<string, readonly string[]> = {
+  [departmentKey('Français établis hors de France')]: [
+    departmentKey("Français de l'étranger"),
+  ],
+  [departmentKey("Collectivité Européenne d'Alsace")]: [
+    departmentKey('Bas-Rhin'),
+    departmentKey('Haut-Rhin'),
+  ],
+  [departmentKey('Corse')]: [
+    departmentKey('Haute-Corse'),
+    departmentKey('Corse-du-Sud'),
+  ],
+  [departmentKey('Métropole de Lyon')]: [departmentKey('Rhône')],
+  [departmentKey('Rhône hors métropole de Lyon')]: [departmentKey('Rhône')],
+};
+
+/**
+ * Vrai quand le département d'un parrainage et celui d'un mandat désignent
+ * le même territoire : même clé, ou correspondance de DEPARTMENT_ALIASES.
+ * Miroir TypeScript du prédicat SQL de la règle sponsorship_department_mismatch.
+ */
+export function departmentAgrees(
+  sponsorshipLabel: string,
+  mandateLabel: string,
+): boolean {
+  const sponsor = departmentKey(sponsorshipLabel);
+  const mandate = departmentKey(mandateLabel);
+  if (sponsor === mandate) return true;
+  return (DEPARTMENT_ALIASES[mandate] ?? []).includes(sponsor);
+}
+
+/** Expression SQL de la clé de département, miroir de `departmentKey`. */
+function departmentKeySql(column: SQL): SQL {
+  return sql`regexp_replace(trim(${normalizedNameSql(column)}), '^la ', '')`;
+}
+
+/** Lignes `(libellé du mandat, libellé du parrainage)` de DEPARTMENT_ALIASES. */
+function departmentAliasRowsSql(): SQL {
+  const rows = Object.entries(DEPARTMENT_ALIASES).flatMap(
+    ([mandateKey, sponsorKeys]) =>
+      sponsorKeys.map((sponsorKey) => sql`(${mandateKey}, ${sponsorKey})`),
+  );
+  return sql.join(rows, sql`, `);
+}
+
+/**
+ * Période `[début, fin)` d'un mandat (alias `m`, `m1` ou `m2`). NULL quand la
+ * fin précède le début : `daterange` lèverait une erreur et ferait échouer
+ * toute la commande. Une plage NULL ne couvre ni ne chevauche rien ;
+ * mandate_chronology signale ces lignes.
+ */
+function mandatePeriodSql(alias: 'm' | 'm1' | 'm2'): SQL {
+  const a = sql.raw(alias);
+  return sql`(case when ${a}.end_date is null or ${a}.end_date >= ${a}.start_date
+    then daterange(${a}.start_date, coalesce(${a}.end_date, 'infinity'::date), '[)') end)`;
+}
+
+/**
+ * Parrainage rapproché, sans mandat couvrant la date de publication. Deux
+ * variantes : avec historique (un mandat de l'élu commence avant la date, donc
+ * l'écart est une vraie incohérence) ou sans (aucun mandat ne commence avant
+ * la date : l'historique est absent en base).
+ */
+function sponsorshipWithoutMandateQuery(withHistory: boolean): SQL {
+  const historyPredicate = withHistory ? sql`exists` : sql`not exists`;
+  return sql`
+    select s.official_id, o.first_name, o.last_name, s.type, s.election_year, s.publication_date,
+      (count(*) over ())::int as total
+    from sponsorships s
+    join officials o on o.id = s.official_id
+    where s.matched = true
+      and s.official_id is not null
+      and s.publication_date is not null
+      and not exists (
+        select 1 from mandates m
+        where m.official_id = s.official_id
+          and ${mandatePeriodSql('m')} @> s.publication_date
+      )
+      and ${historyPredicate} (
+        select 1 from mandates m
+        where m.official_id = s.official_id
+          and m.start_date <= s.publication_date
+      )
+    limit ${SAMPLE_LIMIT}
+  `;
 }
 
 const checks: {
@@ -228,6 +346,7 @@ const checks: {
   activeMandateAfterDeath: CheckDefinition<ActiveMandateAfterDeathRow>;
   communeConflict: CheckDefinition<CommuneConflictRow>;
   sponsorshipWithoutMandate: CheckDefinition<SponsorshipWithoutMandateRow>;
+  sponsorshipWithoutHistory: CheckDefinition<SponsorshipWithoutMandateRow>;
   sponsorshipDepartmentMismatch: CheckDefinition<SponsorshipDepartmentMismatchRow>;
   decorationOutsideLifetime: CheckDefinition<DecorationOutsideLifetimeRow>;
   officialWithoutMandate: CheckDefinition<OfficialWithoutMandateRow>;
@@ -235,7 +354,7 @@ const checks: {
   overlappingMandates: {
     key: 'overlapping_mandates',
     description:
-      'Deux mandats de même type pour le même élu avec des dates qui se recoupent',
+      'Deux mandats de même type pour le même élu avec des dates qui se recoupent (tolérance : 3 jours entre deux mandats de député)',
     query: sql`
       select
         m1.official_id,
@@ -245,27 +364,34 @@ const checks: {
         m1.start_date as start_a,
         m1.end_date as end_a,
         m2.start_date as start_b,
-        m2.end_date as end_b
+        m2.end_date as end_b,
+        (count(*) over ())::int as total
       from mandates m1
       join mandates m2
         on m2.official_id = m1.official_id
         and m2.type = m1.type
         and m2.id > m1.id
       join officials o on o.id = m1.official_id
-      where daterange(m1.start_date, coalesce(m1.end_date, 'infinity'::date), '[)')
-         && daterange(m2.start_date, coalesce(m2.end_date, 'infinity'::date), '[)')
+      where ${mandatePeriodSql('m1')} && ${mandatePeriodSql('m2')}
+        and not (
+          m1.type = 'depute'
+          and least(coalesce(m1.end_date, '9999-12-31'::date), coalesce(m2.end_date, '9999-12-31'::date))
+            - greatest(m1.start_date, m2.start_date) <= ${DEPUTY_OVERLAP_TOLERANCE_DAYS}
+        )
       order by m1.official_id
       limit ${SAMPLE_LIMIT}
     `,
     format: (row) =>
       `${row.first_name} ${row.last_name} (${row.type}) : ${row.start_a} → ${row.end_a ?? 'en cours'} et ${row.start_b} → ${row.end_b ?? 'en cours'}`,
+    counted: true,
   },
 
   mandateChronology: {
     key: 'mandate_chronology',
     description: 'Mandat dont la date de fin précède ou égale la date de début',
     query: sql`
-      select m.official_id, o.first_name, o.last_name, m.type, m.start_date, m.end_date
+      select m.official_id, o.first_name, o.last_name, m.type, m.start_date, m.end_date,
+        (count(*) over ())::int as total
       from mandates m
       join officials o on o.id = m.official_id
       where m.end_date is not null and m.end_date <= m.start_date
@@ -273,21 +399,24 @@ const checks: {
     `,
     format: (row) =>
       `${row.first_name} ${row.last_name} (${row.type}) : fin ${row.end_date} ${row.end_date === row.start_date ? '= début (plage vide)' : 'avant début'} ${row.start_date}`,
+    counted: true,
   },
 
   activeMandateAfterDeath: {
     key: 'active_mandate_after_death',
-    description: "Mandat encore actif après la date de décès de l'élu",
+    description: `Mandat encore actif après la date de décès de l'élu (tolérance : mandat clos dans les ${DEATH_TOLERANCE_DAYS} jours suivant le décès)`,
     query: sql`
-      select m.official_id, o.first_name, o.last_name, o.death_date, m.type, m.end_date
+      select m.official_id, o.first_name, o.last_name, o.death_date, m.type, m.end_date,
+        (count(*) over ())::int as total
       from mandates m
       join officials o on o.id = m.official_id
       where o.death_date is not null
-        and (m.end_date is null or m.end_date > o.death_date)
+        and (m.end_date is null or m.end_date > o.death_date + ${sql.raw(String(DEATH_TOLERANCE_DAYS))})
       limit ${SAMPLE_LIMIT}
     `,
     format: (row) =>
       `${row.first_name} ${row.last_name} (${row.type}) : décès le ${row.death_date}, mandat ${row.end_date ? `clos le ${row.end_date}` : 'toujours actif'}`,
+    counted: true,
   },
 
   // m2.id > m1.id évite de remonter chaque paire deux fois.
@@ -301,7 +430,8 @@ const checks: {
         oa.first_name as first_a,
         oa.last_name as last_a,
         ob.first_name as first_b,
-        ob.last_name as last_b
+        ob.last_name as last_b,
+        (count(*) over ())::int as total
       from mandates m1
       join mandates m2
         on m2.commune_code = m1.commune_code
@@ -316,34 +446,33 @@ const checks: {
     `,
     format: (row) =>
       `Commune ${row.commune_code} : ${row.first_a} ${row.last_a} et ${row.first_b} ${row.last_b} tous deux maires actifs`,
+    counted: true,
   },
 
   sponsorshipWithoutMandate: {
     key: 'sponsorship_without_mandate',
     description:
-      "Parrainage rapproché d'un élu qui ne tenait aucun mandat à la date de publication",
-    query: sql`
-      select s.official_id, o.first_name, o.last_name, s.type, s.election_year, s.publication_date
-      from sponsorships s
-      join officials o on o.id = s.official_id
-      where s.matched = true
-        and s.official_id is not null
-        and s.publication_date is not null
-        and not exists (
-          select 1 from mandates m
-          where m.official_id = s.official_id
-            and daterange(m.start_date, coalesce(m.end_date, 'infinity'::date), '[)') @> s.publication_date
-        )
-      limit ${SAMPLE_LIMIT}
-    `,
+      "Parrainage rapproché d'un élu qui ne tenait aucun mandat à la date de publication, alors qu'un de ses mandats avait déjà commencé",
+    query: sponsorshipWithoutMandateQuery(true),
     format: (row) =>
       `${row.first_name} ${row.last_name} : parrainage ${row.type} ${row.election_year} le ${row.publication_date}, aucun mandat à cette date`,
+    counted: true,
+  },
+
+  sponsorshipWithoutHistory: {
+    key: 'sponsorship_without_history',
+    description:
+      "Parrainage rapproché d'un élu sans aucun mandat commencé à la date de publication : historique absent en base (hors total)",
+    query: sponsorshipWithoutMandateQuery(false),
+    format: (row) =>
+      `${row.first_name} ${row.last_name} : parrainage ${row.type} ${row.election_year} le ${row.publication_date}, historique absent en base`,
+    counted: false,
   },
 
   sponsorshipDepartmentMismatch: {
     key: 'sponsorship_department_mismatch',
     description:
-      'Parrainage rapproché dont le département déclaré ne correspond pas au mandat actif',
+      "Parrainage rapproché dont le département déclaré ne correspond pas au département du mandat actif (libellés du même territoire exclus ; un département de mandat vide compte comme écart, un département NULL n'est pas comparé)",
     query: sql`
       select
         s.official_id,
@@ -351,25 +480,35 @@ const checks: {
         o.last_name,
         s.raw_department,
         m.department as mandate_department,
-        s.publication_date
+        s.publication_date,
+        (count(*) over ())::int as total
       from sponsorships s
       join officials o on o.id = s.official_id
       join lateral (
         select m.department
         from mandates m
         where m.official_id = s.official_id
-          and daterange(m.start_date, coalesce(m.end_date, 'infinity'::date), '[)') @> s.publication_date
+          and ${mandatePeriodSql('m')} @> s.publication_date
         order by m.start_date desc
         limit 1
       ) m on true
       where s.matched = true
         and s.raw_department is not null
         and m.department is not null
-        and lower(m.department) <> lower(s.raw_department)
+        and not (
+          ${departmentKeySql(sql`s.raw_department`)} = ${departmentKeySql(sql`m.department`)}
+          or exists (
+            select 1
+            from (values ${departmentAliasRowsSql()}) as alias(mandate_key, sponsor_key)
+            where alias.mandate_key = ${departmentKeySql(sql`m.department`)}
+              and alias.sponsor_key = ${departmentKeySql(sql`s.raw_department`)}
+          )
+        )
       limit ${SAMPLE_LIMIT}
     `,
     format: (row) =>
-      `${row.first_name} ${row.last_name} : parrainage déclaré "${row.raw_department}" vs mandat "${row.mandate_department}" (${row.publication_date})`,
+      `${row.first_name} ${row.last_name} : parrainage déclaré "${row.raw_department}" vs mandat "${row.mandate_department === '' ? '(département vide)' : row.mandate_department}" (${row.publication_date})`,
+    counted: true,
   },
 
   decorationOutsideLifetime: {
@@ -383,7 +522,8 @@ const checks: {
         o.birth_date,
         o.death_date,
         d.order_name,
-        d.decree_date
+        d.decree_date,
+        (count(*) over ())::int as total
       from decorations d
       join officials o on o.id = d.official_id
       where d.decree_date is not null
@@ -395,6 +535,7 @@ const checks: {
     `,
     format: (row) =>
       `${row.first_name} ${row.last_name} : ${row.order_name} décrétée le ${row.decree_date} (naissance ${row.birth_date ?? '?'}, décès ${row.death_date ?? '?'})`,
+    counted: true,
   },
 
   // Anti-jointure : une ligne de mandat suffit, quelles que soient ses dates
@@ -404,20 +545,27 @@ const checks: {
     description:
       'Fiche élu sans aucune ligne de mandat (le site répond 404 ; mandats échus et erronés non concernés)',
     query: sql`
-      select o.id, o.slug, o.updated_at, o.an_id, o.senat_id, o.europarl_id
+      select o.id, o.slug, o.updated_at, o.an_id, o.senat_id, o.europarl_id,
+        (count(*) over ())::int as total
       from officials o
       where not exists (select 1 from mandates m where m.official_id = o.id)
       order by o.id
       limit ${SAMPLE_LIMIT}
     `,
-    countQuery: sql`
-      select count(*)::int as count
-      from officials o
-      where not exists (select 1 from mandates m where m.official_id = o.id)
-    `,
     format: formatOfficialWithoutMandate,
+    counted: true,
   },
 };
+
+interface DecorationOutsideLifetimeRow {
+  official_id: string;
+  first_name: string;
+  last_name: string;
+  birth_date: string | null;
+  death_date: string | null;
+  order_name: string;
+  decree_date: string;
+}
 
 /** Exécute tous les contrôles en parallèle (lecture seule). */
 export async function checkCoherence(
@@ -429,7 +577,9 @@ export async function checkCoherence(
 
   return {
     results,
-    totalIssues: results.reduce((sum, r) => sum + r.count, 0),
+    totalIssues: results
+      .filter((r) => r.counted)
+      .reduce((sum, r) => sum + r.count, 0),
   };
 }
 
@@ -442,14 +592,21 @@ export function printCoherenceReport(
 
   for (const result of report.results) {
     const timing = `${result.durationMs} ms`;
+    if (!result.counted) {
+      log.info(
+        `ℹ ${result.description} : ${result.count} cas, hors total (${timing})`,
+      );
+      for (const sample of result.samples.slice(0, PRINTED_SAMPLES)) {
+        log.info(`    - ${sample}`);
+      }
+      continue;
+    }
     if (result.count === 0) {
       log.info(`✓ ${result.description} : aucun cas (${timing})`);
       continue;
     }
 
-    log.warn(
-      `✗ ${result.description} : ${result.count}${result.exact ? '' : '+'} cas (${timing})`,
-    );
+    log.warn(`✗ ${result.description} : ${result.count} cas (${timing})`);
     for (const sample of result.samples.slice(0, PRINTED_SAMPLES)) {
       log.warn(`    - ${sample}`);
     }

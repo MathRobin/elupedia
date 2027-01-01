@@ -66,7 +66,9 @@ export default function CoherencePage() {
                 <Accordion.Control>
                   <Group gap="sm">
                     <Badge
-                      color={r.count > 0 ? 'red' : 'green'}
+                      color={
+                        !r.counted ? 'gray' : r.count > 0 ? 'red' : 'green'
+                      }
                       variant="light"
                     >
                       {coherenceCountLabel(r)}

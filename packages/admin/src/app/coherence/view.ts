@@ -3,9 +3,10 @@
  * Cohérence »). Fonctions pures, sans `'use server'` : elles ne peuvent pas
  * vivre dans actions.ts, qui n'exporte que des fonctions asynchrones.
  *
- * Source : `checkCoherence` (packages/ingest/src/check-coherence.ts). Le
- * champ `exact` indique si `count` est le total réel ; faux quand il s'agit
- * d'une borne basse (liste limitée à 200), auquel cas la page affiche « + ».
+ * Source : `checkCoherence` (packages/ingest/src/check-coherence.ts). `count`
+ * est le total exact de chaque contrôle ; `counted` est faux pour un cas hors
+ * total (historique absent), affiché avec la mention « hors total », jamais
+ * seulement par sa couleur.
  */
 import type { CoherenceReport } from '@elupedia/ingest/src/check-coherence.js';
 
@@ -17,7 +18,7 @@ export interface CoherenceView {
     key: string;
     description: string;
     count: number;
-    exact: boolean;
+    counted: boolean;
     truncated: boolean;
     samples: string[];
   }[];
@@ -36,17 +37,17 @@ export function toCoherenceView(
       key: r.key,
       description: r.description,
       count: r.count,
-      exact: r.exact,
+      counted: r.counted,
       truncated: r.truncated,
       samples: r.samples,
     })),
   };
 }
 
-/** Libellé du compte : « 1234 » quand il est exact, « 200+ » quand c'est une borne basse. */
+/** Libellé du compte : « 1234 », suivi de « hors total » pour un cas non compté. */
 export function coherenceCountLabel(result: {
   count: number;
-  exact: boolean;
+  counted: boolean;
 }): string {
-  return result.exact ? String(result.count) : `${result.count}+`;
+  return result.counted ? String(result.count) : `${result.count} (hors total)`;
 }
