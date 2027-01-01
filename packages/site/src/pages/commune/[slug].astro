@@ -5,6 +5,10 @@
  * (lien vers sa fiche), adjoints par rang, conseil municipal complet en tableau,
  * communes déléguées et associées listées sans lien, source et date.
  *
+ * Fil d'Ariane (#646, `FilDAriane` + `lib/commune-fil.ts`) : Accueil > Départements >
+ * département > commune ; lien vers la page département seulement si le code en a une.
+ * Le `BreadcrumbList` JSON-LD reprend les mêmes items.
+ *
  * Rendu à la demande (SSR, `prerender = false`), cache CDN 1 h, périmé servi
  * 24 h pendant la régénération (même réglage que la fiche élu). Commune sans
  * aucun conseiller en base (ingestion pas faite, commune vide) : cache court,
@@ -41,6 +45,8 @@
  */
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import CommuneCouncilTable from '../../components/CommuneCouncilTable.astro';
+import FilDAriane from '../../components/FilDAriane.astro';
+import { communeBreadcrumbJsonLd, communeDepartementHref, communeFilItems, SITE_ORIGIN } from '../../lib/commune-fil.js';
 import BursaeFicheCommune from '../../components/BursaeFicheCommune.astro';
 import { getDb } from '../../lib/db.js';
 import { loadCommuneBursae } from '../../lib/commune-bursae.js';
@@ -127,16 +133,23 @@ function roundLabel(round: number): string {
   return round === 1 ? '1er tour' : `${round}e tour`;
 }
 
+const filItems = communeFilItems(commune);
+const deptHref = communeDepartementHref(commune);
+const breadcrumbJsonLd = communeBreadcrumbJsonLd(filItems, `${SITE_ORIGIN}${communeHref(commune.slug)}`);
+
 const showTransparency = page.transparency !== null && page.transparency.requestsCount > 0;
 ---
 
-<BaseLayout title={title} description={description}>
+<BaseLayout title={title} description={description} jsonLd={breadcrumbJsonLd}>
   <div class="max-w-3xl">
-    <header class="mb-8">
+    <FilDAriane items={filItems} />
+    <header class="mt-4 mb-8">
       <p class="text-sm font-medium text-slate-500 dark:text-slate-400">Commune</p>
       <h1 class="mt-1 text-3xl font-bold text-slate-900 dark:text-slate-100">{commune.name}</h1>
       {departmentLabel && (
-        <p class="mt-2 text-base text-slate-600 dark:text-slate-300">Département : {departmentLabel}</p>
+        <p class="mt-2 text-base text-slate-600 dark:text-slate-300">
+          Département : {deptHref ? <a href={deptHref} class="underline hover:text-slate-900 dark:hover:text-slate-100">{departmentLabel}</a> : departmentLabel}
+        </p>
       )}
     </header>
 

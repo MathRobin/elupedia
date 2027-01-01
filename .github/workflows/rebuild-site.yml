@@ -67,3 +67,9 @@ jobs:
           url=$(vercel deploy --prebuilt --prod --token="$VERCEL_TOKEN")
           echo "url=$url" >> "$GITHUB_OUTPUT"
           echo "Déploiement production : $url" >> "$GITHUB_STEP_SUMMARY"
+
+      # Pré-chauffage des sitemaps (#640) : GET publics, aucun secret. Ne fait
+      # jamais échouer le déploiement (le script sort toujours en 0).
+      - name: Pré-chauffer les sitemaps
+        continue-on-error: true
+        run: node scripts/prechauffage-sitemaps.mjs

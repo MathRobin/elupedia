@@ -33,4 +33,23 @@ export default tseslint.config(
       },
     },
   },
+  {
+    // Script de pré-chauffage (#640) et son test : API web de Node (fetch, URL…),
+    // globales du runtime Node, sans les importer une à une.
+    files: [
+      'scripts/prechauffage-sitemaps.mjs',
+      'tests/prechauffage-sitemaps.test.js',
+    ],
+    languageOptions: {
+      globals: {
+        URL: 'readonly',
+        fetch: 'readonly',
+        Headers: 'readonly',
+        Response: 'readonly',
+        AbortSignal: 'readonly',
+        performance: 'readonly',
+        setTimeout: 'readonly',
+      },
+    },
+  },
 );

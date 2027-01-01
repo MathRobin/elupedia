@@ -8,14 +8,19 @@
  * de section : jamais la couleur seule. Le groupe politique (ou le département,
  * pour les eurodéputés) est répété en texte sous chaque nom.
  *
+ * Fil d'Ariane : composant FilDAriane (#646). Lien « Communes et élus du département » sous chaque titre de département
+ * (#645), quand le libellé a une page : texte du lien, pas la couleur seule.
+ *
  * Props : `config` (PARLEMENTAIRES_PAGES, lib/parlementaires-page.ts),
  * `data` (sortie de loadParlementairesPage).
  * Appelants : pages `pages/deputes.astro`, `pages/senateurs.astro`,
  * `pages/eurodeputes.astro`.
  */
 import BaseLayout from '../layouts/BaseLayout.astro';
+import FilDAriane from './FilDAriane.astro';
 import { parlementaireHref, type Parlementaire } from '../lib/parlementaires.js';
 import type { ParlementairesPageConfig, ParlementairesPageData } from '../lib/parlementaires-page.js';
+import { departementHref, departementSlugFromLabel } from '@elupedia/shared';
 
 interface Props {
   config: ParlementairesPageConfig;
@@ -45,12 +50,10 @@ function secondaire(p: Parlementaire): string | null {
   jsonLd={breadcrumbJsonLd}
 >
   <div class="max-w-4xl">
-    <nav aria-label="Fil d'Ariane" class="text-sm text-slate-500 dark:text-slate-400">
-      <ol class="flex flex-wrap gap-1">
-        <li><a href="/" class="underline hover:text-slate-700 dark:hover:text-slate-200">Accueil</a> /</li>
-        <li aria-current="page">{config.title}</li>
-      </ol>
-    </nav>
+    <FilDAriane items={[
+      { name: 'Accueil', href: '/' },
+      { name: config.title },
+    ]} />
 
     <h1 class="mt-4 text-2xl font-bold tracking-tight dark:text-white">{config.title}</h1>
     <p class="mt-2 text-sm text-slate-600 dark:text-slate-400">{config.intro}</p>
@@ -94,6 +97,11 @@ function secondaire(p: Parlementaire): string | null {
                 {group.label}
                 <span class="ml-2 text-sm font-normal text-slate-500 dark:text-slate-400">({group.members.length})</span>
               </h2>
+              {config.groupBy === 'department' && !group.isFallback && departementSlugFromLabel(group.label) && (
+                <p class="mt-1 text-sm">
+                  <a href={departementHref(departementSlugFromLabel(group.label)!)} class="text-slate-700 underline hover:text-indigo-600 dark:text-slate-300 dark:hover:text-indigo-400">Communes et élus du département</a>
+                </p>
+              )}
               <ul class="mt-3 grid gap-2 sm:grid-cols-2">
                 {group.members.map((p) => {
                   const sub = secondaire(p);

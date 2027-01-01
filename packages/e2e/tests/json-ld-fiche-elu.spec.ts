@@ -73,7 +73,9 @@ test.describe('Données structurées de la fiche député (#555)', () => {
       expect(String(item.item)).toMatch(/^https:\/\/www\.elupedia\.fr\//);
     });
     expect(items[0].name).toBe('Accueil');
-    expect(items[1].name).toBe('Élus');
+    // #646 : le second échelon est le département du député (lien vers sa page),
+    // « Élus » ne sert plus que lorsqu'aucun échelon n'existe.
+    expect(String(items[1].item)).toMatch(/\/departement\//);
     expect(items[2].item).toBe(person!.url);
   });
 });

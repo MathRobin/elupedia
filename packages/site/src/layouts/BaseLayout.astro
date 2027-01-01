@@ -10,7 +10,7 @@
  * `image` (OG, sinon `/api/og/default.png`), `jsonLd` (bloc additionnel
  * propre à la page), `ogType`, `hideShare`, `canonicalSearch` (query de la
  * canonique, ex. `?apres=…` sur /elus, #554 ; vide sinon). Le pied de page
- * liste aussi /deputes, /senateurs et /eurodeputes (#554). `noindex` (#638,
+ * liste aussi /deputes, /senateurs, /eurodeputes (#554) et /departements (#645). `noindex` (#638,
  * absent par défaut) ajoute `<meta name="robots" content="noindex, follow">` :
  * la page reste publique et ses liens suivis. Le slot `head` permet d'ajouter
  * des balises au <head>. Tous les blocs JSON-LD passent par
@@ -55,6 +55,9 @@ const {
 } = Astro.props;
 
 const fullTitle = title === 'Elupedia' ? title : `${title} — Elupedia`;
+// Année du pied de page, calculée à la construction (plus de date en dur).
+const anneePremiere = 2024;
+const anneeCourante = new Date().getFullYear();
 // `Astro.site` vient de astro.config (https://www.elupedia.fr).
 const canonicalUrl = new URL(`${Astro.url.pathname}${canonicalSearch}`, Astro.site);
 const ogImage = image ?? new URL('/api/og/default.png', Astro.site).href;
@@ -196,6 +199,7 @@ const websiteJsonLd = {
               <li><a href="/deputes" class="inline-flex items-center gap-1.5 hover:text-white transition-colors no-underline"><i class="fa-solid fa-landmark w-4 text-center" aria-hidden="true"></i> Députés</a></li>
               <li><a href="/senateurs" class="inline-flex items-center gap-1.5 hover:text-white transition-colors no-underline"><i class="fa-solid fa-landmark w-4 text-center" aria-hidden="true"></i> Sénateurs</a></li>
               <li><a href="/eurodeputes" class="inline-flex items-center gap-1.5 hover:text-white transition-colors no-underline"><i class="fa-solid fa-landmark w-4 text-center" aria-hidden="true"></i> Eurodéputés</a></li>
+              <li><a href="/departements" class="inline-flex items-center gap-1.5 hover:text-white transition-colors no-underline"><i class="fa-solid fa-map w-4 text-center" aria-hidden="true"></i> Départements</a></li>
             </ul>
           </nav>
           <nav aria-label="Projet">
@@ -218,7 +222,7 @@ const websiteJsonLd = {
           </nav>
         </div>
         <p class="mt-8 pt-6 border-t border-slate-800 text-xs text-slate-400 dark:border-slate-700">
-          © 2024–2026 Elupedia · Licence AGPL-3.0 · Données sous Licence Ouverte 2.0
+          © {anneePremiere}–{anneeCourante} Elupedia · Licence AGPL-3.0 · Données sous Licence Ouverte 2.0
         </p>
       </div>
     </footer>

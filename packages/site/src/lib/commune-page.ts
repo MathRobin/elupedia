@@ -2,7 +2,8 @@
  * Données de la page commune (#643, blocs #644) : maire, adjoints par rang,
  * conseil municipal complet, communes déléguées et associées, date de la source,
  * élections municipales (par année et tour), député(s), transparence MaDada.
- * Pas de Bursae ni de parrainage (pas de clé de commune fiable).
+ * Bursae (#644) : pas dans ce module, chargé à part (`lib/commune-bursae.ts`) et
+ * passé à la page en parallèle. Pas de parrainage (pas de clé de commune fiable).
  *
  * Source : mandats du Répertoire national des élus (`mandates.commune_code`,
  * mandats en cours, non erronés) et référentiel `communes` (Insee, COG).

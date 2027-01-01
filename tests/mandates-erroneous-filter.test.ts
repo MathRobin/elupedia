@@ -29,6 +29,7 @@ const PUBLIC_MANDATE_READERS = [
   'pages/api/commune/[code].ts',
   'lib/search-elus.ts',
   'lib/parlementaires-data.ts',
+  'lib/departement-data.ts',
   'lib/commune-page.ts',
 ];
 

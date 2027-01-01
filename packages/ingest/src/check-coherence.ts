@@ -30,6 +30,23 @@
  * élu qui a un mandat commençant avant la date, mais sans mandat couvrant
  * cette date, reste une incohérence comptée.
  *
+ * Règles de sièges (#761) : un siège de député est le couple (département,
+ * circonscription) des mandats `depute` non erronés. Deux titulaires différents
+ * en cours sur un même siège remontent (`deputy_seat_two_holders`). Un siège
+ * dont aucun mandat n'est en cours remonte (`deputy_seat_without_holder`), mais
+ * seulement pour les sièges de la législature en cours (un mandat commençant
+ * depuis CURRENT_LEGISLATURE_START) : les sièges disparus par le découpage de
+ * 2012 restent en base sans successeur et ne sont pas comptés. Il n'y a pas de
+ * référentiel des 577 circonscriptions dans le dépôt : ces règles ne voient
+ * que les sièges déjà présents en base, jamais les 577. Un siège jamais ingéré
+ * n'est pas vu. La base ne porte aucune mention de vacance : le message dit
+ * « sans titulaire en base », et ajoute seulement qu'un ancien titulaire a un
+ * mandat de sénateur en cours. Le nombre de sénateurs en cours (personnes
+ * distinctes, mandats `senateur` non erronés) est comparé à SENATE_SEATS_TOTAL
+ * (`senate_seat_count`) ; le message dit s'il y a dépassement ou déficit.
+ * Pas de comparaison par département : la base n'a pas de nombre de sièges par
+ * département. « En cours » = fin absente ou postérieure à la date du jour.
+ *
  * Règle « fiche sans mandat » : une fiche `officials` sans aucune ligne dans
  * `mandates` est servie en 404 par le site (aucune ligne de mandat = 404 ; un
  * mandat échu ou entièrement erroné compte comme une ligne).
@@ -55,7 +72,11 @@
 
 import { type NeonHttpDatabase } from 'drizzle-orm/neon-http';
 import { sql, type SQL } from 'drizzle-orm';
-import { normalizeSearchText, normalizedNameSql } from '@elupedia/shared';
+import {
+  normalizeSearchText,
+  normalizedNameSql,
+  SENATE_SEATS_TOTAL,
+} from '@elupedia/shared';
 import { logger } from './logger.js';
 
 // Nombre maximal de lignes remontées par contrôle ; au-delà, `truncated`.
@@ -66,6 +87,15 @@ const PRINTED_SAMPLES = 10;
 const DEPUTY_OVERLAP_TOLERANCE_DAYS = 3;
 // Délai toléré entre un décès et la fin d'un mandat clos, en jours.
 const DEATH_TOLERANCE_DAYS = 2;
+// Borne basse des dates de début des mandats de la 17e législature, en base.
+// Pas la date d'ouverture officielle (18/07/2024, voir CURRENT_LEGISLATURE_START
+// de packages/shorts) : des mandats de la 17e commencent entre le 10 juin et le
+// 17 juillet 2024, et la borne 18/07 ferait disparaître 12 sièges sans titulaire.
+// Un siège dont aucun mandat ne commence après cette date n'est pas compté : la
+// carte des circonscriptions a changé en 2012 (ex. 4e d'Allier disparue), et ces
+// anciens sièges restent en base sans successeur.
+// À remettre à jour à chaque législature (voir docs/INGEST.md).
+const CURRENT_LEGISLATURE_START = '2024-06-10';
 
 /**
  * Résultat d'un contrôle : nombre de cas (total exact) et exemples formatés
@@ -187,6 +217,97 @@ interface OfficialWithoutMandateRow {
   an_id: string | null;
   senat_id: string | null;
   europarl_id: string | null;
+}
+
+interface DeputySeatTwoHoldersRow {
+  department: string;
+  district: string;
+  holders: number;
+  total: number;
+}
+
+interface DeputySeatWithoutHolderRow {
+  department: string;
+  district: string;
+  last_end: string;
+  former_senator: boolean;
+  total: number;
+}
+
+/** Prédicat « en cours » : mandat non erroné, fin absente ou après aujourd'hui. */
+function currentMandateSql(alias: 'm' | 'sn'): SQL {
+  const a = sql.raw(alias);
+  return sql`${a}.erroneous = false and (${a}.end_date is null or ${a}.end_date > current_date)`;
+}
+
+/**
+ * Sièges de député (département, circonscription) avec au moins deux titulaires
+ * différents en cours. Compte des official_id distincts : deux lignes de mandat
+ * pour une même personne ne font pas deux titulaires.
+ */
+function deputySeatTwoHoldersQuery(): SQL {
+  return sql`
+    select s.department, s.district, s.holders, (count(*) over ())::int as total
+    from (
+      select m.department, m.district, count(distinct m.official_id)::int as holders
+      from mandates m
+      where m.type = 'depute'
+        and m.department is not null
+        and m.district is not null
+        and ${currentMandateSql('m')}
+      group by m.department, m.district
+      having count(distinct m.official_id) > 1
+    ) s
+    order by s.department, s.district
+    limit ${SAMPLE_LIMIT}
+  `;
+}
+
+/**
+ * Sièges de député de la législature en cours (au moins un mandat `depute` non
+ * erroné commençant depuis CURRENT_LEGISLATURE_START) sans aucun mandat en
+ * cours. `former_senator` : un ancien titulaire du siège a un mandat de sénateur
+ * en cours. Un siège absent de la base n'est pas vu.
+ */
+function deputySeatWithoutHolderQuery(): SQL {
+  return sql`
+    select s.department, s.district, s.last_end::text as last_end, s.former_senator,
+      (count(*) over ())::int as total
+    from (
+      select m.department, m.district,
+        max(m.end_date) as last_end,
+        exists (
+          select 1
+          from mandates d
+          join mandates sn on sn.official_id = d.official_id
+          where d.type = 'depute'
+            and d.erroneous = false
+            and d.department = m.department
+            and d.district = m.district
+            and sn.type = 'senateur'
+            and ${currentMandateSql('sn')}
+        ) as former_senator
+      from mandates m
+      where m.type = 'depute'
+        and m.erroneous = false
+        and m.department is not null
+        and m.district is not null
+      group by m.department, m.district
+      having count(*) filter (where ${currentMandateSql('m')}) = 0
+        and max(m.start_date) >= ${CURRENT_LEGISLATURE_START}::date
+    ) s
+    order by s.department, s.district
+    limit ${SAMPLE_LIMIT}
+  `;
+}
+
+/** Nombre de sénateurs en cours (personnes distinctes) : une seule ligne. */
+function senateCurrentCountQuery(): SQL {
+  return sql`
+    select count(distinct m.official_id)::int as current
+    from mandates m
+    where m.type = 'senateur' and ${currentMandateSql('m')}
+  `;
 }
 
 /**
@@ -350,6 +471,8 @@ const checks: {
   sponsorshipDepartmentMismatch: CheckDefinition<SponsorshipDepartmentMismatchRow>;
   decorationOutsideLifetime: CheckDefinition<DecorationOutsideLifetimeRow>;
   officialWithoutMandate: CheckDefinition<OfficialWithoutMandateRow>;
+  deputySeatTwoHolders: CheckDefinition<DeputySeatTwoHoldersRow>;
+  deputySeatWithoutHolder: CheckDefinition<DeputySeatWithoutHolderRow>;
 } = {
   overlappingMandates: {
     key: 'overlapping_mandates',
@@ -440,6 +563,7 @@ const checks: {
       join officials oa on oa.id = m1.official_id
       join officials ob on ob.id = m2.official_id
       where m1.type = 'maire' and m2.type = 'maire'
+        and m1.erroneous = false and m2.erroneous = false
         and m1.end_date is null and m2.end_date is null
         and m1.commune_code is not null
       limit ${SAMPLE_LIMIT}
@@ -555,6 +679,27 @@ const checks: {
     format: formatOfficialWithoutMandate,
     counted: true,
   },
+
+  // Siège de député : couple (département, circonscription), mandats non erronés.
+  deputySeatTwoHolders: {
+    key: 'deputy_seat_two_holders',
+    description:
+      'Circonscription législative avec deux députés en cours (titulaires distincts, même département et même circonscription)',
+    query: deputySeatTwoHoldersQuery(),
+    format: (row) =>
+      `${row.department}, ${row.district} : ${row.holders} députés en cours`,
+    counted: true,
+  },
+
+  deputySeatWithoutHolder: {
+    key: 'deputy_seat_without_holder',
+    description:
+      'Circonscription législative connue en base sans député en cours (la base ne dit pas si le siège est vacant : « sans titulaire en base »)',
+    query: deputySeatWithoutHolderQuery(),
+    format: (row) =>
+      `${row.department}, ${row.district} : sans titulaire en base, dernier mandat clos le ${row.last_end}${row.former_senator ? ' ; un ancien titulaire a un mandat de sénateur en cours' : ''}`,
+    counted: true,
+  },
 };
 
 interface DecorationOutsideLifetimeRow {
@@ -567,13 +712,45 @@ interface DecorationOutsideLifetimeRow {
   decree_date: string;
 }
 
+/**
+ * Sénateurs en cours comparés aux sièges. `count` vaut l'écart absolu (pas un
+ * nombre de lignes) ; une seule ligne est lue, donc jamais tronquée.
+ */
+async function senateSeatCountResult(
+  db: NeonHttpDatabase,
+): Promise<CoherenceCheckResult> {
+  const started = Date.now();
+  const { rows } = (await db.execute(senateCurrentCountQuery())) as unknown as {
+    rows: { current: number | string }[];
+  };
+  const current = rows[0] ? Number(rows[0].current) : 0;
+  const gap = Math.abs(current - SENATE_SEATS_TOTAL);
+
+  return {
+    key: 'senate_seat_count',
+    description: `Nombre de sénateurs en cours différent des ${SENATE_SEATS_TOTAL} sièges du Sénat`,
+    count: gap,
+    counted: true,
+    truncated: false,
+    samples:
+      gap === 0
+        ? []
+        : [
+            `${current} sénateurs en cours en base, ${SENATE_SEATS_TOTAL} sièges : ${current > SENATE_SEATS_TOTAL ? 'dépassement' : 'déficit'} de ${gap}`,
+          ],
+    durationMs: Date.now() - started,
+  };
+}
+
 /** Exécute tous les contrôles en parallèle (lecture seule). */
 export async function checkCoherence(
   db: NeonHttpDatabase,
 ): Promise<CoherenceReport> {
-  const results = await Promise.all(
-    Object.values(checks).map((def) => runCheck(db, def)),
-  );
+  const [ruleResults, senateResult] = await Promise.all([
+    Promise.all(Object.values(checks).map((def) => runCheck(db, def))),
+    senateSeatCountResult(db),
+  ]);
+  const results = [...ruleResults, senateResult];
 
   return {
     results,

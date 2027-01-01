@@ -207,7 +207,10 @@ Site Astro avec composants React et Tailwind CSS. Mode hybrid : pages statiques 
   - `src/pages/docs/oembed.astro` — documentation de l'endpoint oEmbed
   - `src/pages/docs/og-images.astro` — documentation des images Open Graph dynamiques
   - `src/pages/docs/commune-api.astro` — documentation de l'API Commune (élus par code INSEE)
-  - `src/pages/commune/[slug].astro` — page d'une commune `/commune/{code-insee}-{nom}` (#643) : maire, adjoints, conseil ; SSR, cache CDN 1 h (5 min sans conseil en base) ; 301 pour un ancien slug ou un nom mal écrit derrière un code valide, 404 pour une commune déléguée ou un slug inconnu (lib/commune-page.ts, shared communes-queries.ts)
+  - `src/components/FilDAriane.astro` — fil d'Ariane visible commun (fiches élu, départements, communes) ; la fiche élu n'affiche le fil que pour son mandat principal, s'il a un échelon commune ou département, et jamais tant que `communes` est vide ou absente (#646, `lib/fiche-rattachements.ts`, une requête sur `communes` lancée en parallèle)
+  - `src/pages/departements.astro` — index des départements (métropole, outre-mer), lien statique sans requête (#645)
+  - `src/pages/departement/[slug].astro` — page département `/departement/{code}-{nom}` : communes en liens (ordre alphabétique, pagination `?page=N`), parlementaires et conseillers départementaux en mandat (#645). Lit la table `communes` ; vide ou absente : message, pas d'erreur. Logique dans `lib/departement-pages.ts` et `lib/departement-data.ts`, slugs dans `@elupedia/shared` (`departements.ts`)
+  - `src/pages/commune/[slug].astro` — page d'une commune `/commune/{code-insee}-{nom}` (#643) : maire, adjoints, conseil ; SSR, cache CDN 1 h (5 min sans conseil en base) ; 301 pour un ancien slug ou un nom mal écrit derrière un code valide, 404 pour une commune déléguée ou un slug inconnu (lib/commune-page.ts, shared communes-queries.ts) ; fil et `BreadcrumbList` dans `lib/commune-fil.ts` (#646)
 - API endpoints :
   - `src/pages/api/oembed.ts` — endpoint oEmbed 1.0 (JSON + XML, CORS)
   - `src/pages/api/og/official/[slug].png.ts` — image OG dynamique pour un élu
@@ -218,6 +221,8 @@ Site Astro avec composants React et Tailwind CSS. Mode hybrid : pages statiques 
 ### 4. Déploiement (Vercel)
 
 Le site est déployé sur Vercel. Chaque push sur `main` déclenche le job `deploy` de la CI, qui construit et déploie via le CLI Vercel (`vercel build --prod` puis `vercel deploy --prebuilt --prod`) : les déploiements de production portent `source: "cli"`, pas `git`. Un déploiement qui échoue se diagnostique donc dans GitHub Actions, pas dans les déploiements Git du tableau de bord Vercel. Les pages SSR sont servies via Vercel Functions.
+
+Après `vercel deploy --prod`, les deux workflows lancent `node scripts/prechauffage-sitemaps.mjs` (#640, étape tolérante aux erreurs) : attente de 30 s pour laisser le domaine basculer, puis un appel par sitemap de l'index public (`https://www.elupedia.fr/sitemap-index.xml`), sans secret. L'index est tenté deux fois, une adresse en délai, sans réponse ou en 5xx est retentée une fois, et l'ensemble est borné à 120 s (adresses restantes signalées, non appelées). Les redirections ne sont suivies que vers le même hôte. Le journal donne code, durée, `x-vercel-cache` et numéro de tentative de chaque appel.
 
 La CLI Vercel est épinglée à une version exacte dans `.github/workflows/ci.yml` (job `deploy`) et `.github/workflows/rebuild-site.yml`. Dependabot ne la monte pas : pour la monter, changer le numéro dans les deux fichiers (un test de `tests/rebuild-site-workflow.test.js` exige la même version) et surveiller le premier déploiement sur `main`, seul endroit où ces étapes tournent.
 
