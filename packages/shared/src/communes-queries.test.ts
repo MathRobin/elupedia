@@ -116,6 +116,28 @@ describe('resolveCommuneSlug', () => {
     expect(result).toMatchObject({ kind: 'redirect', slug: '32221-lussan' });
   });
 
+  it('redirige la casse, les accents et le code 2A en minuscules vers le slug courant', async () => {
+    const ajaccio = {
+      code_insee: '2A004',
+      type: 'commune',
+      name: 'Ajaccio',
+      slug: '2A004-ajaccio',
+    };
+    const { db } = fakeDb({ communes: [lussan, ajaccio] });
+    expect(await resolveCommuneSlug(db, '32221-LUSSAN')).toMatchObject({
+      kind: 'redirect',
+      slug: '32221-lussan',
+    });
+    expect(await resolveCommuneSlug(db, '32221-lussán')).toMatchObject({
+      kind: 'redirect',
+      slug: '32221-lussan',
+    });
+    expect(await resolveCommuneSlug(db, '2a004-ajaccio')).toMatchObject({
+      kind: 'redirect',
+      slug: '2A004-ajaccio',
+    });
+  });
+
   it('ne résout jamais une commune déléguée : 404 pour son code et son slug', async () => {
     const { db } = fakeDb({ communes: [delegated] });
     expect(await resolveCommuneSlug(db, '32999-exemple')).toEqual({
