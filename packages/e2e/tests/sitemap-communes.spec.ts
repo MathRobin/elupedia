@@ -21,7 +21,8 @@ test.describe('Sitemaps communes et départements (#647)', () => {
     expect(response.status()).toBe(200);
     const body = await response.text();
     expect(body).toContain('/sitemap-departements.xml');
-    expect(body).toContain('/sitemap-scrutins.xml');
+    expect(body).toContain('/sitemap-scrutins-1.xml');
+    expect(body).not.toContain('/sitemap-scrutins.xml<');
   });
 
   test('la partie 1 des communes liste des pages /commune/ en 200 XML', async ({

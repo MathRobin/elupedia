@@ -1,6 +1,6 @@
 /**
  * Tests de lib/sitemap-elus.ts (#570, #552) : familles, découpage en parties de
- * 50 000 URLs, exclusion des fiches sans mandat et des fiches non indexables
+ * 25 000 URLs, exclusion des fiches sans mandat et des fiches non indexables
  * (#637, exceptions #728), lastmod, index, cache, et SQL rendu sans connexion. La source en
  * mémoire applique la règle (`elusSitemapFamilyOf`) et le rang par famille
  * (`boundariesFromRows`) ; la requête réelle est rendue en SQL et ses
@@ -339,11 +339,11 @@ describe('elusSitemapPartCount', () => {
     expect(elusSitemapPartCount(0)).toBe(1);
   });
 
-  it('50 000 URLs tiennent dans une partie, la 50 001e en ouvre une autre', () => {
-    expect(elusSitemapPartCount(50_000)).toBe(1);
-    expect(elusSitemapPartCount(50_001)).toBe(2);
-    expect(elusSitemapPartCount(100_000)).toBe(2);
-    expect(elusSitemapPartCount(478_550)).toBe(10);
+  it('25 000 URLs tiennent dans une partie, la 25 001e en ouvre une autre', () => {
+    expect(elusSitemapPartCount(25_000)).toBe(1);
+    expect(elusSitemapPartCount(25_001)).toBe(2);
+    expect(elusSitemapPartCount(50_000)).toBe(2);
+    expect(elusSitemapPartCount(478_550)).toBe(20);
   });
 });
 
@@ -366,19 +366,19 @@ describe('boundariesFromRows : bornes par famille, sans OFFSET', () => {
     });
   });
 
-  it('pile 50 000 : une borne, la dernière fiche de la famille', () => {
-    const b = boundariesFromRows([row('maires', 50_000, 50_000)]);
-    expect(b.totals.maires).toBe(50_000);
-    expect(b.ids.maires).toEqual(['maires-050000']);
+  it('pile 25 000 : une borne, la dernière fiche de la famille', () => {
+    const b = boundariesFromRows([row('maires', 25_000, 25_000)]);
+    expect(b.totals.maires).toBe(25_000);
+    expect(b.ids.maires).toEqual(['maires-025000']);
   });
 
-  it('50 001 : deux bornes, la fiche 50 000 puis la dernière', () => {
+  it('25 001 : deux bornes, la fiche 25 000 puis la dernière', () => {
     const b = boundariesFromRows([
-      row('autres', 50_000, 50_001),
-      row('autres', 50_001, 50_001),
+      row('autres', 25_000, 25_001),
+      row('autres', 25_001, 25_001),
     ]);
-    expect(b.totals.autres).toBe(50_001);
-    expect(b.ids.autres).toEqual(['autres-050000', 'autres-050001']);
+    expect(b.totals.autres).toBe(25_001);
+    expect(b.ids.autres).toEqual(['autres-025000', 'autres-025001']);
   });
 });
 
@@ -435,7 +435,7 @@ describe('parties du sitemap des élus, par famille', () => {
     for (const o of seuls) expect(listed.has(o.slug)).toBe(false);
   });
 
-  it('aucune partie ne dépasse 50 000 URLs', async () => {
+  it('aucune partie ne dépasse la taille de partie (25 000 URLs)', async () => {
     const { totals } = await elusBoundaries(source);
     for (const family of ELUS_FAMILIES) {
       for (let part = 0; part < elusSitemapPartCount(totals[family]); part++) {
@@ -456,23 +456,23 @@ describe('parties du sitemap des élus, par famille', () => {
   });
 });
 
-describe('bornes d’une famille : exactement 50 000, partie vide, n + 1', () => {
-  it('50 000 fiches dans une famille : une partie pleine, pas de deuxième', async () => {
+describe('bornes d’une famille : exactement 25 000, partie vide, n + 1', () => {
+  it('25 000 fiches dans une famille : une partie pleine, pas de deuxième', async () => {
     const source = fakeSource(
-      fakeOfficials(50_000, () => [mandate('maire', '2020-03-15')]),
+      fakeOfficials(25_000, () => [mandate('maire', '2020-03-15')]),
     );
     expect(await source.boundaries()).toMatchObject({
-      totals: { maires: 50_000 },
+      totals: { maires: 25_000 },
     });
-    expect((await partRows(source, 'maires', 0)).length).toBe(50_000);
+    expect((await partRows(source, 'maires', 0)).length).toBe(25_000);
     await expect(partRows(source, 'maires', 1)).rejects.toThrow('hors liste');
   });
 
-  it('50 001 fiches dans une famille : une partie pleine et une partie d’une fiche', async () => {
+  it('25 001 fiches dans une famille : une partie pleine et une partie d’une fiche', async () => {
     const source = fakeSource(
-      fakeOfficials(50_001, () => [mandate('maire', '2020-03-15')]),
+      fakeOfficials(25_001, () => [mandate('maire', '2020-03-15')]),
     );
-    expect((await partRows(source, 'maires', 0)).length).toBe(50_000);
+    expect((await partRows(source, 'maires', 0)).length).toBe(25_000);
     expect((await partRows(source, 'maires', 1)).length).toBe(1);
   });
 
@@ -598,16 +598,16 @@ describe('requêtes SQL réelles (rendues sans connexion)', () => {
   });
 });
 
-describe('100 000 fiches dans une famille exactement', () => {
+describe('50 000 fiches dans une famille exactement', () => {
   it('donne deux parties pleines, sans troisième partie vide', async () => {
     const source = fakeSource(
-      fakeOfficials(100_000, () => [
+      fakeOfficials(50_000, () => [
         mandate('conseiller_departemental', '2020-03-15'),
       ]),
     );
-    expect(elusSitemapPartCount(100_000)).toBe(2);
-    expect((await partRows(source, 'autres', 0)).length).toBe(50_000);
-    expect((await partRows(source, 'autres', 1)).length).toBe(50_000);
+    expect(elusSitemapPartCount(50_000)).toBe(2);
+    expect((await partRows(source, 'autres', 0)).length).toBe(25_000);
+    expect((await partRows(source, 'autres', 1)).length).toBe(25_000);
     await expect(partRows(source, 'autres', 2)).rejects.toThrow('hors liste');
   });
 });
@@ -637,7 +637,7 @@ describe('XML', () => {
   });
 
   it('l’index liste les parties par famille sous leur adresse publique', () => {
-    const totals = { parlementaires: 1, maires: 60_000, autres: 0 };
+    const totals = { parlementaires: 1, maires: 50_000, autres: 0 };
     const xml = sitemapIndexXml(elusPartLocs(totals));
     expect(xml).toContain('<sitemapindex');
     expect(xml).toContain(
@@ -663,6 +663,29 @@ describe('XML', () => {
   });
 });
 
+describe('taille d’une partie (#640)', () => {
+  // Limite du CDN Vercel pour une réponse mise en cache : 10 Mo. Marge exigée :
+  // une partie pleine dont tous les slugs ont la longueur maximale mesurée sur
+  // dev (64 caractères) reste sous 7,5 Mo. Les slugs réels (moyenne 15,5
+  // caractères) donnent environ 4,8 Mo pour la partie 1 de `autres`.
+  const SLUG_MAX_MESURE = 64;
+  const MARGE_ELUS_OCTETS = 7_500_000;
+
+  it('une partie pleine de 25 000 fiches, slugs de 64 caractères, reste sous 7,5 Mo', async () => {
+    const longs = fakeOfficials(ELUS_SITEMAP_PART_SIZE, () => [
+      mandate('maire', '2020-03-15'),
+    ]).map((o, i) => ({
+      ...o,
+      slug: `${String(i).padStart(6, '0')}-${'a'.repeat(SLUG_MAX_MESURE - 7)}`,
+    }));
+    expect(longs[0]!.slug).toHaveLength(SLUG_MAX_MESURE);
+    const source = fakeSource(longs);
+    const xml = await buildElusPartXml(source, 'maires', 0);
+    expect(slugsOf(xml)).toHaveLength(ELUS_SITEMAP_PART_SIZE);
+    expect(Buffer.byteLength(xml, 'utf8')).toBeLessThan(MARGE_ELUS_OCTETS);
+  });
+});
+
 describe('échappement XML et encodage du slug', () => {
   it('xmlEscape échappe les cinq caractères spéciaux et laisse le reste intact', () => {
     expect(xmlEscape(`a&b<c>d"e'f`)).toBe('a&amp;b&lt;c&gt;d&quot;e&apos;f');
@@ -684,7 +707,7 @@ describe('échappement XML et encodage du slug', () => {
   });
 });
 
-describe('partie qui dépasse 50 000 : rattrapage et erreur', () => {
+describe('partie qui dépasse 25 000 : rattrapage et erreur', () => {
   /** Fiches « maires » en nombre donné, avec bornes lues par `boundaries()`. */
   function staleSource(
     count: number,
@@ -727,24 +750,24 @@ describe('partie qui dépasse 50 000 : rattrapage et erreur', () => {
     autres: [] as string[],
   };
 
-  it('bornes périmées : la partie est relue une fois après recalcul, XML de 50 000 URL', async () => {
+  it('bornes périmées : la partie est relue une fois après recalcul, XML de 25 000 URL', async () => {
     // Bornes lues d'abord : une seule partie, sans borne haute (elle prend tout).
     const stale: ElusBoundaries = {
       totals: { parlementaires: 0, autres: 0, maires: 1_000 },
       ids: { ...emptyOthers, maires: [] },
     };
-    // Bornes recalculées : 50 002 fiches, deux parties.
+    // Bornes recalculées : 25 002 fiches, deux parties.
     const fresh: ElusBoundaries = {
-      totals: { parlementaires: 0, autres: 0, maires: 50_002 },
+      totals: { parlementaires: 0, autres: 0, maires: 25_002 },
       ids: {
         ...emptyOthers,
-        maires: ['id-049999', 'id-050001'],
+        maires: ['id-024999', 'id-025001'],
       },
     };
     let call = 0;
-    const source = staleSource(50_002, () => (call++ === 0 ? stale : fresh));
+    const source = staleSource(25_002, () => (call++ === 0 ? stale : fresh));
     const xml = await buildElusPartXml(source, 'maires', 0);
-    expect(slugsOf(xml)).toHaveLength(50_000);
+    expect(slugsOf(xml)).toHaveLength(25_000);
     expect(source.calls).toBe(2);
   });
 
@@ -753,7 +776,7 @@ describe('partie qui dépasse 50 000 : rattrapage et erreur', () => {
       totals: { parlementaires: 0, autres: 0, maires: 1_000 },
       ids: { ...emptyOthers, maires: [] },
     };
-    const source = staleSource(50_002, () => bounds);
+    const source = staleSource(25_002, () => bounds);
     await expect(buildElusPartXml(source, 'maires', 0)).rejects.toThrow(
       ElusPartOverflowError,
     );
