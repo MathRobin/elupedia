@@ -42,6 +42,10 @@ Référence : [docs/DATA-LICENSES.md](DATA-LICENSES.md), section « Sites de cam
 - [ ] Les liens « source » pointent vers un site primaire (campagne ou parti), jamais une reprise de presse.
 - [ ] Provenance détaillée (drawer M11) : non branchée sur les pages M23 à la rédaction.
 
+## 7. Liens vers des tiers
+
+- [x] Lien vers la Commission des sondages, section « Sondages » de `presidentielle-2027.astro` (#633) : texte validé par Mathieu le 2027-01-01 ; cible `https://www.commission-des-sondages.fr/`. À revérifier à chaque revue.
+
 ## Décision
 
 | Point                                  | Décision | Par | Date |
