@@ -18,7 +18,8 @@
  *
  * Résolution groupée (#553) : `resolveCurrentOfficialSlugs` ramène une liste de
  * slugs écrits en dur (ex. `presidentielle-2027.ts`) au slug courant de leur
- * fiche, en trois requêtes au plus quel que soit le nombre de slugs. Un slug
+ * fiche, en deux requêtes au plus quel que soit le nombre de slugs (aucune si
+ * la liste est vide). Un slug
  * présent dans `officials` l'emporte ; sinon, l'alias de
  * `official_slug_redirects` donne la fiche. Les liens produits pointent vers
  * le slug courant, pas vers une adresse qui redirige. Pure : `resolveSlugs`.

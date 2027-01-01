@@ -92,7 +92,7 @@ describe('resolveSlugs (#553)', () => {
     expect(resolved.get('ancien-slug')).toBeNull();
   });
 
-  it('traite chaque slug demandé, dans une seule passe', () => {
+  it('traite chaque slug demandé, dans l’ordre de la liste', () => {
     const resolved = resolveSlugs({
       requested: ['marie-leroy', 'claire-martin-1', 'slug-inconnu'],
       existingSlugs: new Set(['marie-leroy']),
@@ -103,5 +103,14 @@ describe('resolveSlugs (#553)', () => {
       ['claire-martin-1', 'claire-martin'],
       ['slug-inconnu', null],
     ]);
+  });
+
+  it('renvoie une carte vide pour une liste vide', () => {
+    const resolved = resolveSlugs({
+      requested: [],
+      existingSlugs: new Set(['marie-leroy']),
+      aliasTargets: new Map([['claire-martin-1', 'claire-martin']]),
+    });
+    expect(resolved.size).toBe(0);
   });
 });
