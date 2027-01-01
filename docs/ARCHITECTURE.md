@@ -222,6 +222,8 @@ Site Astro avec composants React et Tailwind CSS. Mode hybrid : pages statiques 
 
 Le site est déployé sur Vercel. Chaque push sur `main` déclenche le job `deploy` de la CI, qui construit et déploie via le CLI Vercel (`vercel build --prod` puis `vercel deploy --prebuilt --prod`) : les déploiements de production portent `source: "cli"`, pas `git`. Un déploiement qui échoue se diagnostique donc dans GitHub Actions, pas dans les déploiements Git du tableau de bord Vercel. Les pages SSR sont servies via Vercel Functions.
 
+Après `vercel deploy --prod`, les deux workflows lancent `node scripts/prechauffage-sitemaps.mjs` (#640, étape tolérante aux erreurs) : attente de 30 s pour laisser le domaine basculer, puis un appel par sitemap de l'index public (`https://www.elupedia.fr/sitemap-index.xml`), sans secret. L'index est tenté deux fois, une adresse en délai, sans réponse ou en 5xx est retentée une fois, et l'ensemble est borné à 120 s (adresses restantes signalées, non appelées). Les redirections ne sont suivies que vers le même hôte. Le journal donne code, durée, `x-vercel-cache` et numéro de tentative de chaque appel.
+
 La CLI Vercel est épinglée à une version exacte dans `.github/workflows/ci.yml` (job `deploy`) et `.github/workflows/rebuild-site.yml`. Dependabot ne la monte pas : pour la monter, changer le numéro dans les deux fichiers (un test de `tests/rebuild-site-workflow.test.js` exige la même version) et surveiller le premier déploiement sur `main`, seul endroit où ces étapes tournent.
 
 - Hébergement : Vercel (CDN mondial + serverless functions pour SSR)

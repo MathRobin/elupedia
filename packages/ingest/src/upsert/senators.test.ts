@@ -328,7 +328,15 @@ describe('upsertSenators — repli sur conflit de slug (incident du 04/10/2026)'
     const { db, updates } = createSlugConflictMockDb([
       [], // officials by senatId : aucun
       [], // rapprochement AN (nom+prénom+date de naissance) : aucun
-      [{ id: 'official-existing', photoUrl: null }], // select by slug : le trouve
+      [
+        {
+          id: 'official-existing',
+          photoUrl: null,
+          anId: null,
+          senatId: null,
+          birthDate: '1953-09-25',
+        },
+      ], // select by slug : le trouve, même naissance
     ]);
     const { upsertSenators } = await import('./senators.js');
 
@@ -469,6 +477,85 @@ describe('upsertSenators — fiche AN+Sénat (#486)', () => {
       sourceRecordId: '12345',
       sourceName: 'Sénat - Open Data',
       rawData: raw,
+    });
+  });
+});
+
+describe('upsertSenators — repli sur slug : contrôle de la naissance et du matricule (#762)', () => {
+  // Fiche portée par le slug calculé, renvoyée par le repli bySlug.
+  const fiche = (extra: Record<string, unknown>) => ({
+    id: 'official-existing',
+    photoUrl: null,
+    anId: null,
+    senatId: null,
+    birthDate: '1953-09-25',
+    ...extra,
+  });
+
+  async function runSlugFallback(
+    existing: Record<string, unknown>,
+    sender: Senateur = senateurSansMandat,
+  ) {
+    const { logger } = await import('../logger.js');
+    vi.mocked(logger.warn).mockClear();
+    const { db, updates } = createSlugConflictMockDb([
+      [], // officials by senatId : aucun
+      ...(sender.date_naissance ? [[]] : []), // rapprochement AN : aucun (absent sans date)
+      [existing], // select by slug : la fiche qui porte le slug
+    ]);
+    const { upsertSenators } = await import('./senators.js');
+    const summary = await upsertSenators(db as never, [sender]);
+    return { summary, updates, warnings: vi.mocked(logger.warn).mock.calls };
+  }
+
+  it('ne rattache pas quand la date de naissance de la fiche diverge de la source', async () => {
+    const { summary, updates, warnings } = await runSlugFallback(
+      fiche({ birthDate: '1961-02-14' }),
+    );
+    expect(summary.merged).toBe(0);
+    expect(summary.refused).toBe(1);
+    expect(updates.find((u) => u.table === 'officials')).toBeUndefined();
+    expect(warnings.some((c) => String(c[0]).includes('non rattaché'))).toBe(
+      true,
+    );
+  });
+
+  it('ne rattache pas quand la fiche porte une date de naissance absente', async () => {
+    const { summary, updates, warnings } = await runSlugFallback(
+      fiche({ birthDate: null }),
+    );
+    expect(summary.merged).toBe(0);
+    expect(summary.refused).toBe(1);
+    expect(updates.find((u) => u.table === 'officials')).toBeUndefined();
+    expect(warnings.some((c) => String(c[0]).includes('naissance'))).toBe(true);
+  });
+
+  it("ne rattache pas quand la source n'a pas de date de naissance", async () => {
+    const { summary, updates, warnings } = await runSlugFallback(fiche({}), {
+      ...senateurSansMandat,
+      date_naissance: null,
+    });
+    expect(summary.merged).toBe(0);
+    expect(summary.refused).toBe(1);
+    expect(updates.find((u) => u.table === 'officials')).toBeUndefined();
+    expect(warnings.some((c) => String(c[0]).includes('naissance'))).toBe(true);
+  });
+
+  it('ne rattache pas une fiche qui porte déjà le matricule d un autre sénateur', async () => {
+    const { summary, updates } = await runSlugFallback(
+      fiche({ senatId: '99999Z' }),
+    );
+    expect(summary.merged).toBe(0);
+    expect(summary.refused).toBe(1);
+    expect(updates.find((u) => u.table === 'officials')).toBeUndefined();
+  });
+
+  it('rattache quand la naissance concorde et qu aucun autre matricule ne figure sur la fiche', async () => {
+    const { summary, updates } = await runSlugFallback(fiche({}));
+    expect(summary.merged).toBe(1);
+    expect(summary.refused).toBe(0);
+    expect(updates.find((u) => u.table === 'officials')?.set).toMatchObject({
+      senatId: '21686H',
     });
   });
 });

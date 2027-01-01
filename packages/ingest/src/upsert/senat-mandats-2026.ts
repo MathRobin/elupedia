@@ -16,11 +16,19 @@
  * - official : nom + prénom normalisés. La source ne publie ni date de
  *   naissance ni matricule : aucun appariement sur la date n'est possible à
  *   cette étape. Règle projet (#609) : une clé ambiguë n'est jamais
- *   départagée. Elle est ambiguë si elle désigne plusieurs fiches en base, ou
- *   plusieurs élus dans la source. Dans ce cas l'élu n'est pas rattaché, ni
- *   créé, et il est compté dans `ambiguous` (signalé au journal) ;
+ *   départagée. Elle est ambiguë si elle désigne plusieurs élus dans la source,
+ *   ou plusieurs fiches en base sans sortant unique (`ambiguous`, signalé au
+ *   journal, ni rattaché ni créé) ;
+ * - #762 : une clé unique en base sans sortant au matricule n'est pas
+ *   rattachée d'office, faute de date de naissance dans la source
+ *   (`unverified`, signalé au journal). Le rattachement d'un sortant réélu se
+ *   fait par son matricule Sénat et son mandat actif dans le département
+ *   (`resolveSenatElu`, upsert/senat-rattachement.ts), même si son nom est
+ *   partagé, et seulement si la page le marque « (sortant) » : la source ne
+ *   publie ni matricule ni date de naissance. Seul ce rattachement sûr ferme
+ *   le mandat de député de la fiche ;
  * - sortants : un mandat sénateur actif du département n'est clos comme
- *   sortant que si son titulaire ne correspond à aucun élu ambigu de ce
+ *   sortant que si son titulaire ne correspond à aucun élu non rattaché du
  *   département (`outgoingHeld`) ;
  * - mandat : le mandat sénateur actif de l'official (un seul par personne).
  *
@@ -31,11 +39,12 @@
  * Attribution du slug à la création : `upsert/slug-pool.ts` (#608), qui tient compte de
  * `official_slug_redirects`.
  *
- * Audit de #609 (journal du ticket) : sans base, seul le refus sur clé
- * ambiguë est livré. Le nombre de rattachements exposés au risque (clé unique
- * sans date) se mesure avec `ingest:senat:audit-homonymes`.
+ * Audit de #609 (journal du ticket) : le nombre de rattachements exposés au
+ * risque (clé unique sans date) se mesure avec `ingest:senat:audit-homonymes`.
+ * #762 : ce risque est couvert ici par `unverified` (non rattaché d'office).
  */
 import { loadTakenSlugs, uniqueSlug } from './slug-pool.js';
+import { resolveSenatElu } from './senat-rattachement.js';
 import { type NeonHttpDatabase } from 'drizzle-orm/neon-http';
 import { officials, mandates, slugifyText } from '@elupedia/shared';
 import { eq, and, isNull } from 'drizzle-orm';
@@ -134,6 +143,8 @@ export async function upsertSenatMandats2026(
     skipped: 0,
     /** Élus non rattachés et non créés : clé nom + prénom ambiguë (#609). */
     ambiguous: 0,
+    /** Élus non rattachés : fiche de même clé, pas de naissance dans la source (#762). */
+    unverified: 0,
     /** Mandats sortants laissés ouverts : titulaire homonyme d'un élu ambigu. */
     outgoingHeld: 0,
     ambiguousElus: [] as { nom: string; prenom: string; departement: string }[],
@@ -145,6 +156,7 @@ export async function upsertSenatMandats2026(
       firstName: officials.firstName,
       lastName: officials.lastName,
       slug: officials.slug,
+      senatId: officials.senatId,
     })
     .from(officials);
 
@@ -152,9 +164,12 @@ export async function upsertSenatMandats2026(
   // portée par plusieurs fiches est ambiguë : aucune n'est choisie.
   const officialsByName = new Map<string, string[]>();
   const nameKeyById = new Map<string, string>();
+  // Matricule Sénat par fiche (#762) : identifie un sortant réélu.
+  const senatIdById = new Map<string, string | null>();
   for (const official of allOfficials) {
     const key = nameKeyOf(official.lastName, official.firstName);
     nameKeyById.set(official.id, key);
+    senatIdById.set(official.id, official.senatId);
     officialsByName.set(key, [
       ...(officialsByName.get(key) ?? []),
       official.id,
@@ -170,11 +185,8 @@ export async function upsertSenatMandats2026(
       electedPerKey.set(key, (electedPerKey.get(key) ?? 0) + 1);
     }
   }
-  const isAmbiguous = (key: string) =>
-    (officialsByName.get(key)?.length ?? 0) > 1 ||
-    (electedPerKey.get(key) ?? 0) > 1;
-  // « département|clé » des élus ambigus : leurs éventuels sortants homonymes
-  // ne sont pas clos (voir plus bas).
+  // « département|clé » des élus non rattachés (ambigus ou sans naissance) :
+  // leurs éventuels sortants homonymes ne sont pas clos (voir plus bas).
   const heldDeptKeys = new Set<string>();
 
   const takenSlugs = await loadTakenSlugs(
@@ -214,8 +226,23 @@ export async function upsertSenatMandats2026(
 
     for (const elu of dept.elus) {
       const nameKey = nameKeyOf(elu.nom, elu.prenom);
+      const candidates = officialsByName.get(nameKey) ?? [];
+      // Sortants de ce département portant cette clé : matricule Sénat et mandat
+      // sénateur actif dans le département (#762).
+      const sortantCandidates = (activeByDept.get(deptKey) ?? [])
+        .map((mandate) => mandate.officialId)
+        .filter(
+          (id) =>
+            nameKeyById.get(id) === nameKey && senatIdById.get(id) != null,
+        );
+      const resolution = resolveSenatElu({
+        sourceHomonyms: electedPerKey.get(nameKey) ?? 0,
+        sourceSortant: elu.sortant,
+        candidates,
+        sortantCandidates,
+      });
 
-      if (isAmbiguous(nameKey)) {
+      if (resolution.kind === 'ambiguous') {
         // Refus : ni rattachement, ni création (#609). Signalé au rapport.
         summary.ambiguous++;
         summary.ambiguousElus.push({
@@ -231,9 +258,23 @@ export async function upsertSenatMandats2026(
         continue;
       }
 
-      let officialId = officialsByName.get(nameKey)?.[0];
+      if (resolution.kind === 'unverified') {
+        // #762 : une fiche porte la même clé, mais la source des résultats
+        // n'a pas de date de naissance : on ne rattache pas d'office.
+        summary.unverified++;
+        heldDeptKeys.add(`${deptKey}|${nameKey}`);
+        logger.warn(
+          `  Non rattaché : ${elu.prenom} ${elu.nom} (${dept.departementName}), ` +
+            `fiche de même clé mais date de naissance absente de la source (résultats) : ` +
+            `rattachement à faire par ingest:senat ou à la main`,
+        );
+        continue;
+      }
 
-      if (!officialId) {
+      let officialId: string;
+      if (resolution.kind === 'sortant') {
+        officialId = resolution.officialId;
+      } else {
         const slug = uniqueSlug(
           takenSlugs,
           slugifyText(`${elu.prenom} ${titleCaseLastName(elu.nom)}`),
@@ -311,19 +352,22 @@ export async function upsertSenatMandats2026(
 
       // Député élu sénateur : son mandat de député cesse (incompatibilité).
       // Clos à MANDATE_START faute de date officielle ; idempotent (plus de
-      // mandat député actif au rejeu).
-      const closedDeputeMandates = await db
-        .update(mandates)
-        .set({ endDate: MANDATE_START, updatedAt: new Date() })
-        .where(
-          and(
-            eq(mandates.officialId, officialId),
-            eq(mandates.type, 'depute'),
-            isNull(mandates.endDate),
-          ),
-        )
-        .returning({ id: mandates.id });
-      summary.deputeMandatesClosed += closedDeputeMandates.length;
+      // mandat député actif au rejeu). Réservé au rattachement sûr (#762) :
+      // un sortant rattaché par son matricule, jamais une fiche sans naissance.
+      if (resolution.kind === 'sortant') {
+        const closedDeputeMandates = await db
+          .update(mandates)
+          .set({ endDate: MANDATE_START, updatedAt: new Date() })
+          .where(
+            and(
+              eq(mandates.officialId, officialId),
+              eq(mandates.type, 'depute'),
+              isNull(mandates.endDate),
+            ),
+          )
+          .returning({ id: mandates.id });
+        summary.deputeMandatesClosed += closedDeputeMandates.length;
+      }
     }
 
     // Sortants non réélus : tout mandat actif du département dont le
@@ -352,7 +396,7 @@ export async function upsertSenatMandats2026(
       `${summary.mandatesOpened} mandats ouverts (dont ${summary.reelected} réélections), ` +
       `${summary.mandatesClosed} mandats sortants clôturés, ` +
       `${summary.deputeMandatesClosed} mandats de député clos (élus sénateurs), ${summary.skipped} ignorés, ` +
-      `${summary.ambiguous} élus non rattachés (clé ambiguë, à vérifier), ${summary.outgoingHeld} sortants laissés ouverts (homonyme ambigu)`,
+      `${summary.ambiguous} élus non rattachés (clé ambiguë, à vérifier), ${summary.unverified} non rattachés faute de date de naissance (#762), ${summary.outgoingHeld} sortants laissés ouverts (homonyme non rattaché)`,
   );
   return summary;
 }

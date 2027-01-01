@@ -11,8 +11,11 @@
  * - official : `senat_id` (matricule) ; sinon nom + prénom + date de naissance
  *   parmi les officials sans `senat_id` (fiche AN d'un ex-député) ; en dernier
  *   recours l'official portant exactement le slug calculé (voir
- *   `isSlugUniqueViolation`). Dans les deux cas la fiche est rattachée
- *   (`merged`), pas dupliquée ;
+ *   `isSlugUniqueViolation`), seulement si son matricule est absent ou identique
+ *   et si sa naissance concorde avec la source (#762, règles de
+ *   `upsert/senat-rattachement.ts`). Sinon le sénateur n'est ni rattaché ni
+ *   créé : compté dans `refused` et signalé au journal. Dans les autres cas la
+ *   fiche est rattachée (`merged`), pas dupliquée ;
  * - mandat : mandat actif du même type si la source ne donne pas de fin,
  *   sinon official + type + date de début.
  *
@@ -36,11 +39,10 @@
  * - (a) Si la personne est déjà une fiche AN sans `senat_id` et que
  *   l'appariement échoue (date de naissance absente ou différente dans la
  *   source), la fiche suffixée créée est un doublon de cette fiche AN.
- * - (b) Le repli `bySlug` (violation de la contrainte unique sur `slug`)
- *   rattache le sénateur à la fiche qui porte déjà le slug calculé, sans
- *   comparer la date de naissance. Un homonyme peut donc être fusionné, en
- *   tension avec « les homonymes ne sont jamais départagés automatiquement »
- *   (#553). Le repli n'est pas modifié ici.
+ * - (b) Levé par #762 : le repli `bySlug` (violation de la contrainte unique
+ *   sur `slug`) ne rattache qu'une fiche de même naissance, sans autre
+ *   matricule. Une fiche sans naissance, ou de naissance différente, n'est pas
+ *   rattachée (`refused`).
  * Détail et suivi : docs/KNOWN-ISSUES.md, « Slugs élus mal translittérés (#504) ».
  */
 import { type NeonHttpDatabase } from 'drizzle-orm/neon-http';
@@ -50,6 +52,7 @@ import type { Senateur } from '../sources/senat.js';
 import { logger } from '../logger.js';
 import { withRetry, describeError } from '../utils/retry.js';
 import { writeProvenance } from './provenance.js';
+import { slugFallbackRefusal } from './senat-rattachement.js';
 import { loadRedirectSlugs, uniqueSlugInDb } from './slug-pool.js';
 
 /** Table logique de provenance du JSON Sénat (clé : matricule). */
@@ -119,9 +122,14 @@ function isSlugUniqueViolation(error: unknown): boolean {
 async function processSenateurRecord(
   db: NeonHttpDatabase,
   senateur: Senateur,
-  summary: { officials: number; mandates: number; merged: number },
+  summary: {
+    officials: number;
+    mandates: number;
+    merged: number;
+    refused: number;
+  },
   redirectSlugs: ReadonlySet<string>,
-): Promise<void> {
+): Promise<'ok' | 'refused'> {
   const existing = await db
     .select({
       id: officials.id,
@@ -217,11 +225,28 @@ async function processSenateurRecord(
             id: officials.id,
             photoUrl: officials.photoUrl,
             anId: officials.anId,
+            senatId: officials.senatId,
+            birthDate: officials.birthDate,
           })
           .from(officials)
           .where(eq(officials.slug, slug))
           .limit(1);
         if (bySlug.length === 0) throw error;
+
+        // #762 : le repli ne rattache que si le matricule et la naissance le
+        // permettent. Sinon le sénateur n'est ni rattaché ni créé : signalé.
+        const refusal = slugFallbackRefusal(
+          bySlug[0],
+          senateur.matricule,
+          senateur.date_naissance,
+        );
+        if (refusal) {
+          logger.warn(
+            `  Sénateur ${senateur.matricule} non rattaché (${refusal}) : rattachement manuel`,
+          );
+          summary.refused++;
+          return 'refused';
+        }
 
         officialId = bySlug[0].id;
         await db
@@ -319,6 +344,7 @@ async function processSenateurRecord(
     legalBasis: LEGAL_BASIS,
     rawData: senateur.full,
   });
+  return 'ok';
 }
 
 /**
@@ -331,7 +357,7 @@ export async function upsertSenators(
   db: NeonHttpDatabase,
   senateurs: Senateur[],
 ) {
-  const summary = { officials: 0, mandates: 0, merged: 0 };
+  const summary = { officials: 0, mandates: 0, merged: 0, refused: 0 };
   const redirectSlugs = new Set(await loadRedirectSlugs(db));
 
   let consecutiveFailures = 0;
@@ -367,7 +393,7 @@ export async function upsertSenators(
   }
 
   logger.info(
-    `Senators: ${summary.officials} new officials, ${summary.mandates} new mandates, ${summary.merged} merged with AN` +
+    `Senators: ${summary.officials} new officials, ${summary.mandates} new mandates, ${summary.merged} merged with AN, ${summary.refused} non rattachés (#762)` +
       (stoppedEarly ? ' — arrêt anticipé (voir logs ci-dessus)' : ''),
   );
   return summary;
