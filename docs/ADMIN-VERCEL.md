@@ -91,8 +91,8 @@ Si la réactivation est décidée :
       puis vérifier le certificat TLS et `/login`. Côté DNS de `elupedia.fr`, si le CNAME `admin`
       ne pointe pas vers Vercel : `CNAME admin → cname.vercel-dns.com` (ou rien à faire si la zone
       est déjà gérée par Vercel). Le DNS résout aujourd'hui vers Vercel (vérifié le 2027-01-01),
-      mais cela ne prouve pas le rattachement au projet. Vérifier aussi qu'aucune redirection générique du projet du site ne capte le
-      sous-domaine. Le DNS de `elupedia.fr` ne porte pas de joker (vérifié le 2027-01-01).
+      mais cela ne prouve pas le rattachement au projet. Vérifier aussi qu'aucune redirection
+      générique du projet du site ne capte le sous-domaine. Le DNS de `elupedia.fr` ne porte pas de joker (vérifié le 2027-01-01).
 - [ ] **J. Protection de déploiement.** Désactiver la Vercel Authentication sur la production
       (l'admin a sa propre connexion), la garder sur les previews.
 - [ ] **K. Comptes.** `yarn --cwd packages/admin set-password <email>` pour chaque compte, mots
