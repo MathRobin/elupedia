@@ -189,7 +189,7 @@ DATABASE_URL=<url de dev> yarn --cwd packages/ingest ingest:communes --millesime
 - `--dir` : dossier contenant `v_commune_<m>.csv`, `v_commune_comer_<m>.csv`, `v_departement_<m>.csv`, `v_region_<m>.csv`. Sans `--dir`, téléchargement depuis l'Insee.
 - `--dry-run` : lit, compare et compte, sans écrire.
 - Contrôles : en-têtes exacts (sinon échec, rien n'est écrit), codes valides, commune mère présente, jointure département et région, au moins 30 000 communes (fichier tronqué). Une nature de collectivité inconnue fait échouer la commande.
-- Écriture : clé (`code_insee`, `type`). Une déléguée peut garder le code de sa commune nouvelle (584 cas). Un changement de nom crée la redirection de l'ancien slug. Une ligne absente du millésime passe `is_active = false`, jamais supprimée. Communes d'outre-mer : seules les `COM` sont importées (CIR, DIS, CDM, CPT exclues et comptées).
+- Écriture : clé (`code_insee`, `type`). Une déléguée peut garder le code de sa commune nouvelle (584 cas). Un changement de nom d'une commune crée la redirection de l'ancien slug (les déléguées, associées et arrondissements n'en ont pas). Une ligne absente du millésime passe `is_active = false`, jamais supprimée. Communes d'outre-mer : seules les `COM` sont importées (CIR, DIS, CDM, CPT exclues et comptées).
 - Rapport (JSON sur la sortie) : fichiers (taille, SHA-256), comptes par type, plan (insertions, mises à jour, désactivations), couverture des maires en exercice (codes sans ligne, codes sur commune déléguée ou associée, communes sans maire).
 - Idempotence : une seconde exécution sur le même millésime ne prévoit aucune écriture.
 - Tables : `communes`, `commune_slug_redirects` (écrites) ; `mandates` (lue, maires en exercice, `erroneous = false`).
