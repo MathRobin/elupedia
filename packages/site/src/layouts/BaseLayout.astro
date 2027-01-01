@@ -55,6 +55,9 @@ const {
 } = Astro.props;
 
 const fullTitle = title === 'Elupedia' ? title : `${title} — Elupedia`;
+// Année du pied de page, calculée à la construction (plus de date en dur).
+const anneePremiere = 2024;
+const anneeCourante = new Date().getFullYear();
 // `Astro.site` vient de astro.config (https://www.elupedia.fr).
 const canonicalUrl = new URL(`${Astro.url.pathname}${canonicalSearch}`, Astro.site);
 const ogImage = image ?? new URL('/api/og/default.png', Astro.site).href;
@@ -218,7 +221,7 @@ const websiteJsonLd = {
           </nav>
         </div>
         <p class="mt-8 pt-6 border-t border-slate-800 text-xs text-slate-400 dark:border-slate-700">
-          © 2024–2026 Elupedia · Licence AGPL-3.0 · Données sous Licence Ouverte 2.0
+          © {anneePremiere}–{anneeCourante} Elupedia · Licence AGPL-3.0 · Données sous Licence Ouverte 2.0
         </p>
       </div>
     </footer>
