@@ -1,12 +1,12 @@
 /**
  * Tests de run-official-slug-suffix.ts (#553) : garde-fous d'application,
- * journal avant écriture, échec en cours de lot, pagination, restauration.
- * Faux client DB, données fictives ; `applySlugFix` est remplacé par un espion.
+ * journal avant écriture, échec en cours de lot, pagination. Faux client DB,
+ * données fictives ; `applySlugFix` est remplacé par un espion. La restauration
+ * est testée dans run-official-slug-restore.test.ts.
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { PgDialect } from 'drizzle-orm/pg-core';
 import type { OfficialSlugRow } from './official-slug-repair.js';
-import { planHash } from './official-slug-suffix.js';
+import { planHash } from './official-slug-apply.js';
 
 const calls: string[] = [];
 
@@ -41,8 +41,9 @@ const { officials, officialSlugRedirects, mandates } =
   await import('@elupedia/shared');
 const { pagedChain } = await import('./utils/paged-chain-fake.js');
 const { applySlugFix } = await import('./official-slug-repair.js');
-const { runOfficialSuffixRepair, runOfficialSuffixRestore, SuffixApplyError } =
+const { runOfficialSuffixRepair } =
   await import('./run-official-slug-suffix.js');
+const { SlugApplyError } = await import('./official-slug-apply.js');
 
 const { applySlugFix: applySlugFixMock } = { applySlugFix } as {
   applySlugFix: ReturnType<typeof vi.fn>;
@@ -251,165 +252,10 @@ describe("runOfficialSuffixRepair — échec en cours d'écriture", () => {
       apply: true,
       guards: { expect: 3, expectHash: EXPECTED_HASH },
     }).catch((e: unknown) => e);
-    expect(error).toBeInstanceOf(SuffixApplyError);
-    expect((error as InstanceType<typeof SuffixApplyError>).applied).toBe(1);
+    expect(error).toBeInstanceOf(SlugApplyError);
+    expect((error as InstanceType<typeof SlugApplyError>).applied).toBe(1);
     expect((error as Error).message).toMatch(/connexion perdue/);
     expect(applySlugFixMock).toHaveBeenCalledTimes(2);
     expect(calls).toEqual(['apply:alba-premier']);
-  });
-});
-
-describe('runOfficialSuffixRestore', () => {
-  const dialect = new PgDialect();
-  const entries = [
-    { id: ID(1), oldSlug: 'alba-premier-1', newSlug: 'alba-premier' },
-  ];
-
-  /** Client DB qui lit les détenteurs courants des slugs et enregistre les écritures. */
-  function restoreDb(holders: { id: string; slug: string }[]) {
-    const batches: unknown[][] = [];
-    const db = {
-      select: () => ({
-        from: () => ({
-          where: () => Promise.resolve(holders),
-        }),
-      }),
-      update: (table: unknown) => ({
-        set: (values: unknown) => ({
-          where: (cond: unknown) => ({
-            kind: 'update',
-            table,
-            values,
-            where: cond,
-          }),
-        }),
-      }),
-      delete: (table: unknown) => ({
-        where: (cond: unknown) => ({ kind: 'delete', table, where: cond }),
-      }),
-      batch: vi.fn(async (ops: unknown[]) => {
-        batches.push(ops);
-      }),
-    };
-    return { db, batches };
-  }
-
-  it("dry-run par défaut : liste, n'écrit rien", async () => {
-    const { db, batches } = restoreDb([{ id: ID(1), slug: 'alba-premier' }]);
-    const result = await runOfficialSuffixRestore(db as never, {
-      entries,
-      apply: false,
-    });
-    expect(result.plan).toEqual([
-      expect.objectContaining({ action: 'restore' }),
-    ]);
-    expect(result.restored).toBe(0);
-    expect(batches).toEqual([]);
-  });
-
-  it("avec apply : remet l'ancien slug et supprime l'alias, dans un même lot, avec les bonnes valeurs", async () => {
-    const { db, batches } = restoreDb([{ id: ID(1), slug: 'alba-premier' }]);
-    const result = await runOfficialSuffixRestore(db as never, {
-      entries,
-      apply: true,
-    });
-    expect(result.restored).toBe(1);
-    expect(batches).toHaveLength(1);
-    const [update, remove] = batches[0] as {
-      kind: string;
-      table: unknown;
-      values?: { slug: string };
-      where: unknown;
-    }[];
-    expect(update.kind).toBe('update');
-    expect(update.table).toBe(officials);
-    expect(update.values?.slug).toBe('alba-premier-1');
-    const updateQuery = dialect.sqlToQuery(update.where as never);
-    expect(updateQuery.params).toEqual([ID(1), 'alba-premier']);
-    expect(updateQuery.sql).toMatch(
-      /"officials"\."id" = \$1 and "officials"\."slug" = \$2/,
-    );
-    expect(remove.kind).toBe('delete');
-    expect(remove.table).toBe(officialSlugRedirects);
-    expect(dialect.sqlToQuery(remove.where as never).params).toEqual([
-      'alba-premier-1',
-      ID(1),
-    ]);
-  });
-
-  it('ancien slug repris par une autre fiche : arrêt, aucune écriture', async () => {
-    const { db, batches } = restoreDb([
-      { id: ID(1), slug: 'alba-premier' },
-      { id: ID(2), slug: 'alba-premier-1' },
-    ]);
-    await expect(
-      runOfficialSuffixRestore(db as never, { entries, apply: true }),
-    ).rejects.toThrow(
-      /restauration refusée, aucune écriture.*repris par la fiche/,
-    );
-    expect(batches).toEqual([]);
-  });
-
-  it("fiche déjà restaurée : supprime seulement l'alias (idempotent)", async () => {
-    const { db, batches } = restoreDb([{ id: ID(1), slug: 'alba-premier-1' }]);
-    const result = await runOfficialSuffixRestore(db as never, {
-      entries,
-      apply: true,
-    });
-    expect(result.plan).toEqual([expect.objectContaining({ action: 'alias' })]);
-    expect(result.restored).toBe(0);
-    expect(batches).toHaveLength(1);
-    expect((batches[0] as { kind: string }[]).map((op) => op.kind)).toEqual([
-      'delete',
-    ]);
-  });
-
-  it('état inattendu (aucun slug ne désigne la fiche) : arrêt sans écriture', async () => {
-    const { db, batches } = restoreDb([]);
-    await expect(
-      runOfficialSuffixRestore(db as never, { entries, apply: true }),
-    ).rejects.toThrow(/ni le nouveau ni l'ancien slug/);
-    expect(batches).toEqual([]);
-  });
-});
-
-describe('runOfficialSuffixRestore — redirection supprimée à la main', () => {
-  it("le slug est remis, la suppression d'alias (déjà absent) ne fait pas échouer la restauration", async () => {
-    const batches: unknown[][] = [];
-    const db = {
-      select: () => ({
-        from: () => ({
-          where: () => Promise.resolve([{ id: ID(1), slug: 'alba-premier' }]),
-        }),
-      }),
-      update: (table: unknown) => ({
-        set: (values: unknown) => ({
-          where: (cond: unknown) => ({
-            kind: 'update',
-            table,
-            values,
-            where: cond,
-          }),
-        }),
-      }),
-      delete: (table: unknown) => ({
-        where: (cond: unknown) => ({ kind: 'delete', table, where: cond }),
-      }),
-      batch: vi.fn(async (ops: unknown[]) => {
-        batches.push(ops);
-      }),
-    };
-    const result = await runOfficialSuffixRestore(db as never, {
-      entries: [
-        { id: ID(1), oldSlug: 'alba-premier-1', newSlug: 'alba-premier' },
-      ],
-      apply: true,
-    });
-    expect(result.restored).toBe(1);
-    expect(batches).toHaveLength(1);
-    expect((batches[0] as { kind: string }[]).map((op) => op.kind)).toEqual([
-      'update',
-      'delete',
-    ]);
   });
 });

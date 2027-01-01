@@ -24,10 +24,11 @@ vi.mock('./utils/paged-select.js', async (importOriginal) => {
   };
 });
 
-const { officialSlugRedirects } = await import('@elupedia/shared');
+const { mandates, officialSlugRedirects } = await import('@elupedia/shared');
 const { pagedChain } = await import('./utils/paged-chain-fake.js');
 const { planSlugRepairs } = await import('./official-slug-repair.js');
 const { runOfficialSlugRepair } = await import('./run-official-slug-repair.js');
+const { planHash } = await import('./official-slug-apply.js');
 
 // Fiches aux ids croissants ; slugs mal translittérés pour produire des corrections.
 const ROWS: OfficialSlugRow[] = [
@@ -84,6 +85,7 @@ function fakeDb(rows: OfficialSlugRow[], redirects: string[] = []) {
           if (table === officialSlugRedirects) {
             return Promise.resolve(redirects.map((oldSlug) => ({ oldSlug })));
           }
+          if (table === mandates) return { where: () => Promise.resolve([]) };
           const chain = pagedChain(rows);
           return {
             where: (cond?: unknown) => {
@@ -107,7 +109,17 @@ describe('runOfficialSlugRepair — lecture paginée (#575)', () => {
 
     const result = await runOfficialSlugRepair(db as never, { apply: false });
 
-    expect(result).toEqual({ ...expected, applied: 0 });
+    expect(
+      result.fixes.map(({ id, oldSlug, newSlug }) => ({
+        id,
+        oldSlug,
+        newSlug,
+      })),
+    ).toEqual(expected.fixes);
+    expect(result.toDecide).toEqual(expected.toDecide);
+    expect(result.alreadyOk).toBe(expected.alreadyOk);
+    expect(result.hash).toBe(planHash(expected.fixes));
+    expect(result.applied).toBe(0);
     // 7 lignes par pages de 2 : 4 pages, dont la dernière vide ou partielle.
     expect(reads.length).toBeGreaterThanOrEqual(4);
   });
@@ -117,7 +129,10 @@ describe('runOfficialSlugRepair — lecture paginée (#575)', () => {
     // official_slug_redirects. Seule cette fiche est lue : fakeDb n'a pas de
     // `insert` ni de `batch`, donc toute écriture lèverait.
     const { db } = fakeDb([ROWS[0]], ['elodie-arnaud-mal']);
-    const result = await runOfficialSlugRepair(db as never, { apply: true });
+    const result = await runOfficialSlugRepair(db as never, {
+      apply: true,
+      guards: { expect: 0, expectHash: planHash([]) },
+    });
     expect(result.applied).toBe(0);
     expect(result.fixes).toEqual([]);
     expect(result.toDecide).toEqual([
@@ -166,5 +181,30 @@ describe('runOfficialSlugRepair — lecture paginée (#575)', () => {
     await expect(
       runOfficialSlugRepair(db as never, { apply: false }),
     ).rejects.toThrow(/ordre des ids/);
+  });
+});
+
+describe('runOfficialSlugRepair — garde-fous d application (#504 lot 2)', () => {
+  it('apply sans garde-fous : refus, aucun journal', async () => {
+    const beforeApply = vi.fn();
+    await expect(
+      runOfficialSlugRepair(fakeDb(ROWS).db as never, {
+        apply: true,
+        beforeApply,
+      }),
+    ).rejects.toThrow(/exige --expect et --expect-hash/);
+    expect(beforeApply).not.toHaveBeenCalled();
+  });
+
+  it('nombre ou empreinte différents du dry-run : refus avant le journal', async () => {
+    const beforeApply = vi.fn();
+    await expect(
+      runOfficialSlugRepair(fakeDb(ROWS).db as never, {
+        apply: true,
+        guards: { expect: 1, expectHash: planHash([]) },
+        beforeApply,
+      }),
+    ).rejects.toThrow(/--expect vaut 1/);
+    expect(beforeApply).not.toHaveBeenCalled();
   });
 });

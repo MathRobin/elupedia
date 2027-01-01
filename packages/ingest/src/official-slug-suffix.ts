@@ -23,9 +23,9 @@
  * suffixe légitime), `dejaRedirige`, `ambigu`, `nonTranche` (base ≠ slug
  * attendu : écart de nom ou de translittération, relève du lot #504).
  *
- * Écriture : `applySlugFix` de official-slug-repair.ts (un batch par fiche :
+ * Écriture : commune avec le lot 2 (official-slug-apply.ts, un batch par fiche :
  * alias de l'ancien slug puis mise à jour de `officials.slug`). Idempotent : une
- * fiche corrigée ne porte plus de suffixe.
+ * fiche corrigée ne porte plus de suffixe. Ce module ne lit ni n'écrit rien.
  *
  * Attribution : les upserts (`upsert/slug-pool.ts`) tiennent compte de
  * `official_slug_redirects` à la création d'une fiche (#608) : un ancien slug
@@ -34,7 +34,6 @@
  *
  * Appelants : run-official-slug-suffix.ts (CLI `ingest:official-slugs --suffixes`).
  */
-import { createHash } from 'node:crypto';
 import { officialSlug, type OfficialSlugRow } from './official-slug-repair.js';
 
 const SUFFIX_RE = /^(.+)-(\d+)$/;
@@ -173,25 +172,4 @@ export function pickPrincipalType(
     return b.startDate.localeCompare(a.startDate);
   });
   return sorted[0].type;
-}
-
-/** Tri par points de code (indépendant de la locale et de l'environnement). */
-function byCodePoint(a: string, b: string): number {
-  return a < b ? -1 : a > b ? 1 : 0;
-}
-
-/**
- * Empreinte d'un plan : sha256 de la liste triée « ancien TAB nouveau ». Le
- * dry-run l'affiche ; `--apply --expect-hash` exige qu'elle soit identique au
- * plan recalculé, donc que la liste appliquée soit celle relue.
- */
-export function planHash(
-  fixes: readonly { oldSlug: string; newSlug: string }[],
-): string {
-  const lines = fixes
-    .map((f) => `${f.oldSlug}\t${f.newSlug}`)
-    .sort(byCodePoint);
-  return createHash('sha256')
-    .update(lines.join('\n') + '\n')
-    .digest('hex');
 }

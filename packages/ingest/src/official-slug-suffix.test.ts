@@ -3,7 +3,6 @@ import { describe, it, expect } from 'vitest';
 import type { OfficialSlugRow } from './official-slug-repair.js';
 import {
   pickPrincipalType,
-  planHash,
   planSuffixRepairs,
 } from './official-slug-suffix.js';
 
@@ -194,29 +193,5 @@ describe('planSuffixRepairs — cas limites', () => {
     expect(plan.skipped[0]).toEqual(
       expect.objectContaining({ category: 'nonTranche' }),
     );
-  });
-});
-
-describe('planHash', () => {
-  it("ne dépend pas de l'ordre et change avec le contenu", () => {
-    const a = [
-      { oldSlug: 'b-1', newSlug: 'b' },
-      { oldSlug: 'a-1', newSlug: 'a' },
-    ];
-    const b = [...a].reverse();
-    expect(planHash(a)).toBe(planHash(b));
-    expect(planHash(a)).toMatch(/^[0-9a-f]{64}$/);
-    expect(planHash([{ oldSlug: 'a-1', newSlug: 'a' }])).not.toBe(planHash(a));
-  });
-});
-
-describe('planHash — empreinte figée', () => {
-  it('vaut la valeur calculée hors du code (sha256 de « ancien TAB nouveau » trié par points de code)', () => {
-    expect(
-      planHash([
-        { oldSlug: 'alba-premier-1', newSlug: 'alba-premier' },
-        { oldSlug: 'a-1', newSlug: 'a' },
-      ]),
-    ).toBe('10b337dce19d0bb4a03167b8497f5a154ca4d9795c0264618c90211afa42fbf6');
   });
 });
