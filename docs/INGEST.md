@@ -349,6 +349,38 @@ Dry-run par défaut : compte par règle et par raison d'ignorance, redirections 
 
 Lignes supprimées par la fusion : les lignes du doublon dont la clé naturelle (`NATURAL_KEYS`) existe déjà sur la fiche conservée (presse : même `source_url` ; intérêts : même type, entité, date ; mandats : même type et date de début). Les autres sont réaffectées.
 
+### `ingest:mandats:repair` — plages vides et doublons sénateur (#759)
+
+```
+DATABASE_URL=<url de dev> yarn --cwd packages/ingest ingest:mandats:repair --rule plages-doublons --list <fichier hors dépôt>   # dry-run (défaut) : rien n'est écrit
+DATABASE_URL=<url de dev> yarn --cwd packages/ingest ingest:mandats:repair --rule plages-doublons --apply --backup <fichier hors dépôt>
+DATABASE_URL=<url de dev> yarn --cwd packages/ingest ingest:mandats:repair --restore <fichier de sauvegarde>
+```
+
+Causes établies (base de dev, copie du 2027-01-01 ; source Sénat `ODSEN_ELUSEN` relue le même jour ; AN relu dans `officials.full`) :
+
+- **47 mandats de maire à plage vide** (fin = début, mars et juin 2026) : `upsert/mayors.ts` clôt le prédécesseur à la date de prise de fonction du successeur, sans vérifier qu'elle est postérieure au début du prédécesseur. Quand les deux dates coïncident, la clôture donne une plage vide. Un seul cas de la base reste hors de cette règle (secrétaire d'État, 2016), traité par le circuit gouvernemental, non touché.
+- **3 mandats de sénateur à plage vide** (2020) : la source `ODSEN_ELUSEN` publie elle-même trois lignes fin = début. Vérifié sur la source.
+- **Chevauchements de mandats sénateur** : pas une ligne en double à la source. L'AN et le Sénat décrivent le même mandat avec des dates de début différentes (AN : souvent le 1er octobre ; Sénat : date réelle). Les deux lignes coexistent, car aucun rapprochement ne compare les mandats clos de deux sources. Sur 201 paires qui se chevauchent de plus de 30 jours (mandats de la base) : 8 sont des doublons nets (même fin, début à 10 jours près, un terme du Sénat publié tel quel) ; 187 lignes chevauchent un terme publié par le Sénat sans doublon net (fin ou début différents) ; 6 paires n'entrent dans aucune règle.
+
+Règles de la réparation :
+
+- `plage-vide` (maire et sénateur) : ligne supprimée, sauf si elle est référencée par `mandate_corrections` ou `mandate_proposals`, ou si la fiche n'aurait plus aucun mandat (listée « intacte »).
+- `doublon-senat` : ligne sénateur qui ne correspond à aucun terme publié par le Sénat, face à un terme publié exactement (même fin, début à 10 jours près) : supprimée, même garde-fous.
+- `chevauchement-senat` : non traité. Les 187 cas sont listés « intacts » avec la raison ; décision à prendre (voir ci-dessous).
+
+Tables qui référencent `mandates` : seulement `mandate_corrections` (`mandate_id`, clé étrangère) et `mandate_proposals` (idem), vérifié par `pg_constraint` et par la liste des colonnes `mandate_id`. Aucune suppression n'emporte de ligne liée : une ligne référencée est refusée.
+
+Sauvegarde (`--apply` exige `--backup`) : fichier neuf hors dépôt, état complet de chaque ligne supprimée, empreinte de l'hôte de la base (jamais l'hôte lui-même). `--restore` réinsère les lignes et refuse une base dont l'empreinte ne correspond pas. Liste `--list` : identifiants et dates, sans nom.
+
+Répétition sur la base de dev (2027-01-01) : dry-run 44 plages + 8 doublons + 187 intacts ; `--apply` : 52 lignes supprimées ; seconde passe : 0 à traiter ; `--restore` : 52 lignes rétablies, empreinte de la table `mandates` identique à l'état de départ.
+
+Ordre en production (Mathieu, une étape après l'autre) : 1) dry-run et liste, vérifier les comptes ; 2) `--apply --backup` ; 3) relire la liste « intacte » ; 4) garder la sauvegarde hors dépôt. Retour arrière : `--restore`.
+
+**Décision à prendre (non traitée par le code)** : faut-il retenir le Sénat comme source des mandats sénatoriaux (suppression des lignes AN qui chevauchent un terme publié par le Sénat) ? Les 187 lignes n'ont pas été touchées.
+
+Ingestion corrigée (#759) : `upsert/mandate-match.ts` (règle 1 bis, sénateur clos à 10 jours près, rapprochement « tolérant » : la date de début n'est pas réécrite par l'AN) ; `upsert/officials.ts` et `upsert/senators.ts` (un intervalle vide publié par la source n'est pas écrit) ; `upsert/mayors.ts` (clôture ignorée et comptée, `summary.skippedZeroLength`, quand la prise de fonction n'est pas postérieure au début du mandat précédent). Le rattrapage des lignes existantes reste la commande ci-dessus.
+
 ### `ingest:press:maires`, `ingest:press:conseillers-dep` — Presse, tous mandats
 
 ```bash

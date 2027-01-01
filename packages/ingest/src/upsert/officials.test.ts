@@ -391,6 +391,79 @@ describe('upsertOfficials — mandat en cours cross-source (AN + Sénat)', () =>
       department: null,
     });
   });
+
+  // #759 : le mandat clos publié par le Sénat (début exact) n'est pas dupliqué
+  // par l'AN quand la date de début de l'AN diffère de quelques jours.
+  it('matches a closed senate term published by the Senate with a start a few days apart, without rewriting its start', async () => {
+    const { db, inserts, updates } = createQueueMockDb([
+      [],
+      [],
+      [existingOfficial],
+      [
+        {
+          id: 'mandate-senat',
+          type: 'senateur',
+          startDate: '2017-10-04',
+          endDate: '2023-10-01',
+          department: 'Haute-Marne',
+        },
+      ],
+      [],
+    ]);
+    const closedFromAn: Depute = {
+      ...senateurMandateFromAn,
+      allMandates: [
+        {
+          type: 'senateur',
+          nom_circo: '',
+          num_deptmt: '',
+          num_circo: 0,
+          mandat_debut: '2017-10-02',
+          mandat_fin: '2023-10-01',
+        },
+      ],
+    };
+
+    const { upsertOfficials } = await import('./officials.js');
+    await upsertOfficials(db as never, [closedFromAn]);
+
+    expect(inserts.filter((i) => i.table === 'mandates')).toHaveLength(0);
+    const mandateUpdate = updates.find((u) => u.table === 'mandates');
+    expect(mandateUpdate?.set).toMatchObject({
+      startDate: '2017-10-04',
+      endDate: '2023-10-01',
+    });
+  });
+
+  // #759 : un intervalle vide publié par la source n'est jamais écrit.
+  it('skips a source mandate whose end is not after its start', async () => {
+    const { db, inserts, updates } = createQueueMockDb([
+      [],
+      [],
+      [existingOfficial],
+      [],
+      [],
+    ]);
+    const emptyFromAn: Depute = {
+      ...senateurMandateFromAn,
+      allMandates: [
+        {
+          type: 'senateur',
+          nom_circo: '',
+          num_deptmt: '',
+          num_circo: 0,
+          mandat_debut: '2020-06-25',
+          mandat_fin: '2020-06-25',
+        },
+      ],
+    };
+
+    const { upsertOfficials } = await import('./officials.js');
+    await upsertOfficials(db as never, [emptyFromAn]);
+
+    expect(inserts.filter((i) => i.table === 'mandates')).toHaveLength(0);
+    expect(updates.filter((u) => u.table === 'mandates')).toHaveLength(0);
+  });
 });
 
 describe('upsertOfficials — propositions gouvernementales (#475)', () => {

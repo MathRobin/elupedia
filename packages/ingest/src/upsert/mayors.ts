@@ -10,6 +10,11 @@
  * minuscules — le RNE ne fournit aucun identifiant stable. Mandat : un seul
  * mandat 'maire' actif par commune ; pour un maire donné,
  * (official_id, type, commune_code) actif (end_date NULL).
+ * Clôture ignorée (#759) : si la prise de fonction du successeur n'est pas
+ * postérieure au début du mandat du prédécesseur, la clôture donnerait une plage
+ * vide : elle est ignorée et comptée (summary.skippedZeroLength). Rattrapage des
+ * lignes déjà créées : `ingest:mandats:repair --rule plages-doublons`.
+ *
  * Idempotent : date inchangée ou antérieure -> réécriture en place ; date de
  * prise de fonction plus récente -> clôture + nouveau mandat (réélection
  * historisée) ; commune absente du RNE -> mandat actif clôturé à la date du
@@ -29,6 +34,7 @@
  * `official_slug_redirects`.
  */
 import { loadTakenSlugs, uniqueSlug } from './slug-pool.js';
+import { isClosureAfterStart } from './mandate-match.js';
 import { type NeonHttpDatabase } from 'drizzle-orm/neon-http';
 import { officials, mandates, normalizePersonName } from '@elupedia/shared';
 import { eq, and, isNull, gt } from 'drizzle-orm';
@@ -106,6 +112,7 @@ export async function upsertMayors(
     officials: 0,
     mandates: 0,
     ended: 0,
+    skippedZeroLength: 0,
     reelected: 0,
     skipped: 0,
   };
@@ -163,13 +170,14 @@ export async function upsertMayors(
   // changements de titulaire et est tenue à jour au fil des insertions.
   const activeMandatesByCommune = new Map<
     string,
-    { id: string; officialId: string }
+    { id: string; officialId: string; startDate: string }
   >();
   const activeMandates = await db
     .select({
       id: mandates.id,
       officialId: mandates.officialId,
       communeCode: mandates.communeCode,
+      startDate: mandates.startDate,
     })
     .from(mandates)
     .where(and(eq(mandates.type, MANDATE_TYPE), isNull(mandates.endDate)));
@@ -179,6 +187,7 @@ export async function upsertMayors(
       activeMandatesByCommune.set(mandate.communeCode, {
         id: mandate.id,
         officialId: mandate.officialId,
+        startDate: mandate.startDate,
       });
     }
   }
@@ -235,11 +244,25 @@ export async function upsertMayors(
       // date de prise de fonction du successeur (à défaut, aujourd'hui).
       const previous = activeMandatesByCommune.get(maire.communeCode);
 
-      if (previous && previous.officialId !== official.id) {
+      const closeAt =
+        maire.functionStartDate || maire.mandateStartDate || today;
+      // Successeur pris en fonction le jour même où le prédécesseur a commencé
+      // (#759) : la clôture donnerait une plage vide. Elle est ignorée et
+      // comptée ; voir docs/INGEST.md, « ingest:mandats:repair ».
+      if (
+        previous &&
+        previous.officialId !== official.id &&
+        !isClosureAfterStart(previous.startDate, closeAt)
+      ) {
+        logger.warn(
+          `  Clôture ignorée pour ${maire.communeCode} : prise de fonction ${closeAt} non postérieure au début ${previous.startDate} du mandat précédent`,
+        );
+        summary.skippedZeroLength++;
+      } else if (previous && previous.officialId !== official.id) {
         await db
           .update(mandates)
           .set({
-            endDate: maire.functionStartDate || maire.mandateStartDate || today,
+            endDate: closeAt,
             updatedAt: new Date(),
           })
           .where(eq(mandates.id, previous.id));
@@ -304,6 +327,7 @@ export async function upsertMayors(
           activeMandatesByCommune.set(maire.communeCode, {
             id: inserted!.id,
             officialId: official.id,
+            startDate: newStartDate,
           });
           summary.mandates++;
         } catch (error) {
@@ -336,6 +360,7 @@ export async function upsertMayors(
           activeMandatesByCommune.set(maire.communeCode, {
             id: inserted!.id,
             officialId: official.id,
+            startDate: newStartDate,
           });
           summary.reelected++;
           summary.mandates++;
