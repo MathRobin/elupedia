@@ -10,10 +10,12 @@
  *
  * Règle de rédaction : une entrée publique par évolution visible, en langage
  * clair, sans jugement sur un élu et sans annoncer ce qui n'est pas en ligne.
- * Dernière mise à jour : 2026-12-31 (trois entrées sans ticket, validées par
+ * Dernière mise à jour : 2027-01-01 (deux entrées validées par Mathieu :
+ * crédit des photos Commons, #727 ; adresses de 1 414 fiches simplifiées, sans
+ * ticket). Précédente : 2026-12-31 (trois entrées sans ticket, validées par
  * Mathieu : lien du décret des mandats gouvernementaux, #538 ; indexation des
  * fiches à mandats locaux secondaires, #728 ; accessibilité, #692 et #693).
- * Précédente : 2026-12-30 (#655, dates de la présidentielle 2027). Avant :
+ * Avant : 2026-12-30 (#655, dates de la présidentielle 2027). Plus tôt :
  * 2026-12-29 (#652, entrée sur robots.txt ; chiffres
  * du relevé de docs/DOMAINS.md, « Robots d'exploration »). Entrées ajoutées
  * au lot précédent (#552) sur décision de Mathieu, dates tirées de
@@ -36,6 +38,18 @@ interface ChangelogEntry {
 // Journal maintenu à la main, dans l'ordre d'écriture : le regroupement par
 // date et le tri anti-chronologique sont recalculés plus bas.
 const changelog: ChangelogEntry[] = [
+  {
+    date: '2027-01-01',
+    title: 'Fiches élus : crédit des photos Wikimedia Commons',
+    description: "En bas d'une fiche, le crédit de la photo indique son auteur, sa licence et un lien vers le fichier d'origine, pour les photos issues de Wikimedia Commons.",
+    tag: 'feature',
+  },
+  {
+    date: '2027-01-01',
+    title: 'Adresses de 1 414 fiches élus simplifiées',
+    description: "1 414 fiches ont une adresse plus simple, sans faute ni numéro inutile. Les anciennes adresses redirigent vers les nouvelles.",
+    tag: 'data',
+  },
   {
     date: '2026-12-31',
     title: 'Fiches élus : lien vers le décret de nomination',
