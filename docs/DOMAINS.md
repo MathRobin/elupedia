@@ -579,8 +579,8 @@ Le 08/12/2026, le board a décidé d'ouvrir aussi la comparaison aux votes du Pa
 
 - **Tables** : `municipal_elections`, `municipal_candidates`, `legislative_elections`, `legislative_candidates`, `senatorial_elections`, `senatorial_candidates`
 - **Sources** :
-  - Municipales : data.gouv.fr — CSV des résultats par commune et tour
-  - Législatives : data.gouv.fr — CSV des résultats par circonscription et tour
+  - Municipales : data.gouv.fr, jeu « Données des élections agrégées » (Licence Ouverte 2.0), CSV des résultats par bureau de vote, agrégés par commune ; lus via `sources/elections-agregees.ts` (#541)
+  - Législatives : même jeu et mêmes fichiers, filtrés sur les identifiants `_legi_` (#541). Le miroir S3 OVH n'est plus lu par le code. Détail des fichiers, licence et volumétrie dans `docs/DATA-LICENSES.md`
   - Sénatoriales : data.gouv.fr — CSV des résultats par département et tour
 - **Clients** : `sources/municipal-elections.ts`, `sources/legislative-elections.ts`, `sources/senatorial-elections.ts` (CSV streaming pour éviter les crashes mémoire sur les gros fichiers)
 - **Description** : Résultats complets par tour (inscrits, abstentions, votants, blancs, nuls, exprimés) avec le détail par candidat/liste (voix, ratios, élu). Les candidats sont liés aux `officials` quand le matching est possible.

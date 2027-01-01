@@ -46,6 +46,8 @@ yarn --cwd packages/ingest ingest:an --only deputes,collaborateurs,activity
 
 9 étapes (`AN_STEP_NAMES` dans `src/cli.ts`) : `deputes`, `affiliations`, `collaborateurs`, `addresses`, `activity`, `committees`, `votes`, `ballot-proposers`, `elections`
 
+L'étape `elections` (législatives 2002 à 2024) lit les deux CSV « Données des élections agrégées » de data.gouv.fr (Licence Ouverte 2.0) via `sources/elections-agregees.ts`, partagé avec les municipales. Les en-têtes sont vérifiés à chaque lecture : un changement de format amont fait échouer l'étape. Source, licence et volumétrie : `docs/DATA-LICENSES.md`.
+
 Accepte `--only`, `--skip`, `--help`.
 
 ### `ingest:an:votes-history` — scrutins AN des législatures 14 à 16 (one-shot)
@@ -181,6 +183,8 @@ yarn --cwd packages/ingest ingest:maires --only maires
 ```
 
 5 étapes (`MAIRES_STEP_NAMES` dans `src/cli.ts`) : `maires`, `maires-addresses`, `maires-photos`, `maires-elections`, `maires-social-scrape`
+
+L'étape `maires-elections` (municipales 2008 à 2026) lit les mêmes deux CSV data.gouv.fr que l'étape `elections` de `ingest:an`, via `sources/elections-agregees.ts`. Source, licence et volumétrie : `docs/DATA-LICENSES.md`.
 
 Accepte `--only`, `--skip`, `--help`.
 
