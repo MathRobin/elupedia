@@ -1,0 +1,76 @@
+---
+/**
+ * Index des départements (/departements, #645) : liens vers chaque page
+ * département, métropole puis outre-mer et collectivités, dans l'ordre des codes.
+ * Aucune lecture base : la liste vient du référentiel de `@elupedia/shared`,
+ * donc la page ne dépend pas de la table `communes` (production avant ingestion).
+ *
+ * Liée depuis l'accueil et le pied de page. Cache CDN 1 h, comme /deputes.
+ * Libellés écrits en texte (« Gironde (33) »), jamais la couleur seule.
+ *
+ * Appelants : liens de l'accueil (pages/index.astro), du pied de page (BaseLayout).
+ */
+import BaseLayout from '../layouts/BaseLayout.astro';
+import {
+  DEPARTEMENT_PAGE_CODES,
+  DEPARTEMENT_PAGE_NAMES,
+  buildDepartementSlug,
+  departementHref,
+} from '@elupedia/shared';
+
+export const prerender = false;
+
+Astro.response.headers.set('Cache-Control', 'public, s-maxage=3600, stale-while-revalidate=86400');
+
+// Métropole : codes à deux caractères (01 à 95, 2A, 2B). Outre-mer et collectivités : trois caractères.
+const metropole = DEPARTEMENT_PAGE_CODES.filter((c) => c.length === 2);
+const outreMer = DEPARTEMENT_PAGE_CODES.filter((c) => c.length === 3);
+
+const breadcrumbJsonLd = {
+  '@context': 'https://schema.org',
+  '@type': 'BreadcrumbList',
+  itemListElement: [
+    { '@type': 'ListItem', position: 1, name: 'Accueil', item: 'https://www.elupedia.fr/' },
+    { '@type': 'ListItem', position: 2, name: 'Départements', item: 'https://www.elupedia.fr/departements' },
+  ],
+};
+const lien = 'text-slate-800 underline hover:text-indigo-600 dark:text-slate-200 dark:hover:text-indigo-400';
+---
+
+<BaseLayout
+  title="Départements"
+  description="Liste des départements français, avec une page par département : communes, parlementaires et conseillers départementaux en mandat."
+  jsonLd={breadcrumbJsonLd}
+>
+  <div class="max-w-4xl">
+    <nav aria-label="Fil d'Ariane" class="text-sm text-slate-500 dark:text-slate-400">
+      <ol class="flex flex-wrap gap-1">
+        <li><a href="/" class="underline hover:text-slate-700 dark:hover:text-slate-200">Accueil</a> /</li>
+        <li aria-current="page">Départements</li>
+      </ol>
+    </nav>
+
+    <h1 class="mt-4 text-2xl font-bold tracking-tight dark:text-white">Départements</h1>
+    <p class="mt-2 text-sm text-slate-600 dark:text-slate-400">
+      Chaque département mène à la liste de ses communes, dans l'ordre alphabétique, et aux élus en mandat qui y sont rattachés.
+    </p>
+
+    <section aria-labelledby="metropole-titre" class="mt-8">
+      <h2 id="metropole-titre" class="text-lg font-semibold text-slate-900 dark:text-white">Métropole</h2>
+      <ul class="mt-3 grid gap-x-6 gap-y-1 text-sm sm:grid-cols-2 lg:grid-cols-3">
+        {metropole.map((code) => (
+          <li><a href={departementHref(buildDepartementSlug(code))} class={lien}>{DEPARTEMENT_PAGE_NAMES[code]} ({code})</a></li>
+        ))}
+      </ul>
+    </section>
+
+    <section aria-labelledby="outre-mer-titre" class="mt-10">
+      <h2 id="outre-mer-titre" class="text-lg font-semibold text-slate-900 dark:text-white">Outre-mer et collectivités</h2>
+      <ul class="mt-3 grid gap-x-6 gap-y-1 text-sm sm:grid-cols-2 lg:grid-cols-3">
+        {outreMer.map((code) => (
+          <li><a href={departementHref(buildDepartementSlug(code))} class={lien}>{DEPARTEMENT_PAGE_NAMES[code]} ({code})</a></li>
+        ))}
+      </ul>
+    </section>
+  </div>
+</BaseLayout>

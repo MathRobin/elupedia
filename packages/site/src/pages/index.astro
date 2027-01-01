@@ -7,7 +7,7 @@
  * charge aucune liste : elle interroge `/api/recherche-elus` à la demande (#571).
  * L'encart présidentielle renvoie vers /elections/presidentielle-2027.
  * Bloc « Parlementaires en mandat » (#554) : liens vers /deputes, /senateurs,
- * /eurodeputes, sans script.
+ * /eurodeputes, sans script, et lien vers /departements (#645, statique).
  *
  * Pièges : `data-live-counter` marque les deux compteurs issus de la base. Le
  * test de régression visuelle (packages/e2e/tests/visual.spec.ts) les retire du
@@ -116,6 +116,16 @@ const presidentialIsUpcoming = new Date(PRESIDENTIAL_DATE).getTime() > Date.now(
         <li><a href="/deputes" class="inline-flex items-center rounded-lg border border-slate-300 bg-white px-4 py-2 font-medium text-slate-700 hover:border-indigo-400 hover:text-indigo-700 no-underline dark:border-slate-600 dark:bg-slate-800 dark:text-slate-200 dark:hover:text-indigo-400">Députés</a></li>
         <li><a href="/senateurs" class="inline-flex items-center rounded-lg border border-slate-300 bg-white px-4 py-2 font-medium text-slate-700 hover:border-indigo-400 hover:text-indigo-700 no-underline dark:border-slate-600 dark:bg-slate-800 dark:text-slate-200 dark:hover:text-indigo-400">Sénateurs</a></li>
         <li><a href="/eurodeputes" class="inline-flex items-center rounded-lg border border-slate-300 bg-white px-4 py-2 font-medium text-slate-700 hover:border-indigo-400 hover:text-indigo-700 no-underline dark:border-slate-600 dark:bg-slate-800 dark:text-slate-200 dark:hover:text-indigo-400">Eurodéputés</a></li>
+      </ul>
+    </nav>
+
+    <!-- Territoires : lien statique vers l'index des départements (#645), sans requête -->
+    <nav aria-labelledby="accueil-territoires-titre" class="mt-8">
+      <h2 id="accueil-territoires-titre" class="text-center text-lg font-semibold text-slate-900 dark:text-white">
+        Territoires
+      </h2>
+      <ul class="mt-4 flex flex-wrap items-center justify-center gap-3 text-sm">
+        <li><a href="/departements" class="inline-flex items-center rounded-lg border border-slate-300 bg-white px-4 py-2 font-medium text-slate-700 hover:border-indigo-400 hover:text-indigo-700 no-underline dark:border-slate-600 dark:bg-slate-800 dark:text-slate-200 dark:hover:text-indigo-400">Départements et leurs communes</a></li>
       </ul>
     </nav>
 

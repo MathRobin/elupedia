@@ -5,7 +5,7 @@
  * `@elupedia/shared` passe par ici : le client DB, les tables Drizzle
  * (via `schema/index.ts`) et les référentiels/helpers purs (codes
  * départements, couleurs et URLs des groupes politiques, slugs, libellés
- * de mandats, indexabilité d'une fiche). Le package est consommé directement en TypeScript source
+ * de mandats, indexabilité d'une fiche, slugs des pages commune et département). Le package est consommé directement en TypeScript source
  * (`main: src/index.ts`), sans étape de build.
  */
 export { createDb } from './db.js';
@@ -20,10 +20,21 @@ export {
   COG_TYPECOM_TO_COMMUNE_TYPE,
   buildCommuneSlug,
   communeHref,
+  communeSortName,
+  compareCommunesFr,
   isCommuneCode,
   parseCommuneSlug,
   type CommuneType,
 } from './communes.js';
+export {
+  DEPARTEMENT_PAGE_CODES,
+  DEPARTEMENT_PAGE_NAMES,
+  buildDepartementSlug,
+  departementHref,
+  departementSlugFromLabel,
+  isDepartementPageCode,
+  parseDepartementSlug,
+} from './departements.js';
 export {
   resolveCommuneSlug,
   type CommuneRow,
