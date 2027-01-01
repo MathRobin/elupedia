@@ -11,7 +11,8 @@
  *
  * Pièges :
  * - Parsing SAX non strict (balises en minuscules) ; les titres sont
- *   souvent en CDATA.
+ *   souvent en CDATA. Testé sur sax 2 (`google-news.test.ts`) : entités HTML,
+ *   attributs sans guillemets, balises en majuscules.
  * - Une `pubDate` illisible est remplacée par la date du jour.
  * - Les champs sont tronqués aux tailles des colonnes en base.
  * - Une erreur HTTP renvoie [] sans lever (Google limite parfois le débit).

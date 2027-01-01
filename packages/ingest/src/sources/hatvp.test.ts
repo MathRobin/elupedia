@@ -602,3 +602,122 @@ describe('HATVP client', () => {
     ).toBe(false);
   });
 });
+
+/** Offset en octets UTF-8 d'une position (en caractères) du XML. */
+function byteOffset(xml: string, charIndex: number): number {
+  return new TextEncoder().encode(xml.slice(0, charIndex)).length;
+}
+
+/**
+ * Réponse dont le corps arrive en morceaux d'octets, coupés aux offsets
+ * donnés (croissants, en octets).
+ */
+function chunkedFetch(xml: string, cuts: number[]): typeof fetch {
+  const bytes = new TextEncoder().encode(xml);
+  const chunks: Uint8Array[] = [];
+  let start = 0;
+  for (const cut of [...cuts, bytes.length]) {
+    chunks.push(bytes.slice(start, cut));
+    start = cut;
+  }
+  const body = new ReadableStream<Uint8Array>({
+    start(controller) {
+      for (const chunk of chunks) controller.enqueue(chunk);
+      controller.close();
+    },
+  });
+  return vi.fn().mockResolvedValue({
+    ok: true,
+    status: 200,
+    statusText: 'OK',
+    body,
+  }) as unknown as typeof fetch;
+}
+
+describe('HATVP client, découpage du flux', () => {
+  const xml = buildXml([
+    deputeDeclaration('DUPONT', 'JEAN-PIERRE', {
+      participations: [
+        { nomSociete: 'Société Générale Acme', nombreParts: '10' },
+      ],
+    }),
+  ]);
+
+  it('reassemble un texte coupé entre deux morceaux du flux', async () => {
+    // Coupures au milieu de « DUPONT », « JEAN-PIERRE » et « Générale Acme ».
+    // Coupure aussi juste avant « Acme » (après une espace).
+    // Dans l'ordre du flux : « Générale » (participation) précède le nom.
+    const cuts = [
+      byteOffset(xml, xml.indexOf('Générale') + 4),
+      byteOffset(xml, xml.indexOf('DUPONT') + 3),
+      byteOffset(xml, xml.indexOf('JEAN-PIERRE') + 5),
+      byteOffset(xml, xml.indexOf('Acme')),
+    ].sort((x, y) => x - y);
+
+    const declarations = await fetchDeclarations(chunkedFetch(xml, cuts));
+
+    expect(declarations).toHaveLength(1);
+    expect(declarations[0].nom).toBe('DUPONT');
+    expect(declarations[0].prenom).toBe('Jean-Pierre');
+    expect(declarations[0].interests[0].entity_name).toBe(
+      'Société Générale Acme',
+    );
+  });
+
+  it('reassemble un caractère accentué coupé entre deux octets', async () => {
+    // « é » de « Société » : deux octets UTF-8, coupés entre les deux.
+    const idxE = xml.indexOf('é');
+    const cutInsideE = byteOffset(xml, idxE) + 1;
+
+    const declarations = await fetchDeclarations(
+      chunkedFetch(xml, [cutInsideE]),
+    );
+
+    expect(declarations).toHaveLength(1);
+    expect(declarations[0].interests[0].entity_name).toBe(
+      'Société Générale Acme',
+    );
+  });
+
+  it('rejette un XML invalide comme avant', async () => {
+    const broken = '<declarations><declaration></declarations>';
+    await expect(fetchDeclarations(mockFetch(broken))).rejects.toThrow();
+  });
+
+  it('rejette si le flux est coupé en cours de route (sans résultat partiel)', async () => {
+    const enc = new TextEncoder();
+    const body = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(enc.encode(xml.slice(0, xml.indexOf('Acme'))));
+        controller.error(new Error('ECONNRESET'));
+      },
+    });
+    const fetchFn = vi.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      statusText: 'OK',
+      body,
+    }) as unknown as typeof fetch;
+
+    await expect(fetchDeclarations(fetchFn)).rejects.toThrow('ECONNRESET');
+  });
+
+  it('rejette un document tronqué proprement fermé par le serveur', async () => {
+    // Fin de flux normale, mais la racine n'est pas refermée.
+    const truncated = xml.slice(0, xml.indexOf('</declaration>'));
+    await expect(
+      fetchDeclarations(chunkedFetch(truncated, [])),
+    ).rejects.toThrow();
+  });
+
+  it('renvoie une liste vide si la réponse n’a pas de corps', async () => {
+    const fetchFn = vi.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      statusText: 'OK',
+      body: null,
+    }) as unknown as typeof fetch;
+
+    await expect(fetchDeclarations(fetchFn)).resolves.toEqual([]);
+  });
+});

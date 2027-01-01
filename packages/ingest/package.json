@@ -63,7 +63,7 @@
     "@elupedia/shared": "*",
     "cheerio": "^1.2.0",
     "drizzle-orm": "^0.45.4",
-    "sax": "^1.6.1",
+    "sax": "^2.0.1",
     "staticmaps": "^1.13.1",
     "unzipper": "^0.12.5",
     "winston": "^3.19.0",
@@ -72,7 +72,6 @@
   },
   "devDependencies": {
     "@types/adm-zip": "^0.6.0",
-    "@types/sax": "^1.2.7",
     "@types/staticmaps": "^1.12.5",
     "@types/unzipper": "^0",
     "adm-zip": "^0.7.2",
