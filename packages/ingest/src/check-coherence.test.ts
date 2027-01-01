@@ -249,7 +249,7 @@ describe('parrainage sans mandat : historique absent hors total', () => {
     expect(withHistory).toBeDefined();
     expect(absent).toBeDefined();
     expect(withHistory?.text).toContain(
-      'and not exists ( select 1 from mandates m where m.official_id = s.official_id and daterange',
+      'and not exists ( select 1 from mandates m where m.official_id = s.official_id and (case when m.end_date is null or m.end_date >= m.start_date then daterange',
     );
   });
 });
@@ -269,6 +269,27 @@ describe('tolérances', () => {
     const death = calls.find((c) => c.text.includes('o.death_date +'));
     expect(death?.text).toContain(
       'and (m.end_date is null or m.end_date > o.death_date + 2)',
+    );
+  });
+});
+
+describe('période invalide (fin avant début)', () => {
+  it("la plage d'un mandat est NULL quand la fin précède le début : pas de daterange qui lèverait une erreur", async () => {
+    const { db, calls } = fakeDb([]);
+    await checkCoherence(db);
+    for (const call of calls) {
+      // Chaque daterange d'un mandat est protégé par le CASE : aucun appel nu
+      // sur (start_date, end_date) sans garde.
+      const bare = /daterange\((m1?|m2?)\.start_date/.exec(call.text);
+      if (bare) {
+        expect(call.text).toMatch(
+          /case when \w+\.end_date is null or \w+\.end_date >= \w+\.start_date/,
+        );
+      }
+    }
+    const overlap = calls.find((c) => c.text.includes("m1.type = 'depute'"));
+    expect(overlap?.text).toContain(
+      'where (case when m1.end_date is null or m1.end_date >= m1.start_date',
     );
   });
 });
@@ -297,6 +318,31 @@ describe('départements', () => {
     expect(departmentKey('La Réunion')).toBe('reunion');
     expect(departmentKey("Val-D'Oise")).toBe(departmentKey("val d'oise"));
     expect(departmentKey('Hérault')).toBe('herault');
+  });
+
+  it('un département de mandat vide est signalé comme tel, sans guillemets vides', async () => {
+    const { db } = fakeDb([
+      {
+        match: 'as alias(mandate_key, sponsor_key)',
+        rows: [
+          {
+            official_id: '10000000-0000-0000-0000-000000000001',
+            first_name: 'Prénom',
+            last_name: 'Fictif',
+            raw_department: 'Guyane',
+            mandate_department: '',
+            publication_date: '2022-03-07',
+            total: 1,
+          },
+        ],
+      },
+    ]);
+    const rule = ruleResult(
+      await checkCoherence(db),
+      'sponsorship_department_mismatch',
+    );
+    expect(rule?.count).toBe(1);
+    expect(rule?.samples[0]).toContain('vs mandat "(département vide)"');
   });
 
   it('transmet la table de correspondances à la requête', async () => {

@@ -39,6 +39,13 @@
  * « la » retiré). Les correspondances de territoire (Alsace, Corse, Métropole
  * de Lyon, Français établis hors de France) sont dans DEPARTMENT_ALIASES, en
  * sens unique, et appliquées en SQL comme en TypeScript (`departmentAgrees`).
+ * Un mandat au département vide (chaîne vide) compte comme écart ; un mandat
+ * au département NULL n'est pas comparé.
+ *
+ * Période d'un mandat : une fin antérieure au début n'a pas de plage
+ * (Postgres refuserait `daterange`) ; `mandatePeriodSql` la rend NULL, donc
+ * elle ne couvre ni ne chevauche rien. Ces lignes sont signalées par
+ * mandate_chronology.
  *
  * Lancé par main-check-coherence.ts (`yarn --cwd packages/ingest
  * check:coherence`). Pour ajouter un contrôle : une entrée dans `checks`
@@ -292,6 +299,18 @@ function departmentAliasRowsSql(): SQL {
 }
 
 /**
+ * Période `[début, fin)` d'un mandat (alias `m`, `m1` ou `m2`). NULL quand la
+ * fin précède le début : `daterange` lèverait une erreur et ferait échouer
+ * toute la commande. Une plage NULL ne couvre ni ne chevauche rien ;
+ * mandate_chronology signale ces lignes.
+ */
+function mandatePeriodSql(alias: 'm' | 'm1' | 'm2'): SQL {
+  const a = sql.raw(alias);
+  return sql`(case when ${a}.end_date is null or ${a}.end_date >= ${a}.start_date
+    then daterange(${a}.start_date, coalesce(${a}.end_date, 'infinity'::date), '[)') end)`;
+}
+
+/**
  * Parrainage rapproché, sans mandat couvrant la date de publication. Deux
  * variantes : avec historique (un mandat de l'élu commence avant la date, donc
  * l'écart est une vraie incohérence) ou sans (aucun mandat ne commence avant
@@ -310,7 +329,7 @@ function sponsorshipWithoutMandateQuery(withHistory: boolean): SQL {
       and not exists (
         select 1 from mandates m
         where m.official_id = s.official_id
-          and daterange(m.start_date, coalesce(m.end_date, 'infinity'::date), '[)') @> s.publication_date
+          and ${mandatePeriodSql('m')} @> s.publication_date
       )
       and ${historyPredicate} (
         select 1 from mandates m
@@ -353,8 +372,7 @@ const checks: {
         and m2.type = m1.type
         and m2.id > m1.id
       join officials o on o.id = m1.official_id
-      where daterange(m1.start_date, coalesce(m1.end_date, 'infinity'::date), '[)')
-         && daterange(m2.start_date, coalesce(m2.end_date, 'infinity'::date), '[)')
+      where ${mandatePeriodSql('m1')} && ${mandatePeriodSql('m2')}
         and not (
           m1.type = 'depute'
           and least(coalesce(m1.end_date, '9999-12-31'::date), coalesce(m2.end_date, '9999-12-31'::date))
@@ -454,7 +472,7 @@ const checks: {
   sponsorshipDepartmentMismatch: {
     key: 'sponsorship_department_mismatch',
     description:
-      'Parrainage rapproché dont le département déclaré ne correspond pas au mandat actif (libellés de même territoire exclus)',
+      "Parrainage rapproché dont le département déclaré ne correspond pas au département du mandat actif (libellés du même territoire exclus ; un département de mandat vide compte comme écart, un département NULL n'est pas comparé)",
     query: sql`
       select
         s.official_id,
@@ -470,7 +488,7 @@ const checks: {
         select m.department
         from mandates m
         where m.official_id = s.official_id
-          and daterange(m.start_date, coalesce(m.end_date, 'infinity'::date), '[)') @> s.publication_date
+          and ${mandatePeriodSql('m')} @> s.publication_date
         order by m.start_date desc
         limit 1
       ) m on true
@@ -489,7 +507,7 @@ const checks: {
       limit ${SAMPLE_LIMIT}
     `,
     format: (row) =>
-      `${row.first_name} ${row.last_name} : parrainage déclaré "${row.raw_department}" vs mandat "${row.mandate_department}" (${row.publication_date})`,
+      `${row.first_name} ${row.last_name} : parrainage déclaré "${row.raw_department}" vs mandat "${row.mandate_department === '' ? '(département vide)' : row.mandate_department}" (${row.publication_date})`,
     counted: true,
   },
 
