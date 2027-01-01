@@ -61,6 +61,11 @@ test.describe('Blocs de la page commune (#644)', () => {
     expect(new URL((await iframe.getAttribute('src')) ?? '').hostname).toMatch(
       /^(www\.)?bursae\.fr$/,
     );
+    await expect(iframe).toHaveAttribute(
+      'sandbox',
+      'allow-scripts allow-same-origin allow-popups',
+    );
+    await expect(page.locator('[data-bursae-frame]')).toBeFocused();
   });
 
   test('sans transparence suivie, le bloc est absent (pas de titre vide)', async ({

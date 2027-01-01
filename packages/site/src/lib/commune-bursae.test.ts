@@ -115,6 +115,11 @@ describe('loadCommuneBursae contre un faux serveur Bursae', () => {
           return send(200, payloadFor(code, 'https://bursae.fr/x', '99999'));
         case '99006':
           return send(200, payloadFor(code, 'https://evil.example/page'));
+        case '99007':
+          return send(200, {
+            ...payloadFor(code, 'https://bursae.fr/x'),
+            provider_url: 'javascript:alert(1)',
+          });
         default:
           return send(404, {});
       }
@@ -174,5 +179,10 @@ describe('loadCommuneBursae contre un faux serveur Bursae', () => {
   it('adresse de page hors Bursae : remplacée par la page canonique', async () => {
     const block = await loadCommuneBursae('99006');
     expect(block?.pageUrl).toBe('https://bursae.fr/collectivite/insee/99006');
+  });
+
+  it('adresse d attribution hors Bursae (javascript:) : remplacée par bursae.fr', async () => {
+    const block = await loadCommuneBursae('99007');
+    expect(block?.providerUrl).toBe('https://www.bursae.fr');
   });
 });

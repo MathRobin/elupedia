@@ -1,7 +1,8 @@
 /**
  * Client de la fiche budgétaire Bursae (finances communales), récupérée par
  * oEmbed et affichée sur la fiche d'un élu municipal
- * (`pages/elus/[slug]/index.astro`).
+ * (`pages/elus/[slug]/index.astro`) et, depuis #644, sur la page commune
+ * (`lib/commune-bursae.ts`, qui valide les adresses renvoyées).
  *
  * Bursae identifie ses collectivités par code INSEE (voir MathRobin/bursae#115) :
  * c'est la seule clé non ambiguë, plusieurs communes françaises partageant le

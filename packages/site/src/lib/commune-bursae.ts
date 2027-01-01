@@ -9,6 +9,8 @@
  *   sinon `null`) ;
  * - l'adresse de la page Bursae passée à l'iframe : hôte `bursae.fr` ou
  *   `www.bursae.fr` en https seulement, sinon l'adresse canonique par code INSEE ;
+ * - l'adresse d'attribution (`providerUrl`, utilisée dans un href) : même
+ *   contrôle, sinon `https://www.bursae.fr` ;
  * - l'override de test `BURSAE_ORIGIN` (lu à l'appel, dans `process.env`) qui
  *   redirige l'appel vers un faux serveur. Absent en production.
  *
@@ -93,6 +95,9 @@ export async function loadCommuneBursae(
     width: embed.width,
     height: embed.height,
     providerName: embed.providerName,
-    providerUrl: embed.providerUrl,
+    // Le lien d'attribution est rendu dans un href : seule une adresse Bursae https passe.
+    providerUrl: isAllowedBursaeUrl(embed.providerUrl)
+      ? embed.providerUrl
+      : BURSAE_PROD_ORIGIN,
   };
 }
