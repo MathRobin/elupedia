@@ -28,12 +28,12 @@ avant de lancer la commande ci-dessous — le conteneur s'y connecte via
 docker run --rm --network host \
   -v "$(pwd)":/work -w /work/packages/e2e \
   -e HOME=/tmp \
-  mcr.microsoft.com/playwright:v1.65.1-noble \
+  mcr.microsoft.com/playwright:v1.66.1-noble \
   npx playwright test visual --update-snapshots
 
 # Les fichiers créés appartiennent à root (conteneur) : rendre la main
 docker run --rm -v "$(pwd)":/work -w /work \
-  mcr.microsoft.com/playwright:v1.65.1-noble \
+  mcr.microsoft.com/playwright:v1.66.1-noble \
   chown -R "$(id -u)":"$(id -g)" packages/e2e/tests/visual.spec.ts-snapshots
 ```
 
