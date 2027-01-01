@@ -49,8 +49,8 @@
   est un redéploiement ; les journaux se vérifient à ce moment-là.
 - « Continuer à lancer l'admin locale à la main (`yarn --cwd packages/admin start`) » :
   remplacé par le service systemd (section 1).
-- « IP allowlist Neon » : déjà noté sans objet dans la version précédente ; retiré. À rouvrir
-  seulement si une remise en service est décidée et qu'une restriction réseau est voulue.
+- « IP allowlist Neon » : impossible avec Vercel (IP dynamiques). À rouvrir seulement si une
+  remise en service est décidée et qu'une restriction réseau est voulue.
 
 ## 3. À faire par Mathieu
 
@@ -70,9 +70,12 @@ Si la réactivation est décidée :
       `packages/admin/vercel.json` (ou le remplacer par `"deploymentEnabled": { "main": true }`) et
       retirer ou adapter `tests/admin-vercel-git.test.js`, qui lit ce réglage.
 - [ ] **E. Réglages du projet.** Production Branch `main`, Root Directory `packages/admin`,
-      Framework Next.js (repris de `vercel.json`), version de Node alignée sur celle du site,
-      région des fonctions la plus proche de la base Neon. Pour le site, le même point est suivi
-      dans `docs/KNOWN-ISSUES.md`, « Région des fonctions ».
+      cocher « Include files outside the root directory in the Build Step » (le traçage part de la
+      racine du monorepo), Framework Next.js (repris de `vercel.json`), version de Node alignée sur
+      celle du site, région des fonctions la plus proche de la base Neon (ex. `fra1` pour
+      `aws-eu-central-1`). Au premier redéploiement, vérifier les journaux de build (résolution des
+      workspaces, `extensionAlias`). Pour le site, le même point est suivi dans
+      `docs/KNOWN-ISSUES.md`, « Région des fonctions ».
 - [ ] **F. Variables d'environnement (Production).** `DATABASE_URL` en chaîne poolée, idéalement
       avec un rôle dédié ; `AUTH_SECRET` neuf (`openssl rand -base64 32`), distinct de celui de la
       machine locale. Ne pas poser `ANTHROPIC_API_KEY`, `YOUTUBE_*`, `ELEVENLABS_*`,
@@ -84,9 +87,11 @@ Si la réactivation est décidée :
 - [ ] **H. Neon.** Créer un rôle `elupedia_admin` (lecture et écriture sur les tables métier,
       pas de DDL) plutôt que réutiliser le propriétaire. Vérifier la limite de connexions via
       l'endpoint poolé.
-- [ ] **I. Domaine.** Ajouter `admin.elupedia.fr` au projet, puis vérifier le certificat TLS et
-      `/login`. Le DNS résout aujourd'hui vers Vercel, mais cela ne prouve pas le rattachement au
-      projet. Vérifier aussi qu'aucune redirection générique du projet du site ne capte le
+- [ ] **I. Domaine.** Ajouter `admin.elupedia.fr` au projet (Vercel → projet admin → Domains),
+      puis vérifier le certificat TLS et `/login`. Côté DNS de `elupedia.fr`, si le CNAME `admin`
+      ne pointe pas vers Vercel : `CNAME admin → cname.vercel-dns.com` (ou rien à faire si la zone
+      est déjà gérée par Vercel). Le DNS résout aujourd'hui vers Vercel (vérifié le 2027-01-01),
+      mais cela ne prouve pas le rattachement au projet. Vérifier aussi qu'aucune redirection générique du projet du site ne capte le
       sous-domaine. Le DNS de `elupedia.fr` ne porte pas de joker (vérifié le 2027-01-01).
 - [ ] **J. Protection de déploiement.** Désactiver la Vercel Authentication sur la production
       (l'admin a sa propre connexion), la garder sur les previews.
