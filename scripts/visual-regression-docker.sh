@@ -12,7 +12,7 @@
 # à l'utilisateur de l'hôte, sinon le prochain `yarn install` échoue.
 set -eu
 
-IMAGE=mcr.microsoft.com/playwright:v1.65.1-noble
+IMAGE=mcr.microsoft.com/playwright:v1.66.1-noble
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 OWNER="$(id -u):$(id -g)"
 
