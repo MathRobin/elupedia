@@ -428,6 +428,8 @@ Restauration, dry-run par défaut : relit le journal et l'état courant, n'écri
 yarn --cwd packages/ingest ingest:official-slugs --restore <journal>
 ```
 
+Contrôle de cible : l'hôte noté dans le journal doit être celui de `DATABASE_URL`. Sinon, `--restore <journal> --apply` refuse avant toute écriture (hôtes affichés sans identifiants) ; le dry-run n'affiche qu'un avertissement. Un journal sans hôte est traité de même : la cible ne peut pas être vérifiée.
+
 Restauration écrite : les fiches signalées par le dry-run ne sont pas touchées ; les autres sont restaurées. Codes de sortie : 0 si toutes les fiches sont traitées ; 2 si des fiches signalées restent à traiter à la main (le message en donne le nombre) ; 1 en cas d'erreur d'écriture, avec le nombre de fiches restaurées et le nombre restant à traiter. Une relance de la même commande termine le travail.
 
 ```bash

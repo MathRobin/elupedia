@@ -92,6 +92,25 @@ export function checkApplyGuards(
 }
 
 /**
+ * Contrôle de cible avant une restauration. Renvoie le message à afficher, ou
+ * `null` si l'hôte du journal est celui de DATABASE_URL. Un journal sans hôte
+ * est signalé : sans lui, la cible ne peut pas être vérifiée. Les hôtes sont
+ * des noms de domaine, sans identifiants.
+ */
+export function journalHostMismatch(
+  journalHost: string | null,
+  currentHost: string,
+): string | null {
+  if (journalHost === null) {
+    return `journal sans hôte : impossible de vérifier la cible (DATABASE_URL pointe vers ${currentHost})`;
+  }
+  if (journalHost !== currentHost) {
+    return `hôte du journal (${journalHost}) différent de l'hôte de DATABASE_URL (${currentHost})`;
+  }
+  return null;
+}
+
+/**
  * Contenu du journal : le plan complet (corrections, cas à trancher, empreinte)
  * avec l'hôte de la base, le périmètre et la date. Lu ensuite par `--restore`.
  */

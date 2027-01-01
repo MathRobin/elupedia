@@ -34,11 +34,13 @@ import {
   type ApplyPlan,
 } from './official-slug-apply.js';
 import { parseOfficialSlugArgs } from './official-slug-args.js';
+import { journalHostMismatch } from './official-slug-apply.js';
 import {
   assertAbsent,
   assertOutsideRepo,
   formatList,
   readJournal,
+  readJournalHost,
   writeNewFile,
   writeOutputFiles,
 } from './official-slug-suffix-files.js';
@@ -134,6 +136,17 @@ async function main(): Promise<void> {
   if (mode.kind === 'restore') {
     const entries = readJournal(mode.restoreFile);
     logger.info(`Journal : ${entries.length} entrée(s)`);
+    // Contrôle de cible : à l'écriture, refus avant toute modification ; à blanc, avertissement.
+    const hostProblem = journalHostMismatch(
+      readJournalHost(mode.restoreFile),
+      host,
+    );
+    if (hostProblem) {
+      if (mode.apply) {
+        fail(`Restauration refusée, aucune écriture : ${hostProblem}`);
+      }
+      logger.warn(hostProblem);
+    }
     const result = await runOfficialSlugRestore(db, {
       entries,
       apply: mode.apply,

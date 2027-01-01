@@ -57,6 +57,21 @@ export interface JournalEntry {
 }
 
 /**
+ * Hôte noté dans le journal (champ `host`, écrit par `buildJournalContent`).
+ * `null` si le fichier est illisible ou n'en porte pas.
+ */
+export function readJournalHost(path: string): string | null {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(readFileSync(path, 'utf8'));
+  } catch {
+    return null;
+  }
+  const host = (parsed as { host?: unknown }).host;
+  return typeof host === 'string' ? host : null;
+}
+
+/**
  * Lit un journal écrit par `--apply` (lot 2 ou `--suffixes`, champ `fixes`).
  * Refuse un journal abîmé : le champ `hash` doit exister et égaler l'empreinte
  * recalculée à partir de `fixes`, et un id ne peut figurer qu'une fois.
