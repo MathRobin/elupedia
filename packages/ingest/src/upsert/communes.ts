@@ -13,9 +13,10 @@
  * Une seconde exécution sur le même millésime ne touche donc rien.
  *
  * Règles :
- * - Changement de nom (donc de slug) : l'ancien slug part dans
+ * - Changement de nom (donc de slug) d'une commune : l'ancien slug part dans
  *   `commune_slug_redirects` vers la ligne (code, type), puis la ligne reçoit
- *   le nouveau slug.
+ *   le nouveau slug. Les déléguées, associées et arrondissements n'ont pas de
+ *   page : pas de redirection pour eux.
  * - Ligne absente du millésime : `is_active = false`, jamais de suppression.
  * - Ordre d'écriture : les communes avant leurs démembrements.
  * - Pas de transaction (client HTTP Neon) : les redirections sont écrites avant
@@ -81,7 +82,7 @@ export interface ExistingCommune extends CommuneKey {
 export interface CommunePlan {
   /** Lignes à insérer ou à réécrire, communes d'abord. */
   upserts: CommuneWrite[];
-  /** Nouveaux slugs : l'ancien part en redirection vers la même ligne. */
+  /** Nouveaux slugs de communes : l'ancien part en redirection vers la même ligne. */
   renames: (CommuneKey & { oldSlug: string; newSlug: string })[];
   /** Lignes actives en base et absentes du millésime. */
   deactivate: CommuneKey[];
@@ -181,7 +182,7 @@ export function planCommuneChanges(
     } else {
       plan.updated += 1;
     }
-    if (before.slug !== row.slug) {
+    if (before.slug !== row.slug && row.type === 'commune') {
       plan.renames.push({
         oldSlug: before.slug,
         codeInsee: row.codeInsee,
