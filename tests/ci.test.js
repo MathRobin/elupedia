@@ -66,6 +66,11 @@ describe('Dependabot (#22)', () => {
     const content = readFileSync(depPath, 'utf-8');
     expect(content).toContain('interval: weekly');
   });
+
+  it('monitors github-actions ecosystem', () => {
+    const content = readFileSync(depPath, 'utf-8');
+    expect(content).toContain('package-ecosystem: github-actions');
+  });
 });
 
 describe('error case', () => {
