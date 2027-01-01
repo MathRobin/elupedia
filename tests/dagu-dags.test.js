@@ -219,3 +219,73 @@ describe("ingestion : échec d'une étape fait échouer le DAG (#763)", () => {
     }
   });
 });
+
+// #764 : la reprise des reconstructions en attente tourne toutes les 10 min, sans
+// attente dans une étape, et suit les conventions #763 (wrapper, continue_on, verdict).
+describe('rebuild-site-pending.yaml (#764)', () => {
+  const dag = load(
+    readFileSync(join(dagsDir, 'rebuild-site-pending.yaml'), 'utf-8'),
+  );
+  const step = (name) => dag.steps.find((s) => s.name === name);
+
+  it('cron toutes les 10 min, documenté dans INGESTION-SCHEDULE.md', () => {
+    expect(dag.schedule).toBe('*/10 * * * *');
+    const doc = readFileSync(join(root, 'docs/INGESTION-SCHEDULE.md'), 'utf-8');
+    expect(doc).toContain('dagu-dags/rebuild-site-pending.yaml');
+    expect(doc).toContain('*/10 * * * *');
+  });
+
+  it('délai maximal en secondes, clés snake_case', () => {
+    expect(dag.timeout_sec).toBe(900);
+    const camel = /^[a-z]+[A-Z]/;
+    expect(Object.keys(dag).filter((k) => camel.test(k))).toEqual([]);
+    for (const s of dag.steps) {
+      expect(
+        Object.keys(s).filter((k) => camel.test(k)),
+        s.name,
+      ).toEqual([]);
+    }
+  });
+
+  it('git-pull, corepack, install puis reprise, verdict en dernier', () => {
+    expect(dag.steps.map((s) => s.name)).toEqual([
+      'git-pull',
+      'enable-corepack',
+      'install-dependencies',
+      'rebuild-site-pending',
+      'verdict',
+    ]);
+  });
+
+  it('la reprise passe par le wrapper avec continue_on, et le verdict la relit', () => {
+    expect(step('rebuild-site-pending').command).toBe(
+      'bash scripts/dagu-step.sh rebuild-site-pending yarn --cwd packages/ingest rebuild:site:pending',
+    );
+    expect(step('rebuild-site-pending').continue_on).toEqual({ failure: true });
+    expect(step('verdict').command).toBe(
+      'yarn --cwd packages/ingest dagu:verdict rebuild-site-pending',
+    );
+    expect(step('verdict').depends).toEqual(['rebuild-site-pending']);
+  });
+
+  it('les étapes dures (git-pull, corepack, install) restent sans continue_on', () => {
+    for (const name of [
+      'git-pull',
+      'enable-corepack',
+      'install-dependencies',
+    ]) {
+      expect(step(name).continue_on, name).toBeUndefined();
+    }
+  });
+
+  it('le script rebuild:site:pending existe et le jeton vient de l environnement du DAG', () => {
+    const pkg = JSON.parse(
+      readFileSync(join(root, 'packages/ingest/package.json'), 'utf-8'),
+    );
+    expect(pkg.scripts['rebuild:site:pending']).toContain(
+      'src/main-rebuild-site-pending.ts',
+    );
+    const vars = dag.env.map((e) => Object.keys(e)[0]);
+    expect(vars).toContain('GITHUB_REBUILD_TOKEN');
+  });
+});

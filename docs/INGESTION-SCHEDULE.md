@@ -256,7 +256,8 @@ interdit dans ce checkout (voir la règle plus haut) : seul `next start` y tourn
 - **Rebuild du site en fin de DAG** : chaque `ingest-*.yaml` se termine par l'étape
   `rebuild-site` (sauf `ingest-group-directories`, sans rebuild, voir plus bas ; `yarn --cwd packages/ingest rebuild:site --report …`), qui lance le
   workflow GitHub `.github/workflows/rebuild-site.yml` (dispatch sur `main`) si un
-  rapport de run signale des changements, au plus une fois par 20 min. Le workflow
+  rapport de run signale des changements, au plus une fois par 20 min (une demande plus
+  rapprochée reste en attente, voir « Reprise du rebuild » plus bas). Le workflow
   contrôle le schéma (`yarn db:check`, lecture seule), puis reconstruit et déploie la
   production (`vercel build --prod`, `vercel deploy --prebuilt --prod`) ; le projet
   Vercel n'est pas connecté à Git. Il n'applique aucune migration : elles restent dans
@@ -537,6 +538,23 @@ pull` sont sérialisés par le flock. Le même chevauchement à 00 h existait av
   (S3). Les limites de communes/circonscriptions ne changent pratiquement jamais :
   un rythme mensuel est déjà large. Placé entre les tickets `press:maires` de
   05:00 et 10:00, large marge des deux côtés.
+
+## Reprise du rebuild — toutes les 10 min (#764)
+
+- DAG `dagu-dags/rebuild-site-pending.yaml`, cron `*/10 * * * *`, `timeout_sec` 900. Étapes :
+  `git-pull`, `enable-corepack`, `install-dependencies`, puis `rebuild-site-pending`
+  (`yarn --cwd packages/ingest rebuild:site:pending`, `continue_on` failure), et `verdict`
+  (#763) qui fait échouer le DAG si la reprise a échoué.
+- Rôle : `rebuild:site` ne perd plus une demande trop rapprochée. Si un déclenchement date
+  de moins de 20 min, la demande est notée `pendingSince` dans `packages/ingest/.rebuild-site-state.json`.
+  La reprise l'exécute quand le délai est passé. Plusieurs demandes donnent une seule
+  reconstruction. Sans demande en attente, la commande ne fait aucun appel réseau.
+- Pourquoi un DAG léger plutôt qu'une attente dans l'étape : rien n'occupe un run 20 min, et
+  la demande est un fichier qui survit à un redémarrage de la machine, le cron reprenant seul.
+- Garde-fous : écriture atomique (fichier temporaire puis renommage), verrou
+  `<état>.lock` (créé en O_EXCL, péremption à 10 min), timeout d'appel GitHub de 30 s. Un
+  échec du dispatch ou un jeton absent laisse la demande en attente, sans l'effacer.
+- Dispatch refusé : la commande sort en 1, le DAG est en échec, et la prochaine passe réessaie.
 
 ## Secrets requis
 

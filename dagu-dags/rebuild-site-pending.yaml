@@ -1,0 +1,35 @@
+# Reprise du rebuild du site (#764) : exécute la reconstruction mise en attente
+# par `rebuild:site` (étape finale des DAG d'ingestion) quand le délai minimal
+# de 20 min est passé. Un DAG léger toutes les 10 min plutôt qu'une attente dans
+# l'étape : rien n'occupe un run pendant 20 min, et la demande est un fichier
+# (.rebuild-site-state.json) qui survit à un redémarrage, le cron reprenant seul.
+# Sans demande en attente, la commande ne fait aucun appel réseau. Cron en UTC,
+# voir docs/INGESTION-SCHEDULE.md.
+name: rebuild-site-pending
+description: Rebuild — reprise des reconstructions du site mises en attente, toutes les 10 min
+schedule: '*/10 * * * *'
+timeout_sec: 900
+env:
+  - GITHUB_REBUILD_TOKEN: ${GITHUB_REBUILD_TOKEN}
+steps:
+  - name: git-pull
+    command: bash scripts/dagu-git-pull.sh
+  - name: enable-corepack
+    command: corepack enable
+    depends:
+      - git-pull
+  - name: install-dependencies
+    command: yarn install --immutable
+    depends:
+      - enable-corepack
+  - name: rebuild-site-pending
+    command: bash scripts/dagu-step.sh rebuild-site-pending yarn --cwd packages/ingest rebuild:site:pending
+    continue_on:
+      failure: true
+    depends:
+      - install-dependencies
+  # Verdict (#763) : échoue le DAG si la reprise a échoué, en dernier.
+  - name: verdict
+    command: yarn --cwd packages/ingest dagu:verdict rebuild-site-pending
+    depends:
+      - rebuild-site-pending

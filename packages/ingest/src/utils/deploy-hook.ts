@@ -13,17 +13,33 @@
  * rapport laisse sinon celui de la passe précédente sur le disque, et un
  * rapport « avec changements » périmé déclencherait un rebuild à tort.
  *
- * Garde-fous : plusieurs DAGs peuvent finir à quelques minutes d'écart, et un
- * build Vercel dure plusieurs minutes ; un fichier d'état mémorise le dernier
- * déclenchement et on n'en refait pas un avant MIN_INTERVAL_MINUTES. Un jeton
- * absent, un rapport illisible ou un échec réseau sont logués, jamais levés :
- * l'ingestion a réussi, ce n'est pas à elle d'échouer pour un rebuild. Le
- * jeton n'est jamais écrit dans un log ni dans le fichier d'état.
+ * Garde-fous (#764) : plusieurs DAGs peuvent finir à quelques minutes d'écart,
+ * et un build Vercel dure plusieurs minutes. Un déclenchement date de moins de
+ * MIN_INTERVAL_MINUTES : la demande n'est pas perdue, elle reste en attente
+ * (`pendingSince` dans le fichier d'état, utils/rebuild-state.ts). Elle est
+ * exécutée par `flushPendingRebuild`, lancé par le DAG planifié
+ * `rebuild-site-pending` (voir docs/INGESTION-SCHEDULE.md). Plusieurs demandes
+ * donnent un seul dispatch : l'attente est un booléen. Une demande n'est posée
+ * que par un rapport avec `hasChanges`. Un dispatch refusé, un réseau coupé ou
+ * un jeton absent laissent la demande en attente.
+ *
+ * Un jeton absent, un rapport illisible ou un échec réseau sont logués, jamais
+ * levés sauf dans les CLI qui fixent le code de sortie. Le jeton n'est jamais
+ * écrit dans un log ni dans le fichier d'état.
+ *
+ * Appelé par : main-rebuild-site.ts (triggerSiteRebuild) et
+ * main-rebuild-site-pending.ts (flushPendingRebuild).
  */
-import { readFileSync, writeFileSync, existsSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { logger } from '../logger.js';
 import type { ChangeReport } from './change-detector.js';
 import { currentDagRunId } from './dagu-steps.js';
+import {
+  readRebuildState,
+  withRebuildLock,
+  writeRebuildState,
+  type RebuildState,
+} from './rebuild-state.js';
 
 /** Délai minimal entre deux déclenchements (un build Vercel dure ~5 min). */
 export const MIN_INTERVAL_MINUTES = 20;
@@ -36,10 +52,14 @@ export const GITHUB_REPO = 'MathRobin/elupedia';
 export const REBUILD_WORKFLOW = 'rebuild-site.yml';
 /** Branche du dispatch : le workflow refuse de déployer autre chose que main. */
 export const REBUILD_REF = 'main';
+/** Délai maximal d'un appel à l'API GitHub. */
+const DISPATCH_TIMEOUT_MS = 30_000;
 
-interface RebuildState {
-  lastTriggeredAt: string;
-}
+/** Sous-ensemble de fetch utilisé ici (permet de passer un mock). */
+type FetchLike = (
+  input: string,
+  init?: RequestInit,
+) => Promise<{ ok: boolean; status: number }>;
 
 export type RebuildOutcome =
   'triggered' | 'no_changes' | 'throttled' | 'no_token' | 'failed';
@@ -54,16 +74,16 @@ export function readChangeReport(path: string): ChangeReport | null {
 }
 
 /**
- * Décide s'il faut déclencher : au moins un rapport avec des changements, et
- * pas de déclenchement depuis moins de `minIntervalMinutes`. Fonction pure.
+ * Décide quoi faire : rien sans demande en attente, rien avant le délai
+ * minimal depuis le dernier déclenchement, sinon déclencher. Fonction pure.
  */
 export function shouldTriggerRebuild(
-  reports: (ChangeReport | null)[],
+  pending: boolean,
   lastTriggeredAt: Date | null,
   now: Date,
   minIntervalMinutes = MIN_INTERVAL_MINUTES,
 ): 'triggered' | 'no_changes' | 'throttled' {
-  if (!reports.some((report) => report?.hasChanges)) return 'no_changes';
+  if (!pending) return 'no_changes';
   if (
     lastTriggeredAt &&
     now.getTime() - lastTriggeredAt.getTime() < minIntervalMinutes * 60_000
@@ -73,41 +93,139 @@ export function shouldTriggerRebuild(
   return 'triggered';
 }
 
-function readState(stateFile: string): Date | null {
-  if (!existsSync(stateFile)) return null;
+/** Date du dernier déclenchement lue dans l'état, null si absente. */
+function lastTriggeredOf(state: RebuildState): Date | null {
+  return state.lastTriggeredAt ? new Date(state.lastTriggeredAt) : null;
+}
+
+interface RequestOptions {
+  /** Vrai si un rapport de ce run annonce des changements. */
+  hasNewChanges: boolean;
+  token: string | undefined;
+  fetchFn: FetchLike;
+  stateFile: string;
+  now: Date;
+}
+
+/**
+ * Cœur commun : sous verrou, pose la demande si elle est nouvelle, puis
+ * déclenche ou laisse en attente. Ne lève pas : un échec de verrou est
+ * rendu comme `failed`.
+ */
+async function requestRebuild(
+  options: RequestOptions,
+): Promise<RebuildOutcome> {
+  const { hasNewChanges, token, fetchFn, stateFile, now } = options;
   try {
-    const state = JSON.parse(readFileSync(stateFile, 'utf-8')) as RebuildState;
-    const date = new Date(state.lastTriggeredAt);
-    return Number.isNaN(date.getTime()) ? null : date;
-  } catch {
-    return null;
+    return await withRebuildLock(stateFile, async () => {
+      const state = readRebuildState(stateFile);
+      const pending = state.pendingSince !== undefined || hasNewChanges;
+      const decision = shouldTriggerRebuild(
+        pending,
+        lastTriggeredOf(state),
+        now,
+      );
+
+      if (decision === 'no_changes') {
+        logger.info(
+          'Rebuild du site : aucun changement à publier, rien à faire',
+        );
+        return decision;
+      }
+
+      const markPending = () => {
+        if (state.pendingSince === undefined) {
+          writeRebuildState(stateFile, {
+            ...state,
+            pendingSince: now.toISOString(),
+          });
+        }
+      };
+
+      if (decision === 'throttled') {
+        markPending();
+        logger.info(
+          `Rebuild du site : un déclenchement date de moins de ${MIN_INTERVAL_MINUTES} min, demande mise en attente (exécutée par rebuild-site-pending)`,
+        );
+        return decision;
+      }
+
+      if (!token) {
+        markPending();
+        logger.warn(
+          'Rebuild du site : GITHUB_REBUILD_TOKEN absent, pas de déclenchement, demande en attente (voir .env.example)',
+        );
+        return 'no_token';
+      }
+
+      const dispatched = await dispatchRebuild(token, fetchFn);
+      if (!dispatched) {
+        markPending();
+        return 'failed';
+      }
+      writeRebuildState(stateFile, { lastTriggeredAt: now.toISOString() });
+      logger.info('Rebuild du site : workflow rebuild-site lancé sur GitHub');
+      return 'triggered';
+    });
+  } catch (error) {
+    logger.error(`Rebuild du site : état du rebuild inaccessible (${error})`);
+    return 'failed';
   }
 }
 
 /**
- * Point d'entrée : lit les rapports, décide, lance le workflow de rebuild,
- * mémorise la date. Retourne l'issue pour le log et les tests.
+ * Appel de l'API de dispatch. Retourne false (et logue le statut, jamais le
+ * jeton) sur un refus ou un échec réseau.
+ */
+async function dispatchRebuild(
+  token: string,
+  fetchFn: FetchLike,
+): Promise<boolean> {
+  const url = `https://api.github.com/repos/${GITHUB_REPO}/actions/workflows/${REBUILD_WORKFLOW}/dispatches`;
+  try {
+    const response = await fetchFn(url, {
+      method: 'POST',
+      headers: {
+        Accept: 'application/vnd.github+json',
+        Authorization: `Bearer ${token}`,
+        'Content-Type': 'application/json',
+        'X-GitHub-Api-Version': '2022-11-28',
+      },
+      body: JSON.stringify({ ref: REBUILD_REF }),
+      signal: AbortSignal.timeout(DISPATCH_TIMEOUT_MS),
+    });
+    if (!response.ok) {
+      logger.error(
+        `Rebuild du site : le dispatch GitHub répond ${response.status} (jeton, droits Actions ou workflow absent sur ${REBUILD_REF})`,
+      );
+      return false;
+    }
+    return true;
+  } catch (error) {
+    logger.error(
+      `Rebuild du site : appel de l'API GitHub impossible (${error})`,
+    );
+    return false;
+  }
+}
+
+/**
+ * Point d'entrée de `rebuild:site` : lit les rapports du run courant, pose la
+ * demande si l'un annonce des changements, puis déclenche ou met en attente.
  */
 export async function triggerSiteRebuild(options: {
   reportFiles: string[];
   token: string | undefined;
-  fetchFn?: typeof fetch;
+  fetchFn?: FetchLike;
   stateFile?: string;
   now?: Date;
   /** Identifiant du run attendu dans les rapports ; par défaut DAG_RUN_ID. */
   runId?: string | null;
 }): Promise<RebuildOutcome> {
-  const {
-    reportFiles,
-    token,
-    fetchFn = fetch,
-    stateFile = STATE_FILE,
-    now = new Date(),
-  } = options;
   const expectedRunId =
     options.runId !== undefined ? options.runId : currentDagRunId();
 
-  const reports = reportFiles.map((file) => {
+  const reports = options.reportFiles.map((file) => {
     const report = readChangeReport(file);
     if (!report) {
       logger.warn(`  Rapport illisible ou absent : ${file}`);
@@ -121,56 +239,31 @@ export async function triggerSiteRebuild(options: {
     }
     return report;
   });
-  const decision = shouldTriggerRebuild(reports, readState(stateFile), now);
-  if (decision === 'no_changes') {
-    logger.info(
-      'Rebuild du site : aucun changement dans les rapports, rien à faire',
-    );
-    return decision;
-  }
-  if (decision === 'throttled') {
-    logger.info(
-      `Rebuild du site : un déclenchement date de moins de ${MIN_INTERVAL_MINUTES} min, on laisse le build en cours`,
-    );
-    return decision;
-  }
-  if (!token) {
-    logger.warn(
-      'Rebuild du site : GITHUB_REBUILD_TOKEN absent, pas de déclenchement (voir .env.example)',
-    );
-    return 'no_token';
-  }
 
-  const url = `https://api.github.com/repos/${GITHUB_REPO}/actions/workflows/${REBUILD_WORKFLOW}/dispatches`;
-  try {
-    const response = await fetchFn(url, {
-      method: 'POST',
-      headers: {
-        Accept: 'application/vnd.github+json',
-        Authorization: `Bearer ${token}`,
-        'Content-Type': 'application/json',
-        'X-GitHub-Api-Version': '2022-11-28',
-      },
-      body: JSON.stringify({ ref: REBUILD_REF }),
-    });
-    if (!response.ok) {
-      logger.error(
-        `Rebuild du site : le dispatch GitHub répond ${response.status} (jeton, droits Actions ou workflow absent sur ${REBUILD_REF})`,
-      );
-      return 'failed';
-    }
-  } catch (error) {
-    logger.error(
-      `Rebuild du site : appel de l'API GitHub impossible (${error})`,
-    );
-    return 'failed';
-  }
-  writeFileSync(
-    stateFile,
-    JSON.stringify({
-      lastTriggeredAt: now.toISOString(),
-    } satisfies RebuildState),
-  );
-  logger.info('Rebuild du site : workflow rebuild-site lancé sur GitHub');
-  return 'triggered';
+  return requestRebuild({
+    hasNewChanges: reports.some((report) => report?.hasChanges === true),
+    token: options.token,
+    fetchFn: options.fetchFn ?? fetch,
+    stateFile: options.stateFile ?? STATE_FILE,
+    now: options.now ?? new Date(),
+  });
+}
+
+/**
+ * Point d'entrée de `rebuild:site:pending` (DAG planifié) : exécute la demande
+ * en attente si le délai est passé. Sans demande, ne fait aucun appel réseau.
+ */
+export async function flushPendingRebuild(options: {
+  token: string | undefined;
+  fetchFn?: FetchLike;
+  stateFile?: string;
+  now?: Date;
+}): Promise<RebuildOutcome> {
+  return requestRebuild({
+    hasNewChanges: false,
+    token: options.token,
+    fetchFn: options.fetchFn ?? fetch,
+    stateFile: options.stateFile ?? STATE_FILE,
+    now: options.now ?? new Date(),
+  });
 }
