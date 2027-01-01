@@ -207,6 +207,7 @@ Site Astro avec composants React et Tailwind CSS. Mode hybrid : pages statiques 
   - `src/pages/docs/oembed.astro` — documentation de l'endpoint oEmbed
   - `src/pages/docs/og-images.astro` — documentation des images Open Graph dynamiques
   - `src/pages/docs/commune-api.astro` — documentation de l'API Commune (élus par code INSEE)
+  - `src/pages/commune/[slug].astro` — page d'une commune `/commune/{code-insee}-{nom}` (#643) : maire, adjoints, conseil ; SSR, cache CDN 1 h ; 301 pour un ancien slug, 404 pour une commune déléguée ou un slug inconnu (lib/commune-page.ts, shared communes-queries.ts)
 - API endpoints :
   - `src/pages/api/oembed.ts` — endpoint oEmbed 1.0 (JSON + XML, CORS)
   - `src/pages/api/og/official/[slug].png.ts` — image OG dynamique pour un élu
