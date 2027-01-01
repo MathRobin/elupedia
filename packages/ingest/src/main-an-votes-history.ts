@@ -10,6 +10,7 @@
  * de changements : ce n'est pas une passe planifiée.
  */
 import { logger } from './logger.js';
+import { exitCodeFor } from './run-helpers.js';
 import { runAnVotesHistory } from './run-an-votes-history.js';
 import { HISTORICAL_LEGISLATURES } from './sources/an-scrutins.js';
 
@@ -35,7 +36,7 @@ runAnVotesHistory({
   dryRun,
 })
   .then((results) => {
-    process.exit(results.some((result) => result.error) ? 1 : 0);
+    process.exit(exitCodeFor(results));
   })
   .catch((error) => {
     logger.error(`Ingestion des scrutins AN historiques échouée : ${error}`);

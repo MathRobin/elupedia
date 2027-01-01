@@ -15,6 +15,7 @@
  * faut reconstruire le site. Logique dans `run-senat.ts`.
  */
 import { logger } from './logger.js';
+import { exitCodeFor } from './run-helpers.js';
 import { parseCliArgs, SENAT_STEP_NAMES } from './cli.js';
 import { runSenat } from './run-senat.js';
 import {
@@ -44,7 +45,7 @@ runSenat(enabledSteps)
 
     logger.info(`Rebuild needed: ${report.hasChanges ? 'YES' : 'NO'}`);
 
-    process.exit(0);
+    process.exit(exitCodeFor(results));
   })
   .catch((error) => {
     logger.error(`Ingestion Sénat failed: ${error}`);

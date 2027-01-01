@@ -4,8 +4,9 @@
  * le bilan d'un run.
  *
  * Invariant du package : une étape qui échoue ne doit jamais faire tomber le
- * run — runStep attrape l'erreur et la range dans `StepResult.error`, le
- * main décide ensuite du code de sortie (ou pas) à partir des résultats.
+ * run — runStep attrape l'erreur et la range dans `StepResult.error`. Le main
+ * fixe ensuite son code de sortie avec exitCodeFor() : une étape en erreur
+ * fait sortir le processus en 1, donc le DAG en échec (#763).
  */
 import { withRetry, type RetryOptions } from './utils/retry.js';
 
@@ -88,4 +89,17 @@ export function printSummary(
   logger.info(
     `\nTotal: ${results.length} sources, ${errors.length} error(s), ${humanDuration(totalMs)}`,
   );
+}
+
+/**
+ * Code de sortie d'un `main-*.ts` à partir de ses StepResult : 1 dès qu'une
+ * étape porte une erreur, 0 sinon. Le wrapper de DAG (scripts/dagu-step.sh)
+ * lit ce code : une étape en erreur fait donc échouer l'ingestion, même si
+ * les autres étapes du run ont réussi (#763). À appeler après
+ * writeChangeReport, pour que le rapport soit écrit avant la sortie en erreur.
+ */
+export function exitCodeFor(
+  results: readonly Pick<StepResult, 'error'>[],
+): 0 | 1 {
+  return results.some((result) => result.error) ? 1 : 0;
 }

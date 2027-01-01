@@ -12,6 +12,7 @@
  * changements : ce n'est pas une passe planifiée.
  */
 import { logger } from './logger.js';
+import { exitCodeFor } from './run-helpers.js';
 import { runEuropeHistory } from './run-europe-history.js';
 import { HISTORICAL_EUROPARL_LEGISLATURES } from './sources/parlement-europeen.js';
 
@@ -37,7 +38,7 @@ runEuropeHistory({
   dryRun,
 })
   .then((results) => {
-    process.exit(results.some((result) => result.error) ? 1 : 0);
+    process.exit(exitCodeFor(results));
   })
   .catch((error) => {
     logger.error(`Ingestion des votes PE historiques échouée : ${error}`);

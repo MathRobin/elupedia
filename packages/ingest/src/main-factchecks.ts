@@ -17,11 +17,12 @@
 import { runFactChecks } from './run-factchecks.js';
 import { detectChanges, writeChangeReport } from './utils/change-detector.js';
 import { logger } from './logger.js';
+import { exitCodeFor } from './run-helpers.js';
 
 runFactChecks()
   .then((results) => {
     writeChangeReport(detectChanges(results), 'ingest-report-factchecks.json');
-    process.exit(0);
+    process.exit(exitCodeFor(results));
   })
   .catch((error) => {
     logger.error(`Fact-check ingestion failed: ${error}`);

@@ -11,7 +11,12 @@ vi.mock('./logger.js', () => ({
   logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() },
 }));
 
-import { runStep, humanDuration, type StepResult } from './run-helpers.js';
+import {
+  runStep,
+  humanDuration,
+  exitCodeFor,
+  type StepResult,
+} from './run-helpers.js';
 
 const ok = (source: string): StepResult => ({
   source,
@@ -58,5 +63,16 @@ describe('humanDuration', () => {
     expect(humanDuration(12_300)).toBe('12.3s');
     expect(humanDuration(245_000)).toBe('4min 5s');
     expect(humanDuration(240_000)).toBe('4min');
+  });
+});
+
+describe('exitCodeFor', () => {
+  it('returns 0 when no step carries an error', () => {
+    expect(exitCodeFor([ok('a'), ok('b')])).toBe(0);
+    expect(exitCodeFor([])).toBe(0);
+  });
+
+  it('returns 1 as soon as one step carries an error, even if the others passed', () => {
+    expect(exitCodeFor([ok('a'), { ...ok('b'), error: 'boom' }])).toBe(1);
   });
 });

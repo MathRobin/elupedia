@@ -5,7 +5,8 @@
  * Commande : `yarn --cwd packages/ingest ingest:decorations`
  *
  * Exception à la convention main/run du package : la logique est ici, sans
- * `run-decorations.ts` (script ancien, jamais découpé). Stratégie : Léonore
+ * `run-decorations.ts` (script ancien, jamais découpé). Code de sortie 1 s'il
+ * reste des erreurs comptées, après écriture du rapport (#763). Stratégie : Léonore
  * ne se cherche que par nom de famille, on fait donc une recherche par nom
  * distinct (et non par élu), puis on ne garde que les fiches dont le nom
  * correspond exactement et dont le prénom commence par celui d'un élu
@@ -240,7 +241,9 @@ main()
       }),
       'ingest-report-decorations.json',
     );
-    process.exit(0);
+    // Des rapprochements en erreur font échouer le DAG (#763) : le rapport est
+    // écrit d'abord, pour que le rebuild voie les données réellement modifiées.
+    process.exit(errors > 0 ? 1 : 0);
   })
   .catch((error) => {
     logger.error(`Decorations ingestion failed: ${error}`);

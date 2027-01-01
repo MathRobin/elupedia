@@ -15,6 +15,7 @@
  * faut reconstruire le site. Logique dans `run-maires.ts`.
  */
 import { logger } from './logger.js';
+import { exitCodeFor } from './run-helpers.js';
 import { parseCliArgs, MAIRES_STEP_NAMES } from './cli.js';
 import { runMaires } from './run-maires.js';
 import {
@@ -44,7 +45,7 @@ runMaires(enabledSteps)
 
     logger.info(`Rebuild needed: ${report.hasChanges ? 'YES' : 'NO'}`);
 
-    process.exit(0);
+    process.exit(exitCodeFor(results));
   })
   .catch((error) => {
     logger.error(`Ingestion Maires failed: ${error}`);

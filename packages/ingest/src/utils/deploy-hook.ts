@@ -8,6 +8,11 @@
  * avec le jeton `GITHUB_REBUILD_TOKEN` lu dans le `.env` de la machine Dagu.
  * Le workflow déploie la production ; le projet Vercel n'est pas connecté à Git.
  *
+ * Rapport absent ou d'un autre run (#763) : seul un rapport écrit par le run
+ * courant (même DAG_RUN_ID) compte. Un main qui plante avant d'écrire son
+ * rapport laisse sinon celui de la passe précédente sur le disque, et un
+ * rapport « avec changements » périmé déclencherait un rebuild à tort.
+ *
  * Garde-fous : plusieurs DAGs peuvent finir à quelques minutes d'écart, et un
  * build Vercel dure plusieurs minutes ; un fichier d'état mémorise le dernier
  * déclenchement et on n'en refait pas un avant MIN_INTERVAL_MINUTES. Un jeton
@@ -18,6 +23,7 @@
 import { readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { logger } from '../logger.js';
 import type { ChangeReport } from './change-detector.js';
+import { currentDagRunId } from './dagu-steps.js';
 
 /** Délai minimal entre deux déclenchements (un build Vercel dure ~5 min). */
 export const MIN_INTERVAL_MINUTES = 20;
@@ -88,6 +94,8 @@ export async function triggerSiteRebuild(options: {
   fetchFn?: typeof fetch;
   stateFile?: string;
   now?: Date;
+  /** Identifiant du run attendu dans les rapports ; par défaut DAG_RUN_ID. */
+  runId?: string | null;
 }): Promise<RebuildOutcome> {
   const {
     reportFiles,
@@ -96,10 +104,21 @@ export async function triggerSiteRebuild(options: {
     stateFile = STATE_FILE,
     now = new Date(),
   } = options;
+  const expectedRunId =
+    options.runId !== undefined ? options.runId : currentDagRunId();
 
   const reports = reportFiles.map((file) => {
     const report = readChangeReport(file);
-    if (!report) logger.warn(`  Rapport illisible ou absent : ${file}`);
+    if (!report) {
+      logger.warn(`  Rapport illisible ou absent : ${file}`);
+      return null;
+    }
+    if (expectedRunId !== null && report.runId !== expectedRunId) {
+      logger.warn(
+        `  Rapport d'un autre run (${report.runId ?? 'sans identifiant'}), ignoré : ${file}`,
+      );
+      return null;
+    }
     return report;
   });
   const decision = shouldTriggerRebuild(reports, readState(stateFile), now);

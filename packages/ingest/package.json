@@ -56,6 +56,7 @@
     "merge:duplicate-officials": "tsx --env-file-if-exists=../../.env src/main-merge-duplicate-officials.ts",
     "ingest:official-slugs": "tsx src/main-official-slug-repair.ts",
     "rebuild:site": "tsx --env-file-if-exists=../../.env src/main-rebuild-site.ts",
+    "dagu:verdict": "tsx src/main-dagu-verdict.ts",
     "test": "vitest run"
   },
   "dependencies": {

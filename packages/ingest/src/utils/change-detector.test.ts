@@ -102,3 +102,23 @@ describe('reportFromCounts', () => {
     });
   });
 });
+
+describe('writeChangeReport, identifiant du run (#763)', () => {
+  afterEach(() => {
+    delete process.env.DAG_RUN_ID;
+  });
+
+  it('stamps the report with DAG_RUN_ID', () => {
+    process.env.DAG_RUN_ID = 'RUN_TEST';
+    writeChangeReport(detectChanges([]), reportPath);
+    const written = JSON.parse(readFileSync(reportPath, 'utf-8'));
+    expect(written.runId).toBe('RUN_TEST');
+  });
+
+  it('writes a null runId outside Dagu', () => {
+    delete process.env.DAG_RUN_ID;
+    writeChangeReport(detectChanges([]), reportPath);
+    const written = JSON.parse(readFileSync(reportPath, 'utf-8'));
+    expect(written.runId).toBeNull();
+  });
+});

@@ -14,6 +14,7 @@
  * faut reconstruire le site. Logique dans `run-conseillers-dep.ts`.
  */
 import { logger } from './logger.js';
+import { exitCodeFor } from './run-helpers.js';
 import { parseCliArgs, CONSEILLERS_DEP_STEP_NAMES } from './cli.js';
 import { runConseillersDep } from './run-conseillers-dep.js';
 import {
@@ -43,7 +44,7 @@ runConseillersDep(enabledSteps)
 
     logger.info(`Rebuild needed: ${report.hasChanges ? 'YES' : 'NO'}`);
 
-    process.exit(0);
+    process.exit(exitCodeFor(results));
   })
   .catch((error) => {
     logger.error(`Ingestion Conseillers départementaux failed: ${error}`);

@@ -12,6 +12,9 @@
  * L'étape 1 est longue : son résultat est mis en cache dans
  * packages/ingest/madada-cache.json, relu tel quel si le script est relancé
  * après un plantage de l'étape 2, et supprimé en fin de run réussi.
+ *
+ * Code de sortie 1 s'il reste des erreurs comptées (demandes ou communes),
+ * après écriture du rapport : le DAG d'ingestion passe alors en échec (#763).
  */
 import path from 'node:path';
 import fs from 'node:fs';
@@ -132,6 +135,12 @@ async function main() {
     }),
     'ingest-report-madada.json',
   );
+
+  // Des demandes en erreur font échouer le DAG (#763), après écriture du rapport.
+  if (errors > 0) {
+    logger.error(`Madada : ${errors} erreur(s), DAG en échec`);
+    process.exit(1);
+  }
 }
 
 main().catch((err) => {

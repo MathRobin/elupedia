@@ -20,6 +20,7 @@
 import { runWikipedia } from './run-wikipedia.js';
 import { detectChanges, writeChangeReport } from './utils/change-detector.js';
 import { logger } from './logger.js';
+import { exitCodeFor } from './run-helpers.js';
 
 const dryRun = process.argv.includes('--dry-run');
 
@@ -28,7 +29,7 @@ runWikipedia({ dryRun })
     if (!dryRun) {
       writeChangeReport(detectChanges(results), 'ingest-report-wikipedia.json');
     }
-    process.exit(0);
+    process.exit(exitCodeFor(results));
   })
   .catch((error) => {
     logger.error(`Wikipedia ingestion failed: ${error}`);

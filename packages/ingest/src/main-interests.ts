@@ -15,6 +15,7 @@
  * faut reconstruire le site. Logique dans `run-interests.ts`.
  */
 import { logger } from './logger.js';
+import { exitCodeFor } from './run-helpers.js';
 import { runInterests } from './run-interests.js';
 import {
   detectChanges,
@@ -30,7 +31,7 @@ runInterests()
 
     logger.info(`Rebuild needed: ${report.hasChanges ? 'YES' : 'NO'}`);
 
-    process.exit(0);
+    process.exit(exitCodeFor(results));
   })
   .catch((error) => {
     logger.error(`Ingestion HATVP interests failed: ${error}`);

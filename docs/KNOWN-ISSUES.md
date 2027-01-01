@@ -183,6 +183,27 @@ Retirer cette entrée quand la liste restante est vide ou explicitement accepté
 - Les anciens permaliens corrigés répondent en 301 sur `/elus/<slug>`, `/elus/<slug>/embed` et `/api/og/official/<slug>.png`.
 - Sénateurs (`upsert/senators.ts`, #608) : choix retenu, pas de rattachement via la fiche cible d'un ancien slug redirigé. Deux risques connus. (a) Si la personne est déjà une fiche AN sans `senat_id` et que l'appariement échoue (date de naissance absente ou différente), la fiche suffixée créée est un doublon. (b) Le repli `bySlug` (violation d'unicité sur `slug`) rattache le sénateur à la fiche qui porte déjà le slug, sans comparer la date de naissance : un homonyme peut être fusionné, ce qui est en tension avec « les homonymes ne sont jamais départagés automatiquement » (#553). Le repli n'est pas modifié. À traiter dans un ticket à part.
 
+## Étapes d'ingestion : ce qui passe au rouge depuis #763
+
+Depuis #763, une erreur d'étape (`StepResult.error`, ou une erreur comptée par ligne dans les mains
+concernés) fait sortir le main en 1, et le DAG finit en échec (`verdict`, voir
+`docs/INGESTION-SCHEDULE.md`). Avant, la plupart des mains sortaient en 0 et le DAG était vert.
+Inventaire par lecture du code, sans exécution en prod : à confirmer au premier run planifié.
+
+- `ingest-decorations` : Léonore répond 403 (section plus haut). Le run s'arrête déjà après cinq
+  refus : il était rouge, il le reste, et le rebuild part désormais quand même si le rapport a des changements.
+- `ingest-madada` et `ingest-decorations` : toute demande ou fiche en erreur (`errors > 0`) fait
+  sortir en 1. Étaient verts avec des erreurs comptées.
+- `ingest-europe` : un `upsert.errors > 0` devient une erreur d'étape (`run-europe.ts`), donc rouge.
+- Toutes les ingestions à `runStep` (AN, Sénat, maires, conseillers, presse, intérêts, HATVP,
+  liens sociaux, Wikipedia, réconciliation…) : une source qui échoue après ses tentatives devient rouge.
+- Restent verts à tort : `ingest-press` et `ingest-press-maires` (une erreur par élu est journalisée
+  sans être comptée dans les résultats) ; `ingest-factchecks` sans clé API (exit 0, voir « Logique
+  d'ingestion »).
+- Point à trancher : `merge-duplicate-officials` (recensement, `continue_on` déjà posé) est hors du
+  verdict. Son échec laisse le DAG `ingest-senat` en « partiellement réussi ». Mathieu doit décider s'il
+  compte dans le verdict.
+
 ## Logique d'ingestion
 
 - `run.ts` teste `enabled('photos')` et `enabled('hatvp-status')` alors que ces noms ne sont pas dans `STEP_NAMES` : `--only photos` lève « Étape inconnue » et tout `--skip x` les exclut.

@@ -174,3 +174,66 @@ describe('triggerSiteRebuild', () => {
     expect(logged()).not.toContain(token);
   });
 });
+
+describe('triggerSiteRebuild, rapports d un autre run (#763)', () => {
+  const dispatchFetch = () =>
+    vi.fn().mockResolvedValue({ ok: true, status: 204 });
+
+  it('ignores a report written by another DAG run', async () => {
+    writeFileSync(
+      reportPath,
+      JSON.stringify({ ...report(true), runId: 'ANCIEN_RUN' }),
+    );
+    const fetchFn = dispatchFetch();
+    const outcome = await triggerSiteRebuild({
+      reportFiles: [reportPath],
+      token: 'github_pat_TEST_ONLY',
+      fetchFn: fetchFn as unknown as typeof fetch,
+      stateFile: statePath,
+      runId: 'RUN_COURANT',
+    });
+    expect(outcome).toBe('no_changes');
+    expect(fetchFn).not.toHaveBeenCalled();
+  });
+
+  it('ignores a report without runId when a run is known', async () => {
+    writeFileSync(reportPath, JSON.stringify(report(true)));
+    const outcome = await triggerSiteRebuild({
+      reportFiles: [reportPath],
+      token: 'github_pat_TEST_ONLY',
+      fetchFn: dispatchFetch() as unknown as typeof fetch,
+      stateFile: statePath,
+      runId: 'RUN_COURANT',
+    });
+    expect(outcome).toBe('no_changes');
+  });
+
+  it('accepts the report of the current run', async () => {
+    writeFileSync(
+      reportPath,
+      JSON.stringify({ ...report(true), runId: 'RUN_COURANT' }),
+    );
+    const fetchFn = dispatchFetch();
+    const outcome = await triggerSiteRebuild({
+      reportFiles: [reportPath],
+      token: 'github_pat_TEST_ONLY',
+      fetchFn: fetchFn as unknown as typeof fetch,
+      stateFile: statePath,
+      runId: 'RUN_COURANT',
+    });
+    expect(outcome).toBe('triggered');
+    expect(fetchFn).toHaveBeenCalledTimes(1);
+  });
+
+  it('accepts any report outside Dagu (no run id)', async () => {
+    writeFileSync(reportPath, JSON.stringify(report(true)));
+    const outcome = await triggerSiteRebuild({
+      reportFiles: [reportPath],
+      token: 'github_pat_TEST_ONLY',
+      fetchFn: dispatchFetch() as unknown as typeof fetch,
+      stateFile: statePath,
+      runId: null,
+    });
+    expect(outcome).toBe('triggered');
+  });
+});
