@@ -11,8 +11,9 @@
  * de #728). Elles sont donc lues en `in (select official_id …)`, non corrélées :
  * PostgreSQL les calcule une fois par requête (sous-plan haché).
  *
- * `press_mentions` a l'index `press_mentions_official_source_idx` (official_id en
- * tête). Deux formes, même résultat :
+ * `press_mentions` a les index `press_mentions_official_idx` (official_id seul, #728)
+ * et `press_mentions_official_source_idx` (official_id en tête, le composite
+ * sert aux autres requêtes). Deux formes, même résultat :
  * - `probe` (défaut) : `exists` corrélé, une sonde d'index par fiche. Suffit pour
  *   une fiche, une page de quelques lignes (annuaire, fiche) ou une page keyset.
  * - `set` : liste des élus ayant une mention, lue par saut d'index (loose index
@@ -54,8 +55,8 @@ export type PressProbe = 'probe' | 'set';
 /**
  * Élus ayant au moins une mention de presse, en sous-requête non corrélée.
  * Saut d'index : chaque itération lit le plus petit `official_id` supérieur au
- * précédent sur `press_mentions_official_source_idx`, sans parcourir la table
- * (2,6 M de lignes sur dev). Sans migration, sans changement de résultat : la
+ * précédent sur `press_mentions_official_idx` (migration 0060, #728), sans parcourir la table
+ * (2,78 M de lignes sur dev). Sans changement de résultat : la
  * liste est la même que `select official_id from press_mentions`.
  */
 export function pressOfficialIdsSql(): SQL {

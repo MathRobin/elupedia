@@ -215,6 +215,25 @@ Cartographie des domaines couverts par Elupedia, avec les tables DB et sources a
   - Reste : les mesures d'avant #728 ne sont pas de la même série ; un écart net reste à confirmer en production. Le cache CDN des sitemaps (24 h, `stale-while-revalidate`) limite la fréquence des passes à froid. Comportement du cache Vercel non vérifié.
   - Option avec migration, non faite : une colonne booléenne ou une table `official_press_flags` alimentée à l'ingestion presse, avec backfill sur 2,6 M de lignes ; écritures et risque sur le pipeline presse. À décider par Mathieu.
 
+- **Index `press_mentions (official_id)` (migration `0060_press_mentions_official_idx`, #728, PR « perf/index-press-mentions-official »)** :
+  - Cause mesurée : la liste des élus cités (`pressOfficialIdsSql`, bornes des sitemaps en forme `set`) parcourait l'index composite `press_mentions_official_source_idx` (1,5 Go) : 124 516 sauts d'index, pages relues depuis le disque.
+  - Migration : `CREATE INDEX` ordinaire, sans `CONCURRENTLY` (le migrator Drizzle tourne dans une transaction). Pendant la création, les écritures sur `press_mentions` sont bloquées ; la durée sur la base de production n'est pas mesurée. La migration tourne dans le build Vercel : fusionner hors ingestion presse (aucun run presse en cours ni planifié au moment du déploiement).
+  - Dev (2,78 M lignes, table 1 306 Mo de heap) : index créé en quelques secondes (`yarn db:migrate` complet, 5 s de mur), 22 Mo, valide. Pas d'ingestion presse active sur dev pendant l'opération.
+  - `EXPLAIN (ANALYZE, BUFFERS)` de la requête des bornes (SQL rendu depuis `elusBoundariesSql()`), dev, avant puis après :
+
+    | Mesure                             | Avant (composite)                              | Après (`press_mentions_official_idx`)                    |
+    | ---------------------------------- | ---------------------------------------------- | -------------------------------------------------------- |
+    | Durée d'exécution                  | 69,3 s                                         | 4,4 s                                                    |
+    | Liste des élus cités, seule        | 54,5 s (série #728)                            | 0,58 s                                                   |
+    | Pages lues depuis le disque, liste | 61 827                                         | 20 556                                                   |
+    | Pages en mémoire (hit), liste      | 969 006                                        | 610 342                                                  |
+    | Nœud d'index de la liste           | `…_official_source_idx`, `Heap Fetches` 44 170 | `…_official_idx`, index only scan, `Heap Fetches` 35 819 |
+
+  - Le planificateur choisit le nouvel index. Les accès au tas restent (35 819) : la carte de visibilité de la table dev n'a jamais été nettoyée (aucun autovacuum relevé). Pas de `VACUUM` lancé ici ; à faire en production si la latence persiste.
+  - Mesures sur dev, cache partiellement chaud (une passe : environ 610 000 pages en mémoire pour la liste, environ 3,0 M pour la requête entière, dont 51 300 lues depuis le disque) : pas la latence à froid de production. Le reste de la requête est le parcours des mandats (`primaryFromSql`, lecture de `mandates_official_type_start_idx` pour 527 873 fiches) : environ 3,8 s sur dev après la liste, non modifié par cette migration.
+  - Estimation prudente pour `sitemap-index.xml` à froid en production : environ 10 à 15 s (parcours des mandats environ 7 s, extrapolé du dev, non mesuré en production ; liste des élus cités quelques secondes), contre 39 à 70 s mesurées après #734. Estimation, non mesurée en production.
+  - Index composite conservé : il sert toujours à d'autres requêtes sur `(official_id, source_url)` (upsert de l'ingestion). Un retrait éventuel serait une migration à part.
+
 - **Stabilité** : ordre déterministe ; un changement de l'ensemble public entre deux générations (cache CDN 24 h) peut décaler quelques URLs d'une partie à l'autre, ou d'une famille à l'autre.
 - **Limites assumées** :
   - Cache des bornes de 5 min : une partie peut être relue après recalcul des bornes (voir « Partie trop grande »).

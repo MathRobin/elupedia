@@ -1,0 +1,1 @@
+CREATE INDEX "press_mentions_official_idx" ON "press_mentions" USING btree ("official_id");
