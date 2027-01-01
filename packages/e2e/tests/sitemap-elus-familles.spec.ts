@@ -2,7 +2,7 @@
  * Sitemaps des élus par famille (#552) : l'index liste les parties de chaque
  * famille (parlementaires, maires, autres), une partie de chaque famille est un
  * XML de sitemap valide (50 000 URLs au plus, `lastmod` sur chaque URL), la
- * fiche de Paul Midy (`paul-midy-1`, député en cours) figure parmi les
+ * fiche de Paul Midy (`paul-midy`, député en cours) figure parmi les
  * parlementaires, un échantillon d'URLs répond 200 (aucune fiche sans mandat
  * n'est listée), la famille `maires` est de taille réelle (garde contre la
  * régression du tri des rangs). L'ancienne adresse `sitemap-elus.xml` répond par un index et
@@ -15,10 +15,11 @@ import { test, expect } from '../fixtures/test.js';
 
 const FAMILIES = ['parlementaires', 'maires', 'autres'] as const;
 /**
- * Slug de la fiche de Paul Midy dans le sitemap : `paul-midy-1` aujourd'hui,
- * `paul-midy` après correction du suffixe orphelin (#553). Le sitemap liste le
- * slug courant ; l'ancien reste servi en 301 (non listé). Le test accepte les
- * deux formes, sans les confondre avec une autre fiche.
+ * Slug de la fiche de Paul Midy dans le sitemap : `paul-midy`, slug courant
+ * depuis la correction du suffixe orphelin (#553, appliquée en prod le
+ * 2027-01-01). Le sitemap liste le slug courant ; l'ancien `paul-midy-1` reste
+ * servi en 301 (non listé). Le test accepte encore les deux formes, sans les
+ * confondre avec une autre fiche.
  */
 const PARLEMENTAIRE_SLUG_RE = /^paul-midy(?:-1)?$/;
 const MAX_URLS = 50_000;

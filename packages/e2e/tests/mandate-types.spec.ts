@@ -51,7 +51,7 @@ test.describe('Maire PS — Françoise Rossignol (Dainville)', () => {
 
 test.describe('Député LFI — Antoine Léaument', () => {
   test.beforeEach(async ({ page }) => {
-    await page.goto('/elus/antoine-leaument-2');
+    await page.goto('/elus/antoine-leaument');
   });
 
   test('affiche le mandat en cours avec le groupe politique', async ({
@@ -134,7 +134,7 @@ test.describe('Eurodéputée RN — France Jamet', () => {
 
 test.describe('Conseiller départemental écologiste — Benoît Bordat (Côte-d’Or)', () => {
   test.beforeEach(async ({ page }) => {
-    await page.goto('/elus/benoit-bordat-1');
+    await page.goto('/elus/benoit-bordat');
   });
 
   test('affiche le mandat de conseiller départemental en cours', async ({

@@ -75,7 +75,7 @@ export const DECLARED_CANDIDATES: readonly DeclaredCandidate[] = [
     sortKey: 'Attal Gabriel',
     party: 'Renaissance',
     declaration: '22/05/2026 (presse) ; candidat sur son site',
-    slug: 'gabriel-attal-2',
+    slug: 'gabriel-attal',
   },
   {
     firstName: 'Delphine',
@@ -83,7 +83,7 @@ export const DECLARED_CANDIDATES: readonly DeclaredCandidate[] = [
     sortKey: 'Batho Delphine',
     party: 'Génération écologie',
     declaration: '26/11/2025 (site du parti)',
-    slug: 'delphine-batho-2',
+    slug: 'delphine-batho',
   },
   {
     firstName: 'Olivier',
@@ -91,7 +91,7 @@ export const DECLARED_CANDIDATES: readonly DeclaredCandidate[] = [
     sortKey: 'Becht Olivier',
     party: 'Sans étiquette',
     declaration: '24/09/2026 ; vidéo d’annonce sur son site',
-    slug: 'olivier-becht-2',
+    slug: 'olivier-becht',
   },
   {
     firstName: 'Juan',
@@ -107,7 +107,7 @@ export const DECLARED_CANDIDATES: readonly DeclaredCandidate[] = [
     sortKey: 'Dupont-Aignan Nicolas',
     party: 'Debout la France',
     declaration: '08/03/2025 (presse)',
-    slug: 'nicolas-dupont-aignan-1',
+    slug: 'nicolas-dupont-aignan',
   },
   {
     firstName: 'Clara',
@@ -155,7 +155,7 @@ export const DECLARED_CANDIDATES: readonly DeclaredCandidate[] = [
     sortKey: 'Le Pen Marine',
     party: 'Rassemblement national',
     declaration: '07/07/2026 (presse)',
-    slug: 'marine-le-pen-1',
+    slug: 'marine-le-pen',
   },
   {
     firstName: 'David',
@@ -179,7 +179,7 @@ export const DECLARED_CANDIDATES: readonly DeclaredCandidate[] = [
     sortKey: 'Melenchon Jean-Luc',
     party: 'La France insoumise',
     declaration: '03/05/2026 ; « candidature validée » sur son site',
-    slug: 'jean-luc-melenchon-2',
+    slug: 'jean-luc-melenchon',
   },
   {
     firstName: 'Édouard',
@@ -219,7 +219,7 @@ export const DECLARED_CANDIDATES: readonly DeclaredCandidate[] = [
     sortKey: 'Retailleau Bruno',
     party: 'Les Républicains',
     declaration: '12/02/2026, désigné par LR le 19/04/2026 (presse)',
-    slug: 'bruno-retailleau-2',
+    slug: 'bruno-retailleau',
   },
   {
     firstName: 'Teddy',
