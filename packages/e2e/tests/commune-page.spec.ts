@@ -118,3 +118,44 @@ test.describe('Page commune (#643)', () => {
     );
   });
 });
+
+test.describe("Fil d'Ariane de la page commune (#646)", () => {
+  test('Accueil > Départements > département > commune, avec lien vers le département', async ({
+    page,
+  }) => {
+    const response = await page.goto(`/commune/${COMMUNE_CODE}-lussan`);
+    expect(response?.status()).toBe(200);
+    const fil = page.getByRole('navigation', { name: "Fil d'Ariane" });
+    await expect(fil).toBeVisible();
+    await expect(fil.getByRole('link', { name: 'Accueil' })).toHaveAttribute(
+      'href',
+      '/',
+    );
+    await expect(
+      fil.getByRole('link', { name: 'Départements' }),
+    ).toHaveAttribute('href', '/departements');
+    await expect(fil.getByRole('link', { name: 'Gers' })).toHaveAttribute(
+      'href',
+      '/departement/32-gers',
+    );
+    await expect(fil.locator('[aria-current="page"]')).toHaveText('Lussan');
+    await expect(page.getByRole('link', { name: 'Gers (32)' })).toHaveAttribute(
+      'href',
+      '/departement/32-gers',
+    );
+  });
+
+  test('le BreadcrumbList JSON-LD reprend le fil visible', async ({ page }) => {
+    await page.goto(`/commune/${COMMUNE_CODE}-lussan`);
+    const blocs = await page
+      .locator('script[type="application/ld+json"]')
+      .allTextContents();
+    const breadcrumb = blocs
+      .map((b) => JSON.parse(b))
+      .find((j) => j['@type'] === 'BreadcrumbList');
+    expect(breadcrumb).toBeDefined();
+    expect(
+      breadcrumb.itemListElement.map((e: { name: string }) => e.name),
+    ).toEqual(['Accueil', 'Départements', 'Gers', 'Lussan']);
+  });
+});
