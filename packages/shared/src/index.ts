@@ -142,34 +142,6 @@ export {
   normalizedNameSql,
   officialSearchKeySql,
 } from './search-name.js';
-export {
-  createEmailSubscription,
-  confirmEmailSubscription,
-  unsubscribeEmailSubscription,
-  listEmailRecipients,
-  recordEmailSubscriptionSent,
-  deleteEmailAddress,
-  purgeEmailSubscriptions,
-  type CreateEmailSubscriptionInput,
-  type CreateEmailSubscriptionResult,
-  type ConfirmEmailSubscriptionResult,
-  type UnsubscribeEmailSubscriptionResult,
-  type UnsubscribeEmailSubscriptionOptions,
-  type UnsubscribeScope,
-  type EmailRecipient,
-  type DeleteEmailAddressResult,
-  type EmailPurgeOptions,
-  type EmailPurgeReport,
-} from './email-subscriptions.js';
-export {
-  normalizeEmail,
-  normalizeSourcePath,
-  generateSubscriptionToken,
-  hashSubscriptionToken,
-  fingerprintEmail,
-  getEmailOptOutKey,
-  emailPurgeCutoffs,
-  isConfirmationExpired,
-  EMAIL_RETENTION,
-  EMAIL_OPT_OUT_KEY_ENV,
-} from './email-subscription-utils.js';
+// Inscriptions e-mail : hors de cet index, car elles utilisent `node:crypto`
+// (le site les embarquerait sinon dans le navigateur). Import direct :
+// `@elupedia/shared/src/email-subscriptions.js` et `…/email-subscription-utils.js`.

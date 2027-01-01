@@ -3,14 +3,18 @@
  * ligne de commande et lance la purge des inscriptions e-mail. Aucune source
  * externe : seulement la base.
  *
- * Appelants : main-email-purge.ts.
+ * Appelants : main-email-purge.ts. Import de la purge depuis le module direct de
+ * shared (hors index, qui n'embarque pas `node:crypto` dans le code navigateur).
  * Pièges : sans `--alerte-last-send`, aucune alerte n'est purgée (rapport
  * `alertePending`) ; sans `--announced` ni `--abandoned`, la liste d'attente
  * n'est pas purgée (rapport `waitlistPending`) ; `--dry-run` ne supprime rien.
  * Les dates doivent être au format AAAA-MM-JJ. Ne charge pas le `.env` racine.
  */
-import { createDb, purgeEmailSubscriptions } from '@elupedia/shared';
-import type { EmailPurgeReport } from '@elupedia/shared';
+import { createDb } from '@elupedia/shared';
+import {
+  purgeEmailSubscriptions,
+  type EmailPurgeReport,
+} from '@elupedia/shared/src/email-subscriptions.js';
 import { logger } from './logger.js';
 
 export const EMAIL_PURGE_USAGE =

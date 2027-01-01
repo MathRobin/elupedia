@@ -22,6 +22,9 @@
  *
  * Appelants : packages/ingest/src/run-email-purge.ts ; à venir : #662, #659, #664.
  *
+ * Import : `@elupedia/shared/src/email-subscriptions.js` (hors `index.ts`, car
+ * le module utilise `node:crypto` : ne jamais l'importer depuis le code du site).
+ *
  * Pièges :
  * - Le driver Neon HTTP n'a pas de transactions : chaque fonction enchaîne
  *   des requêtes. Un échec entre deux requêtes laisse un état partiel, sans
