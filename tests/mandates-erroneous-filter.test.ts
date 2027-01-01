@@ -30,6 +30,7 @@ const PUBLIC_MANDATE_READERS = [
   'lib/search-elus.ts',
   'lib/parlementaires-data.ts',
   'lib/departement-data.ts',
+  'lib/commune-page.ts',
 ];
 
 function read(file: string): string {
