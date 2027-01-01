@@ -6,6 +6,10 @@
 import { describe, it, expect, vi } from 'vitest';
 import { pagedChain } from '../utils/paged-chain-fake.js';
 import type { RneMaire } from '../sources/rne-maires.js';
+import { upsertMayors } from './mayors.js';
+
+// La pause entre lots (1,2 s en production, débit Neon) n'a pas de raison d'être ici.
+const SANS_PAUSE = { batchPauseMs: 0 };
 
 vi.mock('../logger.js', () => ({
   logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() },
@@ -118,9 +122,8 @@ describe('upsertMayors — historisation des réélections', () => {
       [{ id: 'mandate-1', officialId: 'official-1', communeCode: '94001' }], // mandats actifs "maire" (bulk)
       [{ id: 'mandate-1', startDate: '2020-05-18' }], // mandat actif existant pour ce maire/cette commune
     ]);
-    const { upsertMayors } = await import('./mayors.js');
 
-    const summary = await upsertMayors(db as never, [maire]);
+    const summary = await upsertMayors(db as never, [maire], SANS_PAUSE);
 
     expect(summary.reelected).toBe(1);
     expect(summary.mandates).toBe(1);
@@ -146,9 +149,8 @@ describe('upsertMayors — historisation des réélections', () => {
       [{ id: 'mandate-1', officialId: 'official-1', communeCode: '94001' }],
       [{ id: 'mandate-1', startDate: '2026-03-15' }], // même date que la source
     ]);
-    const { upsertMayors } = await import('./mayors.js');
 
-    const summary = await upsertMayors(db as never, [maire]);
+    const summary = await upsertMayors(db as never, [maire], SANS_PAUSE);
 
     expect(summary.reelected).toBe(0);
     expect(summary.mandates).toBe(1);
@@ -170,9 +172,8 @@ describe('upsertMayors — historisation des réélections', () => {
       [{ id: 'mandate-1', officialId: 'official-1', communeCode: '94001' }],
       [{ id: 'mandate-1', startDate: '2026-04-01' }], // postérieure à la source
     ]);
-    const { upsertMayors } = await import('./mayors.js');
 
-    const summary = await upsertMayors(db as never, [maire]);
+    const summary = await upsertMayors(db as never, [maire], SANS_PAUSE);
 
     expect(summary.reelected).toBe(0);
     expect(summary.mandates).toBe(1);
@@ -196,9 +197,12 @@ describe('upsertMayors — historisation des réélections', () => {
       [{ id: 'mandate-1', officialId: 'official-1', communeCode: '94001' }],
       [{ id: 'mandate-1', startDate: '2020-05-18' }],
     ]);
-    const { upsertMayors } = await import('./mayors.js');
 
-    const summary = await upsertMayors(db as never, [maireSansDate]);
+    const summary = await upsertMayors(
+      db as never,
+      [maireSansDate],
+      SANS_PAUSE,
+    );
 
     expect(summary.skipped).toBe(1);
     expect(summary.mandates).toBe(0);
@@ -213,9 +217,8 @@ describe('upsertMayors — historisation des réélections', () => {
       [], // aucun mandat "maire" actif en base
       [], // donc aucun mandat existant pour ce maire/cette commune
     ]);
-    const { upsertMayors } = await import('./mayors.js');
 
-    const summary = await upsertMayors(db as never, [maire]);
+    const summary = await upsertMayors(db as never, [maire], SANS_PAUSE);
 
     expect(summary.reelected).toBe(0);
     expect(summary.mandates).toBe(1);
@@ -241,11 +244,33 @@ describe('upsertMayors — clés de fiche en double (#575)', () => {
       [],
       [],
     ]);
-    const { upsertMayors } = await import('./mayors.js');
 
-    await upsertMayors(db as never, [maire]);
+    await upsertMayors(db as never, [maire], SANS_PAUSE);
 
     expect(store.mandates).toHaveLength(1);
     expect(store.mandates[0]).toMatchObject({ officialId: 'official-1' });
+  });
+});
+
+describe('upsertMayors — pause entre lots', () => {
+  it('garde la pause de 1 200 ms entre lots quand aucune option n’est passée (débit Neon en production)', async () => {
+    // setTimeout est remplacé pour enregistrer le délai demandé sans attendre.
+    const delays: number[] = [];
+    const spy = vi.spyOn(globalThis, 'setTimeout').mockImplementation(((
+      fn: () => void,
+      ms?: number,
+    ) => {
+      delays.push(ms ?? 0);
+      fn();
+      return 0;
+    }) as never);
+    try {
+      const { db } = createMockDb([[existingOfficial], [], []]);
+      await upsertMayors(db as never, [maire]);
+    } finally {
+      spy.mockRestore();
+    }
+
+    expect(delays).toContain(1200);
   });
 });

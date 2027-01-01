@@ -1,6 +1,9 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
+// Import statique : le premier chargement de doc-examples.ts (@elupedia/shared,
+// drizzle) prenait ~1 s dans le test et dépassait le délai de 5 s sous charge.
+import { buildMandateLine } from '../packages/site/src/lib/doc-examples.ts';
 
 /**
  * Pages d'information du site revues au ticket #523 (PR 2) : les textes ne
@@ -246,8 +249,6 @@ describe('Intégrer et docs du site (#523)', () => {
 
 describe("Libellé de mandat de l'élu d'exemple (#523)", () => {
   it('construit « Député — circonscription — département », avec repli', async () => {
-    const { buildMandateLine } =
-      await import('../packages/site/src/lib/doc-examples.ts');
     expect(buildMandateLine('4e circonscription', 'Hérault')).toBe(
       'Député — 4e circonscription — Hérault',
     );
