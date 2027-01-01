@@ -19,17 +19,17 @@
   "dependencies": {
     "@anthropic-ai/sdk": "^1.25.0",
     "@elupedia/shared": "*",
-    "@remotion/bundler": "4.0.551",
-    "@remotion/renderer": "4.0.551",
+    "@remotion/bundler": "4.0.552",
+    "@remotion/renderer": "4.0.552",
     "drizzle-orm": "^0.45.4",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
-    "remotion": "4.0.551",
+    "remotion": "4.0.552",
     "winston": "^3.19.0",
     "zod": "^4.6.7"
   },
   "devDependencies": {
-    "@remotion/cli": "4.0.551",
+    "@remotion/cli": "4.0.552",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
     "tsx": "^4.23.16",
