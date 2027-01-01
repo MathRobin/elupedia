@@ -632,6 +632,23 @@ Total après #758 : 820 incohérences comptées (260 + 51 + 7 + 236 + 266), hors
 - **Période invalide** : une fin antérieure au début donne une plage NULL (`mandatePeriodSql`) au lieu de faire échouer `daterange` et toute la commande. Ces mandats sont signalés par `mandate_chronology`, et ne couvrent ni ne chevauchent rien dans les autres règles.
 - **Durée** : une requête par règle, donc une requête de moins pour `official_without_mandate` (comptage séparé supprimé).
 
+### Contrôles de cohérence : sièges de député et sénateurs (#761)
+
+Règles ajoutées à `check:coherence`, lecture seule. Mesures sur la base de dev (copie de la prod du 2027-01-01, 21 h 31), relevées le 2027-01-01 vers 22 h 30.
+
+| Clé                          | Règle                                                                                                                                  | Comptée | Mesure     |
+| ---------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- | ------- | ---------- |
+| `deputy_seat_two_holders`    | Circonscription (département + `district`) avec deux députés différents en cours (personnes distinctes ; mandats `depute` non erronés) | oui     | 0          |
+| `deputy_seat_without_holder` | Circonscription de la législature en cours sans député en cours : message « sans titulaire en base »                                   | oui     | 12         |
+| `senate_seat_count`          | Nombre de sénateurs en cours (personnes distinctes) différent de 348 ; le compte est l'écart absolu                                    | oui     | écart de 1 |
+
+- **Siège de député** : couple (`department`, `district`) des mandats `depute`. Aucun référentiel des 577 circonscriptions n'existe dans le dépôt (ni fichier, ni table) : la base seule sert de référence. Un siège n'est donc vu que s'il a déjà un mandat en base. Les circonscriptions d'outre-mer et des Français établis hors de France sont dans le périmètre (elles portent un `department` et un `district` comme les autres).
+- **Législature en cours** : `deputy_seat_without_holder` ne retient que les sièges dont un mandat commence depuis le 2024-06-10 (`CURRENT_LEGISLATURE_START`, dissolution du 9 juin 2024). Sans ce filtre, 45 sièges remontaient : 33 sont des circonscriptions supprimées par le découpage de 2012 (ex. 4e d'Allier, dernier mandat clos le 2012-06-19, département dont le nombre de circonscriptions actuel est inférieur). Vérifié : dans chaque département concerné, le nombre de circonscriptions vues en 17e législature moins les députés en cours donne exactement le nombre de sièges signalés.
+- **« Sans titulaire en base »** : la base ne porte aucune mention de vacance, ni de motif de fin de mandat. Le message ne dit donc pas « vacant ». Il ajoute « un ancien titulaire a un mandat de sénateur en cours » quand un ancien titulaire du siège a un mandat de sénateur en cours (3 cas sur 12).
+- **Sénateurs** : comparaison au total seulement. La base n'a pas de nombre de sièges par département (`senatorial_elections.sieges_a_pourvoir` est le nombre à pourvoir au scrutin, pas l'effectif). Le 1 cas du jour : 349 mandats `senateur` en cours pour 348 personnes placées dans `senate_seats` (snapshot du 2026-12-18) ; un seul mandat ouvert n'a pas de place, un mandat de la série 2026 commençant le 2026-10-01 (créé avant la prise de fonction). Cause non vérifiée : fiche ou mandat en trop à contrôler à la main.
+- **Maires** : la règle `commune_conflict` (deux maires actifs sur une même commune) existe déjà. 0 cas sur la base de dev : aucune règle ajoutée. Elle ne filtre pas encore les mandats erronés (`erroneous`) ; à corriger si un cas apparaît.
+- **Cause des 12 sièges sans titulaire** : 3 cas où l'ancien titulaire a un mandat de sénateur en cours, 9 cas où aucun mandat en cours n'apparaît sans autre signal. La base ne distingue ni un suppléant non ingéré, ni une élection partielle, ni un siège vacant. Le portail de données de l'Assemblée nationale (`data.assemblee-nationale.fr`) répondait une page de maintenance au 2027-01-01 : l'archive AMO30 n'a pas pu être lue, la cause n'est donc pas établie par la source (voir le ticket #761).
+
 ### Annuaires de groupes parlementaires (M25)
 
 Config `src/config/group-directories.ts` (ticket #274) : pour chaque groupe, l'URL de la page et les sélecteurs CSS. 8 groupes activés (RN, EPR, SOC, DR, Dem, HOR, LIOT, UDR). LFI-NFP, EcoS, GDR et les non-inscrits n'ont pas de liste de membres exploitable et sont absents.

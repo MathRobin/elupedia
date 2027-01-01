@@ -36,6 +36,8 @@ import {
   printCoherenceReport,
 } from './check-coherence.js';
 
+import { SENATE_SEATS_TOTAL } from '@elupedia/shared';
+
 const dialect = new PgDialect();
 
 interface Rendered {
@@ -69,6 +71,11 @@ function fakeDb(responses: Response[]): {
       const rendered = render(query);
       calls.push(rendered);
       const hit = responses.find((r) => rendered.text.includes(r.match));
+      // Par défaut, le Sénat est au complet (348) : les autres tests ne
+      // comptent alors que leurs propres cas.
+      if (!hit && rendered.text.includes(SENATE_COUNT_RULE)) {
+        return { rows: [{ current: SENATE_SEATS_TOTAL }] };
+      }
       return { rows: hit ? hit.rows : [] };
     }),
   } as unknown as NeonHttpDatabase;
@@ -82,6 +89,9 @@ const HISTORY_ABSENT_RULE =
   'and not exists ( select 1 from mandates m where m.official_id = s.official_id and m.start_date <= s.publication_date )';
 const WITH_HISTORY_RULE =
   'and exists ( select 1 from mandates m where m.official_id = s.official_id and m.start_date <= s.publication_date )';
+const SENATE_COUNT_RULE = 'as current';
+const TWO_HOLDERS_RULE = 'having count(distinct m.official_id) > 1';
+const WITHOUT_HOLDER_RULE = 'having count(*) filter (where';
 
 function orphanRow(i: number, total: number): Record<string, unknown> {
   return {
@@ -166,8 +176,11 @@ describe('une requête par règle, comptage exact en un passage', () => {
   it('chaque règle est interrogée une seule fois, sans requête de comptage séparée', async () => {
     const { db, calls } = fakeDb([]);
     await checkCoherence(db);
-    expect(calls).toHaveLength(9);
-    for (const call of calls) {
+    // 11 règles à liste (dont 2 règles de sièges) + 1 lecture du Sénat.
+    expect(calls).toHaveLength(12);
+    const listed = calls.filter((c) => !c.text.includes(SENATE_COUNT_RULE));
+    expect(listed).toHaveLength(11);
+    for (const call of listed) {
       expect(call.text).toContain('count(*) over ()');
     }
   });
@@ -464,5 +477,136 @@ describe('printCoherenceReport', () => {
     expect(
       warn.mock.calls.some((args) => String(args[0]).includes('8149')),
     ).toBe(false);
+  });
+});
+
+describe('sièges de député et sénateurs en cours (#761)', () => {
+  const TWO_HOLDERS_ROW = {
+    department: 'Département fictif A',
+    district: '1e circonscription',
+    holders: 2,
+    total: 1,
+  };
+
+  const WITHOUT_HOLDER_ROW = {
+    department: 'Département fictif B',
+    district: '2e circonscription',
+    last_end: '2020-06-21',
+    former_senator: false,
+    total: 1,
+  };
+
+  it('deux titulaires distincts en cours : requête par siège, personnes distinctes, mandats non erronés', async () => {
+    const { db, calls } = fakeDb([]);
+    await checkCoherence(db);
+    const two = calls.find((c) => c.text.includes(TWO_HOLDERS_RULE));
+    expect(two?.text).toContain("m.type = 'depute'");
+    expect(two?.text).toContain('m.department is not null');
+    expect(two?.text).toContain('m.district is not null');
+    expect(two?.text).toContain(
+      'count(distinct m.official_id)::int as holders',
+    );
+    expect(two?.text).toContain(
+      'm.erroneous = false and (m.end_date is null or m.end_date > current_date)',
+    );
+  });
+
+  it('un siège à deux titulaires est signalé avec son compte et son libellé, hors noms', async () => {
+    const { db } = fakeDb([
+      { match: TWO_HOLDERS_RULE, rows: [TWO_HOLDERS_ROW] },
+    ]);
+    const report = await checkCoherence(db);
+    const rule = ruleResult(report, 'deputy_seat_two_holders');
+    expect(rule?.counted).toBe(true);
+    expect(rule?.count).toBe(1);
+    expect(rule?.samples).toEqual([
+      'Département fictif A, 1e circonscription : 2 députés en cours',
+    ]);
+  });
+
+  it('aucun siège à deux titulaires : aucun cas, total inchangé', async () => {
+    const { db } = fakeDb([]);
+    const report = await checkCoherence(db);
+    expect(ruleResult(report, 'deputy_seat_two_holders')?.count).toBe(0);
+  });
+
+  it('siège sans titulaire en cours : requête sur les sièges connus en base, formulation « sans titulaire en base »', async () => {
+    const { db, calls } = fakeDb([
+      { match: WITHOUT_HOLDER_RULE, rows: [WITHOUT_HOLDER_ROW] },
+    ]);
+    const report = await checkCoherence(db);
+    const without = calls.find((c) => c.text.includes(WITHOUT_HOLDER_RULE));
+    expect(without?.text).toContain(
+      "m.type = 'depute' and m.erroneous = false",
+    );
+    expect(without?.text).toContain('max(m.end_date) as last_end');
+    const rule = ruleResult(report, 'deputy_seat_without_holder');
+    expect(rule?.count).toBe(1);
+    expect(rule?.samples).toEqual([
+      'Département fictif B, 2e circonscription : sans titulaire en base, dernier mandat clos le 2020-06-21',
+    ]);
+    expect(rule?.samples[0]).not.toMatch(/vacan/i);
+  });
+
+  it("signale qu'un ancien titulaire a un mandat de sénateur en cours, sans rien affirmer d'autre", async () => {
+    const { db } = fakeDb([
+      {
+        match: WITHOUT_HOLDER_RULE,
+        rows: [{ ...WITHOUT_HOLDER_ROW, former_senator: true }],
+      },
+    ]);
+    const report = await checkCoherence(db);
+    expect(
+      ruleResult(report, 'deputy_seat_without_holder')?.samples[0],
+    ).toContain('un ancien titulaire a un mandat de sénateur en cours');
+  });
+
+  it('sénateurs en cours : 348 sièges, aucun écart', async () => {
+    const { db } = fakeDb([
+      { match: SENATE_COUNT_RULE, rows: [{ current: 348 }] },
+    ]);
+    const rule = ruleResult(await checkCoherence(db), 'senate_seat_count');
+    expect(rule?.count).toBe(0);
+    expect(rule?.samples).toEqual([]);
+    expect(rule?.truncated).toBe(false);
+  });
+
+  it('sénateurs en cours inférieurs aux sièges : écart absolu compté et affiché', async () => {
+    const { db } = fakeDb([
+      { match: SENATE_COUNT_RULE, rows: [{ current: 340 }] },
+    ]);
+    const rule = ruleResult(await checkCoherence(db), 'senate_seat_count');
+    expect(rule?.count).toBe(8);
+    expect(rule?.samples).toEqual([
+      '340 sénateurs en cours en base, 348 sièges : écart de 8',
+    ]);
+  });
+
+  it('sénateurs en cours supérieurs aux sièges : écart compté dans le total', async () => {
+    const { db } = fakeDb([
+      { match: SENATE_COUNT_RULE, rows: [{ current: 350 }] },
+    ]);
+    const report = await checkCoherence(db);
+    expect(ruleResult(report, 'senate_seat_count')?.count).toBe(2);
+    expect(report.totalIssues).toBeGreaterThanOrEqual(2);
+  });
+
+  it('le décompte des sénateurs ne porte que sur les mandats en cours non erronés', async () => {
+    const { db, calls } = fakeDb([]);
+    await checkCoherence(db);
+    const senate = calls.find((c) => c.text.includes(SENATE_COUNT_RULE));
+    expect(senate?.text).toContain("m.type = 'senateur'");
+    expect(senate?.text).toContain('count(distinct m.official_id)');
+    expect(senate?.text).toContain('m.erroneous = false');
+  });
+});
+
+describe('siège sans titulaire : restreint à la législature en cours (#761)', () => {
+  it('ne retient que les sièges dont un mandat commence depuis le début de la 17e législature', async () => {
+    const { db, calls } = fakeDb([]);
+    await checkCoherence(db);
+    const without = calls.find((c) => c.text.includes(WITHOUT_HOLDER_RULE));
+    expect(without?.text).toContain('max(m.start_date) >= $');
+    expect(without?.params).toContain('2024-06-10');
   });
 });
