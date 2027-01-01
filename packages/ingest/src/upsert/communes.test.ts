@@ -108,6 +108,55 @@ describe('planCommuneChanges', () => {
     ]);
   });
 
+  it('enchaîne deux changements de nom : chaque passage ajoute sa redirection', () => {
+    const a = row({ codeInsee: '01002', name: 'A', slug: '01002-a' });
+    const b = row({ codeInsee: '01002', name: 'B', slug: '01002-b' });
+    const c = row({ codeInsee: '01002', name: 'C', slug: '01002-c' });
+    const first = planCommuneChanges([asExisting(a)], [b]);
+    expect(first.renames.map((r) => r.oldSlug)).toEqual(['01002-a']);
+    const second = planCommuneChanges([asExisting(b)], [c]);
+    expect(second.renames.map((r) => r.oldSlug)).toEqual(['01002-b']);
+  });
+
+  it('retour à un ancien nom : le slug redevient courant, la redirection du passage aller reste ajoutée', () => {
+    const a = row({ codeInsee: '01003', name: 'A', slug: '01003-a' });
+    const b = row({ codeInsee: '01003', name: 'B', slug: '01003-b' });
+    const back = planCommuneChanges([asExisting(b)], [a]);
+    expect(back.updated).toBe(1);
+    expect(back.renames).toEqual([
+      {
+        oldSlug: '01003-b',
+        codeInsee: '01003',
+        type: 'commune',
+        newSlug: '01003-a',
+      },
+    ]);
+  });
+
+  it("ne crée pas de redirection pour le renommage d'une déléguée (pas de page propre)", () => {
+    const commune = row({ codeInsee: '01015', slug: '01015-arboys' });
+    const deleguee = row({
+      codeInsee: '01015',
+      type: 'commune_deleguee',
+      parentCode: '01015',
+      name: 'Ancien',
+      slug: '01015-ancien',
+    });
+    const renamed = row({
+      codeInsee: '01015',
+      type: 'commune_deleguee',
+      parentCode: '01015',
+      name: 'Nouveau',
+      slug: '01015-nouveau',
+    });
+    const plan = planCommuneChanges(
+      [asExisting(commune), asExisting(deleguee)],
+      [commune, renamed],
+    );
+    expect(plan.updated).toBe(1);
+    expect(plan.renames).toEqual([]);
+  });
+
   it('ne supprime pas une commune absente du millésime : elle est désactivée', () => {
     const gone = row({ codeInsee: '01009', slug: '01009-disparue' });
     const plan = planCommuneChanges([asExisting(gone)], []);

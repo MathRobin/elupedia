@@ -27,6 +27,13 @@ describe('buildCommuneSlug', () => {
     );
   });
 
+  it('transcrit les ligatures œ et æ au lieu de les perdre', () => {
+    expect(buildCommuneSlug('02201', 'Cœuvres-et-Valsery')).toBe(
+      '02201-coeuvres-et-valsery',
+    );
+    expect(buildCommuneSlug('14087', 'Bonnœil')).toBe('14087-bonnoeil');
+  });
+
   it('refuse un code invalide', () => {
     expect(() => buildCommuneSlug('1001', 'Exemple')).toThrow(/invalide/);
     expect(() => buildCommuneSlug('2C001', 'Exemple')).toThrow(/invalide/);

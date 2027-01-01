@@ -7,12 +7,14 @@
  * Pièges :
  * - Un slug ancien ne renvoie pas la commune elle-même mais `kind: 'redirect'`
  *   avec le slug courant : la page répond 301 vers `communeHref(slug)`.
+ * - Seules les communes (`type = commune`) ont une page : une déléguée de même
+ *   code ou de même slug n'est jamais renvoyée.
  * - Une commune `is_active = false` (absente du dernier millésime) est
  *   renvoyée telle quelle ; c'est à la page de décider de son affichage.
  *
  * Appelants : pages commune du site (à venir, #642 lot 2 et #643).
  */
-import { eq } from 'drizzle-orm';
+import { and, eq } from 'drizzle-orm';
 import type { createDb } from './db.js';
 import { communes } from './schema/communes.js';
 import { communeSlugRedirects } from './schema/commune-slug-redirects.js';
@@ -39,17 +41,22 @@ export async function resolveCommuneSlug(
     return { kind: 'missing' };
   }
 
+  // Le slug d'une déléguée peut égaler celui de sa commune (même code, même
+  // nom) : seule la ligne de type `commune` a une page.
   const [direct] = await db
     .select()
     .from(communes)
-    .where(eq(communes.slug, slug))
+    .where(and(eq(communes.slug, slug), eq(communes.type, 'commune')))
     .limit(1);
   if (direct) {
     return { kind: 'current', commune: direct };
   }
 
   const [redirect] = await db
-    .select({ communeCode: communeSlugRedirects.communeCode })
+    .select({
+      communeCode: communeSlugRedirects.communeCode,
+      communeType: communeSlugRedirects.communeType,
+    })
     .from(communeSlugRedirects)
     .where(eq(communeSlugRedirects.oldSlug, slug))
     .limit(1);
@@ -57,10 +64,16 @@ export async function resolveCommuneSlug(
     return { kind: 'missing' };
   }
 
+  // Ligne (code, type) exacte : un même code peut désigner une commune et une déléguée.
   const [target] = await db
     .select()
     .from(communes)
-    .where(eq(communes.codeInsee, redirect.communeCode))
+    .where(
+      and(
+        eq(communes.codeInsee, redirect.communeCode),
+        eq(communes.type, redirect.communeType),
+      ),
+    )
     .limit(1);
   if (!target) {
     return { kind: 'missing' };
