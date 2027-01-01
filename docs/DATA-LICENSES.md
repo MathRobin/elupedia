@@ -41,9 +41,11 @@ Inventaire des sources de données utilisées par Elupedia et de leurs condition
 - **URL** : https://data.senat.fr
 - **Jeux de données utilisés** :
   - **Sénateurs en exercice** : API JSON (identité, mandats)
-  - **Scrutins publics** : API JSON (votes, résultats)
+  - **Votes et scrutins** : lus sur senat.fr, pas sur data.senat.fr (voir « Sénat : pages HTML » ci-dessous)
   - **Groupes politiques** : API JSON (composition, appartenances)
-  - **Collaborateurs** : API JSON (collaborateurs déclarés)
+  - **Commissions** : API JSON (`ODSEN_COMS`, `ODSEN_OFFDEL`)
+  - **Questions** : ZIP (`questions.zip`, `sources/senat-activite.ts`)
+  - **Collaborateurs** : non lus sur data.senat.fr ; voir « Collaborateurs des sénateurs (Regards Citoyens) » ci-dessous
   - **Adresses/contacts** : API JSON (coordonnées)
   - **Historique électoral** : fichier XLSX du ministère de l'Intérieur publié sur data.gouv.fr (résultats des sénatoriales par département), lu par `sources/senat-elections.ts` (voir la section data.gouv.fr ci-dessus)
 
@@ -315,6 +317,101 @@ Inventaire des sources de données utilisées par Elupedia et de leurs condition
 - **Jeux de données utilisés** : API Open Data v2, format JSON-LD (voir [DOMAINS.md](DOMAINS.md#eurodéputés-parlement-européen--m24t1) pour le détail des endpoints)
 - **Limite technique** : 500 requêtes / 5 minutes par endpoint
 - **Statut** : active (`ingest:europe`, DAG `ingest-europe`)
+- **Vocabulaires (pas une source lue)** : les URI `http://publications.europa.eu/resource/authority/…` (pays FR, sites des bâtiments) sont des identifiants comparés aux réponses de l'API (`sources/parlement-europeen.ts`). Aucune requête n'est faite vers ce domaine. Licence des tables d'autorité : non vérifiée (la décision 2011/833/UE sur la réutilisation des documents de la Commission a été lue sur EUR-Lex le 2027-01-01 ; la page « legal notice » d'op.europa.eu n'a pas de texte lisible sans JavaScript).
+
+### Wikipédia francophone (liens vers les articles, `ingest:wikipedia`)
+
+- **Éditeur** : Fondation Wikimedia et contributeurs
+- **Licence** : les données lues (requête SPARQL sur Wikidata) sont sous CC0 (« CC0 license for data in Wikidata », page Wikidata:Licensing lue le 2027-01-01 : https://www.wikidata.org/wiki/Wikidata:Licensing). Les articles de fr.wikipedia.org sont sous CC BY-SA 4.0 (conditions d'utilisation lues le 2027-01-01 : https://foundation.wikimedia.org/wiki/Policy:Terms_of_Use). Élupedia ne stocke que l'URL de l'article (le titre n'est pas stocké à part), jamais le texte.
+- **Obligations** :
+  - User-Agent identifiant le projet (`Elupedia/1.0`). La politique User-Agent de la Wikimedia Foundation, à laquelle renvoient les conditions lues, n'a pas été lue [non vérifié]
+  - Si un texte d'article était repris un jour, attribution et partage à l'identique : hors périmètre actuel
+- **Ce que fait le code** : `sources/wikidata-fr-articles.ts` interroge `query.wikidata.org/sparql` par tranches de dix ans de naissance (à partir de 1900) : personnes de nationalité française, ayant une fonction (P39), une date de naissance (P569) et un article sur fr.wikipedia.org. `wikipedia-match.ts` rapproche en mémoire par nom et date de naissance ; `run-wikipedia.ts` écrit dans `external_links` (plateforme `wikipedia_fr`, source `wikipedia_api`).
+- **Base légale RGPD** : **à valider par Mathieu**, non décidée. Le lien relie un élu à un article qui le concerne.
+- **Volumétrie** : index d'environ 18 000 personnes nées entre 1900 et 2009 (estimation d'après l'en-tête de `wikidata-fr-articles.ts`, mesure du 03/12/2026). En base de dev : 10 259 liens `wikipedia_fr` publiés (mesuré le 2027-01-01).
+- **Fréquence** : hebdomadaire, jeudi à 03 h 30 UTC (`dagu-dags/ingest-wikipedia.yaml`).
+- **Statut** : active (l'ancien client par élu, `sources/wikipedia.ts`, a été retiré le 03/12/2026)
+
+### Collaborateurs des sénateurs (Regards Citoyens, GitHub)
+
+- **Éditeur** : Regards Citoyens (association). Elle convertit en CSV les listes de collaborateurs publiées en PDF par le Sénat, et les redistribue.
+- **Licence** : ODbL 1.0, telle qu'affichée par le dépôt `regardscitoyens/Collaborateurs-Parlement` (README, lu le 2027-01-01 : https://raw.githubusercontent.com/regardscitoyens/Collaborateurs-Parlement/master/README.md). Le fichier `LICENSE` du dépôt est l'AGPL-3.0 ; le README ne dit pas qu'il porte sur les données (lecture de l'agent : il s'agit du code). Selon le README, les listes sont publiées par le Sénat en PDF ; le code indique que le Sénat ne les publie pas en open data (commentaire de `sources/senat-collaborateurs.ts`). La licence ODbL est celle de Regards Citoyens sur sa conversion. Les conditions qui s'appliquent aux PDF du Sénat n'ont pas été lues [non vérifié].
+- **Obligations** :
+  - Attribution à Regards Citoyens et au Sénat comme origine des données
+  - ODbL : partage à l'identique de la base dérivée, à examiner par Mathieu (la table `staffers` est une base dérivée)
+- **Ce que fait le code** : `sources/senat-collaborateurs.ts` lit `data/liste_senateurs_collaborateurs.csv` du dépôt (GitHub raw) ; `upsert/senat-staffers-diff.ts` écrit `staffers` (nom et prénom du collaborateur, dates de début et de fin). Le matricule est tiré de l'URL de la fiche senat.fr.
+- **Données personnelles** : les noms des collaborateurs sont des données personnelles de tiers, non élus. Ils sont affichés sur la fiche élu (section « Collaborateurs »). C'est le point le plus sensible de cette source.
+- **Base légale RGPD** : **à valider par Mathieu**, non décidée.
+- **Volumétrie** : 827 lignes de données dans le CSV (mesuré le 2027-01-01, 169 591 octets).
+- **Fraîcheur** : fichier tenu à la main par des bénévoles, sans garantie de mise à jour (commentaire de `senat-collaborateurs.ts`).
+- **Fréquence** : hebdomadaire, mardi à 01 h 30 UTC (DAG `ingest-senat`, étape `senat-collaborateurs` de `ingest:senat`).
+- **Statut** : active
+
+### Sénat : pages HTML (senat.fr, senatoriales2026.senat.fr)
+
+- **Éditeur** : Sénat
+- **Licence** : aucune licence ouverte nommée. Conditions lues dans les mentions légales (https://www.senat.fr/mentions-legales.html, lues le 2027-01-01) : les travaux parlementaires ne sont couverts par aucun droit d'auteur, et leur reproduction est libre sous réserve de la gratuité de la diffusion, de l'intégrité des documents et de la citation expresse de www.senat.fr ; « les autres contenus sont couverts par le droit d'auteur ». Les photos : voir « Photos des élus ».
+- **Ce que le code lit** :
+  - `sources/senat-scrutins.ts` : pages `senat.fr/scrutin-public/…` (HTML et JSON), votes
+  - `sources/senat-activite.ts` : URL source des questions (`senat.fr/questions/base/…`), liens de source
+  - `sources/senat-reseaux-sociaux.ts` : `senat.fr/api-senat/senateurs.json` et pages des sénateurs, liens sociaux
+  - `sources/senat-seats.ts` : `senat.fr/api-senat/senateurs.json`, places dans l'hémicycle (voir ci-dessus)
+  - `sources/senat-candidacies-2026.ts`, `sources/senat-resultats-2026.ts` : `senatoriales2026.senat.fr`, scraping HTML par circonscription
+  - `sources/rip-signatures.ts` : `senat.fr/leg/ppl22-530.html`, signataires RIP
+  - `sources/senat.ts` : photos `senat.fr/senimg/…`, copiées sur S3 (voir « Photos des élus »)
+- **Points de vigilance** :
+  - Les photos des sénateurs (`senimg`) ne sont pas nommées par la page : leur origine (Sénat ou banque d'images) est à vérifier avant toute copie sur S3
+  - Usage commercial : les mentions légales lues interdisent l'exploitation commerciale des fichiers audio (audio.senat.fr), pas des pages HTML ; son statut pour les pages n'est pas précisé [à examiner]
+- **Base légale RGPD** : **à valider par Mathieu**, non décidée (données de mandat, photos et signataires RIP à distinguer).
+- **Volumétrie** : non mesurée. Candidatures 2026 : 63 départements et les Français établis hors de France (voir « Candidatures sénatoriales 2026 » dans `DOMAINS.md`).
+- **Fréquence** : `ingest-senat` (mardi à 01 h 30 UTC) et `ingest-votes` pour les votes ; candidatures et résultats 2026 : ponctuels (pré- et post-scrutin).
+- **Statut** : active
+
+### Sites personnels des élus (scraping de la page d'accueil)
+
+- **Éditeur** : chaque élu, pour son propre site
+- **Licence** : pas de licence commune. Chaque site a ses propres conditions, non lues pour chaque élu [non vérifié]
+- **Ce que fait le code** : `sources/personal-website-scraper.ts` lit la page d'accueil du site personnel d'un élu, après `robots.txt`, et relève les liens vers Instagram, TikTok et YouTube. `upsert/scraped-links.ts` les écrit dans `external_links` (source `scraped_personal_website`), en statut `pending` jusqu'à validation dans l'admin.
+- **Obligations** :
+  - Pas de suivi des pages internes : seule l'URL fournie est lue
+  - User-Agent `ElupediaBot` identifié, lien vers les mentions légales
+  - Point de vigilance : en cas d'absence ou d'erreur de `robots.txt`, le scraping est autorisé (comportement du code, à revoir par Mathieu)
+- **Base légale RGPD** : **à valider par Mathieu**, non décidée. Les comptes sociaux sont publics, mais leur collecte automatique depuis un site tiers pour les rattacher à un élu doit être justifiée.
+- **Volumétrie** : 703 liens `scraped_personal_website` pour 418 élus en base de dev (mesuré le 2027-01-01)
+- **Fréquence** : hebdomadaire, lundi à 03 h 30 UTC (DAG `ingest-social-links`, étape `personal-website-scrape`), et pour les maires, cron `0 22 */5 * *` (étape `maires-social-scrape` de `ingest:maires`)
+- **Statut** : active
+
+### Annuaire de l'administration (DILA, mairies)
+
+- **Éditeur** : DILA (Direction de l'information légale et administrative)
+- **Licence** : etalab-2.0, selon la mention « Sauf mention contraire, tous les contenus de ce site sont sous licence etalab-2.0 » (lue le 2027-01-01 sur https://lannuaire.service-public.fr/ et https://api-lannuaire.service-public.fr/). Le champ `license` des métadonnées de l'API est vide (même date).
+- **Ce que fait le code** : `sources/dila-mairies.ts` interroge l'API ODSQL `api-lannuaire-administration`, filtrée sur les mairies ; `upsert/mayor-addresses.ts` écrit `addresses` (type `town_hall`) : adresse, téléphone, courriel et site des mairies.
+- **Données personnelles** : coordonnées de services publics. Un courriel de service peut désigner une personne : à confirmer par Mathieu.
+- **Base légale RGPD** : **à valider par Mathieu**, non décidée.
+- **Volumétrie** : 93 769 enregistrements dans le jeu (métadonnées de l'API, 2027-01-01). En base de dev : 34 794 adresses `town_hall` (mesuré le 2027-01-01). `DOMAINS.md` indique ~35 800 mairies.
+- **Fréquence** : cron `0 22 */5 * *` (jours 1, 6, 11… du mois, 22 h), DAG `ingest-maires`, étape `maires-addresses` de `ingest:maires`.
+- **Statut** : active
+
+### Européennes 2024, résultats par circonscription (static.data.gouv.fr)
+
+- **Éditeur** : Ministère de l'Intérieur, publié par data.gouv.fr
+- **Licence** : Licence Ouverte 2.0 (`lov2`), jeu data.gouv.fr `666b1337471f4fe2f19f2573` (API lue le 2027-01-01 : https://www.data.gouv.fr/api/1/datasets/666b1337471f4fe2f19f2573/). Le CSV `resultats-definitifs-par-circonscription.csv` est servi par static.data.gouv.fr.
+- **Ce que fait le code** : `sources/europeennes-2024.ts` lit le CSV et recopie la table des têtes de liste, qui vient de l'annexe 1 de l'arrêté du 17 mai 2024 (NOR IOMA2413000A, JORF du 18 mai 2024, non lu ici) ; `upsert/europe-electoral-results.ts` écrit `electoral_results` (type `européennes`, tête de liste, 2024-06-09).
+- **Données personnelles** : résultats agrégés par circonscription. Les noms des têtes de liste ne sont pas dans le CSV : ils viennent de l'arrêté cité plus haut, publié au JORF.
+- **Base légale RGPD** : **à valider par Mathieu**, non décidée (même point que les résultats électoraux, voir « Données des élections agrégées »).
+- **Volumétrie** : CSV de 2 118 726 octets, 577 lignes de données (mesuré le 2027-01-01). En base de dev : 16 lignes `electoral_results` de type européennes.
+- **Fréquence** : hebdomadaire, mercredi à 01 h 30 UTC (DAG `ingest-europe`, étape `europeennes-resultats` de `ingest:europe`). Élection de 2024 : relire le fichier chaque semaine n'est pas justifié ; à discuter.
+- **Statut** : active
+
+### Internet Archive (Wayback Machine, script ponctuel)
+
+- **Éditeur** : Internet Archive
+- **Licence** : conditions d'utilisation de l'Internet Archive (https://archive.org/about/terms.php) : texte non lisible sans JavaScript, **non vérifiée**. Le contenu récupéré est le CSV RNE des maires, déjà documenté dans « RNE, Répertoire national des élus ».
+- **Ce que fait le code** : `backfill-mayor-history.ts` (script hors DAG, `DATABASE_URL` explicite, dry-run par défaut) interroge l'API CDX de `web.archive.org` et lit les captures du CSV RNE des maires (plus ancienne capture : juillet 2025) pour reconstruire des mandats clos.
+- **Base légale RGPD** : **à valider par Mathieu**, non décidée (données RNE déjà publiques, passage par un tiers).
+- **Volumétrie** : non mesurée.
+- **Fréquence** : ponctuelle, hors DAG. Le dépôt ne garde pas de date d'exécution.
+- **Statut** : one-shot
 
 ## Sources prévues (non encore actives)
 
@@ -334,31 +431,38 @@ Inventaire des sources de données utilisées par Elupedia et de leurs condition
 
 ## Résumé des obligations
 
-| Source                      | Licence                                      | Attribution                    | Usage commercial        | Statut                   |
-| --------------------------- | -------------------------------------------- | ------------------------------ | ----------------------- | ------------------------ |
-| Assemblée nationale         | Licence Ouverte 2.0                          | Oui                            | Autorisé                | ✅ active                |
-| HATVP                       | Licence Ouverte 2.0                          | Oui                            | Autorisé                | ✅ active                |
-| Sénat                       | Licence Ouverte 2.0                          | Oui                            | Autorisé                | ✅ active                |
-| Google Actualités           | RSS public                                   | N/A                            | Titres + liens          | ✅ active                |
-| Wikidata (données)          | CC0                                          | Non requise                    | Non restreint (CC0)     | ✅ active (copie S3)     |
-| Commons (images)            | Licence propre à chaque fichier              | Question ouverte (par fichier) | Non vérifié par fichier | ✅ active (copie S3)     |
-| OpenStreetMap               | ODbL / CC BY-SA 2.0                          | Oui                            | Autorisé                | ✅ active                |
-| API Adresse                 | Licence Ouverte 2.0                          | Oui                            | Autorisé                | ✅ active                |
-| CNCCFP                      | Licence Ouverte 2.0                          | Oui                            | Autorisé                | ✅ active                |
-| Conseil constit.            | Domaine Public                               | Non                            | Autorisé                | ✅ active                |
-| INSEE                       | Licence Ouverte 2.0                          | Oui                            | Autorisé                | ✅ active                |
-| data.gouv.fr (résultats AN) | Licence Ouverte 2.0                          | Oui                            | Autorisé                | ✅ active                |
-| Légion d'honneur            | Données publiques                            | Oui                            | Non précisé             | ✅ active                |
-| MaDada.fr                   | Données publiques                            | Oui                            | Non précisé             | ✅ active                |
-| Google Fact Check           | Google APIs ToS                              | N/A                            | Métadonnées only        | ✅ active                |
-| Parlement européen          | CC BY 4.0                                    | Oui                            | Autorisé                | ✅ active                |
-| Annuaires de groupes        | Aucune (pages publiques)                     | Oui (page source)              | Liens + nom seulement   | ✅ active (mensuel)      |
-| Font Awesome                | CC BY 4.0 (icônes)                           | Oui                            | Autorisé                | ✅ active                |
-| Places du Sénat (senat.fr)  | Licence Ouverte (Etalab), validée 18/12/2026 | Oui                            | Autorisé                | ✅ active                |
-| Bursae                      | Intégration oEmbed, rien stocké en base      | Oui (provider_name)            | N/A                     | ✅ active (site)         |
-| RNE (data.gouv.fr)          | Licence Ouverte 2.0                          | Oui                            | Autorisé                | ✅ active                |
-| Photos élus AN/Sénat        | Non trouvée (aucune licence nommée)          | Non trouvée                    | Non trouvé              | ⚠️ à valider par Mathieu |
-| Sites de campagne           | Droit d'auteur                               | Oui (extrait daté)             | Courte citation         | ⏸ investigation M23T1    |
+| Source                                  | Licence                                      | Attribution                    | Usage commercial        | Statut                                    |
+| --------------------------------------- | -------------------------------------------- | ------------------------------ | ----------------------- | ----------------------------------------- |
+| Assemblée nationale                     | Licence Ouverte 2.0                          | Oui                            | Autorisé                | ✅ active                                 |
+| HATVP                                   | Licence Ouverte 2.0                          | Oui                            | Autorisé                | ✅ active                                 |
+| Sénat (data.senat.fr)                   | Licence Ouverte 2.0                          | Oui                            | Autorisé                | ✅ active                                 |
+| Google Actualités                       | RSS public                                   | N/A                            | Titres + liens          | ✅ active                                 |
+| Wikidata (données)                      | CC0                                          | Non requise                    | Non restreint (CC0)     | ✅ active (copie S3)                      |
+| Commons (images)                        | Licence propre à chaque fichier              | Question ouverte (par fichier) | Non vérifié par fichier | ✅ active (copie S3)                      |
+| OpenStreetMap                           | ODbL / CC BY-SA 2.0                          | Oui                            | Autorisé                | ✅ active                                 |
+| API Adresse                             | Licence Ouverte 2.0                          | Oui                            | Autorisé                | ✅ active                                 |
+| CNCCFP                                  | Licence Ouverte 2.0                          | Oui                            | Autorisé                | ✅ active                                 |
+| Conseil constit.                        | Domaine Public                               | Non                            | Autorisé                | ✅ active                                 |
+| INSEE                                   | Licence Ouverte 2.0                          | Oui                            | Autorisé                | ✅ active                                 |
+| data.gouv.fr (résultats AN)             | Licence Ouverte 2.0                          | Oui                            | Autorisé                | ✅ active                                 |
+| Légion d'honneur                        | Données publiques                            | Oui                            | Non précisé             | ✅ active                                 |
+| MaDada.fr                               | Données publiques                            | Oui                            | Non précisé             | ✅ active                                 |
+| Google Fact Check                       | Google APIs ToS                              | N/A                            | Métadonnées only        | ✅ active                                 |
+| Parlement européen                      | CC BY 4.0                                    | Oui                            | Autorisé                | ✅ active                                 |
+| Annuaires de groupes                    | Aucune (pages publiques)                     | Oui (page source)              | Liens + nom seulement   | ✅ active (mensuel)                       |
+| Font Awesome                            | CC BY 4.0 (icônes)                           | Oui                            | Autorisé                | ✅ active                                 |
+| Places du Sénat (senat.fr)              | Licence Ouverte (Etalab), validée 18/12/2026 | Oui                            | Autorisé                | ✅ active                                 |
+| Sénat (pages senat.fr)                  | Aucune licence ouverte (mentions légales)    | Oui (citation senat.fr)        | Non précisé (pages)     | ✅ active ; photos à valider              |
+| Collaborateurs Sénat (Regards Citoyens) | ODbL 1.0 (conversion tierce)                 | Oui                            | À examiner              | ✅ active (hebdo) ; base légale à valider |
+| Wikipédia (liens d'articles)            | CC0 (Wikidata) ; CC BY-SA 4.0 (articles)     | Non (aucun texte repris)       | Non restreint           | ✅ active (hebdo)                         |
+| Sites personnels des élus               | Aucune                                       | Oui (lien)                     | Liens seulement         | ✅ active ; base légale à valider         |
+| DILA (annuaire mairies)                 | Etalab 2.0                                   | Oui                            | Autorisé                | ✅ active (5 jours)                       |
+| Européennes 2024 (static.data.gouv.fr)  | Licence Ouverte 2.0                          | Oui                            | Autorisé                | ✅ active (hebdo)                         |
+| Internet Archive (script)               | Non vérifiée                                 | Non vérifiée                   | Non vérifié             | ⏸ ponctuel                                |
+| Bursae                                  | Intégration oEmbed, rien stocké en base      | Oui (provider_name)            | N/A                     | ✅ active (site)                          |
+| RNE (data.gouv.fr)                      | Licence Ouverte 2.0                          | Oui                            | Autorisé                | ✅ active                                 |
+| Photos élus AN/Sénat                    | Non trouvée (aucune licence nommée)          | Non trouvée                    | Non trouvé              | ⚠️ à valider par Mathieu                  |
+| Sites de campagne                       | Droit d'auteur                               | Oui (extrait daté)             | Courte citation         | ⏸ investigation M23T1                     |
 
 ## Licence du code source
 
