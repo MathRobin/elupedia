@@ -5,12 +5,13 @@
  * Aucune lecture base : la liste vient du référentiel de `@elupedia/shared`,
  * donc la page ne dépend pas de la table `communes` (production avant ingestion).
  *
- * Liée depuis l'accueil et le pied de page. Cache CDN 1 h, comme /deputes.
+ * Fil d'Ariane : composant FilDAriane (#646). Liée depuis l'accueil et le pied de page. Cache CDN 1 h, comme /deputes.
  * Libellés écrits en texte (« Gironde (33) »), jamais la couleur seule.
  *
  * Appelants : liens de l'accueil (pages/index.astro), du pied de page (BaseLayout).
  */
 import BaseLayout from '../layouts/BaseLayout.astro';
+import FilDAriane from '../components/FilDAriane.astro';
 import {
   DEPARTEMENT_PAGE_CODES,
   DEPARTEMENT_PAGE_NAMES,
@@ -43,12 +44,10 @@ const lien = 'text-slate-800 underline hover:text-indigo-600 dark:text-slate-200
   jsonLd={breadcrumbJsonLd}
 >
   <div class="max-w-4xl">
-    <nav aria-label="Fil d'Ariane" class="text-sm text-slate-500 dark:text-slate-400">
-      <ol class="flex flex-wrap gap-1">
-        <li><a href="/" class="underline hover:text-slate-700 dark:hover:text-slate-200">Accueil</a> /</li>
-        <li aria-current="page">Départements</li>
-      </ol>
-    </nav>
+    <FilDAriane items={[
+      { name: 'Accueil', href: '/' },
+      { name: 'Départements' },
+    ]} />
 
     <h1 class="mt-4 text-2xl font-bold tracking-tight dark:text-white">Départements</h1>
     <p class="mt-2 text-sm text-slate-600 dark:text-slate-400">

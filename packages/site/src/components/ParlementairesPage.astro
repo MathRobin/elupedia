@@ -8,7 +8,7 @@
  * de section : jamais la couleur seule. Le groupe politique (ou le département,
  * pour les eurodéputés) est répété en texte sous chaque nom.
  *
- * Lien « Communes et élus du département » sous chaque titre de département
+ * Fil d'Ariane : composant FilDAriane (#646). Lien « Communes et élus du département » sous chaque titre de département
  * (#645), quand le libellé a une page : texte du lien, pas la couleur seule.
  *
  * Props : `config` (PARLEMENTAIRES_PAGES, lib/parlementaires-page.ts),
@@ -17,6 +17,7 @@
  * `pages/eurodeputes.astro`.
  */
 import BaseLayout from '../layouts/BaseLayout.astro';
+import FilDAriane from './FilDAriane.astro';
 import { parlementaireHref, type Parlementaire } from '../lib/parlementaires.js';
 import type { ParlementairesPageConfig, ParlementairesPageData } from '../lib/parlementaires-page.js';
 import { departementHref, departementSlugFromLabel } from '@elupedia/shared';
@@ -49,12 +50,10 @@ function secondaire(p: Parlementaire): string | null {
   jsonLd={breadcrumbJsonLd}
 >
   <div class="max-w-4xl">
-    <nav aria-label="Fil d'Ariane" class="text-sm text-slate-500 dark:text-slate-400">
-      <ol class="flex flex-wrap gap-1">
-        <li><a href="/" class="underline hover:text-slate-700 dark:hover:text-slate-200">Accueil</a> /</li>
-        <li aria-current="page">{config.title}</li>
-      </ol>
-    </nav>
+    <FilDAriane items={[
+      { name: 'Accueil', href: '/' },
+      { name: config.title },
+    ]} />
 
     <h1 class="mt-4 text-2xl font-bold tracking-tight dark:text-white">{config.title}</h1>
     <p class="mt-2 text-sm text-slate-600 dark:text-slate-400">{config.intro}</p>
