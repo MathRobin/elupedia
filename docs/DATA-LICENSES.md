@@ -366,7 +366,7 @@ Inventaire des sources de données utilisées par Elupedia et de leurs condition
 - **Éditeur** : Sénat
 - **Licence** : aucune licence ouverte nommée. Conditions lues dans les mentions légales (https://www.senat.fr/mentions-legales.html, lues le 2027-01-01) : les travaux parlementaires ne sont couverts par aucun droit d'auteur, et leur reproduction est libre sous réserve de la gratuité de la diffusion, de l'intégrité des documents et de la citation expresse de www.senat.fr ; « les autres contenus sont couverts par le droit d'auteur ». Les photos : voir « Photos des élus ».
 - **Ce que le code lit** :
-  - `sources/senat-scrutins.ts` : pages `senat.fr/scrutin-public/…` (HTML et JSON), votes (matricule, code de vote, `siege` : place le jour du vote, #796)
+  - `sources/senat-scrutins.ts` : pages `senat.fr/scrutin-public/…` (HTML et JSON), votes (matricule, code de vote, `siege` : place le jour du vote, #796). Le `siege` est affiché sur le site (hémicycle des scrutins) et dans les vidéos, via `votes.seat_number` (#797)
   - `sources/senat-activite.ts` : URL source des questions (`senat.fr/questions/base/…`), liens de source
   - `sources/senat-reseaux-sociaux.ts` : `senat.fr/api-senat/senateurs.json` et pages des sénateurs, liens sociaux
   - `sources/senat-seats.ts` : `senat.fr/api-senat/senateurs.json`, places dans l'hémicycle (voir ci-dessus)
@@ -376,6 +376,7 @@ Inventaire des sources de données utilisées par Elupedia et de leurs condition
 - **Points de vigilance** :
   - Les photos des sénateurs (`senimg`) ne sont pas nommées par la page : leur origine (Sénat ou banque d'images) est à vérifier avant toute copie sur S3
   - Usage commercial : les mentions légales lues interdisent l'exploitation commerciale des fichiers audio (audio.senat.fr), pas des pages HTML ; son statut pour les pages n'est pas précisé [à examiner]
+  - Places des votants (`siege`) : la place affichée sur le site et dans les vidéos vient de ces pages, pas de la Licence Ouverte du jeu « Les Sénateurs » (data.gouv.fr). La page mentions légales (tableau des sources) attribue encore la place à ce jeu : à revoir, décision à prendre par Mathieu
 - **Base légale RGPD** : **à valider par Mathieu**, non décidée (données de mandat, photos et signataires RIP à distinguer).
 - **Volumétrie** : non mesurée. Candidatures 2026 : 63 départements et les Français établis hors de France (voir « Candidatures sénatoriales 2026 » dans `DOMAINS.md`).
 - **Fréquence** : `ingest-senat` (mardi à 01 h 30 UTC) et `ingest-votes` pour les votes ; candidatures et résultats 2026 : ponctuels (pré- et post-scrutin).

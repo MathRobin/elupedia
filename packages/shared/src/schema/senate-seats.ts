@@ -6,8 +6,11 @@
  * (mardi), à partir de
  * `https://www.senat.fr/api-senat/senateurs.json` (champ `siege`), rattachée à
  * `officials` par `senat_id` = matricule. Les JSON de scrutins
- * (`siege` par vote) ne sont pas une source de place : ils concordent à environ
- * 58 % avec la liste courante, donc ils ne sont jamais lus ici.
+ * (`siege` par vote) ne sont pas une source de cette table : ils diffèrent
+ * d'environ 40 % de la liste courante (écart relevé en 2025, cause probable non
+ * établie : place actuelle ici, place du jour du vote là-bas), donc ils ne sont
+ * jamais lus ici. Depuis #797, le site et les vidéos ne lisent plus cette table :
+ * les places affichées viennent de `votes.seat_number`.
  *
  * Choix de modélisation : une table dédiée plutôt qu'une colonne sur
  * `officials`. Le champ ne concerne que les sénateurs (pas les autres élus),

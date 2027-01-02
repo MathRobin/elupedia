@@ -17,8 +17,11 @@
  *
  * Seuil : plus de `UNPLACED_DOUBT_MAX` votes non placés sur un scrutin dont le
  * plan est connu, c'est un doute. Données au 2027-01-02 : 17e législature,
- * 122 votes sans siège sur 40 scrutins (environ 3 par scrutin) ; Sénat, jusqu'à
- * 9 sur un scrutin. 10 laisse passer tout ce qui a été observé.
+ * 122 votes sans siège sur 40 scrutins (environ 3 par scrutin) ; quatre
+ * scrutins de l'Assemblée dépassent 10, avec un maximum de 23 : ceux-là restent
+ * en brouillon avec le motif. Sénat, jusqu'à 9 sur un scrutin. Le seuil de 10
+ * est un choix à valider par Mathieu, pas une valeur qui couvre tout ce qui a été
+ * observé.
  *
  * Pièges : une trace absente ou illisible (vidéo rendue avant #799) reste en
  * brouillon et demande de refaire le rendu. Un scrutin sans aucun siège

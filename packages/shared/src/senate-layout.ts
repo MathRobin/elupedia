@@ -27,7 +27,9 @@
  * par groupe (sur 180). Cela valide les blocs, pas la place exacte de chaque
  * sénateur. Les `siege` des JSON de scrutins donnent le même classement de
  * groupes mais diffèrent d'environ 40 % des sièges (médiane de 9 degrés
- * d'écart sur 180) : écart expliqué depuis #797 (places du jour du vote, voir docs/KNOWN-ISSUES.md).
+ * d'écart sur 180). Cause probable, non établie : `senateurs.json` donne la
+ * place actuelle, les scrutins la place du jour du vote (#797, voir
+ * docs/KNOWN-ISSUES.md). Ce fichier ne sert qu'à dessiner, jamais à placer.
  * Depuis #797, la place affichée est le `siege` du scrutin (fichier public du
  * Sénat, scr<session>-<n>.json), le même que celui de `votes.seat_number`.
  *

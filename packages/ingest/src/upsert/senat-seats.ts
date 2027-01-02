@@ -2,6 +2,9 @@
  * Écriture de la table `senate_seats` (#511, PR 2) à partir des places validées
  * par sources/senat-seats.ts. Rattachement : `officials.senat_id` = matricule.
  *
+ * Table non lue par le site ni par les vidéos depuis #797 ; elle reste lue par
+ * merge-duplicate-officials.
+ *
  * Idempotent. Règles :
  * - une place présente dans le relevé et déjà en base à la même valeur : inchangée ;
  * - une place nouvelle ou changée : insérée (la ligne existante est supprimée

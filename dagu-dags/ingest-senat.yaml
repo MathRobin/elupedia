@@ -23,7 +23,8 @@ steps:
       failure: true
     depends:
       - install-dependencies
-  # Places des sénateurs dans l'hémicycle (#511), table senate_seats. Commande
+  # Places des sénateurs dans l'hémicycle (#511), table senate_seats, non lue par
+  # le rendu depuis #797 (les places affichées viennent de votes.seat_number). Commande
   # autonome : DATABASE_URL vient de l'environnement Dagu (bloc env ci-dessus), pas
   # d'un fichier .env. Sans --accept-large-change : un changement massif (plus de
   # 20 suppressions et plus de 10 %) ou moins de 300 rattachements arrête l'étape,
