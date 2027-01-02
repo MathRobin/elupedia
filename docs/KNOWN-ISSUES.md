@@ -329,7 +329,6 @@ Relevé lors de la vérification des chiffres du guide (`docs/livre-guide/02-chi
 - `layouts/BaseLayout.astro` : import `ColorSchemeScript` de Mantine inutilisé dans le layout public (vérifier `tests/admin-mantine.test.js` avant retrait).
 - `components/BallotsList.tsx` lit l'URL dès le `useState` initial (risque de mismatch d'hydratation), contrairement à `OfficialsList`.
 - `components/TimelineDrawer.tsx` : deux événements ponctuels le même jour, seul le dernier est affiché.
-- `components/HemicycleChart.tsx` : votants sans siège connu non dessinés si plus de sièges libres.
 - `components/JurisdictionMap.tsx` / `FranceDepartmentMap.tsx` : métropole uniquement, pas de message pour l'outre-mer.
 - `lib/static-map.ts` : vestige sans appelant (doublon de `packages/ingest/src/services/static-map.ts`).
 - `lib/election-types.ts` : `PanoramaCandidate` mélange champs français (`nom`, `prenom`, `liste`, `sortant`) et anglais.
