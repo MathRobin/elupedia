@@ -4,7 +4,8 @@
  * `lib/glossary.ts`. Les priorités et fréquences sont indicatives pour les
  * moteurs. Cache CDN 24 h. Référencé par `sitemap-index.xml.ts` ;
  * `tests/site-accessibility-page.test.js` vérifie la présence de
- * `/accessibilite` dans ce fichier. Page des parrainages 2027 (#661) incluse.
+ * `/accessibilite` dans ce fichier. Page des parrainages 2027 (#661) incluse,
+ * index des départements (#645) incluse.
  */
 import type { APIRoute } from 'astro';
 import { glossaryEntries } from '../lib/glossary.js';
@@ -29,6 +30,7 @@ const STATIC_PAGES = [
   { loc: '/deputes', priority: '0.7', changefreq: 'weekly' },
   { loc: '/senateurs', priority: '0.7', changefreq: 'weekly' },
   { loc: '/eurodeputes', priority: '0.7', changefreq: 'weekly' },
+  { loc: '/departements', priority: '0.7', changefreq: 'monthly' },
   { loc: '/glossaire', priority: '0.7', changefreq: 'monthly' },
   { loc: '/a-propos', priority: '0.5', changefreq: 'monthly' },
   { loc: '/changelog', priority: '0.3', changefreq: 'weekly' },

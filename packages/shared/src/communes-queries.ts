@@ -1,24 +1,36 @@
 /**
- * Requêtes de lecture sur le référentiel des communes (#642) : résolution
+ * Requêtes de lecture sur le référentiel des communes (#642, #643) : résolution
  * d'un slug de page commune, avec suivi des redirections d'anciens slugs.
  *
  * Lecture seule. Le référentiel est écrit par `ingest:communes`.
  *
+ * Ordre de résolution (`resolveCommuneSlug`) :
+ * 1. slug courant d'une commune (`type = commune`) : `current` ;
+ * 2. ancien slug de `commune_slug_redirects` vers une commune : `redirect` ;
+ * 3. code INSEE valide d'une commune (`type = commune`) avec un nom qui ne
+ *    correspond pas (nom mal écrit, ancien nom sans redirection) : `redirect`
+ *    vers le slug courant ;
+ * 4. sinon `missing`.
+ *
  * Pièges :
  * - Un slug ancien ne renvoie pas la commune elle-même mais `kind: 'redirect'`
  *   avec le slug courant : la page répond 301 vers `communeHref(slug)`.
- * - Seules les communes (`type = commune`) ont une page : une déléguée de même
- *   code ou de même slug n'est jamais renvoyée.
+ * - Le filtre `type = commune` est obligatoire : 584 codes sont à la fois une
+ *   commune et une commune déléguée ou associée. Une déléguée n'a pas de page
+ *   propre : elle ne doit jamais être résolue ici.
  * - Une commune `is_active = false` (absente du dernier millésime) est
  *   renvoyée telle quelle ; c'est à la page de décider de son affichage.
+ * - Seul le code en tête de slug compte pour les étapes 3 et 4 : un nom mal
+ *   écrit, en majuscules ou avec accents derrière un code valide donne 301
+ *   (`2a004-ajaccio` donne `2A004`). Sans code valide : `missing`.
  *
- * Appelants : pages commune du site (à venir, #642 lot 2 et #643).
+ * Appelants : packages/site/src/pages/commune/[slug].astro (#643).
+ * Tests : communes-queries.test.ts (base factice).
  */
 import { and, eq } from 'drizzle-orm';
 import type { createDb } from './db.js';
 import { communes } from './schema/communes.js';
 import { communeSlugRedirects } from './schema/commune-slug-redirects.js';
-import { parseCommuneSlug } from './communes.js';
 
 export type CommuneRow = typeof communes.$inferSelect;
 
@@ -29,20 +41,41 @@ export type CommuneSlugResolution =
 
 type Db = ReturnType<typeof createDb>;
 
+/** Commune (type `commune`) de ce code INSEE, ou null. */
+async function findCommuneByCode(
+  db: Db,
+  code: string,
+): Promise<CommuneRow | null> {
+  const [row] = await db
+    .select()
+    .from(communes)
+    .where(and(eq(communes.codeInsee, code), eq(communes.type, 'commune')))
+    .limit(1);
+  return row ?? null;
+}
+
 /**
- * Résout un slug de page commune : slug courant, ancien slug redirigé, ou
- * rien. Un slug mal formé ne touche pas la base.
+ * Code INSEE en tête de slug (casse libre, nom non examiné), ou null. Le nom
+ * est vérifié ensuite, par la base : un nom mal écrit ne doit pas donner 404.
+ */
+function leadingCommuneCode(slug: string): string | null {
+  const match = /^(?:\d{2}|2[AB])\d{3}(?=-|$)/i.exec(slug);
+  return match ? match[0].toUpperCase() : null;
+}
+
+/**
+ * Résout un slug de page commune : slug courant, ancien slug redirigé, code
+ * valide avec nom différent, ou rien. Un slug sans code valide ne touche pas la base.
  */
 export async function resolveCommuneSlug(
   db: Db,
   slug: string,
 ): Promise<CommuneSlugResolution> {
-  if (parseCommuneSlug(slug) === null) {
+  const code = leadingCommuneCode(slug);
+  if (code === null) {
     return { kind: 'missing' };
   }
 
-  // Le slug d'une déléguée peut égaler celui de sa commune (même code, même
-  // nom) : seule la ligne de type `commune` a une page.
   const [direct] = await db
     .select()
     .from(communes)
@@ -60,23 +93,17 @@ export async function resolveCommuneSlug(
     .from(communeSlugRedirects)
     .where(eq(communeSlugRedirects.oldSlug, slug))
     .limit(1);
-  if (!redirect) {
-    return { kind: 'missing' };
+  if (redirect && redirect.communeType === 'commune') {
+    const target = await findCommuneByCode(db, redirect.communeCode);
+    if (target) {
+      return { kind: 'redirect', slug: target.slug, commune: target };
+    }
   }
 
-  // Ligne (code, type) exacte : un même code peut désigner une commune et une déléguée.
-  const [target] = await db
-    .select()
-    .from(communes)
-    .where(
-      and(
-        eq(communes.codeInsee, redirect.communeCode),
-        eq(communes.type, redirect.communeType),
-      ),
-    )
-    .limit(1);
-  if (!target) {
-    return { kind: 'missing' };
+  const byCode = await findCommuneByCode(db, code);
+  if (byCode) {
+    return { kind: 'redirect', slug: byCode.slug, commune: byCode };
   }
-  return { kind: 'redirect', slug: target.slug, commune: target };
+
+  return { kind: 'missing' };
 }

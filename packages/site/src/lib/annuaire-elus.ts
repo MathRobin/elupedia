@@ -100,7 +100,7 @@ export const FACET_TTL_MS = 60 * 60 * 1000;
 type Db = ReturnType<typeof getDb>;
 
 /** Expression SQL de la civilité (accord féminin des libellés), comme la page statique. */
-const CIVILITY_SQL = sql<string>`COALESCE("officials"."full"->'acteur'->'etatCivil'->'ident'->>'civ', "officials"."full"->>'Qualite')`;
+export const CIVILITY_SQL = sql<string>`COALESCE("officials"."full"->'acteur'->'etatCivil'->'ident'->>'civ', "officials"."full"->>'Qualite')`;
 
 /** Condition d'un mandat visible (erreurs, mandat en cours), sans filtre de recherche. */
 function visibleMandateSql(mandatActif: boolean): SQL {
