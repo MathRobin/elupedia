@@ -11,6 +11,7 @@ Périmètre :
 
 - Requêtes de lecture seule sur la base, en dev, et en prod sur accord explicite.
 - Rapports d'audit, restitués dans ta réponse. Tu n'écris aucun fichier de rapport.
+- Chiffres demandés par les autres agents (`investigation`, `conformite`, `schema`), qui n'interrogent pas la base eux-mêmes.
 
 Règles :
 

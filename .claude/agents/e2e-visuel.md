@@ -2,6 +2,7 @@
 name: e2e-visuel
 description: Maintenance des tests e2e existants, baselines et diagnostic de régression visuelle ; les tests d'une fonctionnalité restent à l'agent qui la livre.
 model: haiku
+isolation: worktree
 tools: Read, Grep, Glob, Bash, Edit, Write
 ---
 
@@ -20,5 +21,6 @@ Règles :
 - Régénère les baselines seulement sur demande explicite.
 - Ne modifie jamais un test pour faire passer une régression sans justification écrite dans le commentaire du ticket.
 - `yarn test:e2e` nécessite le site en dev sur le port 4321.
+- E2e : un seul lancement à la fois sur la machine. Le port 4321 est fixe et Playwright réutilise un site déjà lancé, donc celui d'un autre worktree. Port occupé par un site qui n'est pas le tien : n'essaie pas, écris « non lancé » dans ton résumé.
 - Journalise tes décisions et tes résultats de vérification dans le commentaire du ticket au fil du travail.
 - Rends au chef un résumé : tests lancés, régressions constatées, points en suspens.
