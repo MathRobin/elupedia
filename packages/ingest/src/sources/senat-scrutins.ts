@@ -9,8 +9,12 @@
  *      « Adoption »/« Rejet ») ; chaque scrutin hérite de la dernière date
  *      rencontrée ;
  *   2. un JSON par scrutin `<session>/scr<session>-<n>.json` avec la liste
- *      `votes` (matricule, code de vote p/c/a/n, siège).
+ *      `votes` (matricule, code de vote p/c/a/n, `siege`).
  *
+ * `siege` est la place du sénateur le jour du vote (pas la place actuelle).
+ * Valide = entier de 1 à 348, unique dans le scrutin ; sinon null. Absent
+ * avant la session 2023. Un sénateur présent deux fois : première occurrence.
+
  * Codes de vote Sénat : p = pour, c = contre, a = abstention, n = non-votant ;
  * mapSenatVotePosition les traduit vers le vocabulaire commun (tout code
  * inconnu → absent). Un JSON de scrutin en échec est logué et sauté ; seule
@@ -38,9 +42,60 @@ export interface SenatScrutin {
   result: string;
 }
 
+/** Plage des places de l'hémicycle du Sénat (348 sièges). */
+export const SENAT_SEAT_MIN = 1;
+export const SENAT_SEAT_MAX = 348;
+
 export interface SenatVote {
   matricule: string;
   position: 'p' | 'c' | 'a' | 'n';
+  /** Place occupée le jour du vote (`siege`), null si absente, invalide ou en double. */
+  seat: number | null;
+}
+
+/**
+ * Valide une place Sénat : entier de 1 à 348 (nombre ou chaîne de chiffres),
+ * sinon null. Jamais de place déduite d'ailleurs.
+ */
+export function parseSenatSeat(raw: unknown): number | null {
+  let seat: number | null = null;
+  if (typeof raw === 'number' && Number.isInteger(raw)) seat = raw;
+  else if (typeof raw === 'string' && /^\d+$/.test(raw.trim()))
+    seat = parseInt(raw.trim(), 10);
+  if (seat === null || seat < SENAT_SEAT_MIN || seat > SENAT_SEAT_MAX)
+    return null;
+  return seat;
+}
+
+/**
+ * Votes bruts d'un scrutin → votes retenus. Un sénateur présent deux fois ne
+ * garde que sa première occurrence. Si deux sénateurs retenus portent le même
+ * siège, les deux valent null.
+ */
+export function normalizeSenatVotes(
+  raw: { matricule: string; vote: string; siege?: unknown }[],
+): SenatVote[] {
+  const seen = new Set<string>();
+  const kept: SenatVote[] = [];
+  for (const vote of raw) {
+    if (seen.has(vote.matricule)) continue;
+    seen.add(vote.matricule);
+    kept.push({
+      matricule: vote.matricule,
+      // Le code est pris tel quel ; mapSenatVotePosition absorbe les valeurs inattendues en aval.
+      position: vote.vote as 'p' | 'c' | 'a' | 'n',
+      seat: parseSenatSeat(vote.siege),
+    });
+  }
+  const countBySeat = new Map<number, number>();
+  for (const vote of kept) {
+    if (vote.seat !== null)
+      countBySeat.set(vote.seat, (countBySeat.get(vote.seat) ?? 0) + 1);
+  }
+  for (const vote of kept) {
+    if (vote.seat !== null && countBySeat.get(vote.seat)! > 1) vote.seat = null;
+  }
+  return kept;
 }
 
 export interface SenatScrutinWithVotes extends SenatScrutin {
@@ -190,15 +245,11 @@ export async function fetchSenatScrutins(
         continue;
       }
       const payload = (await voteRes.json()) as {
-        votes: { matricule: string; vote: string; siege: number }[];
+        votes: { matricule: string; vote: string; siege?: unknown }[];
       };
       results.push({
         ...scrutin,
-        // Le code est pris tel quel ; mapSenatVotePosition absorbe les valeurs inattendues en aval.
-        votes: payload.votes.map((vote) => ({
-          matricule: vote.matricule,
-          position: vote.vote as 'p' | 'c' | 'a' | 'n',
-        })),
+        votes: normalizeSenatVotes(payload.votes),
       });
     } catch {
       logger.warn(`Scrutin ${scrutin.number}: fetch failed, skipped`);
