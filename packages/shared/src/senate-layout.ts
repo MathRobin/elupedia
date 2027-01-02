@@ -14,9 +14,10 @@
  * Cette table n'est pas le plan officiel : elle est écrite à la main par ce
  * tiers. Le Sénat publie un plan numéroté (senat.fr, infocompo_encours11) dont
  * les numéros suivent le même ordre (constat du 2027-01-02, non reproduit par
- * script), sans remplacer cette table dans le dépôt. Seule correction : le siège 16 (écrit « 15 » deux
- * fois dans la source, le 16 manquant). Les 0 sont des emplacements sans
- * siège, qui occupent de la place dans le rang sans être dessinés.
+ * script), sans remplacer cette table dans le dépôt. Seule correction : le
+ * siège 16 (écrit « 15 » deux fois dans la source, le 16 manquant). Les 0 sont
+ * des emplacements sans siège, qui occupent de la place dans le rang sans être
+ * dessinés.
  *
  * Contrôle (`senate-layout.test.ts` : structure et siège 16). Contrôle de
  * fond fait à la main le 2026-12-18, sans script dans le dépôt donc non
@@ -27,7 +28,8 @@
  * par groupe (sur 180). Cela valide les blocs, pas la place exacte de chaque
  * sénateur. Les `siege` des JSON de scrutins donnent le même classement de
  * groupes mais diffèrent d'environ 40 % des sièges (médiane de 9 degrés
- * d'écart sur 180) : écart expliqué depuis #797 (places du jour du vote, voir docs/KNOWN-ISSUES.md).
+ * d'écart sur 180) : écart expliqué depuis #797 (places du jour du vote,
+ * voir docs/KNOWN-ISSUES.md).
  * Depuis #797, la place affichée est le `siege` du scrutin (fichier public du
  * Sénat, scr<session>-<n>.json), le même que celui de `votes.seat_number`.
  *

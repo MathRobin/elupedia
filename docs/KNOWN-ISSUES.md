@@ -340,7 +340,7 @@ Résolu en partie par #797 : la place affichée est désormais le `siege` du scr
 Reste ouvert :
 
 - **Disposition de la salle** : `senate-layout.ts` reprend la table de Kurea/visu_senat (MIT). Le dessin est une représentation simplifiée. Le site et la vidéo le disent (« représentation simplifiée », « dessin simplifié »). Un plan officiel numéroté existe (https://www.senat.fr/themas/infocompo_encours/infocompo_encours11.html) : ses numéros suivent le même ordre que la table (écart d'angle médian de 1,7 degré, maximum 6,9), non reproduit par un script. Ne pas dire que le dessin est officiel.
-- **Sièges absents** : 40 votes sur 99 871 de la session 2026 n'ont pas de siège en base ; ils sont comptés à part (« non placés »), jamais posés. Un scrutin sans aucun siège (session 2021, une partie de 2022) n'est pas dessiné.
+- **Sièges absents** : 40 votes sur 99 871 de la session 2026 n'ont pas de siège en base ; ils sont comptés à part (« non placés »), jamais posés. Un scrutin sans aucun siège (Sénat de la session 2021, et les 158 scrutins de la session 2022 sans `siege`) n'est pas dessiné.
 - **Table `senate_seats`** : plus lue par le site ni par les vidéos (#797). Elle est toujours écrite par `ingest:senat:seats` (étape `ingest-senat` du DAG) et lue par `merge-duplicate-officials`. Usage restant à confirmer par le chef : retrait de la table, de sa commande et de son étape de DAG proposé, non fait.
 
 ## Régression visuelle : le bloc « Mandat en cours » dépend encore de l'ingestion
