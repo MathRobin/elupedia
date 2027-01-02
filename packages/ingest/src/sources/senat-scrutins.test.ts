@@ -123,8 +123,8 @@ describe('fetchSenatScrutins', () => {
           json: () =>
             Promise.resolve({
               votes: [
-                { matricule: '14001A', vote: 'p', siege: 1 },
-                { matricule: '14002B', vote: 'c', siege: 2 },
+                { matricule: 'FAKE01', vote: 'p', siege: 1 },
+                { matricule: 'FAKE02', vote: 'c', siege: 2 },
               ],
             }),
         });
@@ -136,7 +136,7 @@ describe('fetchSenatScrutins', () => {
     expect(result).toHaveLength(3);
     expect(result[0].votes).toHaveLength(2);
     expect(result[0].votes[0]).toEqual({
-      matricule: '14001A',
+      matricule: 'FAKE01',
       position: 'p',
       seat: 1,
     });

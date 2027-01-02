@@ -12,9 +12,11 @@
  *      `votes` (matricule, code de vote p/c/a/n, `siege`).
  *
  * `siege` est la place du sénateur le jour du vote (pas la place actuelle).
- * Valide = entier de 1 à 348, unique dans le scrutin ; sinon null. Absent
- * avant la session 2023. Un sénateur présent deux fois : première occurrence.
-
+ * Valide = entier de 1 à 348, unique dans le scrutin ; sinon null. Renseigné
+ * sur 173 des 331 scrutins de la session 2022 (contrôle du 2027-01-02), sans
+ * siège dans les autres ; renseigné sur les sessions 2023 à 2026 testées.
+ * Un sénateur présent deux fois : première occurrence.
+ *
  * Codes de vote Sénat : p = pour, c = contre, a = abstention, n = non-votant ;
  * mapSenatVotePosition les traduit vers le vocabulaire commun (tout code
  * inconnu → absent). Un JSON de scrutin en échec est logué et sauté ; seule
