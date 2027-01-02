@@ -24,7 +24,7 @@
  * Le Sénat est dessiné en arche (tribune en bas), l'AN en cuvette.
  */
 import { useState, useMemo, useCallback } from 'react';
-import seatPositions from '../lib/hemicycle-seats.json';
+import seatPositions from '@elupedia/shared/src/hemicycle-seats.json';
 import { placeSenateVotes, senateSeatCoordinates } from '@elupedia/shared';
 
 type VotePosition = 'for' | 'against' | 'abstain' | 'absent';

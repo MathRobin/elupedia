@@ -3,7 +3,8 @@
  * par exécution), puis pour chaque short une vidéo 1080×1920 H.264 + une
  * vignette PNG dans `<outputDir>/<shortId>/`. Le dossier du short sert de
  * dossier « public » du bundle : la composition y lit les MP3 de la voix off
- * (`staticFile`) et les éventuelles images de b-roll (`broll/`).
+ * (`staticFile`) et les éventuelles images de b-roll (`broll/`). Relit les
+ * sièges des votes en base avant le rendu (`withSeating`, #511, #795).
  */
 
 import { mkdir, readdir, copyFile, stat, writeFile } from 'node:fs/promises';
@@ -21,7 +22,7 @@ import {
 } from '@remotion/renderer';
 import { logger } from './logger.js';
 import type { StoredScript } from './generate-script.js';
-import { withSenateSeating, type ShortFacts } from './script-facts.js';
+import { withSeating, type ShortFacts } from './script-facts.js';
 import { buildDescription, isSyntheticVoice } from './description.js';
 import type { StoredVoiceover } from './voiceover.js';
 import type { ShortProps } from './remotion/props.js';
@@ -295,9 +296,9 @@ export async function renderShorts(
       voiceover = estimatedVoiceover(stored.script);
     }
     const shortDir = path.join(options.outputDir, target.id);
-    // Les places du Sénat ne sont pas dans les faits d'un script antérieur au
-    // #511 : relues en base (la voix ne les énonce jamais).
-    const facts = await withSenateSeating(db, stored.facts);
+    // Les sièges (Sénat #511, Assemblée #795) ne sont pas dans les faits d'un
+    // script antérieur : relus en base (la voix ne les énonce jamais).
+    const facts = await withSeating(db, stored.facts);
     const props: ShortProps = {
       facts,
       script: stored.script,

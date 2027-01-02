@@ -1,11 +1,8 @@
 import { describe, it, expect } from 'vitest';
-import { senateSeatCoordinates } from '@elupedia/shared/src/senate-layout.js';
+import { hemicycleLayout } from '@elupedia/shared/src/hemicycle-seat-plan.js';
 import {
   activeChunk,
-  assignSeats,
-  assignSeatsByAngle,
-  assignSeatsBySeatNumber,
-  assignSeatsByGroup,
+  paintHemicycle,
   buildTimeline,
   groupBreakdown,
   orderGroups,
@@ -136,78 +133,46 @@ describe('chunkWords', () => {
   });
 });
 
-describe('assignSeats', () => {
-  it('puts non-voters in grey between for and against', () => {
-    const seats = assignSeats({ for: 2, against: 3, abstain: 1, absent: 1 }, 8);
-    expect(seats).toEqual([
-      'for',
-      'for',
-      'abstain',
-      'absent',
-      'absent',
-      'against',
-      'against',
-      'against',
-    ]);
-  });
+describe('paintHemicycle', () => {
+  // Plan de cinq sièges aux coordonnées distinctes : chaque siège a sa place.
+  const plan = [
+    { seatNumber: 1, x: -40, y: 10 },
+    { seatNumber: 2, x: -20, y: 20 },
+    { seatNumber: 3, x: 0, y: 30 },
+    { seatNumber: 4, x: 20, y: 20 },
+    { seatNumber: 5, x: 40, y: 10 },
+  ];
 
-  it('never exceeds the seat count', () => {
-    expect(
-      assignSeats({ for: 10, against: 10, abstain: 0, absent: 0 }, 5),
-    ).toHaveLength(5);
-  });
-});
-
-describe('assignSeatsByAngle', () => {
-  it('puts "for" on the left and "against" on the right whatever the seat order', () => {
-    // Trois sièges sur un arc : droite (angle 0), haut (π/2), gauche (π),
-    // volontairement dans le désordre.
-    const seats: [number, number][] = [
-      [10, 0],
-      [-10, 0],
-      [0, 10],
-    ];
-    const positions = assignSeatsByAngle(
-      { for: 1, against: 1, abstain: 1, absent: 0 },
-      seats,
-    );
-    expect(positions).toEqual(['against', 'for', 'abstain']);
-    const withGrey = assignSeatsByAngle(
-      { for: 1, against: 1, abstain: 0, absent: 0 },
-      seats,
-    );
-    expect(withGrey).toEqual(['against', 'for', 'absent']);
-  });
-});
-
-describe('assignSeatsBySeatNumber', () => {
-  const numbers = [1, 2, 3, 4, 5];
-
-  it('colore chaque siège selon le vote de son occupant, pas selon le sens du vote', () => {
-    const positions = assignSeatsBySeatNumber(
+  it('pose chaque vote sur le siège de son votant, à ses coordonnées', () => {
+    const painted = paintHemicycle(
       [
         { seatNumber: 5, position: 'for' },
         { seatNumber: 1, position: 'against' },
         { seatNumber: 3, position: 'abstain' },
       ],
-      numbers,
+      plan,
     );
-    // Un « contre » au siège 1 reste à gauche, un « pour » au siège 5 à droite.
-    expect(positions).toEqual([
-      'against',
-      'absent',
-      'abstain',
-      'absent',
-      'for',
+    // Un « contre » au siège 1 reste à sa place, à gauche ; un « pour » au siège 5 à droite.
+    expect(painted).toEqual([
+      { seatNumber: 1, x: -40, y: 10, position: 'against' },
+      { seatNumber: 2, x: -20, y: 20, position: 'absent' },
+      { seatNumber: 3, x: 0, y: 30, position: 'abstain' },
+      { seatNumber: 4, x: 20, y: 20, position: 'absent' },
+      { seatNumber: 5, x: 40, y: 10, position: 'for' },
     ]);
   });
 
-  it('laisse en gris les sièges sans vote posé et ignore un siège hors salle', () => {
-    const positions = assignSeatsBySeatNumber(
-      [{ seatNumber: 99, position: 'for' }],
-      numbers,
-    );
-    expect(positions).toEqual([
+  it('ne dessine un vote qu à son siège : un siège voisin reste gris', () => {
+    const painted = paintHemicycle([{ seatNumber: 2, position: 'for' }], plan);
+    const coloured = painted.filter((p) => p.position !== 'absent');
+    expect(coloured).toEqual([
+      { seatNumber: 2, x: -20, y: 20, position: 'for' },
+    ]);
+  });
+
+  it('laisse en gris les sièges sans vote posé et ignore un siège hors plan', () => {
+    const painted = paintHemicycle([{ seatNumber: 99, position: 'for' }], plan);
+    expect(painted.map((p) => p.position)).toEqual([
       'absent',
       'absent',
       'absent',
@@ -217,14 +182,25 @@ describe('assignSeatsBySeatNumber', () => {
   });
 
   it('couvre les 348 sièges du Sénat', () => {
-    const all = [...senateSeatCoordinates().keys()].sort((a, b) => a - b);
-    const positions = assignSeatsBySeatNumber(
+    const painted = paintHemicycle(
       [{ seatNumber: 348, position: 'for' }],
-      all,
+      hemicycleLayout('senat').seats,
     );
-    expect(positions).toHaveLength(348);
-    expect(positions.filter((p) => p === 'for')).toHaveLength(1);
-    expect(positions[347]).toBe('for');
+    expect(painted).toHaveLength(348);
+    expect(painted.filter((p) => p.position === 'for')).toHaveLength(1);
+    expect(painted[347]).toMatchObject({ seatNumber: 348, position: 'for' });
+  });
+
+  it('couvre les 582 sièges de l Assemblée, avec le vote au bon numéro', () => {
+    const seats = hemicycleLayout('assemblee').seats;
+    const painted = paintHemicycle([{ seatNumber: 1, position: 'for' }], seats);
+    expect(painted).toHaveLength(seats.length);
+    const seat1 = seats.find((p) => p.seatNumber === 1)!;
+    expect(painted.find((p) => p.seatNumber === 1)).toEqual({
+      ...seat1,
+      position: 'for',
+    });
+    expect(painted.filter((p) => p.position === 'for')).toHaveLength(1);
   });
 });
 
@@ -239,58 +215,6 @@ describe('estimateWordTimings', () => {
 
   it('returns nothing for blank text', () => {
     expect(estimateWordTimings('   ')).toEqual([]);
-  });
-});
-
-describe('assignSeatsByGroup', () => {
-  // Cinq sièges sur un arc, de gauche (π) à droite (0), dans le désordre.
-  const seats: [number, number][] = [
-    [10, 0],
-    [-10, 0],
-    [0, 10],
-    [-7, 7],
-    [7, 7],
-  ];
-
-  it('places group blocks left to right and colours seats by vote', () => {
-    const positions = assignSeatsByGroup(
-      [
-        {
-          name: 'Rassemblement National (RN)',
-          memberCount: 2,
-          for: 2,
-          against: 0,
-          abstain: 0,
-        },
-        {
-          name: 'Socialistes et apparentés (SOC)',
-          memberCount: 3,
-          for: 0,
-          against: 2,
-          abstain: 0,
-        },
-      ],
-      seats,
-    );
-    // Gauche → droite : bloc SOC (gris puis contre, contre) puis bloc RN (pour, pour).
-    const leftToRight = [1, 3, 2, 4, 0].map((i) => positions[i]);
-    expect(leftToRight).toEqual(['absent', 'against', 'against', 'for', 'for']);
-  });
-
-  it('pads with grey when group sizes do not cover every seat', () => {
-    const positions = assignSeatsByGroup(
-      [
-        {
-          name: 'Les Démocrates (Dem)',
-          memberCount: 1,
-          for: 1,
-          against: 0,
-          abstain: 0,
-        },
-      ],
-      seats,
-    );
-    expect(positions.filter((p) => p === 'absent')).toHaveLength(4);
   });
 });
 

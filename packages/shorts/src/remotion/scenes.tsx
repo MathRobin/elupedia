@@ -1,16 +1,16 @@
 /**
  * Visuels des scènes d'un short, un composant par `visual` du script : titre
- * (avec photo de l'auteur si le bandeau le désigne), hémicycle (AN : sièges
- * génériques par groupe ; Sénat : 348 sièges placés d'après les places connues),
+ * (avec photo de l'auteur si le bandeau le désigne), hémicycle (AN et Sénat :
+ * chaque vote posé sur le siège de son votant, voir `HemicycleScene`),
  * barres des groupes (deux temps : position majoritaire puis détail des votes),
  * focus sur un groupe, source (logo, URL, licence), graphique « thème ». Sources :
  * `ShortFacts` (script-facts.ts), `Scene` (script-schema.ts), placements du Sénat
- * (@elupedia/shared, senate-layout) et des hémicycles (hemicycle-layout).
+ * (@elupedia/shared, political-group-colors) ; les plans d'hémicycle viennent des faits (`seating.layout`).
  *
  * Appelants : remotion/Short.tsx.
  * Pièges : certains textes sont en dur dans le rendu : mention « licence ouverte »
- * de la scène source, et message « avant le renouvellement d'octobre 2026 » quand
- * les places du Sénat sont indisponibles. Les barres des groupes sont limitées à
+ * de la scène source. Les mentions de l'hémicycle (places du Sénat indisponibles,
+ * disposition non officielle) viennent du plan (`hemicycle-seat-plan.ts`). Les barres des groupes sont limitées à
  * 12 et triées par sigle, pas par effectif.
  */
 import React from 'react';
@@ -22,11 +22,6 @@ import {
   useCurrentFrame,
   useVideoConfig,
 } from 'remotion';
-import { generateHemicycleSeats } from '@elupedia/shared/src/hemicycle-layout.js';
-import {
-  SENATE_SEATS_TOTAL,
-  senateSeatCoordinates,
-} from '@elupedia/shared/src/senate-layout.js';
 import { POLITICAL_GROUP_COLORS } from '@elupedia/shared/src/political-group-colors.js';
 import type { BallotFacts, ChartFacts, ShortFacts } from '../script-facts.js';
 import type { Scene } from '../script-schema.js';
@@ -39,13 +34,7 @@ import {
   PatternDefs,
   segmentFill,
 } from './vote-icons.js';
-import {
-  assignSeatsByAngle,
-  assignSeatsByGroup,
-  assignSeatsBySeatNumber,
-  groupBreakdown,
-  orderGroups,
-} from './timeline.js';
+import { groupBreakdown, paintHemicycle, orderGroups } from './timeline.js';
 
 const Center: React.FC<{ children: React.ReactNode; top?: number }> = ({
   children,
@@ -167,75 +156,57 @@ const SEAT_COLORS = {
   absent: COLORS.absent,
 } as const;
 
+/** « N votes non placés (siège inconnu) », avec l'accord du nombre. */
+function unplacedLabel(count: number, seatNoun: string): string {
+  const plural = count > 1;
+  return `${count} vote${plural ? 's' : ''} non placé${plural ? 's' : ''} (${seatNoun} inconnu${plural ? 'e' : ''})`;
+}
+
 /**
- * Scène hémicycle. AN : sièges génériques, un bloc par groupe (repli par
- * position sans effectifs de groupe). Sénat (#511) : les 348 sièges de la
- * salle (`senate-layout.ts`), chaque vote sur la place de son sénateur, gris
- * sans vote, « N votes non placés » pour ceux dont la place est inconnue ;
- * sans aucun vote placé, seuls les chiffres s'affichent.
+ * Scène hémicycle. Chaque vote est posé sur le siège de son votant
+ * (`ballot.seating`, plan fourni par `seating.layout` dans le repère commun) ;
+ * les sièges sans vote posé restent gris, et « N votes non placés » compte ceux
+ * dont le siège est inconnu. Sans aucun siège posé, seuls les chiffres
+ * s'affichent. La scène ne connaît pas la chambre : cadrage et libellés viennent
+ * du plan.
  */
 export const HemicycleScene: React.FC<{ ballot: BallotFacts }> = ({
   ballot,
 }) => {
   const frame = useCurrentFrame();
   const { fps } = useVideoConfig();
-  const isSenate = ballot.chamber === 'Sénat';
-  const senateSeating = isSenate ? (ballot.senateSeating ?? null) : null;
-  const totalSeats = isSenate
-    ? SENATE_SEATS_TOTAL
-    : Math.max(ballot.counts.seats, 1);
-  // Sénat : les 348 sièges de la salle, chacun à sa place (numéro de siège
-  // du sénateur). AN : disposition générique, blocs par groupe.
-  const senateNumbers = React.useMemo(
-    () => [...senateSeatCoordinates().keys()].sort((a, b) => a - b),
-    [],
+  const seating = ballot.seating ?? null;
+  const layout = seating?.layout ?? null;
+  const painted = React.useMemo(
+    () => paintHemicycle(seating?.seats ?? [], layout?.seats ?? []),
+    [seating, layout],
   );
-  const seats = React.useMemo(
-    () =>
-      isSenate
-        ? senateNumbers.map((n) => senateSeatCoordinates().get(n)!)
-        : generateHemicycleSeats(totalSeats),
-    [isSenate, senateNumbers, totalSeats],
-  );
-  const positions = React.useMemo(
-    () =>
-      isSenate
-        ? assignSeatsBySeatNumber(senateSeating?.seats ?? [], senateNumbers)
-        : ballot.groups.length > 0
-          ? assignSeatsByGroup(ballot.groups, seats)
-          : assignSeatsByAngle(ballot.counts, seats),
-    [
-      isSenate,
-      senateSeating,
-      senateNumbers,
-      ballot.groups,
-      ballot.counts,
-      seats,
-    ],
-  );
-  // Sans aucun vote posé (places inconnues), on ne dessine pas la salle :
-  // mieux vaut les chiffres seuls qu'un plan où rien n'est à sa place.
-  const showSeats = !isSenate || (senateSeating?.seats.length ?? 0) > 0;
+  // Sans aucun vote posé, on ne dessine pas la salle : mieux vaut les chiffres
+  // seuls qu'un plan où rien n'est à sa place.
+  const showSeats =
+    layout !== null &&
+    (seating?.available ?? false) &&
+    (seating?.seats.length ?? 0) > 0;
   // Révélation progressive des sièges sur 1,5 s.
-  const revealed = interpolate(frame, [0, fps * 1.5], [0, totalSeats], {
+  const revealed = interpolate(frame, [0, fps * 1.5], [0, painted.length], {
     extrapolateRight: 'clamp',
   });
 
   return (
     <Center top={260}>
-      {showSeats ? (
+      {showSeats && layout ? (
         <svg
-          viewBox="-102 -8 204 112"
+          viewBox={layout.viewBox}
           width={940}
           height={520}
           style={{ overflow: 'visible' }}
         >
-          {seats.map(([x, y], i) => (
+          {painted.map((seat, i) => (
             <Seat
-              key={i}
-              x={x}
-              y={100 - y}
-              position={positions[i]}
+              key={seat.seatNumber}
+              x={seat.x}
+              y={seat.y}
+              position={seat.position}
               revealed={i < revealed}
             />
           ))}
@@ -298,7 +269,7 @@ export const HemicycleScene: React.FC<{ ballot: BallotFacts }> = ({
           sur {ballot.counts.seats} n'ont pas pris part au vote
         </span>
       </div>
-      {senateSeating && !senateSeating.available ? (
+      {layout && seating && !seating.available && layout.unavailableNote ? (
         <div
           style={{
             fontFamily: FONT,
@@ -307,20 +278,17 @@ export const HemicycleScene: React.FC<{ ballot: BallotFacts }> = ({
             textAlign: 'center',
           }}
         >
-          Places des sénateurs non disponibles avant le renouvellement d'octobre
-          2026
+          {layout.unavailableNote}
         </div>
       ) : null}
-      {senateSeating?.available ? (
+      {showSeats && layout?.caveat ? (
         <div style={{ fontFamily: FONT, fontSize: 24, color: COLORS.muted }}>
-          Disposition indicative, non officielle
+          {layout.caveat}
         </div>
       ) : null}
-      {senateSeating?.available && senateSeating.unplaced > 0 ? (
+      {showSeats && seating && layout && seating.unplaced > 0 ? (
         <div style={{ fontFamily: FONT, fontSize: 28, color: COLORS.muted }}>
-          {senateSeating.unplaced} vote{senateSeating.unplaced > 1 ? 's' : ''}{' '}
-          non placé{senateSeating.unplaced > 1 ? 's' : ''} (place du sénateur
-          inconnue)
+          {unplacedLabel(seating.unplaced, layout.seatNoun)}
         </div>
       ) : null}
       {ballot.result ? <ResultBadge result={ballot.result} delay={40} /> : null}
