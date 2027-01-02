@@ -126,66 +126,36 @@ export function activeChunk(
 
 export type SeatPosition = 'for' | 'against' | 'abstain' | 'absent';
 
-/**
- * Suite de positions pour N sièges : pour, abstention, puis en gris tous ceux
- * qui n'ont pas pris part au vote (non-votants déclarés et sièges restants,
- * l'AN ne listant pas les absents), puis contre. Les gris au milieu séparent
- * visuellement les pour (gauche) des contre (droite).
- */
-export function assignSeats(
-  counts: { for: number; against: number; abstain: number; absent: number },
-  totalSeats: number,
-): SeatPosition[] {
-  const take = (pos: SeatPosition, n: number) =>
-    Array.from({ length: Math.max(0, n) }, () => pos);
-  const forN = Math.min(counts.for, totalSeats);
-  const abstainN = Math.min(counts.abstain, totalSeats - forN);
-  const againstN = Math.min(counts.against, totalSeats - forN - abstainN);
-  const greyN = totalSeats - forN - abstainN - againstN;
-  return [
-    ...take('for', forN),
-    ...take('abstain', abstainN),
-    ...take('absent', greyN),
-    ...take('against', againstN),
-  ];
+/** Un siège de l'hémicycle : son numéro, sa place et la position de son vote. */
+export interface PaintedSeat {
+  seatNumber: number;
+  x: number;
+  y: number;
+  position: SeatPosition;
 }
 
 /**
- * Colore un hémicycle générique de gauche à droite (pour à gauche, contre à
- * droite, comme la convention des graphiques de scrutin) : repli de l'AN quand
- * les effectifs de groupe manquent (jamais le Sénat, voir
- * `assignSeatsBySeatNumber`). Les sièges sont
- * attribués par angle croissant autour du podium, pas dans l'ordre des
- * rangées, sinon on obtient des anneaux concentriques.
+ * Pose chaque vote sur le siège de son votant (`seating`, #795 Assemblée,
+ * #511 Sénat) : sortie = tous les sièges du plan, triés par numéro. Un siège
+ * sans vote posé reste « absent » (gris). Aucune place n'est déduite du sens
+ * d'un vote, et un vote dont le numéro n'est pas dans le plan n'est pas dessiné.
  */
-export function assignSeatsByAngle(
-  counts: { for: number; against: number; abstain: number; absent: number },
-  seats: readonly (readonly [number, number])[],
-): SeatPosition[] {
-  const sequence = assignSeats(counts, seats.length);
-  const byAngle = seats
-    .map(([x, y], i) => ({ i, angle: Math.atan2(y, x) }))
-    // π (gauche) → 0 (droite)
-    .sort((a, b) => b.angle - a.angle);
-  const positions: SeatPosition[] = new Array(seats.length);
-  byAngle.forEach((seat, k) => {
-    positions[seat.i] = sequence[k];
-  });
-  return positions;
-}
-
-/**
- * Hémicycle du Sénat : la position de chaque siège (dans l'ordre de
- * `seatNumbers`) est celle du vote de son occupant (`senate_seats`, #511).
- * Un siège sans vote posé reste « absent » (gris) : aucune place n'est
- * déduite du sens d'un vote.
- */
-export function assignSeatsBySeatNumber(
-  seating: { seatNumber: number; position: SeatPosition }[],
-  seatNumbers: readonly number[],
-): SeatPosition[] {
+export function paintHemicycle(
+  seating: readonly { seatNumber: number; position: SeatPosition }[],
+  plan: ReadonlyMap<number, readonly [number, number]>,
+): PaintedSeat[] {
   const byNumber = new Map(seating.map((s) => [s.seatNumber, s.position]));
-  return seatNumbers.map((n) => byNumber.get(n) ?? 'absent');
+  return [...plan.keys()]
+    .sort((a, b) => a - b)
+    .map((seatNumber) => {
+      const [x, y] = plan.get(seatNumber)!;
+      return {
+        seatNumber,
+        x,
+        y,
+        position: byNumber.get(seatNumber) ?? 'absent',
+      };
+    });
 }
 
 export interface GroupSeatCounts {
@@ -196,14 +166,6 @@ export interface GroupSeatCounts {
   abstain: number;
 }
 
-/**
- * Hémicycle « en salle » : chaque groupe occupe un bloc, de gauche à droite
- * selon son placement politique (`politicalGroupRank`), et chaque siège du
- * bloc prend la couleur du vote de son occupant — pour, abstention, puis en
- * gris les membres n'ayant pas pris part au vote, puis contre. La division
- * d'un groupe se lit ainsi dans son propre bloc. Le Sénat n'utilise pas ce
- * placement : ses votes sont posés par siège (`assignSeatsBySeatNumber`).
- */
 /**
  * Répartition des membres d'un groupe : pour, abstention, sans vote (membres
  * n'ayant pas pris part au vote, par différence avec l'effectif), contre.
@@ -240,31 +202,6 @@ export function orderGroups<T extends GroupSeatCounts>(
         politicalGroupRank(a.name) - politicalGroupRank(b.name) ||
         a.name.localeCompare(b.name, 'fr'),
     );
-}
-
-export function assignSeatsByGroup(
-  groups: readonly GroupSeatCounts[],
-  seats: readonly (readonly [number, number])[],
-): SeatPosition[] {
-  const sequence: SeatPosition[] = [];
-  for (const g of orderGroups(groups)) {
-    const b = groupBreakdown(g);
-    sequence.push(
-      ...Array.from({ length: b.for }, (): SeatPosition => 'for'),
-      ...Array.from({ length: b.abstain }, (): SeatPosition => 'abstain'),
-      ...Array.from({ length: b.grey }, (): SeatPosition => 'absent'),
-      ...Array.from({ length: b.against }, (): SeatPosition => 'against'),
-    );
-  }
-  while (sequence.length < seats.length) sequence.push('absent');
-  const byAngle = seats
-    .map(([x, y], i) => ({ i, angle: Math.atan2(y, x) }))
-    .sort((a, b) => b.angle - a.angle);
-  const positions: SeatPosition[] = new Array(seats.length);
-  byAngle.forEach((seat, k) => {
-    positions[seat.i] = sequence[k];
-  });
-  return positions;
 }
 
 /** Débit de lecture retenu pour estimer des sous-titres sans voix off. */
