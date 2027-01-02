@@ -10,8 +10,9 @@
  *
  * Règle de rédaction : une entrée publique par évolution visible, en langage
  * clair, sans jugement sur un élu et sans annoncer ce qui n'est pas en ligne.
- * Dernière mise à jour : 2027-01-02 (une entrée validée par Mathieu :
- * hémicycle du Sénat au jour du vote, #797). Précédente : 2027-01-01 (quatre
+ * Dernière mise à jour : 2027-01-02 (trois entrées validées par Mathieu :
+ * hémicycle du Sénat au jour du vote, #797 ; pages commune et département,
+ * #643 à #647 ; hémicycle de l'Assemblée, #798). Précédente : 2027-01-01 (quatre
  * entrées validées par Mathieu : page des parrainages 2027, #661 ; lien vers la
  * Commission des sondages sur la page présidentielle, #633 ; crédit des photos
  * Commons, #727 ; adresses de 1 414 fiches simplifiées, sans ticket).
@@ -41,6 +42,18 @@ interface ChangelogEntry {
 // Journal maintenu à la main, dans l'ordre d'écriture : le regroupement par
 // date et le tri anti-chronologique sont recalculés plus bas.
 const changelog: ChangelogEntry[] = [
+  {
+    date: '2027-01-02',
+    title: 'Pages par commune et par département',
+    description: "Chaque commune et chaque département a sa page, avec ses élus. Les fiches des élus y mènent.",
+    tag: 'feature',
+  },
+  {
+    date: '2027-01-02',
+    title: 'Assemblée nationale : hémicycle corrigé',
+    description: "Sur les scrutins de l'Assemblée nationale, un vote dont le siège n'est pas connu n'est plus dessiné à une place qui n'est pas la sienne : il est compté à part.",
+    tag: 'data',
+  },
   {
     date: '2027-01-02',
     title: 'Sénat : chaque vote à la place du sénateur',

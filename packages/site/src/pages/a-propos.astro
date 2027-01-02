@@ -8,11 +8,11 @@
  *
  * Entretien : la feuille de route ne doit annoncer que ce qui est en ligne ou
  * planifié (milestones ouvertes du GitHub Project), et la liste des sources
- * suit `docs/DATA-LICENSES.md`. Dernière revue : 2026-12-31 (feuille de route :
- * adjoints au maire, conseillers municipaux, dossiers législatifs et pages par
- * commune ; #523 pour le reste). Pas de licence ni de base légale citées ici :
- * elles sont dans les mentions légales et la page Données personnelles (RNE et
- * photos AN/Sénat : à confirmer).
+ * suit `docs/DATA-LICENSES.md`. Dernière revue : 2027-01-02 (feuille de route :
+ * pages par commune et par département passées en ligne ; #523 pour le reste).
+ * Pas de licence ni de base légale citées ici : elles sont dans les mentions
+ * légales et la page Données personnelles (RNE et photos AN/Sénat : à
+ * confirmer).
  * `tests/site-about-page.test.js` vérifie des chaînes exactes.
  */
 import BaseLayout from '../layouts/BaseLayout.astro';
@@ -49,6 +49,8 @@ import BaseLayout from '../layouts/BaseLayout.astro';
       catégories d'élus locaux issus du Répertoire national des élus
       (conseillers départementaux, régionaux, communautaires et
       d'arrondissement, membres des assemblées à statut particulier).
+      Chaque commune et chaque{' '}
+      <a href="/departements">département</a> a sa page, avec ses élus.
     </p>
 
     <p>
@@ -63,7 +65,7 @@ import BaseLayout from '../layouts/BaseLayout.astro';
 
     <p>
       Sont aussi prévus&nbsp;: les dossiers législatifs (propositions de loi et
-      rapporteurs) et des pages par commune.
+      rapporteurs).
     </p>
 
     <p>
