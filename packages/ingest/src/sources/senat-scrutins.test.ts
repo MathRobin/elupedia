@@ -5,6 +5,8 @@ import {
   parseScrutinsIndex,
   fetchSenatScrutins,
   mapSenatVotePosition,
+  normalizeSenatVotes,
+  parseSenatSeat,
 } from './senat-scrutins.js';
 
 vi.mock('../logger.js', () => ({
@@ -121,8 +123,8 @@ describe('fetchSenatScrutins', () => {
           json: () =>
             Promise.resolve({
               votes: [
-                { matricule: '14001A', vote: 'p', siege: 1 },
-                { matricule: '14002B', vote: 'c', siege: 2 },
+                { matricule: 'FAKE01', vote: 'p', siege: 1 },
+                { matricule: 'FAKE02', vote: 'c', siege: 2 },
               ],
             }),
         });
@@ -133,7 +135,11 @@ describe('fetchSenatScrutins', () => {
     const result = await fetchSenatScrutins('2025', mockFetch);
     expect(result).toHaveLength(3);
     expect(result[0].votes).toHaveLength(2);
-    expect(result[0].votes[0]).toEqual({ matricule: '14001A', position: 'p' });
+    expect(result[0].votes[0]).toEqual({
+      matricule: 'FAKE01',
+      position: 'p',
+      seat: 1,
+    });
   });
 
   it('throws on index HTTP error', async () => {
@@ -164,5 +170,48 @@ describe('fetchSenatScrutins', () => {
 
     const result = await fetchSenatScrutins('2025', mockFetch);
     expect(result).toHaveLength(0);
+  });
+});
+
+describe('parseSenatSeat et normalizeSenatVotes (siège du jour du vote)', () => {
+  it('accepte un entier de 1 à 348, nombre ou chaîne de chiffres', () => {
+    expect(parseSenatSeat(1)).toBe(1);
+    expect(parseSenatSeat(348)).toBe(348);
+    expect(parseSenatSeat('42')).toBe(42);
+  });
+
+  it('rend null hors plage, non entier, absent ou vide', () => {
+    expect(parseSenatSeat(0)).toBeNull();
+    expect(parseSenatSeat(349)).toBeNull();
+    expect(parseSenatSeat(3.5)).toBeNull();
+    expect(parseSenatSeat('abc')).toBeNull();
+    expect(parseSenatSeat('')).toBeNull();
+    expect(parseSenatSeat(undefined)).toBeNull();
+    expect(parseSenatSeat(null)).toBeNull();
+  });
+
+  it('met null aux deux votes qui partagent un siège', () => {
+    const votes = normalizeSenatVotes([
+      { matricule: 'FAKE01', vote: 'p', siege: 4 },
+      { matricule: 'FAKE02', vote: 'c', siege: 4 },
+      { matricule: 'FAKE03', vote: 'a', siege: 5 },
+    ]);
+    expect(votes.map((v) => v.seat)).toEqual([null, null, 5]);
+  });
+
+  it('garde la première occurrence d\u2019un sénateur présent deux fois', () => {
+    const votes = normalizeSenatVotes([
+      { matricule: 'FAKE01', vote: 'p', siege: 7 },
+      { matricule: 'FAKE01', vote: 'c', siege: 9 },
+    ]);
+    expect(votes).toEqual([{ matricule: 'FAKE01', position: 'p', seat: 7 }]);
+  });
+
+  it('un siège hors limites ne compte pas comme doublon', () => {
+    const votes = normalizeSenatVotes([
+      { matricule: 'FAKE01', vote: 'p', siege: 400 },
+      { matricule: 'FAKE02', vote: 'c', siege: 400 },
+    ]);
+    expect(votes.map((v) => v.seat)).toEqual([null, null]);
   });
 });

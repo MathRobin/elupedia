@@ -162,6 +162,8 @@ yarn --cwd packages/ingest ingest:senat --only senateurs,senat-votes
 
 9 étapes : `senateurs`, `senat-votes`, `senat-affiliations`, `senat-collaborateurs`, `senat-adresses`, `senat-elections`, `senat-commissions`, `senat-activite`, `senat-social-links`
 
+L'étape `senat-votes` écrit aussi `votes.seat_number` depuis le `siege` de chaque scrutin (place du sénateur le jour du vote). Valide = entier de 1 à 348, unique dans le scrutin, sinon null. Un vote existant ne reçoit que le siège qui manque ou diffère (mise à jour groupée par scrutin, `seat_number` seul) ; sa position n'est jamais réécrite, et un siège source absent n'efface jamais un siège connu. Pas de commande de rattrapage : chaque passe quotidienne relit les sessions 2020 à 2026. Le compte `updated` de l'étape additionne votes créés et sièges complétés (un siège complété déclenche le rebuild du site) ; une seconde passe n'écrit rien. Le résumé et le journal indiquent le nombre de sièges complétés (`seats filled`).
+
 Accepte `--only`, `--skip`, `--help`.
 
 L'étape `senateurs` écrit `officials.full` seulement pour les fiches sans `an_id`. Pour une fiche AN+Sénat, `full` reste le JSON AN ; le JSON Sénat est archivé dans `data_provenance` (`source_table` = `senateurs`, clé = matricule). Avant #486, `full` était remplacé à chaque run.
