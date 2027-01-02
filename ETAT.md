@@ -5,7 +5,7 @@ Mémoire du chef de projet Claude Code. Lu au démarrage, mis à jour par `/clot
 ## Dernière mise à jour
 
 - Date : 2027-01-02
-- Nuit du 2027-01-01 au 2027-01-02 : douze PR fusionnées. Par Mathieu : #773 (justice administrative, investigation #238), #774 (licences, #708). Par le chef de projet, sur accord de Mathieu pour ces dix-là : #769 (#710, clos), #770 (#633, clos), #771 (#640), #772 (#762, clos), #775 (#661), #776 (#642, clos), #780 (#565), #782 (#619), #784 (règle de travail), #786 (#761). Déploiement réussi, migration 0062 appliquée en production.
+- Nuit du 2027-01-01 au 2027-01-02 : douze PR fusionnées. Par Mathieu : #773 (justice administrative, investigation #238), #774 (licences, #708). Par le chef de projet, sur accord de Mathieu pour ces dix-là : #769 (#710, clos), #770 (#633, clos), #771 (#640, clos), #772 (#762, clos), #775 (#661), #776 (#642, clos), #780 (#565), #782 (#619), #784 (règle de travail), #786 (#761). Déploiement réussi, migration 0062 appliquée en production.
 - Session du 2027-01-01 (nuit comprise) : treize PR fusionnées par Mathieu (#740 à #752). Crédits photo (#727, clos) : #743, #748. Slugs (#553, #504) : #750, #751, puis correction en production. Index des sitemaps (#728) : #741. Élections (#541) : #744. Parrainages 2027 (#660) : #742. Site : #746. Tests : #745, #749. Ingestion et documentation : #747. Dépendances : #740, #752.
 - Après la clôture du 2027-01-01 : sept autres PR fusionnées par Mathieu. Clôture et slugs : #755, #756. Changelog : #757. Dépendances : #753 (sax 2). Étape d'ingestion en erreur (#763, clos) : #766. Reconstructions perdues (#764, clos) : #767. Contrôle de cohérence (#758, clos) : #765. #754 (TypeScript 7) fermée sans fusion.
 - Session du 2026-12-31 (nuit du 30 au 31 comprise) : vingt-trois PR fusionnées par Mathieu (#714 à #726, #729 à #738). Décrets des mandats gouvernementaux (#538, clos) : #714, #720, #731, #732. Indexation des fiches (#636 à #638 puis #728, clos) : #717, #722, #726, #733, #734. Mesure des temps de réponse (#639, ouvert) : #725. Pages publiques : #735 (changelog), #737 (feuille de route), #738 (espaces manquants autour des liens). Clôture : #736. CI et Vercel : #715, #729, #730. Documentation et nettoyage : #716, #718, #719, #721, #723, #724.
@@ -20,7 +20,7 @@ Mémoire du chef de projet Claude Code. Lu au démarrage, mis à jour par `/clot
 - sax 2 (#753), livré : sert à lire le fichier HATVP (`sources/hatvp.ts`) et Google Actualités (`sources/google-news.ts`). Lecture du vrai fichier HATVP comparée avant et après hors CI, résultat identique. Première ingestion des déclarations d'intérêts avec cette version : 2027-01-08 à 2 h 30 (heure de Paris).
 - Pages commune et département (#642 à #647) : référentiel en place (#776, table vide en production jusqu'à la première ingestion, étapes dans #642). Le reste est relu et prêt, voir PR en attente. Sans ingestion, les pages commune répondent 404 et les fiches ne changent pas.
 - Mandats à réparer (#759, #760) : commande `ingest:mandats:repair` prête (#778, #779). Répétition complète sur la dev : 52 lignes supprimées (44 plages vides, 8 doublons), 3 mandats clos à la date du décès, retour arrière à l'identique, seconde passe à zéro. À lancer en production par Mathieu après fusion, hors ingestion (procédure dans `docs/INGEST.md`).
-- Sièges (#761) : règle de contrôle livrée (#786). Ticket ouvert : la cause des 12 circonscriptions sans député en cours demande l'archive de l'Assemblée, en maintenance.
+- Sièges (#761) : règle de contrôle livrée (#786). Ticket ouvert : la cause des 9 circonscriptions sans cause établie (sur 12 sans député en cours) demande l'archive de l'Assemblée, en maintenance.
 - Inscriptions e-mail (#658, #664) : tables, purge et écran d'administration prêts (#781, #792). Avant l'envoi (#662) : clé `EMAIL_OPT_OUT_KEY` à créer par Mathieu, avec deux copies hors dépôt.
 - Sitemaps (#640) : pré-chauffage après déploiement livré (#771). `sitemap-scrutins.xml` dépassait la taille que le CDN de Vercel garde en cache (10 Mo) : découpage prêt (#790), avec des sitemaps d'élus à 25 000 adresses au plus par fichier.
 - Index des sitemaps (#728, clos) : index `press_mentions (official_id)` en production (#741). La requête des élus cités dans la presse y prend 1,7 s au relevé du 2027-01-01, données en partie en mémoire ; le fichier complet reste à mesurer à froid.
@@ -54,7 +54,7 @@ Les douze premières sont approuvées par `revue`, CI verte, et se fusionnent sa
 2. #777 : index sur `mandates (commune_code)` (#643). À fusionner quand aucune ingestion ne tourne : la migration bloque les écritures quelques secondes.
 3. #778 : plages vides et doublons de mandats (#759).
 4. #779 : mandats restés ouverts après un décès (#760).
-5. #781 : inscriptions e-mail (#658).
+5. #781 : inscriptions e-mail (#658). Tests d'intégration non rejoués après les dernières corrections.
 6. #792 : écran d'administration des inscriptions (#664).
 7. #785 : page commune (#643).
 8. #787 : élections, députés et transparence sur la page commune (#644).
