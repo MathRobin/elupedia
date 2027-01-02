@@ -12,6 +12,10 @@
  * - mandat : official + type + date de début, puis, pour un mandat en cours,
  *   le mandat actif du même type (voir les commentaires dans la boucle).
  *
+ * Garde-fous (#759) : un intervalle vide publié par la source n'est pas écrit ;
+ * un mandat sénateur clos à quelques jours près est le même mandat que celui du
+ * Sénat (début gardé, voir mandate-match.ts).
+ *
  * Idempotent. Jamais écrasés : le `slug` existant (URLs publiques), la
  * `photo_url` Sénat quand l'AN n'en a pas, le `department` d'un mandat déjà
  * connu, et une `end_date` posée par une source plus à jour.
@@ -46,7 +50,11 @@ import {
 import { eq, and, isNull, isNotNull, inArray } from 'drizzle-orm';
 import type { Depute } from '../sources/assemblee-nationale.js';
 import { writeProvenance } from './provenance.js';
-import { matchMandate, type ExistingMandate } from './mandate-match.js';
+import {
+  isEmptyRange,
+  matchMandate,
+  type ExistingMandate,
+} from './mandate-match.js';
 import { planGovernmentChanges } from './government-closure.js';
 import {
   closureProposal,
@@ -234,7 +242,16 @@ export async function upsertOfficials(
       );
 
       for (const m of sourceMandates) {
-        const { target, endDate } = matchMandate(existingMandates, m);
+        // Intervalle vide publié par la source : jamais écrit (#759).
+        if (isEmptyRange(m.mandat_debut, m.mandat_fin ?? null)) {
+          logger.warn(
+            `  Mandat ${m.type} ignoré (fin ${m.mandat_fin} non postérieure au début ${m.mandat_debut}) : ${depute.prenom} ${depute.nom}`,
+          );
+          continue;
+        }
+        const match = matchMandate(existingMandates, m);
+        const target = match.target;
+        const endDate = match.endDate;
 
         // Le mandat sénateur en cours peut aussi provenir de senators.ts (open
         // data Sénat, toujours renseigné en département) : ne pas écraser un
@@ -293,13 +310,15 @@ export async function upsertOfficials(
             .set({
               district,
               department,
-              startDate: m.mandat_debut,
+              // Rapprochement à quelques jours près (#759) : la date de début
+              // déjà en base est gardée, l'autre source ne la réécrit pas.
+              startDate: match.tolerant ? target.startDate : m.mandat_debut,
               endDate: writtenEndDate,
               politicalGroup,
               updatedAt: new Date(),
             })
             .where(eq(mandates.id, target.id));
-          target.startDate = m.mandat_debut;
+          target.startDate = match.tolerant ? target.startDate : m.mandat_debut;
           target.endDate = writtenEndDate;
           target.department = department;
         }
