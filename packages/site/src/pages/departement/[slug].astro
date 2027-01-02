@@ -1,0 +1,208 @@
+---
+/**
+ * Page /departement/{code}-{nom} (#645) : communes du département en liens
+ * (ordre alphabétique français, pagination par `?page=N` sans JavaScript) et
+ * élus en mandat rattachés au département (parlementaires, conseillers
+ * départementaux), en liens vers la fiche quand elle est indexable.
+ *
+ * Adresse : `/departement/33-gironde`. Un code valide au nom faux ou en
+ * minuscules (`/departement/33`, `/departement/2a-corse-du-sud`) répond 301 vers
+ * l'adresse canonique (query conservée) ; un code inconnu, une page au-delà de
+ * la dernière, ou un numéro de page invalide aboutissent en 404 ou en 301 (page 1).
+ *
+ * Rendu à la demande (SSR), cache CDN 1 h ; liste de communes vide (table absente
+ * ou pas encore ingérée) : cache 5 min pour ne pas figer l'état vide ; en erreur
+ * de lecture, 503 et `no-store`. Message dans la section, jamais d'erreur.
+ * Liée depuis /departements, depuis /deputes et /senateurs (section par département).
+ *
+ * Pièges : le libellé de département vient de DEPARTEMENT_PAGE_NAMES (shared),
+ * comparé sans casse à `mandates.department`. Sans conseil départemental distinct
+ * (Bas-Rhin, Haut-Rhin, Paris, Corse, Martinique, Guyane), la section des
+ * conseillers dit pourquoi (phrase de `CONSEIL_DEPARTEMENTAL_ABSENT`).
+ *
+ * Appelants : liens depuis pages/departements.astro, pages/deputes.astro,
+ * pages/senateurs.astro et components/ParlementairesPage.astro.
+ */
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import PaginationLiens from '../../components/PaginationLiens.astro';
+import {
+  DEPARTEMENT_PAGE_NAMES,
+  buildDepartementSlug,
+  communeHref,
+  departementHref,
+  parseDepartementSlug,
+} from '@elupedia/shared';
+import {
+  decoupePage,
+  libelleRoles,
+  messageConseillersAbsents,
+  parsePageParam,
+  regroupeElus,
+} from '../../lib/departement-pages.js';
+import {
+  loadDepartementCommunes,
+  loadDepartementElus,
+} from '../../lib/departement-data.js';
+
+export const prerender = false;
+
+const segment = Astro.params.slug ?? '';
+const parse = parseDepartementSlug(segment);
+if (!parse) return Astro.rewrite('/404');
+
+const code = parse.code;
+const nom = DEPARTEMENT_PAGE_NAMES[code]!;
+const slugCanonique = buildDepartementSlug(code);
+const base = departementHref(slugCanonique);
+
+// Adresse canonique : code en majuscules, nom normalisé. La query reste.
+if (segment !== slugCanonique) {
+  return Astro.redirect(`${base}${Astro.url.search}`, 301);
+}
+
+const page = parsePageParam(Astro.url.searchParams.get('page'));
+if (page === null) return Astro.redirect(base, 301);
+
+let communesLues: Awaited<ReturnType<typeof loadDepartementCommunes>> = { rows: [], disponibles: false };
+let elus: ReturnType<typeof regroupeElus> = { parlementaires: [], conseillers: [] };
+let loadError = false;
+try {
+  const [communes, lignes] = await Promise.all([
+    loadDepartementCommunes(code),
+    loadDepartementElus(nom),
+  ]);
+  communesLues = communes;
+  elus = regroupeElus(lignes);
+} catch (e) {
+  loadError = true;
+  console.error(`[${base}] lecture du département impossible`, e);
+}
+
+const decoupe = decoupePage(communesLues.rows, page);
+if (!loadError && page > decoupe.pageCount) return Astro.rewrite('/404');
+
+Astro.response.status = loadError ? 503 : 200;
+// Liste vide (table absente ou pas encore ingérée) : cache court, pour qu'une
+// fois l'ingestion faite la page ne montre pas l'état vide pendant une heure.
+const cacheControl = loadError
+  ? 'no-store'
+  : communesLues.rows.length === 0
+    ? 'public, s-maxage=300, stale-while-revalidate=3600'
+    : 'public, s-maxage=3600, stale-while-revalidate=86400';
+Astro.response.headers.set('Cache-Control', cacheControl);
+
+const titre = `${nom} (${code})`;
+const titrePage = page > 1 ? `${titre}, page ${page}` : titre;
+const canonicalSearch = page > 1 ? `?page=${page}` : '';
+const breadcrumbJsonLd = {
+  '@context': 'https://schema.org',
+  '@type': 'BreadcrumbList',
+  itemListElement: [
+    { '@type': 'ListItem', position: 1, name: 'Accueil', item: 'https://www.elupedia.fr/' },
+    { '@type': 'ListItem', position: 2, name: 'Départements', item: 'https://www.elupedia.fr/departements' },
+    { '@type': 'ListItem', position: 3, name: titre, item: `https://www.elupedia.fr${base}` },
+  ],
+};
+
+const lienElu = 'font-medium text-slate-900 underline hover:text-indigo-600 dark:text-white dark:hover:text-indigo-400';
+const carte = 'rounded-xl bg-white p-6 text-slate-700 shadow-sm ring-1 ring-slate-900/5 dark:bg-slate-800 dark:text-slate-300 dark:ring-slate-700';
+---
+
+<BaseLayout
+  title={titrePage}
+  description={`Communes du département ${nom} (${code}) et élus en mandat rattachés à ce département, avec un lien vers chaque commune et fiche élu.`}
+  jsonLd={breadcrumbJsonLd}
+  canonicalSearch={canonicalSearch}
+>
+  <div class="max-w-4xl">
+    <nav aria-label="Fil d'Ariane" class="text-sm text-slate-500 dark:text-slate-400">
+      <ol class="flex flex-wrap gap-1">
+        <li><a href="/" class="underline hover:text-slate-700 dark:hover:text-slate-200">Accueil</a> /</li>
+        <li><a href="/departements" class="underline hover:text-slate-700 dark:hover:text-slate-200">Départements</a> /</li>
+        <li aria-current="page">{titre}</li>
+      </ol>
+    </nav>
+
+    <h1 class="mt-4 text-2xl font-bold tracking-tight dark:text-white">{titre}</h1>
+    <p class="mt-2 text-sm text-slate-600 dark:text-slate-400">
+      Communes du département, dans l'ordre alphabétique, puis élus en mandat rattachés à ce département. Chaque nom mène à sa page ou à sa fiche.
+    </p>
+
+    {loadError && (
+      <p role="status" class={`mt-8 ${carte}`}>
+        Les données ne sont pas disponibles pour le moment. Réessayez plus tard.
+      </p>
+    )}
+
+    {!loadError && (
+      <section aria-labelledby="communes-titre" class="mt-8">
+        <h2 id="communes-titre" class="text-lg font-semibold text-slate-900 dark:text-white">Communes</h2>
+        {communesLues.rows.length === 0 ? (
+          <p role="status" class={`mt-3 ${carte}`}>
+            La liste des communes n'est pas encore disponible pour ce département.
+          </p>
+        ) : (
+          <>
+            {decoupe.pageCount > 1 && (
+              <p class="mt-2 text-sm text-slate-500 dark:text-slate-400">Page {decoupe.page} sur {decoupe.pageCount}</p>
+            )}
+            <ul class="mt-3 grid gap-x-6 gap-y-1 text-sm sm:grid-cols-2 lg:grid-cols-3">
+              {decoupe.items.map((c) => (
+                <li><a href={communeHref(c.slug)} class="text-slate-800 underline hover:text-indigo-600 dark:text-slate-200 dark:hover:text-indigo-400">{c.name}</a></li>
+              ))}
+            </ul>
+            <PaginationLiens basePath={base} page={decoupe.page} pageCount={decoupe.pageCount} />
+          </>
+        )}
+      </section>
+    )}
+
+    {!loadError && (
+      <section aria-labelledby="parlementaires-titre" class="mt-10">
+        <h2 id="parlementaires-titre" class="text-lg font-semibold text-slate-900 dark:text-white">Parlementaires en mandat</h2>
+        {elus.parlementaires.length === 0 ? (
+          <p role="status" class={`mt-3 ${carte}`}>
+            Aucun parlementaire en mandat n'est enregistré pour ce département.
+          </p>
+        ) : (
+          <ul class="mt-3 grid gap-3 sm:grid-cols-2">
+            {elus.parlementaires.map((e) => (
+              <li>
+                {e.href ? (
+                  <a href={e.href} class={lienElu}>{e.firstName} {e.lastName}</a>
+                ) : (
+                  <span class="font-medium text-slate-900 dark:text-white">{e.firstName} {e.lastName}</span>
+                )}
+                <span class="block text-xs text-slate-500 dark:text-slate-400">{libelleRoles(e)}</span>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+    )}
+
+    {!loadError && (
+      <section aria-labelledby="conseillers-titre" class="mt-10">
+        <h2 id="conseillers-titre" class="text-lg font-semibold text-slate-900 dark:text-white">Conseillers départementaux en mandat</h2>
+        {elus.conseillers.length === 0 ? (
+          <p role="status" class={`mt-3 ${carte}`}>
+            {messageConseillersAbsents(code)}
+          </p>
+        ) : (
+          <ul class="mt-3 grid gap-3 sm:grid-cols-2">
+            {elus.conseillers.map((e) => (
+              <li>
+                {e.href ? (
+                  <a href={e.href} class={lienElu}>{e.firstName} {e.lastName}</a>
+                ) : (
+                  <span class="font-medium text-slate-900 dark:text-white">{e.firstName} {e.lastName}</span>
+                )}
+                <span class="block text-xs text-slate-500 dark:text-slate-400">{libelleRoles(e)}</span>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+    )}
+  </div>
+</BaseLayout>

@@ -1,0 +1,48 @@
+---
+/**
+ * Pagination en liens suivables, sans JavaScript (#554, reprise en #645 pour
+ * la liste des communes d'une page département). Liens `<a href>` rendus côté
+ * serveur : « Précédente », les numéros de page, « Suivante ». La page courante
+ * est écrite en texte, gras et `aria-current="page"` (jamais la couleur seule).
+ *
+ * Props : `basePath` (chemin sans query, ex. `/departement/33-gironde`), `page`
+ * (page courante), `pageCount` (au moins 2 pour qu'il y ait quelque chose à
+ * afficher ; sinon le composant ne rend rien). Le lien de la page 1 n'a pas de
+ * `?page=`, pour que la canonique reste celle de la page.
+ *
+ * Appelants : pages/departement/[slug].astro.
+ */
+import { hrefPage } from '../lib/departement-pages.js';
+
+interface Props {
+  basePath: string;
+  page: number;
+  pageCount: number;
+}
+
+const { basePath, page, pageCount } = Astro.props;
+const pages = Array.from({ length: pageCount }, (_, i) => i + 1);
+const lien = 'underline text-slate-700 hover:text-indigo-600 dark:text-slate-300 dark:hover:text-indigo-400';
+---
+
+{pageCount > 1 && (
+  <nav aria-label="Pagination des communes" class="mt-6">
+    <ul class="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
+      {page > 1 && (
+        <li><a href={hrefPage(basePath, page - 1)} rel="prev" class={lien}>Page précédente</a></li>
+      )}
+      {pages.map((n) => (
+        <li>
+          {n === page ? (
+            <span aria-current="page" class="font-semibold text-slate-900 dark:text-white">Page {n}</span>
+          ) : (
+            <a href={hrefPage(basePath, n)} class={lien}>Page {n}</a>
+          )}
+        </li>
+      ))}
+      {page < pageCount && (
+        <li><a href={hrefPage(basePath, page + 1)} rel="next" class={lien}>Page suivante</a></li>
+      )}
+    </ul>
+  </nav>
+)}

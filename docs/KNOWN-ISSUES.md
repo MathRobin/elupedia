@@ -356,6 +356,12 @@ mandat ; le rendre insensible reviendrait à ne plus rien vérifier. À reprendr
 le jour où il échoue pour de bon, avec une fiche figée ou un jeu de données de
 test.
 
+## Régression visuelle : année du pied de page (#645)
+
+`BaseLayout.astro` écrit « © 2024–{année} » avec `new Date().getFullYear()` au rendu. Les captures pleine page (accueil, à propos, données personnelles, présidentielle desktop et mobile) contiennent donc l'année courante : elles changent chaque 1er janvier, et la CI compare à la base de production. Aucun masque n'existe pour cet élément.
+
+Au 1er janvier 2028, à régénérer par `sh scripts/visual-regression-docker.sh --update-snapshots=all`, puis revue des captures (seule la ligne de copyright doit changer). Solution de rechange : poser un masque sur le texte « © 2024– » dans `visual.spec.ts`, ce qui change toutes ces captures une fois.
+
 ## Annuaire `/elus` à l'échelle (#572)
 
 Mesures historiques sur la branche Neon de dev, avant le retrait de la garde #573 (#562, PR #584) : 527 876 élus, 778 785 mandats, client côté serveur, p50 / p95, 10 appels par scénario, garde active (72 174 élus avec un mandat en cours visible) :
