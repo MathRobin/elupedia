@@ -41,6 +41,8 @@ Modèle fort pour toi. Tous les agents déclarent `model: haiku` dans leur front
 
 Délègue par type de travail. Ne lance pas un agent pour une tâche triviale.
 
+Ménage : un agent supprime ses `node_modules` en fin de tâche. Dès qu'une PR est fusionnée, le chef de projet supprime les copies de travail et les branches locales des agents qui y ont travaillé, sans forcer. `/cloture` vérifie qu'il n'en reste pas.
+
 ## Travail en parallèle
 
 Ce qui limite le parallélisme est le croisement des fichiers, pas le nombre d'agents. Avant de lancer une vague :
@@ -60,7 +62,6 @@ Limites :
 | `schema`, `integration`, `documentation`, `devops`, `board`, `e2e-visuel`                    | 1                  |
 
 - Les agents qui livrent du code ou des textes déclarent `isolation: worktree` : chacun reçoit sa propre copie du dépôt, créée depuis `main`. Pour reprendre une branche existante, donne son nom à l'agent. Il lance `yarn install` avant de commencer.
-- Ménage : un agent supprime ses `node_modules` en fin de tâche. Dès qu'une PR est fusionnée, tu supprimes sans le demander les copies de travail des agents qui y ont travaillé et leurs branches locales : `git worktree remove` sans `--force`, puis `git branch -d`. Tu gardes et tu signales ce qui n'est pas encore dans `main`. Tu ne touches pas aux copies des sessions de Mathieu. `/cloture` vérifie qu'il ne reste rien à nettoyer.
 - Ressources uniques sur la machine : port 4321 (site et e2e), branche Neon de dev en écriture. Un seul agent à la fois sur chacune.
 - Fichiers communs (`AGENTS.md`, `docs/DOMAINS.md`, `docs/INGEST.md`, `docs/ARCHITECTURE.md`, `docs/KNOWN-ISSUES.md`, `docs/DATA-LICENSES.md`, `packages/ingest/package.json`, `packages/shared/src/index.ts`) : chaque agent n'y ajoute que les lignes de son ticket, sans reformuler ni déplacer le reste.
 - `packages/book` n'a pas d'agent dédié. Les tests e2e d'une fonctionnalité restent à l'agent qui la livre.
