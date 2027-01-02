@@ -41,7 +41,7 @@ export interface HemicycleLayout {
   seats: HemicycleSeatPosition[];
   /** Nom d'un siège dans les libellés (« siège du député », « place du sénateur »). */
   seatNoun: string;
-  /** Mention affichée sous le plan dessiné, ou null. */
+  /** Mention affichée sous le plan, ou null. */
   caveat: string | null;
   /** Mention affichée quand aucun siège n'est posé pour le scrutin, ou null. */
   unavailableNote: string | null;
@@ -99,10 +99,9 @@ function round(value: number): number {
 
 /**
  * Répartit des votes (un par votant) entre sièges posés et votes non placés.
- * Règle commune au Sénat et à l'Assemblée (#797) : un vote est non placé si son
- * siège est absent, n'est pas dans le plan (`coords.has`), ou si son siège
- * apparaît plus d'une fois dans le scrutin. Dans ce cas les deux votes sont non
- * placés : on ne choisit pas un vainqueur. Pur, testable.
+ * Un vote est non placé si son siège est absent, n'est pas dans le plan
+ * (`coords.has`), ou s'il est partagé avec un autre vote du même scrutin : dans
+ * ce cas aucun des deux n'est posé (jamais d'ordre d'arrivée pour trancher).
  */
 export function placeVotesOnSeats<T extends { seatNumber: number | null }>(
   items: readonly T[],

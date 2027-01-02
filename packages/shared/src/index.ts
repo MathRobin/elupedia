@@ -94,7 +94,6 @@ export {
   isIndexableOfficial,
   type IndexabilityExceptions,
 } from './mandate-labels.js';
-export { generateHemicycleSeats } from './hemicycle-layout.js';
 export {
   SENATE_LAYOUT,
   SENATE_SEATS_TOTAL,

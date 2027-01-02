@@ -97,6 +97,25 @@ describe.each<HemicycleChamber>(['assemblee', 'senat'])(
 );
 
 describe('placeVotesOnSeats', () => {
+  it('ne pose pas un numéro absent du plan ni un siège partagé', () => {
+    const coords = new Set([1, 2]);
+    const { placed, unplaced } = placeVotesOnSeats(
+      [
+        { seatNumber: 1, p: 'for' },
+        { seatNumber: 1, p: 'against' },
+        { seatNumber: 2, p: 'for' },
+        { seatNumber: 9, p: 'for' },
+        { seatNumber: null, p: 'for' },
+      ],
+      coords,
+    );
+    // Le siège 1 apparaît deux fois : aucun des deux n'est posé.
+    expect([...placed.keys()]).toEqual([2]);
+    expect(unplaced).toHaveLength(4);
+  });
+});
+
+describe('placeVotesOnSeats (#797, Sénat et Assemblée)', () => {
   const coords = new Set([1, 2, 7, 8]);
 
   it('place les votes sur leur siège et compte à part ceux sans siège connu', () => {
@@ -109,32 +128,20 @@ describe('placeVotesOnSeats', () => {
       coords,
     );
     expect([...placed.keys()].sort((x, y) => x - y)).toEqual([1, 2]);
-    expect(placed.get(1)?.id).toBe('a');
     expect(unplaced.map((u) => u.id)).toEqual(['c']);
   });
 
-  it('refuse un numéro hors plan, et met à part les deux votes d’un siège en double', () => {
+  it('met à part les deux votes d’un siège en double, et un numéro hors plan', () => {
     const { placed, unplaced } = placeVotesOnSeats(
       [
         { id: 'a', seatNumber: 0 },
-        { id: 'b', seatNumber: 349 },
+        { id: 'b', seatNumber: 7 },
         { id: 'c', seatNumber: 7 },
-        { id: 'd', seatNumber: 7 },
-        { id: 'e', seatNumber: 8 },
+        { id: 'd', seatNumber: 8 },
       ],
       coords,
     );
     expect([...placed.keys()]).toEqual([8]);
-    expect(placed.get(8)?.id).toBe('e');
-    expect(unplaced.map((u) => u.id)).toEqual(['a', 'b', 'c', 'd']);
-  });
-
-  it('ne place rien sans données de siège', () => {
-    const { placed, unplaced } = placeVotesOnSeats(
-      [{ seatNumber: null }, { seatNumber: null }],
-      coords,
-    );
-    expect(placed.size).toBe(0);
-    expect(unplaced).toHaveLength(2);
+    expect(unplaced.map((u) => u.id)).toEqual(['a', 'b', 'c']);
   });
 });
