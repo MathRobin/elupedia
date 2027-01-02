@@ -7,7 +7,7 @@
  *
  * Source de la table : `index.html` de https://github.com/Kurea/visu_senat,
  * une visualisation tierce qui charge le même
- * `senat.fr/api-senat/senateurs.json` (champ `siege`, voir `senate_seats`).
+ * `senat.fr/api-senat/senateurs.json` (champ `siege`).
  * Seule la table des numéros est reprise. Licence MIT, « Copyright (c) 2025
  * Kurea » : permission d'usage accordée sous réserve de conserver cette
  * mention et la licence (https://github.com/Kurea/visu_senat/blob/main/LICENSE).

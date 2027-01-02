@@ -4,11 +4,12 @@
  *
  * Hémicycle (#511 Sénat, #795 Assemblée, #797 jour du vote) : `seating` pose
  * chaque vote sur le siège de son votant pour la scène hémicycle, lu dans
- * `votes.seat_number` pour les deux chambres (numéro du jour du vote). C'est du
- * visuel, la voix ne dit jamais une place et la dérive des faits
- * (`facts-drift.ts`) l'ignore. Les places ne partent jamais dans le prompt du
- * script (`factsMessage`). Les votes sans siège connu, ou en double sur un
- * siège, sont comptés (`unplaced`), jamais placés d'office.
+ * `votes.seat_number` pour les deux chambres (numéro du jour du vote). Lu par
+ * `loadSeatRows`, la même lecture que la revue de l'hémicycle (#799,
+ * `hemicycle-trace.ts`). C'est du visuel, la voix ne dit jamais une place et la
+ * dérive des faits (`facts-drift.ts`) l'ignore. Les places ne partent jamais
+ * dans le prompt du script (`factsMessage`). Les votes sans siège connu, ou en
+ * double sur un siège, sont comptés (`unplaced`), jamais placés d'office.
  */
 
 import { type NeonHttpDatabase } from 'drizzle-orm/neon-http';
@@ -77,6 +78,8 @@ export interface SeatingFacts {
   unplaced: number;
   /** Plan de la chambre, dans le repère commun (`hemicycle-seat-plan.ts`). */
   layout: HemicycleLayout;
+  /** Vrai si au moins un siège est posé : sinon la scène n'affiche que les chiffres. */
+  available: boolean;
 }
 
 /**
@@ -94,6 +97,7 @@ export function buildSeating(
   });
   return {
     layout,
+    available: placed.size > 0,
     seats: [...placed.entries()]
       .sort(([a], [b]) => a - b)
       .map(([seatNumber, v]) => ({
@@ -113,19 +117,44 @@ export function seatLayoutOf(
   return hemicycleLayout(chamber === 'Sénat' ? 'senat' : 'assemblee');
 }
 
+/** Ligne d'un vote avec le siège de son votant (`votes.seat_number`, les deux chambres). */
+export interface SeatRow {
+  ballotId: string;
+  position: string;
+  seatNumber: number | null;
+}
+
 /**
- * Votes d'un scrutin avec le siège de chaque votant (`votes.seat_number`, les
- * deux chambres), posés sur le plan de leur chambre.
+ * Lecture unique des sièges des votants (#797, les deux chambres) : le rendu
+ * (`loadSeating`, `loadShortFacts`) et la revue de l'hémicycle
+ * (`loadExpectedBallots`, #799) passent tous par ici. Une source changée ici
+ * change le rendu et le contrôle ensemble. Aucune date de bascule.
+ */
+export async function loadSeatRows(
+  db: NeonHttpDatabase,
+  ballotIds: string[],
+): Promise<SeatRow[]> {
+  if (ballotIds.length === 0) return [];
+  return db
+    .select({
+      ballotId: votes.ballotId,
+      position: votes.position,
+      seatNumber: votes.seatNumber,
+    })
+    .from(votes)
+    .where(inArray(votes.ballotId, ballotIds));
+}
+
+/**
+ * Votes d'un scrutin avec le siège de chaque votant, posés sur le plan de leur
+ * chambre (lecture commune : `loadSeatRows`).
  */
 export async function loadSeating(
   db: NeonHttpDatabase,
   ballotId: string,
   chamber: 'Assemblée nationale' | 'Sénat',
 ): Promise<SeatingFacts> {
-  const rows = await db
-    .select({ position: votes.position, seatNumber: votes.seatNumber })
-    .from(votes)
-    .where(eq(votes.ballotId, ballotId));
+  const rows = await loadSeatRows(db, [ballotId]);
   return buildSeating(rows, seatLayoutOf(chamber));
 }
 
@@ -550,16 +579,9 @@ export async function loadShortFacts(
     .from(ballotGroupPositions)
     .where(inArray(ballotGroupPositions.ballotId, ids));
 
-  // Siège de chaque votant, pour poser les votes dans l'hémicycle :
-  // `votes.seat_number`, pour les deux chambres (#797).
-  const seatVoteRows = await db
-    .select({
-      ballotId: votes.ballotId,
-      position: votes.position,
-      seatNumber: votes.seatNumber,
-    })
-    .from(votes)
-    .where(inArray(votes.ballotId, ids));
+  // Siège de chaque votant, pour poser les votes dans l'hémicycle (`loadSeatRows`,
+  // `votes.seat_number`, les deux chambres).
+  const seatVoteRows = await loadSeatRows(db, ids);
 
   const proposerIds = [
     ...new Set(

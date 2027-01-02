@@ -8,9 +8,11 @@
  * Contrôles, tous bloquants : faits figés et scrutin lié toujours présents
  * (`facts-drift.ts`, `script-facts.ts`), validation mécanique du script
  * (`script-validate.ts`), description construite sans erreur, vidéo et
- * miniature présentes sur disque, vocabulaire relu par un modèle selon
- * `review-grid.ts`. Le modèle n'est appelé que si les contrôles précédents
- * passent. Toute erreur de modèle ou réponse illisible = doute.
+ * miniature présentes sur disque, hémicycle conforme aux votes en base
+ * (`hemicycle-trace.ts`, #799 : la trace écrite au rendu, comparée aux votes),
+ * vocabulaire relu par un modèle selon `review-grid.ts`. Le modèle n'est appelé
+ * que si les contrôles précédents passent. Toute erreur de modèle ou réponse
+ * illisible = doute.
  *
  * Traçabilité : un bloc daté, une empreinte du contenu et un verdict par
  * contrôle, écrits à la suite de `video_shorts.notes` (format dans
@@ -33,6 +35,7 @@ import {
   type AutoReviewBlock,
   type AutoReviewCheck,
 } from '@elupedia/shared';
+import { readFile } from 'node:fs/promises';
 import { logger } from './logger.js';
 import type { StoredScript } from './generate-script.js';
 import { buildDescription, isSyntheticVoice } from './description.js';
@@ -41,6 +44,13 @@ import { loadShortFacts, type ShortFacts } from './script-facts.js';
 import { validateScript } from './script-validate.js';
 import type { ShortScript } from './script-schema.js';
 import type { StoredVoiceover } from './voiceover.js';
+import {
+  HEMICYCLE_TRACE_FILE,
+  compareHemicycle,
+  loadExpectedBallots,
+  parseHemicycleTrace,
+  type ExpectedBallot,
+} from './hemicycle-trace.js';
 import {
   REVIEW_CONTROL_CODES,
   REVIEW_SYSTEM_PROMPT,
@@ -95,6 +105,8 @@ export function reviewFingerprint(input: {
   voiceover: unknown;
   videoKey: string | null;
   thumbnailKey: string | null;
+  /** Trace de l'hémicycle relue du disque : un rendu refait la change (#799). */
+  trace: unknown;
 }): string {
   return createHash('sha256')
     .update(JSON.stringify(input))
@@ -138,6 +150,12 @@ export interface AutoReviewRow {
 export interface AutoReviewDeps {
   currentFacts: (id: string) => Promise<ShortFacts>;
   fileExists: (relativePath: string) => Promise<boolean>;
+  /** Trace du rendu relue du disque (JSON brut), null si absente. */
+  readTrace: (relativePath: string) => Promise<unknown | null>;
+  /** Votes des scrutins, relus en base. */
+  expectedBallots: (
+    refs: { ballotId: string; chamber: string; date: string }[],
+  ) => Promise<ExpectedBallot[]>;
   reviewText: ReviewModelCall;
   today: string;
 }
@@ -175,11 +193,18 @@ export async function decideAutoReview(
   if (trace.reopened) {
     return { kind: 'skip', reason: 'remis en brouillon à la main' };
   }
+  // La trace de l'hémicycle vit à côté de la vidéo (même dossier que `videoKey`).
+  const hemicycleRel = path.posix.join(
+    path.posix.dirname(row.videoKey),
+    HEMICYCLE_TRACE_FILE,
+  );
+  const rawTrace = await deps.readTrace(hemicycleRel);
   const fingerprint = reviewFingerprint({
     script: stored.script,
     voiceover,
     videoKey: row.videoKey,
     thumbnailKey: row.thumbnailKey,
+    trace: rawTrace,
   });
   // Seul un verdict de fond du modèle est mis en cache par empreinte. Un doute
   // technique (modèle indisponible, réponse illisible) ou mécanique (faits,
@@ -243,7 +268,12 @@ export async function decideAutoReview(
   }
   check('fichiers', missing.length > 0 ? missing.join(' ; ') : null);
 
-  // 5. Vocabulaire, relu par le modèle seulement si tout le reste passe.
+  // 5. Hémicycle : chaque siège dessiné porte le vote enregistré, aucun écart.
+  // Avant le modèle, comme les autres contrôles mécaniques : pas de dépense pour
+  // une vidéo dont le plan est faux.
+  checks.push(await checkHemicycle(stored, rawTrace, deps, row.id));
+
+  // 6. Vocabulaire, relu par le modèle seulement si tout le reste passe.
   const earlierDoubt = checks.some((c) => !c.ok);
   if (earlierDoubt) {
     check('vocabulaire', CHECK_BLOCKED);
@@ -277,6 +307,56 @@ export async function decideAutoReview(
       checks,
     },
   };
+}
+
+/**
+ * Contrôle de l'hémicycle (#799). Une trace absente (rendu d'avant #799) ou
+ * illisible reste en doute : il faut refaire le rendu. Un scrutin sans aucun
+ * siège est « chiffres seuls » : permis, la mention est écrite dans les notes.
+ */
+async function checkHemicycle(
+  stored: StoredScript,
+  raw: unknown | null,
+  deps: AutoReviewDeps,
+  shortId: string,
+): Promise<AutoReviewCheck> {
+  const label = 'hémicycle';
+  const redo = `refaire le rendu : yarn --cwd packages/shorts render --id ${shortId}`;
+  if (raw === null) {
+    return {
+      label,
+      ok: false,
+      motif: `trace absente (rendu antérieur à #799 ou interrompu), ${redo}`,
+    };
+  }
+  const trace = parseHemicycleTrace(raw);
+  if (!trace) {
+    return { label, ok: false, motif: `trace illisible, ${redo}` };
+  }
+  try {
+    const expected = await deps.expectedBallots(
+      stored.facts.ballots.map((b) => ({
+        ballotId: b.ballotId,
+        chamber: b.chamber,
+        date: b.date,
+      })),
+    );
+    const verdict = compareHemicycle(trace, expected);
+    if (!verdict.ok) {
+      return { label, ok: false, motif: verdict.motifs.join(' ; ') };
+    }
+    return {
+      label,
+      ok: true,
+      motif: verdict.chiffresSeuls ? 'chiffres seuls' : null,
+    };
+  } catch (error) {
+    return {
+      label,
+      ok: false,
+      motif: `contrôle indisponible : ${String(error)}`,
+    };
+  }
 }
 
 export interface AutoReviewReport {
@@ -327,6 +407,16 @@ export async function runAutoReview(
         return false;
       }
     },
+    readTrace: async (rel) => {
+      try {
+        return JSON.parse(
+          await readFile(path.join(options.outputDir, rel), 'utf8'),
+        ) as unknown;
+      } catch {
+        return null;
+      }
+    },
+    expectedBallots: (refs) => loadExpectedBallots(db, refs),
     reviewText: options.reviewText,
     today: options.today,
   };
