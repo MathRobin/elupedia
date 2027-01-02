@@ -5,7 +5,7 @@
  * type, durées de conservation, masquage des erreurs de base.
  *
  * Appelants : packages/shared/src/email-subscriptions.ts (fonctions de base),
- * et à terme les routes du site (#662, #659) et l'admin (#664).
+ * et à terme les routes du site (#662, #659) ; l'admin (#664) les utilise déjà.
  *
  * Pièges :
  * - `normalizeEmail` ne fait que trim et minuscules : la contrainte SQL

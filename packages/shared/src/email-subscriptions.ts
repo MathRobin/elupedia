@@ -3,8 +3,8 @@
  * d'attente), #658 (M32T4) : création, confirmation, désinscription (par type
  * ou pour tous les types), liste des destinataires, suppression définitive
  * d'une adresse, purge selon les durées de conservation. Ni formulaire ni
- * envoi ici : les routes (#662, #659), la page d'administration (#664) et le
- * DAG appellent ces fonctions.
+ * envoi ici : les routes (#662, #659) et le DAG appellent ces fonctions ; la
+ * page d'administration (#664) les appelle aussi, via ses actions serveur.
  *
  * Fonctions exportées, utilisées par les tickets suivants :
  * - `createEmailSubscription` : réponse identique pour toute adresse valide ;
@@ -21,7 +21,8 @@
  * - `purgeEmailSubscriptions` : purge selon `EMAIL_RETENTION`, avec `dryRun`
  *   (et `addressLike`, réservé aux tests, qui limite le périmètre).
  *
- * Appelants : packages/ingest/src/run-email-purge.ts ; à venir : #662, #659, #664.
+ * Appelants : packages/ingest/src/run-email-purge.ts ; packages/admin/src/app/inscriptions/actions.ts
+ * (#664) ; à venir : #662, #659.
  *
  * Import : `@elupedia/shared/src/email-subscriptions.js` (hors `index.ts`, car
  * le module utilise `node:crypto` : ne jamais l'importer depuis le code du site).
