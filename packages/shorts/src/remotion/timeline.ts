@@ -126,7 +126,7 @@ export function activeChunk(
 
 export type SeatPosition = 'for' | 'against' | 'abstain' | 'absent';
 
-/** Un siège de l'hémicycle : son numéro, sa place et la position de son vote. */
+/** Un siège à dessiner : son numéro, sa place dans le repère commun et la position de son vote. */
 export interface PaintedSeat {
   seatNumber: number;
   x: number;
@@ -136,26 +136,24 @@ export interface PaintedSeat {
 
 /**
  * Pose chaque vote sur le siège de son votant (`seating`, #795 Assemblée,
- * #511 Sénat) : sortie = tous les sièges du plan, triés par numéro. Un siège
- * sans vote posé reste « absent » (gris). Aucune place n'est déduite du sens
- * d'un vote, et un vote dont le numéro n'est pas dans le plan n'est pas dessiné.
+ * #511 Sénat). `seats` : plan de la chambre dans le repère commun. Sortie : tous
+ * les sièges du plan, triés par numéro. Un siège sans vote posé reste « absent »
+ * (gris). Aucune place n'est déduite du sens d'un vote ; un vote dont le numéro
+ * n'est pas dans le plan n'est pas dessiné.
  */
 export function paintHemicycle(
   seating: readonly { seatNumber: number; position: SeatPosition }[],
-  plan: ReadonlyMap<number, readonly [number, number]>,
+  seats: readonly { seatNumber: number; x: number; y: number }[],
 ): PaintedSeat[] {
   const byNumber = new Map(seating.map((s) => [s.seatNumber, s.position]));
-  return [...plan.keys()]
-    .sort((a, b) => a - b)
-    .map((seatNumber) => {
-      const [x, y] = plan.get(seatNumber)!;
-      return {
-        seatNumber,
-        x,
-        y,
-        position: byNumber.get(seatNumber) ?? 'absent',
-      };
-    });
+  return [...seats]
+    .sort((a, b) => a.seatNumber - b.seatNumber)
+    .map((seat) => ({
+      seatNumber: seat.seatNumber,
+      x: seat.x,
+      y: seat.y,
+      position: byNumber.get(seat.seatNumber) ?? 'absent',
+    }));
 }
 
 export interface GroupSeatCounts {

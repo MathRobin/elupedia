@@ -1,48 +1,111 @@
 /**
- * Plan de salle de l'Assemblée nationale : coordonnées des 582 sièges, par
- * numéro officiel (`votes.seat_number`, 17e législature). Consommé par le site
- * (`HemicycleChart`, via un import direct du JSON) et par les vidéos
- * (`script-facts.ts`, scène hémicycle). Ce fichier ne porte que le plan et la
- * pose d'un vote sur son siège ; il n'importe pas l'index de `@elupedia/shared`.
+ * Plans de salle des hémicycles, dans un repère commun, pour les vidéos (#795)
+ * et le site. Repère : SVG, y croissant vers le bas, tribune en bas du dessin,
+ * x croissant vers la droite de l'image (gauche de l'assemblée à gauche, vu du
+ * perchoir). Toute conversion d'un plan vers ce repère est faite ici, à un seul
+ * endroit : la scène ne connaît pas la chambre, elle lit `layout`.
  *
- * Repère : x centré sur 0, y croissant en s'éloignant de la tribune (y petit
- * = près du perchoir, voir `hemicycle-seats.json`). Les vidéos dessinent
- * `100 - y` pour tribune en bas ; le site dessine y tel quel.
+ * - Assemblée nationale : `hemicycle-seats.json` (582 sièges, numéro officiel
+ *   `votes.seat_number`) est déjà dans ce repère : tribune à y maximal, rangs du
+ *   fond vers y petit. Aucune conversion.
+ * - Sénat : `senate-layout.ts` a sa tribune à y = 0 ; on retourne y (y' = 100 - y).
+ *   Le cadrage (viewBox) est celui qui était dessiné avant #795, inchangé.
  *
- * Pièges : un numéro absent du plan n'a pas de coordonnées, et un siège
- * occupé par deux votes d'un même scrutin n'est posé pour aucun des deux
- * (`placeVotesOnSeats`). Ce module ne déduit jamais une place du sens d'un vote.
+ * Le site importe directement le JSON (`HemicycleChart`) et ne passe pas par ici.
+ * Ce module n'importe pas l'index de `@elupedia/shared`.
  *
- * Appelants : packages/shorts/src/script-facts.ts (faits), packages/site
- * (`HemicycleChart.tsx`, import direct du JSON).
+ * Pièges : un numéro absent du plan n'a pas de coordonnées ; un siège pris par
+ * deux votes d'un même scrutin n'est posé pour aucun des deux
+ * (`placeVotesOnSeats`). Jamais de place déduite du sens d'un vote.
+ *
+ * Appelants : packages/shorts/src/script-facts.ts (faits, et donc scène),
+ * packages/shorts/src/remotion/timeline.ts (`paintHemicycle`).
  */
 
 import seatPlan from './hemicycle-seats.json' with { type: 'json' };
+import { senateSeatCoordinates } from './senate-layout.js';
 
-let cached: ReadonlyMap<number, [number, number]> | null = null;
+export type HemicycleChamber = 'assemblee' | 'senat';
 
-/** Coordonnées [x, y] par numéro de siège de l'Assemblée. Calculé une fois, puis mis en cache. */
-export function assemblySeatCoordinates(): ReadonlyMap<
-  number,
-  [number, number]
-> {
+/** Un siège dans le repère commun. */
+export interface HemicycleSeatPosition {
+  seatNumber: number;
+  x: number;
+  y: number;
+}
+
+/** Plan prêt à dessiner : cadrage et textes propres à la chambre, géométrie commune. */
+export interface HemicycleLayout {
+  /** viewBox SVG qui contient tous les sièges, avec une marge (rien n'est coupé). */
+  viewBox: string;
+  seats: HemicycleSeatPosition[];
+  /** Nom d'un siège dans les libellés (« siège du député », « place du sénateur »). */
+  seatNoun: string;
+  /** Mention affichée sous le plan, ou null. */
+  caveat: string | null;
+  /** Mention quand les places ne valent pas pour le scrutin, ou null. */
+  unavailableNote: string | null;
+}
+
+/** Marge autour des sièges, dans les unités du repère (rayon d'un siège ≈ 1,9). */
+const FRAME_MARGIN = 6;
+
+const cache = new Map<HemicycleChamber, HemicycleLayout>();
+
+/** Plan d'une chambre dans le repère commun ; calculé une fois, puis mis en cache. */
+export function hemicycleLayout(chamber: HemicycleChamber): HemicycleLayout {
+  const cached = cache.get(chamber);
   if (cached) return cached;
-  cached = new Map(
-    Object.entries(seatPlan as Record<string, number[]>).map(
-      ([n, [x, y]]): [number, [number, number]] => [Number(n), [x, y]],
-    ),
-  );
-  return cached;
+  const layout = chamber === 'senat' ? senateLayout() : assemblyLayout();
+  cache.set(chamber, layout);
+  return layout;
+}
+
+function assemblyLayout(): HemicycleLayout {
+  const seats = Object.entries(seatPlan as Record<string, number[]>)
+    .map(([n, [x, y]]) => ({ seatNumber: Number(n), x, y }))
+    .sort((a, b) => a.seatNumber - b.seatNumber);
+  const xs = seats.map((s) => s.x);
+  const ys = seats.map((s) => s.y);
+  const minX = Math.min(...xs) - FRAME_MARGIN;
+  const minY = Math.min(...ys) - FRAME_MARGIN;
+  const width = Math.max(...xs) - Math.min(...xs) + 2 * FRAME_MARGIN;
+  const height = Math.max(...ys) - Math.min(...ys) + 2 * FRAME_MARGIN;
+  return {
+    viewBox: [minX, minY, width, height].map((v) => round(v)).join(' '),
+    seats,
+    seatNoun: 'siège du député',
+    caveat: null,
+    unavailableNote: null,
+  };
+}
+
+function senateLayout(): HemicycleLayout {
+  const seats = [...senateSeatCoordinates()]
+    .map(([seatNumber, [x, y]]) => ({ seatNumber, x, y: 100 - y }))
+    .sort((a, b) => a.seatNumber - b.seatNumber);
+  return {
+    viewBox: '-102 -8 204 112',
+    seats,
+    seatNoun: 'place du sénateur',
+    caveat: 'Disposition indicative, non officielle',
+    unavailableNote:
+      "Places des sénateurs non disponibles avant le renouvellement d'octobre 2026",
+  };
+}
+
+function round(value: number): number {
+  return Math.round(value * 10) / 10;
 }
 
 /**
  * Répartit des votes (un par votant) entre sièges posés et votes non placés.
- * Un vote est non placé si son siège est absent, n'est pas dans `coords`, ou
- * s'il est déjà pris par un autre vote du même scrutin. Pur, testable.
+ * Un vote est non placé si son siège est absent, n'est pas dans le plan
+ * (`coords.has`), ou s'il est déjà pris par un autre vote du même scrutin.
  */
 export function placeVotesOnSeats<T extends { seatNumber: number | null }>(
   items: readonly T[],
-  coords: ReadonlyMap<number, unknown>,
+  coords: { has(seatNumber: number): boolean },
 ): { placed: Map<number, T>; unplaced: T[] } {
   const placed = new Map<number, T>();
   const unplaced: T[] = [];

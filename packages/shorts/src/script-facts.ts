@@ -25,13 +25,13 @@ import {
 import {
   officialBallotSources,
   politicalBloc,
-  senateSeatCoordinates,
   senateSeatsApply,
   type BallotSourceLink,
 } from '@elupedia/shared';
 import {
-  assemblySeatCoordinates,
+  hemicycleLayout,
   placeVotesOnSeats,
+  type HemicycleLayout,
 } from '@elupedia/shared/src/hemicycle-seat-plan.js';
 import { CHAMBER_SIZE_FALLBACK, chamberOf } from './select-candidates.js';
 
@@ -76,6 +76,8 @@ export type SeatVotePosition = 'for' | 'against' | 'abstain' | 'absent';
 export interface SeatingFacts {
   seats: { seatNumber: number; position: SeatVotePosition }[];
   unplaced: number;
+  /** Plan de la chambre, dans le repère commun (`hemicycle-seat-plan.ts`). */
+  layout: HemicycleLayout;
   /**
    * Faux quand les places ne valent pas pour ce scrutin : Sénat d'avant le
    * renouvellement de 2026 (`senate_seats` ne porte que les places actuelles).
@@ -86,20 +88,22 @@ export interface SeatingFacts {
 
 /**
  * Fonction commune à l'Assemblée et au Sénat : pose les lignes {siège, position}
- * d'un scrutin sur `coords` (plan de la chambre, numéro → [x, y]). Pur, testable.
- * `applies` : les places valent-elles pour la date du scrutin ?
+ * d'un scrutin sur le plan `layout` de sa chambre. Pur, testable. `applies` : les
+ * places valent-elles pour la date du scrutin ? Sinon rien n'est posé.
  */
 export function buildSeating(
   voteRows: { seatNumber: number | null; position: string }[],
-  coords: ReadonlyMap<number, unknown>,
+  layout: HemicycleLayout,
   applies: boolean,
 ): SeatingFacts {
   if (!applies) {
-    return { seats: [], unplaced: voteRows.length, available: false };
+    return { seats: [], unplaced: voteRows.length, available: false, layout };
   }
-  const { placed, unplaced } = placeVotesOnSeats(voteRows, coords);
+  const known = new Set(layout.seats.map((seat) => seat.seatNumber));
+  const { placed, unplaced } = placeVotesOnSeats(voteRows, known);
   return {
     available: true,
+    layout,
     seats: [...placed.entries()]
       .sort(([a], [b]) => a - b)
       .map(([seatNumber, v]) => ({
@@ -119,7 +123,7 @@ export function buildSenateSeating(
 ): SeatingFacts {
   return buildSeating(
     voteRows,
-    senateSeatCoordinates(),
+    hemicycleLayout('senat'),
     senateSeatsApply(ballotDate),
   );
 }
@@ -128,7 +132,7 @@ export function buildSenateSeating(
 export function buildAssemblySeating(
   voteRows: { seatNumber: number | null; position: string }[],
 ): SeatingFacts {
-  return buildSeating(voteRows, assemblySeatCoordinates(), true);
+  return buildSeating(voteRows, hemicycleLayout('assemblee'), true);
 }
 
 /**
