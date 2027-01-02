@@ -41,6 +41,8 @@ Modèle fort pour toi. Tous les agents déclarent `model: haiku` dans leur front
 
 Délègue par type de travail. Ne lance pas un agent pour une tâche triviale.
 
+Ménage : un agent supprime ses `node_modules` en fin de tâche. Dès qu'une PR est fusionnée, le chef de projet supprime les copies de travail et les branches locales des agents qui y ont travaillé, sans forcer. `/cloture` vérifie qu'il n'en reste pas.
+
 ## Travail en parallèle
 
 Ce qui limite le parallélisme est le croisement des fichiers, pas le nombre d'agents. Avant de lancer une vague :
