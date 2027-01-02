@@ -4,7 +4,8 @@
  *
  * Hémicycle (#511 Sénat, #795 Assemblée) : `seating` pose chaque vote sur le
  * siège de son votant pour la scène hémicycle. Sénat : place de `senate_seats` ;
- * Assemblée : `votes.seat_number`. C'est du visuel, la voix ne dit jamais une
+ * Assemblée : `votes.seat_number`. Lue une seule fois par `loadSeatRows`, aussi
+ * par la revue de l'hémicycle (#799, `hemicycle-trace.ts`). C'est du visuel, la voix ne dit jamais une
  * place et la dérive des faits (`facts-drift.ts`) l'ignore. Les places ne
  * partent jamais dans le prompt du script (`factsMessage`). Les votes sans
  * siège connu, ou en double sur un siège, sont comptés (`unplaced`), jamais
@@ -124,7 +125,7 @@ export function buildSenateSeating(
   return buildSeating(
     voteRows,
     hemicycleLayout('senat'),
-    senateSeatsApply(ballotDate),
+    seatsApply('Sénat', ballotDate),
   );
 }
 
@@ -135,10 +136,56 @@ export function buildAssemblySeating(
   return buildSeating(voteRows, hemicycleLayout('assemblee'), true);
 }
 
+/** Ligne d'un vote avec les deux places possibles du votant, telle que lue par `loadSeatRows`. */
+export interface SeatRow {
+  ballotId: string;
+  position: string;
+  assemblySeat: number | null;
+  senateSeat: number | null;
+}
+
 /**
- * Votes d'un scrutin avec le siège de chaque votant, pour sa chambre : places
- * `senate_seats` au Sénat, `votes.seat_number` à l'Assemblée. Le siège est
- * null si le votant n'a pas de place connue.
+ * Lecture unique des places des votants (#511 Sénat, #795 Assemblée). Le rendu
+ * (`loadSeating`, `loadFacts`) et la revue de l'hémicycle (`loadExpectedBallots`,
+ * #799) passent tous par ici : une source changée ici change le rendu et le
+ * contrôle ensemble.
+ */
+export async function loadSeatRows(
+  db: NeonHttpDatabase,
+  ballotIds: string[],
+): Promise<SeatRow[]> {
+  if (ballotIds.length === 0) return [];
+  return db
+    .select({
+      ballotId: votes.ballotId,
+      position: votes.position,
+      assemblySeat: votes.seatNumber,
+      senateSeat: senateSeats.seatNumber,
+    })
+    .from(votes)
+    .leftJoin(senateSeats, eq(senateSeats.officialId, votes.officialId))
+    .where(inArray(votes.ballotId, ballotIds));
+}
+
+/** Siège d'un vote pour sa chambre : `senate_seats` au Sénat, `votes.seat_number` à l'Assemblée. Null si inconnu. */
+export function seatOfVote(
+  row: Pick<SeatRow, 'assemblySeat' | 'senateSeat'>,
+  chamber: 'Assemblée nationale' | 'Sénat',
+): number | null {
+  return chamber === 'Sénat' ? row.senateSeat : row.assemblySeat;
+}
+
+/** Les places de la chambre valent-elles pour un scrutin de cette date (AAAA-MM-JJ) ? Rien n'est posé sinon. */
+export function seatsApply(
+  chamber: 'Assemblée nationale' | 'Sénat',
+  ballotDate: string,
+): boolean {
+  return chamber === 'Sénat' ? senateSeatsApply(ballotDate) : true;
+}
+
+/**
+ * Votes d'un scrutin avec le siège de chaque votant, pour sa chambre (lecture
+ * commune : `loadSeatRows`). Le siège est null si le votant n'a pas de place connue.
  */
 export async function loadSeating(
   db: NeonHttpDatabase,
@@ -146,19 +193,11 @@ export async function loadSeating(
   ballotDate: string,
   chamber: 'Assemblée nationale' | 'Sénat',
 ): Promise<SeatingFacts> {
-  const rows = await db
-    .select({
-      position: votes.position,
-      assemblySeat: votes.seatNumber,
-      senateSeat: senateSeats.seatNumber,
-    })
-    .from(votes)
-    .leftJoin(senateSeats, eq(senateSeats.officialId, votes.officialId))
-    .where(eq(votes.ballotId, ballotId));
+  const rows = await loadSeatRows(db, [ballotId]);
   return seatingFromRows(
     rows.map((r) => ({
       position: r.position,
-      seatNumber: chamber === 'Sénat' ? r.senateSeat : r.assemblySeat,
+      seatNumber: seatOfVote(r, chamber),
     })),
     chamber,
     ballotDate,
@@ -597,19 +636,9 @@ export async function loadShortFacts(
     .from(ballotGroupPositions)
     .where(inArray(ballotGroupPositions.ballotId, ids));
 
-  // Place de chaque votant, pour poser les votes dans l'hémicycle : `senate_seats`
-  // au Sénat (#511), `votes.seat_number` à l'Assemblée (#795). Lue par chambre
-  // dans le mapping ci-dessous.
-  const seatVoteRows = await db
-    .select({
-      ballotId: votes.ballotId,
-      position: votes.position,
-      assemblySeat: votes.seatNumber,
-      senateSeat: senateSeats.seatNumber,
-    })
-    .from(votes)
-    .leftJoin(senateSeats, eq(senateSeats.officialId, votes.officialId))
-    .where(inArray(votes.ballotId, ids));
+  // Place de chaque votant, pour poser les votes dans l'hémicycle (`loadSeatRows`,
+  // lue par chambre dans le mapping ci-dessous).
+  const seatVoteRows = await loadSeatRows(db, ids);
 
   const proposerIds = [
     ...new Set(
@@ -651,8 +680,10 @@ export async function loadShortFacts(
         .filter((v) => v.ballotId === id)
         .map((v) => ({
           position: v.position,
-          seatNumber:
-            chamberOf(row.anId) === 'senat' ? v.senateSeat : v.assemblySeat,
+          seatNumber: seatOfVote(
+            v,
+            chamberOf(row.anId) === 'senat' ? 'Sénat' : 'Assemblée nationale',
+          ),
         })),
       groups: groupRows.filter((g) => g.ballotId === id),
     });

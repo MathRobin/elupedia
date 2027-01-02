@@ -4,7 +4,9 @@
  * vignette PNG dans `<outputDir>/<shortId>/`. Le dossier du short sert de
  * dossier « public » du bundle : la composition y lit les MP3 de la voix off
  * (`staticFile`) et les éventuelles images de b-roll (`broll/`). Relit les
- * sièges des votes en base avant le rendu (`withSeating`, #511, #795).
+ * sièges des votes en base avant le rendu (`withSeating`, #511, #795). Écrit
+ * aussi la trace des sièges passés à la scène (`hemicycle-trace.json`, #799),
+ * que la revue automatique compare aux votes en base.
  */
 
 import { mkdir, readdir, copyFile, stat, writeFile } from 'node:fs/promises';
@@ -29,6 +31,11 @@ import type { ShortProps } from './remotion/props.js';
 import { FPS } from './remotion/props.js';
 import { buildTimeline, estimateWordTimings } from './remotion/timeline.js';
 import type { ShortScript } from './script-schema.js';
+import {
+  buildHemicycleTrace,
+  clearHemicycleTrace,
+  saveHemicycleTrace,
+} from './hemicycle-trace.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 
@@ -191,6 +198,10 @@ export async function renderShort(
     await copyFile(path.join(PUBLIC_DIR, file), path.join(shortDir, file));
   }
 
+  // Une trace d'un rendu précédent ne reste jamais à côté de la vidéo refaite :
+  // retirée d'abord, réécrite seulement quand le rendu a réussi (#799).
+  await clearHemicycleTrace(shortDir);
+
   const serveUrl = await bundle({
     entryPoint: ENTRY_POINT,
     publicDir: shortDir,
@@ -230,6 +241,13 @@ export async function renderShort(
     inputProps,
     frame: first ? first.from + Math.floor(first.durationInFrames / 3) : 0,
   });
+
+  // Trace des sièges passés à la scène, à côté de la vidéo : la revue (#799)
+  // la compare aux votes en base. Écrite après le rendu réussi seulement.
+  await saveHemicycleTrace(
+    shortDir,
+    buildHemicycleTrace(shortId, props.facts.ballots, new Date().toISOString()),
+  );
 
   return {
     videoFile,
