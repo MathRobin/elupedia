@@ -3,7 +3,7 @@
  * (pour / contre / abstention / absent), avec info-bulle au survol et légende.
  *
  * Rendu sur `pages/scrutins/[id].astro` avec `client:load` (info-bulle
- * interactive). Trois modes de placement :
+ * interactive). Deux modes de placement :
  * - Sénat (`chamber="senat"`, ticket #511) : les 348 sièges de la salle
  *   (`senateSeatCoordinates` de `@elupedia/shared`), chaque vote sur la place
  *   de son sénateur (`senate_seats`). Un vote sans place connue n'est jamais

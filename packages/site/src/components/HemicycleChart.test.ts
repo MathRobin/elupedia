@@ -130,11 +130,26 @@ describe('HemicycleChart, Assemblée (#798)', () => {
   const planSize = planNumbers.length;
 
   const an = (seats: ReturnType<typeof seat>[]) => html(seats, 'other');
+  const seatCoords = (n: number) =>
+    (seatPositions as Record<string, [number, number]>)[String(n)];
+  /** Centres [x, y] des marques de cette couleur (cercles du graphique). */
+  const centersOf = (markup: string, color: string) =>
+    [
+      ...markup.matchAll(
+        new RegExp(
+          `<circle cx="([-\\d.]+)" cy="([-\\d.]+)"[^>]*(?:fill|stroke)="${color}"[^>]*cursor-pointer`,
+          'g',
+        ),
+      ),
+    ].map((m) => [Number(m[1]), Number(m[2])]);
 
   it('pose chaque vote sur le siège de son votant', () => {
     const out = an([seat('a', 'for', known), seat('b', 'against', other)]);
     expect(filled(out, '#10b981')).toBe(1);
     expect(filled(out, '#ef4444')).toBe(1);
+    // Position exacte : chaque vote sur les coordonnées de son siège.
+    expect(centersOf(out, '#10b981')).toEqual([seatCoords(known)]);
+    expect(centersOf(out, '#ef4444')).toEqual([seatCoords(other)]);
     expect(out).not.toContain('non placé');
     // Les sièges sans vote sont dessinés en creux.
     expect(
