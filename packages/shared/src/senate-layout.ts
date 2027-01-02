@@ -12,10 +12,13 @@
  * Kurea » : permission d'usage accordée sous réserve de conserver cette
  * mention et la licence (https://github.com/Kurea/visu_senat/blob/main/LICENSE).
  * Cette table n'est pas le plan officiel : elle est écrite à la main par ce
- * tiers. Le Sénat publie un plan numéroté (senat.fr, infocompo_encours11) dont
- * les numéros suivent le même ordre (constat du 2027-01-02, non reproduit par
- * script), sans remplacer cette table dans le dépôt. Seule correction : le siège 16 (écrit « 15 » deux
- * fois dans la source, le 16 manquant). Les 0 sont des emplacements sans
+ * tiers. Le plan numéroté publié par le Sénat (senat.fr, infocompo_encours11)
+ * a les mêmes 348 numéros, les mêmes 9 rangs, le même ordre de gauche à droite
+ * dans chaque rang et les mêmes allées aux mêmes numéros (contrôle du
+ * 2027-01-02, script hors dépôt). Seuls diffèrent les écarts entre rangs et la
+ * largeur des allées : d'où « dessin simplifié ». Les positions du Sénat ne
+ * sont pas copiées dans le dépôt. Seule correction : le siège 16 (écrit « 15 »
+ * deux fois dans la source, le 16 manquant). Les 0 sont des emplacements sans
  * siège, qui occupent de la place dans le rang sans être dessinés.
  *
  * Contrôle (`senate-layout.test.ts` : structure et siège 16). Contrôle de
@@ -24,7 +27,7 @@
  * `senateurs.json`, l'angle moyen de chaque groupe suit l'ordre politique
  * attendu de gauche à droite (CRCE-K, SER, Écologistes, RTLI et RDPI, RDSE,
  * UC, LR, puis UNT à l'extrême droite), avec un écart-type de 3 à 21 degrés
- * par groupe (sur 180). Cela valide les blocs, pas la place exacte de chaque
+ * par groupe (sur 180). Ce contrôle valide l'ordre des groupes, pas la place exacte de chaque
  * sénateur. Les `siege` des JSON de scrutins donnent le même classement de
  * groupes mais diffèrent d'environ 40 % des sièges (médiane de 9 degrés
  * d'écart sur 180). Cause probable, non établie : `senateurs.json` donne la
