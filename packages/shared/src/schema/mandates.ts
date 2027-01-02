@@ -25,8 +25,12 @@
  * `legifrance.gouv.fr`, sans aucun caractère d'espacement (la chaîne vide est
  * refusée : enregistrer NULL). Saisie dans l'admin (`/gouvernement`) ; le site
  * ne la lit pas encore.
+ * Index `mandates_commune_code_current_idx` et `mandates_parent_commune_code_current_idx`
+ *   (#643, migration 0063) : partiels sur les mandats en cours, pour la page et
+ *   l'API commune (requête `commune_code = X or parent_commune_code = X`).
  */
 import {
+  index,
   pgTable,
   uuid,
   varchar,
@@ -87,6 +91,15 @@ export const mandates = pgTable(
       .notNull(),
   },
   (table) => [
+    // Mandats en cours par commune (#643) : page et API commune. Partiels sur
+    // end_date nul ; l'index sur parent_commune_code ne porte que les lignes
+    // renseignées (aucune à ce jour sur dev).
+    index('mandates_commune_code_current_idx')
+      .on(table.communeCode)
+      .where(sql`end_date is null`),
+    index('mandates_parent_commune_code_current_idx')
+      .on(table.parentCommuneCode)
+      .where(sql`end_date is null and parent_commune_code is not null`),
     // Clé naturelle d'upsert : un élu ne peut pas commencer deux mandats
     // du même type le même jour.
     uniqueIndex('mandates_official_type_start_idx').on(
