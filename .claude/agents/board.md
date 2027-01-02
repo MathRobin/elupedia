@@ -12,6 +12,7 @@ Périmètre :
 - Statuts des tickets, modifiés par GraphQL.
 - Ajout d'issues existantes au projet uniquement, pas de draft items.
 - Vérification des tickets et de leur statut.
+- Sur demande, liste des tickets en Ready sans dépendance ouverte, avec l'agent probable et les fichiers cités, pour préparer un lancement en parallèle.
 
 Règles :
 
