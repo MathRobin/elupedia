@@ -2,25 +2,29 @@
  * Insertion des scrutins publics du Sénat et des votes individuels
  * (`sources/senat-scrutins.ts`), appelé par `run-senat.ts` (`ingest:senat`).
  *
- * Tables écrites : `ballots` et `votes`.
+ * Tables écrites : `ballots`, `votes`.
  * Clés de rapprochement :
  * - scrutin : `ballots.an_id` (colonne partagée avec l'AN) porte ici la clé
  *   synthétique `senat-scrutin-<session>-<numéro>` ;
  * - vote : (ballot, official via `senat_id` = matricule).
  *
- * Insert-only : un scrutin ou un vote déjà connus ne sont jamais réécrits
- * (titre, date, position figés à la première ingestion). Les votes de
- * sénateurs sans fiche sont ignorés silencieusement.
+ * Insert-only pour les scrutins et les positions : un scrutin ou un vote déjà
+ * connu ne voit jamais sa position réécrite. Seule exception : le numéro de
+ * siège (`seat_number`, place le jour du vote) d'un vote existant est complété
+ * ou corrigé, par une mise à jour groupée par scrutin qui ne touche que ce
+ * champ. Un siège source absent ou invalide n'écrase jamais un siège connu.
+ * Une seconde passe n'écrit donc rien. Les votes de sénateurs sans fiche sont
+ * ignorés silencieusement.
  */
 import { type NeonHttpDatabase } from 'drizzle-orm/neon-http';
 import { officials, ballots, votes } from '@elupedia/shared';
-import { eq, isNotNull } from 'drizzle-orm';
+import { eq, isNotNull, sql } from 'drizzle-orm';
 import type { SenatScrutinWithVotes } from '../sources/senat-scrutins.js';
 import { mapSenatVotePosition } from '../sources/senat-scrutins.js';
 import { logger } from '../logger.js';
 import { normalizeBallotResult } from './ballot-result.js';
 
-/** Taille des INSERT groupés de votes (limite de paramètres Postgres). */
+/** Taille des INSERT et UPDATE groupés de votes (limite de paramètres Postgres). */
 const VOTE_CHUNK_SIZE = 500;
 
 function chunk<T>(items: T[], size: number): T[][] {
@@ -32,14 +36,15 @@ function chunk<T>(items: T[], size: number): T[][] {
 }
 
 /**
- * Insère les scrutins et votes inconnus. Écrit dans `ballots` et `votes`.
- * Retourne le nombre de scrutins et de votes créés.
+ * Insère les scrutins et votes inconnus, complète les sièges manquants des
+ * votes existants. Retourne le nombre de scrutins créés, de scrutins mis à
+ * jour, de votes créés et de sièges complétés (`seats`).
  */
 export async function upsertSenatVotes(
   db: NeonHttpDatabase,
   scrutins: SenatScrutinWithVotes[],
 ) {
-  const summary = { ballots: 0, updated: 0, votes: 0 };
+  const summary = { ballots: 0, updated: 0, votes: 0, seats: 0 };
 
   const senators = await db
     .select({ id: officials.id, senatId: officials.senatId })
@@ -95,36 +100,64 @@ export async function upsertSenatVotes(
     }
 
     const existingVotes = await db
-      .select({ officialId: votes.officialId })
+      .select({
+        id: votes.id,
+        officialId: votes.officialId,
+        seatNumber: votes.seatNumber,
+      })
       .from(votes)
       .where(eq(votes.ballotId, ballotId));
-    const existingOfficialIds = new Set(
-      existingVotes.map((vote) => vote.officialId),
+    const existingByOfficialId = new Map(
+      existingVotes.map((vote) => [vote.officialId, vote]),
     );
 
     const newVoteRows: (typeof votes.$inferInsert)[] = [];
+    const seatFills: { id: string; seatNumber: number }[] = [];
+    const seenOfficialIds = new Set<string>();
     for (const vote of scrutin.votes) {
       const officialId = senatorByMatricule.get(vote.matricule);
-      if (!officialId || existingOfficialIds.has(officialId)) continue;
-
-      newVoteRows.push({
-        ballotId,
-        officialId,
-        position: mapSenatVotePosition(vote.position),
-      });
+      if (!officialId || seenOfficialIds.has(officialId)) continue;
       // Un même sénateur peut apparaître deux fois dans un scrutin source
       // (ex. vote par délégation) : on ne garde que la première position.
-      existingOfficialIds.add(officialId);
+      seenOfficialIds.add(officialId);
+
+      const existing = existingByOfficialId.get(officialId);
+      if (!existing) {
+        newVoteRows.push({
+          ballotId,
+          officialId,
+          position: mapSenatVotePosition(vote.position),
+          seatNumber: vote.seat,
+        });
+      } else if (vote.seat !== null && existing.seatNumber !== vote.seat) {
+        seatFills.push({ id: existing.id, seatNumber: vote.seat });
+      }
     }
 
     for (const voteChunk of chunk(newVoteRows, VOTE_CHUNK_SIZE)) {
       await db.insert(votes).values(voteChunk);
       summary.votes += voteChunk.length;
     }
+
+    // Une mise à jour groupée par tranche : seul seat_number change.
+    for (const fillChunk of chunk(seatFills, VOTE_CHUNK_SIZE)) {
+      await db.execute(sql`
+        UPDATE votes AS v
+        SET seat_number = f.seat_number
+        FROM (VALUES ${sql.join(
+          fillChunk.map(
+            (fill) => sql`(${fill.id}::uuid, ${fill.seatNumber}::integer)`,
+          ),
+          sql`, `,
+        )}) AS f(id, seat_number)
+        WHERE v.id = f.id
+      `);
+      summary.seats += fillChunk.length;
+    }
   }
 
   logger.info(
-    `Senate votes: ${summary.ballots} new ballots, ${summary.updated} updated, ${summary.votes} new votes`,
+    `Senate votes: ${summary.ballots} new ballots, ${summary.updated} updated, ${summary.votes} new votes, ${summary.seats} seats filled`,
   );
   return summary;
 }

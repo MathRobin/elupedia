@@ -366,7 +366,7 @@ Inventaire des sources de données utilisées par Elupedia et de leurs condition
 - **Éditeur** : Sénat
 - **Licence** : aucune licence ouverte nommée. Conditions lues dans les mentions légales (https://www.senat.fr/mentions-legales.html, lues le 2027-01-01) : les travaux parlementaires ne sont couverts par aucun droit d'auteur, et leur reproduction est libre sous réserve de la gratuité de la diffusion, de l'intégrité des documents et de la citation expresse de www.senat.fr ; « les autres contenus sont couverts par le droit d'auteur ». Les photos : voir « Photos des élus ».
 - **Ce que le code lit** :
-  - `sources/senat-scrutins.ts` : pages `senat.fr/scrutin-public/…` (HTML et JSON), votes
+  - `sources/senat-scrutins.ts` : pages `senat.fr/scrutin-public/…` (HTML et JSON), votes (matricule, code de vote, `siege` : place le jour du vote, #796)
   - `sources/senat-activite.ts` : URL source des questions (`senat.fr/questions/base/…`), liens de source
   - `sources/senat-reseaux-sociaux.ts` : `senat.fr/api-senat/senateurs.json` et pages des sénateurs, liens sociaux
   - `sources/senat-seats.ts` : `senat.fr/api-senat/senateurs.json`, places dans l'hémicycle (voir ci-dessus)

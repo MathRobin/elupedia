@@ -100,6 +100,7 @@ export async function runSenat(
       await runStep('senat-votes', async () => {
         let totalBallots = 0;
         let totalVotes = 0;
+        let totalSeats = 0;
         for (const session of SENAT_VOTE_SESSIONS) {
           const scrutins = await withRetry(() => fetchSenatScrutins(session), {
             source: `senat-scrutins-${session}`,
@@ -107,12 +108,15 @@ export async function runSenat(
           const upsert = await upsertSenatVotes(db, scrutins);
           totalBallots += upsert.ballots;
           totalVotes += upsert.votes;
+          totalSeats += upsert.seats;
         }
-        // created = scrutins, updated = votes individuels.
+        // created = scrutins ; updated = votes individuels créés + sièges
+        // complétés (changement visible : hémicycle du scrutin). Une seconde
+        // passe ne complète rien, donc ne compte pas comme changement.
         return {
           source: 'senat-votes',
           created: totalBallots,
-          updated: totalVotes,
+          updated: totalVotes + totalSeats,
           durationMs: 0,
         };
       }),
