@@ -326,7 +326,7 @@ async function checkHemicycle(
     return {
       label,
       ok: false,
-      motif: `trace absente (rendu antérieur à #799), ${redo}`,
+      motif: `trace absente (rendu antérieur à #799 ou interrompu), ${redo}`,
     };
   }
   const trace = parseHemicycleTrace(raw);

@@ -195,6 +195,7 @@ function deps(over: Partial<AutoReviewDeps> = {}): {
           ballotId: 'b1',
           chamber: 'assemblee',
           date: '2026-10-08',
+          applies: true,
           votes: unplacedVotes(),
         },
       ],
@@ -515,6 +516,7 @@ describe('hémicycle (#799) : la revue compare la trace aux votes en base', () =
       ballotId: 'b1',
       chamber: 'assemblee',
       date: '2026-10-08',
+      applies: true,
       votes: [
         { seatNumber: AN[0]!.seatNumber, position: 'for' },
         { seatNumber: AN[1]!.seatNumber, position: 'against' },
@@ -555,6 +557,54 @@ describe('hémicycle (#799) : la revue compare la trace aux votes en base', () =
     };
     return { expected, trace };
   }
+
+  it('une vidéo du Sénat conforme passe le contrôle (places du jour du vote)', async () => {
+    const S = hemicycleLayout('senat').seats;
+    const seat = (i: number, position: 'for' | 'against') => ({
+      seatNumber: S[i]!.seatNumber,
+      position,
+      x: S[i]!.x,
+      y: S[i]!.y,
+    });
+    const expected: ExpectedBallot = {
+      ballotId: 'b1',
+      chamber: 'senat',
+      date: '2026-12-09',
+      applies: true,
+      votes: [
+        { seatNumber: S[0]!.seatNumber, position: 'for' },
+        { seatNumber: S[1]!.seatNumber, position: 'against' },
+      ],
+    };
+    const trace: HemicycleTrace = {
+      version: 1,
+      shortId: 'short-1',
+      generatedAt: '2026-12-16T10:00:00.000Z',
+      ballots: [
+        {
+          ballotId: 'b1',
+          chamber: 'senat',
+          date: '2026-12-09',
+          available: true,
+          seats: [seat(0, 'for'), seat(1, 'against')],
+          unplaced: 0,
+          totals: { for: 1, against: 1, abstain: 0, absent: 0 },
+        },
+      ],
+    };
+    const { deps: d, model } = deps({
+      readTrace: async () => trace,
+      expectedBallots: async () => [expected],
+    });
+    const outcome = await decideAutoReview(row(), d);
+    if (outcome.kind !== 'decided') throw new Error('non décidé');
+    expect(checkOf(outcome, 'hémicycle')).toEqual({
+      label: 'hémicycle',
+      ok: true,
+      motif: null,
+    });
+    expect(model).toHaveBeenCalledTimes(1);
+  });
 
   it('une vidéo conforme passe le contrôle et peut être approuvée', async () => {
     const { expected, trace } = placed();

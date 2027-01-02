@@ -32,8 +32,9 @@ import { FPS } from './remotion/props.js';
 import { buildTimeline, estimateWordTimings } from './remotion/timeline.js';
 import type { ShortScript } from './script-schema.js';
 import {
-  HEMICYCLE_TRACE_FILE,
   buildHemicycleTrace,
+  clearHemicycleTrace,
+  saveHemicycleTrace,
 } from './hemicycle-trace.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -197,6 +198,10 @@ export async function renderShort(
     await copyFile(path.join(PUBLIC_DIR, file), path.join(shortDir, file));
   }
 
+  // Une trace d'un rendu précédent ne reste jamais à côté de la vidéo refaite :
+  // retirée d'abord, réécrite seulement quand le rendu a réussi (#799).
+  await clearHemicycleTrace(shortDir);
+
   const serveUrl = await bundle({
     entryPoint: ENTRY_POINT,
     publicDir: shortDir,
@@ -239,17 +244,9 @@ export async function renderShort(
 
   // Trace des sièges passés à la scène, à côté de la vidéo : la revue (#799)
   // la compare aux votes en base. Écrite après le rendu réussi seulement.
-  await writeFile(
-    path.join(shortDir, HEMICYCLE_TRACE_FILE),
-    JSON.stringify(
-      buildHemicycleTrace(
-        shortId,
-        props.facts.ballots,
-        new Date().toISOString(),
-      ),
-      null,
-      2,
-    ),
+  await saveHemicycleTrace(
+    shortDir,
+    buildHemicycleTrace(shortId, props.facts.ballots, new Date().toISOString()),
   );
 
   return {

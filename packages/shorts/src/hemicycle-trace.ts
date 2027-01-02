@@ -10,9 +10,10 @@
  * requêtes brutes) et compare (`compareHemicycle`). Aucun calcul de pixel : la
  * trace est ce que la scène a reçu, pas ce qui a été peint à l'écran.
  *
- * Commun aux deux chambres : l'Assemblée lit `votes.seat_number`, le Sénat
- * `senate_seats` ; le plan est `hemicycleLayout(chambre)` ; la pose suit
- * `placeVotesOnSeats`. Seule la date (`senateSeatsApply`) diffère.
+ * Commun aux deux chambres : la place de chaque vote vient de `loadSeatRows`
+ * (script-facts.ts), la même lecture que le rendu, et la règle de validité des
+ * places (`seatsApply`) aussi ; le plan est `hemicycleLayout(chambre)` ; la pose
+ * suit `placeVotesOnSeats`.
  *
  * Seuil : plus de `UNPLACED_DOUBT_MAX` votes non placés sur un scrutin dont le
  * plan est connu, c'est un doute. Données au 2027-01-02 : 17e législature,
@@ -23,24 +24,29 @@
  * brouillon et demande de refaire le rendu. Un scrutin sans aucun siège
  * posé est « chiffres seuls » : permis, mais écrit dans la trace de la revue.
  *
+ * Fichier : `clearHemicycleTrace` retire la trace avant un rendu, et
+ * `saveHemicycleTrace` l'écrit une fois le rendu réussi : une vidéo refaite
+ * n'a jamais une trace périmée à côté, ni une trace neuve à côté d'une vidéo
+ * restée ancienne après un échec.
+ *
  * Appelants : packages/shorts/src/render.ts (écriture), review-auto.ts
  * (lecture et comparaison), packages/shorts/src/hemicycle-trace.test.ts.
  */
 
+import { mkdir, rm, writeFile } from 'node:fs/promises';
+import path from 'node:path';
 import { type NeonHttpDatabase } from 'drizzle-orm/neon-http';
-import { eq, inArray } from 'drizzle-orm';
-import {
-  ballots,
-  senateSeats,
-  votes,
-  senateSeatsApply,
-} from '@elupedia/shared';
 import {
   hemicycleLayout,
   placeVotesOnSeats,
   type HemicycleChamber,
 } from '@elupedia/shared/src/hemicycle-seat-plan.js';
-import type { BallotFacts } from './script-facts.js';
+import {
+  loadSeatRows,
+  seatOfVote,
+  seatsApply,
+  type BallotFacts,
+} from './script-facts.js';
 import { paintHemicycle } from './remotion/timeline.js';
 
 export const HEMICYCLE_TRACE_FILE = 'hemicycle-trace.json';
@@ -81,6 +87,8 @@ export interface ExpectedBallot {
   ballotId: string;
   chamber: HemicycleChamber;
   date: string;
+  /** Les places valent-elles pour ce scrutin ? Même règle que le rendu (`seatsApply`). */
+  applies: boolean;
   /** Un vote par votant, avec le numéro de son siège (null si inconnu). */
   votes: { seatNumber: number | null; position: string }[];
 }
@@ -224,7 +232,7 @@ export function compareHemicycle(
       continue;
     }
     const total = e.votes.length;
-    const applies = e.chamber === 'senat' ? senateSeatsApply(e.date) : true;
+    const applies = e.applies;
     const plan = new Map(
       hemicycleLayout(e.chamber).seats.map((s) => [s.seatNumber, s]),
     );
@@ -354,40 +362,45 @@ export function compareHemicycle(
   return { ok: motifs.length === 0, chiffresSeuls, motifs };
 }
 
-/** Votes des scrutins d'un short, relus en base : même source de siège que l'Assemblée et le Sénat. */
+/** Écrit la trace d'un rendu réussi à côté de la vidéo. */
+export async function saveHemicycleTrace(
+  shortDir: string,
+  trace: HemicycleTrace,
+): Promise<void> {
+  await mkdir(shortDir, { recursive: true });
+  await writeFile(
+    path.join(shortDir, HEMICYCLE_TRACE_FILE),
+    JSON.stringify(trace, null, 2),
+  );
+}
+
+/** Retire la trace d'un rendu précédent (absente : rien à faire). */
+export async function clearHemicycleTrace(shortDir: string): Promise<void> {
+  await rm(path.join(shortDir, HEMICYCLE_TRACE_FILE), { force: true });
+}
+
+/** Votes des scrutins d'un short, relus en base : la place vient de `loadSeatRows`, comme au rendu. */
 export async function loadExpectedBallots(
   db: NeonHttpDatabase,
   refs: { ballotId: string; chamber: string; date: string }[],
 ): Promise<ExpectedBallot[]> {
   if (refs.length === 0) return [];
-  const ids = refs.map((r) => r.ballotId);
-  const rows = await db
-    .select({
-      ballotId: votes.ballotId,
-      position: votes.position,
-      assemblySeat: votes.seatNumber,
-      senateSeat: senateSeats.seatNumber,
-    })
-    .from(votes)
-    .leftJoin(senateSeats, eq(senateSeats.officialId, votes.officialId))
-    .where(inArray(votes.ballotId, ids));
-  const chamberRows = await db
-    .select({ id: ballots.id, anId: ballots.anId })
-    .from(ballots)
-    .where(inArray(ballots.id, ids));
-  const isSenat = new Map(
-    chamberRows.map((b) => [b.id, b.anId?.startsWith('senat-') ?? false]),
+  const rows = await loadSeatRows(
+    db,
+    refs.map((r) => r.ballotId),
   );
   return refs.map((ref) => {
-    const senat = isSenat.get(ref.ballotId) ?? ref.chamber === 'Sénat';
+    const chamber: 'Assemblée nationale' | 'Sénat' =
+      ref.chamber === 'Sénat' ? 'Sénat' : 'Assemblée nationale';
     return {
       ballotId: ref.ballotId,
-      chamber: senat ? 'senat' : 'assemblee',
+      chamber: chamber === 'Sénat' ? 'senat' : 'assemblee',
       date: ref.date,
+      applies: seatsApply(chamber, ref.date),
       votes: rows
         .filter((r) => r.ballotId === ref.ballotId)
         .map((r) => ({
-          seatNumber: senat ? r.senateSeat : r.assemblySeat,
+          seatNumber: seatOfVote(r, chamber),
           position: r.position,
         })),
     };

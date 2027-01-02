@@ -1,11 +1,17 @@
 import { describe, it, expect } from 'vitest';
+import { mkdtemp, readFile, rm as removeDir, stat } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
 import { hemicycleLayout } from '@elupedia/shared/src/hemicycle-seat-plan.js';
 import { buildBallotFacts } from './script-facts.js';
 import {
+  HEMICYCLE_TRACE_FILE,
   buildHemicycleTrace,
+  clearHemicycleTrace,
   compareHemicycle,
   normalizePosition,
   parseHemicycleTrace,
+  saveHemicycleTrace,
   type ExpectedBallot,
   type HemicycleTrace,
 } from './hemicycle-trace.js';
@@ -20,6 +26,7 @@ function anBallot(): ExpectedBallot {
     ballotId: 'an-1',
     chamber: 'assemblee',
     date: '2025-03-04',
+    applies: true,
     votes: [
       { seatNumber: AN_SEATS[0]!.seatNumber, position: 'for' },
       { seatNumber: AN_SEATS[1]!.seatNumber, position: 'against' },
@@ -34,6 +41,7 @@ function senatBallot(): ExpectedBallot {
     ballotId: 'senat-1',
     chamber: 'senat',
     date: '2026-12-09',
+    applies: true,
     votes: [
       { seatNumber: SENAT_SEATS[0]!.seatNumber, position: 'against' },
       { seatNumber: 999, position: 'for' },
@@ -113,6 +121,7 @@ describe('buildHemicycleTrace : la trace vient du chemin de rendu', () => {
     const expected: ExpectedBallot = {
       ...senatBallot(),
       date: '2025-10-09',
+      applies: false,
     };
     const trace = renderedTrace([expected]);
     const b = withBallot(trace, 'senat-1');
@@ -267,5 +276,51 @@ describe('parseHemicycleTrace', () => {
         ],
       }),
     ).toBeNull();
+  });
+});
+
+describe('Sénat : rendu et revue lisent la même règle de validité des places', () => {
+  it('Sénat avant le renouvellement : le rendu ne pose rien, la revue est d accord (chiffres seuls)', () => {
+    const expected: ExpectedBallot = {
+      ...senatBallot(),
+      date: '2025-10-09',
+      applies: false,
+    };
+    const v = compareHemicycle(renderedTrace([expected]), [expected]);
+    expect(v).toEqual({ ok: true, chiffresSeuls: true, motifs: [] });
+  });
+
+  it('Sénat après le renouvellement : une trace conforme passe le contrôle', () => {
+    const expected = senatBallot();
+    const v = compareHemicycle(renderedTrace([expected]), [expected]);
+    expect(v).toEqual({ ok: true, chiffresSeuls: false, motifs: [] });
+  });
+
+  it('une trace qui pose des places alors que la revue dit le contraire est un écart', () => {
+    const expected: ExpectedBallot = { ...senatBallot(), applies: false };
+    const trace = renderedTrace([senatBallot()]);
+    const v = compareHemicycle(trace, [expected]);
+    expect(v.ok).toBe(false);
+    expect(v.motifs.join(' ')).toContain('places non concordantes');
+  });
+});
+
+describe('fichier de trace : jamais de trace périmée à côté d une vidéo', () => {
+  it('une trace écrite se relit, puis disparaît au retrait ; retirer une trace absente ne plante pas', async () => {
+    const dir = await mkdtemp(path.join(tmpdir(), 'trace-799-'));
+    try {
+      await saveHemicycleTrace(dir, renderedTrace([anBallot()]));
+      const raw = JSON.parse(
+        await readFile(path.join(dir, HEMICYCLE_TRACE_FILE), 'utf8'),
+      ) as unknown;
+      expect(parseHemicycleTrace(raw)).not.toBeNull();
+      await clearHemicycleTrace(dir);
+      await expect(
+        stat(path.join(dir, HEMICYCLE_TRACE_FILE)),
+      ).rejects.toThrow();
+      await expect(clearHemicycleTrace(dir)).resolves.toBeUndefined();
+    } finally {
+      await removeDir(dir, { recursive: true, force: true });
+    }
   });
 });
