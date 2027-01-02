@@ -1,6 +1,7 @@
 import { defineConfig, devices } from '@playwright/test';
 
-const PORT = 4321;
+// E2E_PORT : port du site en dev, 4321 par défaut (plusieurs sessions se le partagent).
+const PORT = Number(process.env.E2E_PORT ?? 4321);
 const baseURL = `http://localhost:${PORT}`;
 
 export default defineConfig({

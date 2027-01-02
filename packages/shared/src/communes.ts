@@ -17,8 +17,12 @@
  *   correctif (dev seulement : rien n'est en production) gardent l'ancienne
  *   forme et seront renommés au prochain passage.
  *
+ * Tri (#645) : `compareCommunesFr` ordonne les communes d'une page département
+ * en collation française, l'article initial (« L'», « Le », « La », « Les »)
+ * ne comptant pas : « Le Cannet » se classe au « C ».
+ *
  * Appelants : packages/shared/src/schema/communes.ts (doc), packages/ingest/src/upsert/communes.ts,
- * pages commune du site (#642 lot suivant), packages/shared/src/communes-queries.ts.
+ * pages commune et département du site, packages/shared/src/communes-queries.ts.
  */
 import { slugifyText } from './slugify.js';
 
@@ -82,4 +86,30 @@ export function communeHref(slug: string): string {
 export function parseCommuneSlug(slug: string): string | null {
   const match = COMMUNE_SLUG_RE.exec(slug);
   return match ? match[1]! : null;
+}
+
+/** Article initial retiré pour le tri (« L'Abergement », « Le Cannet »). */
+const ARTICLE_INITIAL_RE = /^(?:l['’]|(?:le|la|les)\s+)/i;
+
+const collatorFr = new Intl.Collator('fr', {
+  sensitivity: 'base',
+  ignorePunctuation: true,
+  numeric: true,
+});
+
+/** Clé de tri d'un nom de commune : nom sans article initial. */
+export function communeSortName(name: string): string {
+  return name.trim().replace(ARTICLE_INITIAL_RE, '');
+}
+
+/**
+ * Ordre alphabétique français de deux noms de commune : accents, casse et
+ * ponctuation ignorés, article initial ignoré ; à égalité, l'ordre d'écriture
+ * (décide toujours, pour un tri stable).
+ */
+export function compareCommunesFr(a: string, b: string): number {
+  return (
+    collatorFr.compare(communeSortName(a), communeSortName(b)) ||
+    (a < b ? -1 : a > b ? 1 : 0)
+  );
 }
