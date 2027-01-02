@@ -24,7 +24,11 @@
  *
  * Blocs (#644) : élections municipales (lien vers le panorama du scrutin), député(s)
  * (logique de /api/commune/[code]), transparence MaDada. Un bloc sans donnée
- * n'est pas rendu. Pas de parrainage (pas de clé de commune fiable) ni de Bursae.
+ * n'est pas rendu. Pas de parrainage (pas de clé de commune fiable).
+ *
+ * Finances communales (#644) : fiche Bursae par code INSEE, en bas de page,
+ * rendue seulement si Bursae répond (lib/commune-bursae.ts). L'iframe ne se
+ * charge qu'au clic (components/BursaeFicheCommune.astro).
  *
  * Indexabilité : la page n'a pas de balise `noindex`. Les noms du conseil ne
  * sont liés que si la fiche est indexable (`isIndexableOfficial`, #728).
@@ -43,7 +47,9 @@ import BaseLayout from '../../layouts/BaseLayout.astro';
 import CommuneCouncilTable from '../../components/CommuneCouncilTable.astro';
 import FilDAriane from '../../components/FilDAriane.astro';
 import { communeBreadcrumbJsonLd, communeDepartementHref, communeFilItems, SITE_ORIGIN } from '../../lib/commune-fil.js';
+import BursaeFicheCommune from '../../components/BursaeFicheCommune.astro';
 import { getDb } from '../../lib/db.js';
+import { loadCommuneBursae } from '../../lib/commune-bursae.js';
 import {
   isUndefinedTableError,
   loadCommunePage,
@@ -79,8 +85,13 @@ if (resolution.kind === 'redirect') {
 
 const commune = resolution.commune;
 let page;
+let bursae: Awaited<ReturnType<typeof loadCommuneBursae>> = null;
 try {
-  page = await loadCommunePage(getDb(), commune);
+  // Bursae en parallèle : son échec (null) ne fait jamais échouer la page.
+  [page, bursae] = await Promise.all([
+    loadCommunePage(getDb(), commune),
+    loadCommuneBursae(commune.codeInsee).catch(() => null),
+  ]);
 } catch (error) {
   if (!isUndefinedTableError(error)) throw error;
   return Astro.rewrite('/404');
@@ -299,6 +310,8 @@ const showTransparency = page.transparency !== null && page.transparency.request
         </ul>
       </section>
     )}
+
+    {bursae && <BursaeFicheCommune bursae={bursae} communeName={commune.name} />}
 
     <footer class="mt-10 border-t border-slate-200 pt-4 text-sm text-slate-600 dark:border-slate-700 dark:text-slate-400">
       <p>

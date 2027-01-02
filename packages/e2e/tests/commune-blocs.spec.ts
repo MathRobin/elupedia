@@ -1,6 +1,7 @@
 /**
  * Blocs de la page commune (#644) : élections municipales, député(s),
- * transparence MaDada. Aucun appel à Bursae (sujet gelé).
+ * transparence MaDada. Finances communales (Bursae, #644) : aucune requête
+ * navigateur vers bursae.fr avant le clic ; l'iframe se crée au clic seulement.
  *
  * - Ambérieu-en-Bugey (`01004`) : scrutins municipaux avec lien vers le panorama,
  *   député(s) et transparence affichés.
@@ -37,13 +38,34 @@ test.describe('Blocs de la page commune (#644)', () => {
     ).toBeVisible();
   });
 
-  test('aucun appel à Bursae depuis la page', async ({ page }) => {
+  test('aucune requête navigateur vers Bursae avant le clic, iframe créée au clic', async ({
+    page,
+  }) => {
     const bursaeCalls: string[] = [];
     page.on('request', (request) => {
       if (request.url().includes('bursae')) bursaeCalls.push(request.url());
     });
     await page.goto(`/commune/${BLOCS_SLUG}`);
     expect(bursaeCalls).toEqual([]);
+    const section = page.locator('[data-bursae]');
+    if ((await section.count()) === 0) {
+      // Bursae indisponible au moment du test : le bloc est absent, rien à vérifier.
+      return;
+    }
+    await expect(page.locator('[data-bursae-frame] iframe')).toHaveCount(0);
+    await section
+      .getByRole('button', { name: 'Afficher la fiche budgétaire (Bursae)' })
+      .click();
+    const iframe = page.locator('[data-bursae-frame] iframe');
+    await expect(iframe).toHaveCount(1);
+    expect(new URL((await iframe.getAttribute('src')) ?? '').hostname).toMatch(
+      /^(www\.)?bursae\.fr$/,
+    );
+    await expect(iframe).toHaveAttribute(
+      'sandbox',
+      'allow-scripts allow-same-origin allow-popups',
+    );
+    await expect(page.locator('[data-bursae-frame]')).toBeFocused();
   });
 
   test('sans transparence suivie, le bloc est absent (pas de titre vide)', async ({
