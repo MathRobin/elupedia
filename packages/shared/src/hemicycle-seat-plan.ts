@@ -11,8 +11,9 @@
  * - Sénat : `senate-layout.ts` a sa tribune à y = 0 ; on retourne y (y' = 100 - y).
  *   Le cadrage (viewBox) est celui qui était dessiné avant #795, inchangé.
  *
- * Le site importe directement le JSON (`HemicycleChart`) et ne passe pas par ici.
- * Ce module n'importe pas l'index de `@elupedia/shared`.
+ * Le site importe directement le JSON de l'Assemblée (`HemicycleChart`, sans
+ * passer par ici), mais prend `placeVotesOnSeats` et les coordonnées du Sénat
+ * par l'index de `@elupedia/shared`. Ce module n'importe pas cet index.
  *
  * Pièges : un numéro absent du plan n'a pas de coordonnées ; un siège pris par
  * deux votes d'un même scrutin n'est posé pour aucun des deux

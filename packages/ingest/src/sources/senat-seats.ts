@@ -8,7 +8,10 @@
  *
  * Limite : `siege` n'est pas vérifié contre un plan officiel. Il diverge
  * d'environ 40 % des `siege` portés par les JSON de scrutins
- * (sources/senat-scrutins.ts) : ces derniers ne sont jamais lus ici.
+ * (sources/senat-scrutins.ts), écart relevé en 2025, non expliqué ; cause
+ * probable (non établie) : place actuelle ici, place du jour du vote là-bas.
+ * Ces derniers ne sont jamais lus ici. Depuis #797, la table alimentée par ce
+ * fichier n'est plus lue par le site ni par les vidéos.
  *
  * Validation (fonction pure `parseSenateSeats`) :
  * - entrée sans `matricule` texte ou sans `siege` entier : rejetée ;

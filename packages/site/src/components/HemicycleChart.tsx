@@ -10,7 +10,8 @@
  * plan, ou dont le siège apparaît deux fois dans le scrutin n'est jamais posé :
  * il est compté à part (« N votes non placés ») et les sièges sans vote sont
  * dessinés en creux. Le composant ne dessine rien s'il n'a aucun siège posé :
- * la page affiche alors la phrase « places non disponibles » à la place.
+ * la page affiche alors la phrase « Les places ne sont pas disponibles pour ce
+ * scrutin. » à la place.
  * Pas de disposition générique : l'europarl n'a pas d'hémicycle sur la page.
  *
  * La position d'un siège se lit à sa forme et à sa couleur (`SeatMark`).
@@ -60,8 +61,10 @@ const POSITION_LABELS: Record<VotePosition, string> = {
 const anSeatMap = seatPositions as Record<string, [number, number]>;
 
 /**
- * Sénat : mêmes coordonnées que la vidéo, y inversé (le repère partagé a y
- * vers le haut, le SVG vers le bas) pour dessiner l'arche, tribune en bas.
+ * Sénat : coordonnées d'origine de `senate-layout.ts` (tribune à y = 0, y vers
+ * le fond), retournées ici en -y pour le SVG (y vers le bas) : l'arche a la
+ * tribune en bas. Même forme que la vidéo, décalée de 100 en y (le cadre est
+ * calculé par `frameOf`).
  */
 const senateSeatMap: Record<string, [number, number]> = Object.fromEntries(
   [...senateSeatCoordinates().entries()].map(([n, [x, y]]) => [
