@@ -80,6 +80,13 @@ DATABASE_URL=<url de dev> yarn --cwd packages/ingest ingest:senat:repair-homonym
 DATABASE_URL=<url de dev> yarn --cwd packages/ingest ingest:senat:repair-homonymes --apply --backup <fichier hors dépôt> --list <fichier hors dépôt>
 DATABASE_URL=<url de dev> yarn --cwd packages/ingest ingest:senat:repair-homonymes --restore <fichier de sauvegarde>
 
+# Réparation des mandats : plages vides et doublons sénateur (#759, --rule plages-doublons), mandats ouverts après décès (#760, --rule deces) : dry-run par défaut, --apply exige --backup (hors dépôt), --restore <fichier> ; DATABASE_URL explicite (voir docs/INGEST.md)
+DATABASE_URL=<url de dev> yarn --cwd packages/ingest ingest:mandats:repair --rule plages-doublons --list <fichier hors dépôt>
+DATABASE_URL=<url de dev> yarn --cwd packages/ingest ingest:mandats:repair --rule plages-doublons --apply --backup <fichier hors dépôt> --expect <n> --expect-hash <sha256>
+DATABASE_URL=<url de dev> yarn --cwd packages/ingest ingest:mandats:repair --rule deces --list <fichier hors dépôt>   # mandats ouverts après décès (#760)
+DATABASE_URL=<url de dev> yarn --cwd packages/ingest ingest:mandats:repair --rule deces --apply --backup <fichier hors dépôt> --expect <n> --expect-hash <sha256>
+DATABASE_URL=<url de dev> yarn --cwd packages/ingest ingest:mandats:repair --restore <fichier de sauvegarde>
+
 # Réparation AN+Sénat (#486) : officials.full restauré depuis la provenance AN ; --dry-run liste, --apply écrit (DATABASE_URL explicite, voir docs/INGEST.md)
 yarn --cwd packages/ingest ingest:senat:restore-an-full --dry-run
 yarn --cwd packages/ingest ingest:senat:restore-an-full --apply
@@ -179,6 +186,10 @@ yarn --cwd packages/ingest ingest:official-slugs --restore <fichier> --apply
 
 # Contrôles de cohérence métier (mandats qui se recoupent, parrainages sans mandat couvrant, etc.), lecture seule
 yarn --cwd packages/ingest check:coherence
+
+# Purge des inscriptions e-mail (alerte parrainages, liste d'attente, M32T4, #658) : --dry-run compte sans écrire ; DATABASE_URL explicite ; --alerte-last-send AAAA-MM-JJ (dernier envoi de la campagne d'alerte) pour purger les alertes, --announced AAAA-MM-JJ (annonce de l'offre) ou --abandoned (offre abandonnée) pour purger la liste d'attente (voir docs/INGEST.md)
+DATABASE_URL=<url de dev> yarn --cwd packages/ingest ingest:email:purge --dry-run
+DATABASE_URL=<url de dev> yarn --cwd packages/ingest ingest:email:purge --announced 2027-03-01
 ```
 
 ## Conventions de code

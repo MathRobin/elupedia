@@ -274,3 +274,66 @@ describe('upsertMayors — pause entre lots', () => {
     expect(delays).toContain(1200);
   });
 });
+
+describe('upsertMayors — clôture du prédécesseur (#778)', () => {
+  const predecessor = {
+    id: 'mandate-pred',
+    officialId: 'official-pred',
+    communeCode: '94001',
+  };
+
+  it('clôt le prédécesseur à la date de prise de fonction du successeur quand elle est postérieure', async () => {
+    const { db, updates } = createMockDb([
+      [existingOfficial],
+      [{ ...predecessor, startDate: '2020-01-01' }],
+      [], // mandat actif du successeur : aucun
+    ]);
+
+    const summary = await upsertMayors(db as never, [maire], SANS_PAUSE);
+
+    expect(summary.ended).toBe(1);
+    expect(summary.endedConstatee).toBe(0);
+    expect(updates[0]).toMatchObject({
+      table: 'mandates',
+      set: { endDate: '2026-03-15' },
+    });
+  });
+
+  it('clôt le prédécesseur à la date du constat, avec provenance, quand le successeur prend la suite le jour même où il a commencé (#778)', async () => {
+    const today = new Date().toISOString().split('T')[0];
+    const { db, updates } = createMockDb([
+      [existingOfficial],
+      [{ ...predecessor, startDate: '2026-03-15' }],
+      [], // provenance : pas encore écrite
+      [], // mandat actif du successeur : aucun
+    ]);
+
+    const summary = await upsertMayors(db as never, [maire], SANS_PAUSE);
+
+    expect(summary.ended).toBe(1);
+    expect(summary.endedConstatee).toBe(1);
+    expect(summary.skippedZeroLength).toBe(0);
+    expect(updates[0]).toMatchObject({
+      table: 'mandates',
+      set: { endDate: today },
+    });
+    // Le prédécesseur n'est plus en cours : le successeur prend seul la commune.
+    expect(updates.filter((u) => u.table === 'mandates')).toHaveLength(1);
+  });
+
+  it('ne clôt rien et compte le cas quand le prédécesseur a commencé le jour du constat (doublon transitoire)', async () => {
+    const today = new Date().toISOString().split('T')[0];
+    const { db, updates } = createMockDb([
+      [existingOfficial],
+      [{ ...predecessor, startDate: today }],
+      [], // mandat actif du successeur : aucun
+    ]);
+    const sameDayMaire = { ...maire, functionStartDate: today };
+
+    const summary = await upsertMayors(db as never, [sameDayMaire], SANS_PAUSE);
+
+    expect(summary.skippedZeroLength).toBe(1);
+    expect(summary.ended).toBe(0);
+    expect(updates.filter((u) => u.table === 'mandates')).toHaveLength(0);
+  });
+});

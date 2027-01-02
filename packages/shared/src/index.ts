@@ -153,3 +153,6 @@ export {
   normalizedNameSql,
   officialSearchKeySql,
 } from './search-name.js';
+// Inscriptions e-mail : hors de cet index, car elles utilisent `node:crypto`
+// (le site les embarquerait sinon dans le navigateur). Import direct :
+// `@elupedia/shared/src/email-subscriptions.js` et `…/email-subscription-utils.js`.
