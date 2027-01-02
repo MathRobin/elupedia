@@ -1,6 +1,8 @@
 /**
- * Données de la page commune (#643) : maire, adjoints par rang, conseil
- * municipal complet, communes déléguées et associées, date de la source.
+ * Données de la page commune (#643, blocs #644) : maire, adjoints par rang,
+ * conseil municipal complet, communes déléguées et associées, date de la source,
+ * élections municipales (par année et tour), député(s), transparence MaDada.
+ * Pas de Bursae ni de parrainage (pas de clé de commune fiable).
  *
  * Source : mandats du Répertoire national des élus (`mandates.commune_code`,
  * mandats en cours, non erronés) et référentiel `communes` (Insee, COG).
@@ -12,8 +14,8 @@
  * `officialHref`, `memberFunctionLabel`, `subdivisionTypeLabel`. Les libellés
  * de fonction sont ceux du reste du site (`mandateBadgeLabel`, `adjointTitle`),
  * accordés selon la civilité (`CIVILITY_SQL`, comme l'annuaire). `loadCommunePage`
- * lit la base en trois temps : deux requêtes en parallèle (conseil, subdivisions),
- * puis deux en parallèle (mandats des élus, exceptions).
+ * lit la base en trois temps : cinq requêtes en parallèle (conseil, subdivisions,
+ * municipales, transparence, député(s)), puis deux en parallèle (mandats, exceptions).
  *
  * Pièges :
  * - Un code INSEE peut être à la fois une commune et une commune déléguée
@@ -28,11 +30,15 @@
  *
  * Appelants : packages/site/src/pages/commune/[slug].astro.
  */
-import { and, eq, inArray, isNull } from 'drizzle-orm';
+import { and, desc, eq, inArray, isNotNull, isNull } from 'drizzle-orm';
 import {
+  communeTransparency,
   communes,
   isIndexableOfficial,
+  legislativeCandidates,
+  legislativeElections,
   mandates,
+  municipalElections,
   officials,
   type CommuneRow,
   type IndexabilityExceptions,
@@ -88,6 +94,107 @@ export interface CommunePageData {
   subdivisions: Subdivision[];
   /** Dernière mise à jour des mandats de la commune (`updated_at`), ou null. */
   lastUpdate: Date | null;
+  /** Élections municipales de la commune, par année ; vide si aucune donnée. */
+  municipalElections: MunicipalElectionBlock[];
+  /** Transparence MaDada (demandes CADA), ou null si la commune n'est pas suivie. */
+  transparency: TransparencyBlock | null;
+  /** Député(s) de la commune (voir `loadDeputes`) ; vide si aucune donnée. */
+  deputes: DeputeLink[];
+}
+
+/** Élections municipales d'une année, avec leurs tours (un identifiant par tour). */
+export interface MunicipalElectionBlock {
+  /** Année du scrutin, extraite de l'identifiant ministère (`2020_…`). */
+  year: string;
+  rounds: MunicipalRoundBlock[];
+}
+
+export interface MunicipalRoundBlock {
+  /** Identifiant ministère du tour (`YYYY…_tN`), clé du panorama `/elections/municipale/…`. */
+  electionId: string;
+  round: number;
+  electionDate: string;
+  /** Nom de commune tel que publié par le ministère (filtre du panorama), ou null. */
+  communeName: string | null;
+  inscrits: number;
+  votants: number;
+}
+
+export interface TransparencyBlock {
+  madadaUrlName: string;
+  requestsCount: number;
+  requestsSuccessful: number;
+  requestsOverdue: number;
+  requestsNotHeld: number;
+  updatedAt: Date;
+}
+
+/** Député de la commune : identité et lien (null si la fiche n'est pas indexable). */
+export interface DeputeLink {
+  officialId: string;
+  name: string;
+  href: string | null;
+}
+
+/** Lien vers le panorama d'un tour municipal, filtré sur la commune. */
+export function municipalPanoramaHref(
+  electionId: string,
+  communeName: string | null,
+): string {
+  if (!communeName) return `/elections/municipale/${electionId}`;
+  return `/elections/municipale/${electionId}?q=${encodeURIComponent(communeName)}`;
+}
+
+/** Taux de participation en pourcentage arrondi, ou null si pas d'inscrits. */
+export function participationPercent(
+  inscrits: number,
+  votants: number,
+): number | null {
+  if (inscrits <= 0) return null;
+  return Math.round((votants / inscrits) * 100);
+}
+
+/** Lien de la page MaDada d'une commune. */
+export function madadaHref(madadaUrlName: string): string {
+  return `https://madada.fr/body/${madadaUrlName}`;
+}
+
+/**
+ * Regroupe les tours municipaux par année, du plus récent au plus ancien, tour 1
+ * avant tour 2. Un tour = un identifiant ministère (`YYYY…_tN`).
+ */
+export function groupMunicipalElections(
+  rows: readonly {
+    electionId: string;
+    communeName: string | null;
+    round: number;
+    electionDate: string;
+    inscrits: number;
+    votants: number;
+  }[],
+): MunicipalElectionBlock[] {
+  const byYear = new Map<string, MunicipalElectionBlock>();
+  for (const row of rows) {
+    const year = row.electionId.split('_')[0] ?? '';
+    let block = byYear.get(year);
+    if (!block) {
+      block = { year, rounds: [] };
+      byYear.set(year, block);
+    }
+    block.rounds.push({
+      electionId: row.electionId,
+      round: row.round,
+      electionDate: row.electionDate,
+      communeName: row.communeName,
+      inscrits: row.inscrits,
+      votants: row.votants,
+    });
+  }
+  const blocks = [...byYear.values()];
+  for (const block of blocks) {
+    block.rounds.sort((a, b) => a.round - b.round);
+  }
+  return blocks.sort((a, b) => b.year.localeCompare(a.year));
 }
 
 const ROLE_PRIORITY: Record<CouncilRole, number> = {
@@ -225,14 +332,80 @@ export function isUndefinedTableError(error: unknown): boolean {
   return false;
 }
 
-/** Charge tout ce qui s'affiche sur la page d'une commune (quatre requêtes). */
+/**
+ * Députés de la commune, par la même logique que `/api/commune/[code]` : les
+ * candidats de la dernière élection législative tenue dans la commune, qui
+ * sont aujourd'hui députés en exercice. Le lien commune ↔ circonscription
+ * est ce seul lien (voir l'en-tête de api/commune/[code].ts).
+ */
+async function loadDeputes(db: Db, code: string): Promise<DeputeRow[]> {
+  const [lastElection] = await db
+    .select({ id: legislativeElections.id })
+    .from(legislativeElections)
+    .where(eq(legislativeElections.communeCode, code))
+    .orderBy(desc(legislativeElections.electionDate))
+    .limit(1);
+  if (!lastElection) return [];
+
+  const candidates = await db
+    .select({ officialId: legislativeCandidates.officialId })
+    .from(legislativeCandidates)
+    .where(
+      and(
+        eq(legislativeCandidates.electionId, lastElection.id),
+        isNotNull(legislativeCandidates.officialId),
+      ),
+    );
+  const ids = [
+    ...new Set(
+      candidates
+        .map((candidate) => candidate.officialId)
+        .filter((id): id is string => id !== null),
+    ),
+  ];
+  if (ids.length === 0) return [];
+
+  return db
+    .selectDistinctOn([officials.id], {
+      officialId: officials.id,
+      slug: officials.slug,
+      firstName: officials.firstName,
+      lastName: officials.lastName,
+    })
+    .from(mandates)
+    .innerJoin(officials, eq(mandates.officialId, officials.id))
+    .where(
+      and(
+        inArray(mandates.officialId, ids),
+        eq(mandates.type, 'depute'),
+        isNull(mandates.endDate),
+        eq(mandates.erroneous, false),
+      ),
+    );
+}
+
+interface DeputeRow {
+  officialId: string;
+  slug: string | null;
+  firstName: string;
+  lastName: string;
+}
+
+/** Charge tout ce qui s'affiche sur la page d'une commune (trois temps). */
 export async function loadCommunePage(
   db: Db,
   commune: CommuneRow,
 ): Promise<CommunePageData> {
   const code = commune.codeInsee;
 
-  const [councilRows, subdivisionRows] = await Promise.all([
+  // Temps 1 : tout ce qui part de la commune, en parallèle.
+  const [
+    councilRows,
+    subdivisionRows,
+    electionRows,
+    transparencyRows,
+    deputeRows,
+  ] = await Promise.all([
     db
       .select({
         officialId: officials.id,
@@ -268,13 +441,41 @@ export async function loadCommunePage(
         ),
       )
       .orderBy(communes.name),
+    db
+      .select({
+        electionId: municipalElections.electionId,
+        communeName: municipalElections.communeName,
+        round: municipalElections.round,
+        electionDate: municipalElections.electionDate,
+        inscrits: municipalElections.inscrits,
+        votants: municipalElections.votants,
+      })
+      .from(municipalElections)
+      .where(eq(municipalElections.communeCode, code))
+      .orderBy(desc(municipalElections.electionDate), municipalElections.round),
+    db
+      .select({
+        madadaUrlName: communeTransparency.madadaUrlName,
+        requestsCount: communeTransparency.requestsCount,
+        requestsSuccessful: communeTransparency.requestsSuccessful,
+        requestsOverdue: communeTransparency.requestsOverdue,
+        requestsNotHeld: communeTransparency.requestsNotHeld,
+        updatedAt: communeTransparency.updatedAt,
+      })
+      .from(communeTransparency)
+      .where(eq(communeTransparency.communeCode, code))
+      .limit(1),
+    loadDeputes(db, code),
   ]);
 
-  const officialIds = [...new Set(councilRows.map((row) => row.officialId))];
-
-  // Tous les mandats publics de ces élus (la règle d'indexabilité les regarde
-  // tous, en cours comme échus) et
-  // leurs exceptions : deux requêtes indépendantes, lancées ensemble.
+  // Temps 2 : mandats et exceptions de tous les élus affichés (conseil et
+  // députés), en parallèle. La règle d'indexabilité regarde tous leurs mandats.
+  const officialIds = [
+    ...new Set([
+      ...councilRows.map((row) => row.officialId),
+      ...deputeRows.map((row) => row.officialId),
+    ]),
+  ];
   const [allMandates, exceptions] = await Promise.all([
     officialIds.length === 0
       ? Promise.resolve([])
@@ -301,6 +502,18 @@ export async function loadCommunePage(
     return latest === null || row.updatedAt > latest ? row.updatedAt : latest;
   }, null);
 
+  const deputes = deputeRows
+    .map((row) => ({
+      officialId: row.officialId,
+      name: `${row.firstName} ${row.lastName}`,
+      href: linkable.has(row.officialId)
+        ? officialHref(row.slug, row.officialId)
+        : null,
+    }))
+    .sort((a, b) => a.name.localeCompare(b.name, 'fr'));
+
+  const transparencyRow = transparencyRows[0];
+
   return {
     commune,
     maires: council.filter((member) => member.role === 'maire'),
@@ -311,5 +524,8 @@ export async function loadCommunePage(
       type: row.type as Subdivision['type'],
     })),
     lastUpdate,
+    municipalElections: groupMunicipalElections(electionRows),
+    transparency: transparencyRow ?? null,
+    deputes,
   };
 }

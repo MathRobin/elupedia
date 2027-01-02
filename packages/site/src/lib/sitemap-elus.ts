@@ -1,6 +1,7 @@
 /**
  * Sitemaps des fiches élus (#570, puis #552) : un sitemap par famille, découpé
- * en parties de 50 000 URLs au plus (limite du protocole sitemaps.org), toutes
+ * en parties de 25 000 URLs au plus (protocole sitemaps.org : 50 000 ; 25 000 depuis
+ * #640, pour que chaque partie reste loin de la limite de 10 Mo du CDN Vercel), toutes
  * référencées par un index.
  *
  * Familles (fonction `elusFamilyOf`, déterministe) : chaque fiche n'appartient
@@ -42,7 +43,7 @@
  * en tête), sans nouvel index ni migration.
  *
  * Bornes : une requête fenêtrée (`row_number` et `count` par famille) donne le
- * total de chaque famille et les ids de rang multiple de 50 000. Sans OFFSET.
+ * total de chaque famille et les ids de rang multiple de 25 000. Sans OFFSET.
  * Cache mémoire 5 min. Chaque partie se lit ensuite par pages keyset de
  * `ELUS_SITEMAP_BATCH_SIZE` lignes, filtrées sur la famille et sur l'intervalle
  * d'ids. Une partie est entièrement construite avant envoi : une erreur de base
@@ -90,8 +91,12 @@ import {
 
 export const SITE = 'https://www.elupedia.fr';
 
-/** URLs maximum par partie (protocole sitemaps.org : 50 000). */
-export const ELUS_SITEMAP_PART_SIZE = 50_000;
+/**
+ * URLs maximum par partie. Protocole sitemaps.org : 50 000 ; 25 000 ici (#640) :
+ * à 50 000, les parties `autres` et `maires` pesaient 8,7 à 9,5 Mo, au-delà de la
+ * marge sous la limite de 10 Mo d'une réponse mise en cache par le CDN Vercel.
+ */
+export const ELUS_SITEMAP_PART_SIZE = 25_000;
 
 /** Lignes lues par requête keyset : quelques Mo au plus par page. */
 export const ELUS_SITEMAP_BATCH_SIZE = 5_000;
@@ -172,7 +177,7 @@ export interface RankedElusRow {
 }
 
 /**
- * Bornes des parties : total par famille, et ids de rang multiple de 50 000 dans
+ * Bornes des parties : total par famille, et ids de rang multiple de 25 000 dans
  * chaque famille, le dernier rang (total) en fin de liste. `ids[f][k]` est la
  * borne haute (incluse) de la partie k, et la borne basse (exclue) de la partie k+1.
  */
@@ -204,7 +209,7 @@ export function elusSitemapPartCount(total: number): number {
 
 /**
  * Bornes à partir des lignes de la requête fenêtrée : ne garde que les rangs
- * multiples de 50 000 et le dernier rang de chaque famille (pour lire le total).
+ * multiples de 25 000 et le dernier rang de chaque famille (pour lire le total).
  * Une famille sans ligne a un total de 0.
  */
 export function boundariesFromRows(rows: RankedElusRow[]): ElusBoundaries {
@@ -246,7 +251,7 @@ export function primaryFromSql(press: PressProbe = 'set'): SQL {
   return sql`(select o.id as id, o.slug as slug, o.updated_at as updated_at, (case when p.erroneous then ${'autres'} when p.type in (${parliamentary}) then ${'parlementaires'} when p.type = ${'maire'} then ${'maires'} else ${'autres'} end) as family from officials o inner join lateral (select m.type as type, m.erroneous as erroneous, bool_or(m.erroneous = false and m.type not in (${nonIndexable})) over () as indexable_type from mandates m where m.official_id = o.id order by m.erroneous asc, (m.end_date is null) desc, m.end_date desc nulls last, ${priorityCase} asc, m.start_date desc nulls last limit 1) p on true where o.slug is not null and (p.erroneous or p.indexable_type or ${indexabilityExceptionSql(sql`o.id`, press)})) primary_m`;
 }
 
-/** Requête de bornes : rang et total par famille, filtrés sur les rangs multiples de 50 000 et le dernier rang. */
+/** Requête de bornes : rang et total par famille, filtrés sur les rangs multiples de 25 000 et le dernier rang. */
 export function elusBoundariesSql(): SQL {
   return sql`select id, family, rn, total from (select id, family, row_number() over (partition by family order by id)::int as rn, count(*) over (partition by family)::int as total from ${primaryFromSql('set')}) ranked where rn % ${ELUS_SITEMAP_PART_SIZE} = 0 or rn = total`;
 }
@@ -352,7 +357,7 @@ export function elusBoundaries(
 
 /**
  * Oublie les bornes en cache de cette source : la prochaine lecture repart de
- * la base. Utilisé quand une partie lue dépasse 50 000 fiches (bornes périmées).
+ * la base. Utilisé quand une partie lue dépasse 25 000 fiches (bornes périmées).
  */
 export function forgetElusBoundaries(source: ElusSitemapSource): void {
   boundsCache.delete(source);
@@ -380,12 +385,12 @@ export function elusPartBoundsFrom(
 }
 
 /**
- * Partie qui dépasse 50 000 URLs : les bornes lues sont périmées (des fiches
+ * Partie qui dépasse 25 000 URLs : les bornes lues sont périmées (des fiches
  * sont entrées dans l'intervalle depuis le calcul des bornes).
  */
 export class ElusPartOverflowError extends Error {
   constructor() {
-    super('sitemap élus : partie au-delà de 50 000 URLs');
+    super('sitemap élus : partie au-delà de 25 000 URLs');
     this.name = 'ElusPartOverflowError';
   }
 }
@@ -393,7 +398,7 @@ export class ElusPartOverflowError extends Error {
 /**
  * Lignes d'une partie (0-based) d'une famille, lues par pages keyset dans les
  * bornes `bounds` (une seule lecture des bornes par requête). Dès que la partie
- * dépasse 50 000 fiches, lève `ElusPartOverflowError` sans lire la suite.
+ * dépasse 25 000 fiches, lève `ElusPartOverflowError` sans lire la suite.
  */
 export async function readElusPart(
   source: ElusSitemapSource,
@@ -448,7 +453,7 @@ export function elusUrlEntry(slug: string, updatedAt: Date): string {
 
 /**
  * XML d'une partie d'une famille. Construit entièrement avant retour. Si la
- * partie dépasse 50 000 fiches (bornes périmées), le cache des bornes est
+ * partie dépasse 25 000 fiches (bornes périmées), le cache des bornes est
  * oublié et la partie relue une fois ; un second dépassement lève l'erreur
  * (réponse 500, jamais de XML trop long, jamais mis en cache CDN).
  */
