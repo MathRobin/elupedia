@@ -55,7 +55,7 @@ Inventaire des sources de données utilisées par Elupedia et de leurs condition
 - **Fichier** : https://www.senat.fr/api-senat/senateurs.json (champ `siege`)
 - **Licence** : Licence Ouverte / Open Licence (Etalab), validée par Mathieu le 2026-12-18. Le jeu data.gouv « Les Sénateurs » (producteur Sénat) porte cette licence ; l'endpoint `senat.fr/api-senat/senateurs.json` ne porte pas de mention lisible (relevé du 2026-12-18, data.senat.fr non joignable à ce moment).
 - **Base légale RGPD** : mission d'intérêt public (art. 6.1.e), place liée au mandat, validée par Mathieu le 2026-12-18. Pas d'avis juridique externe.
-- **Statut** : actif. Étape `ingest-senat` hebdomadaire (mardi, DAG Dagu, commande `ingest:senat:seats`). Limite : `siege` non vérifié contre un plan officiel (voir docs/KNOWN-ISSUES.md).
+- **Statut** : actif. Étape `ingest-senat` hebdomadaire (mardi, DAG Dagu, commande `ingest:senat:seats`). Limite : `senate_seats` donne la place actuelle ; l'affichage des scrutins ne la lit plus depuis #797 (il lit `votes.seat_number`, voir docs/DOMAINS.md). Elle reste alimentée pour l'usage de `merge-duplicate-officials` (voir docs/KNOWN-ISSUES.md).
 - **Disposition des sièges** (`packages/shared/src/senate-layout.ts`) : table reprise de https://github.com/Kurea/visu_senat (licence MIT, `index.html`), non officielle (aucune disposition officielle trouvée). « Copyright (c) 2025 Kurea » et la référence à la licence MIT figurent dans l'en-tête du fichier.
 
 ### Photos des élus (Assemblée nationale et Sénat)

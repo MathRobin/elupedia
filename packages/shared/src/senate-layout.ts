@@ -11,9 +11,10 @@
  * Seule la table des numéros est reprise. Licence MIT, « Copyright (c) 2025
  * Kurea » : permission d'usage accordée sous réserve de conserver cette
  * mention et la licence (https://github.com/Kurea/visu_senat/blob/main/LICENSE).
- * Aucun plan nominatif officiel de la salle n'a été trouvé (ticket #511,
- * journal du lot 1) : cette table est écrite à la main par ce tiers, elle
- * n'est pas officielle. Seule correction : le siège 16 (écrit « 15 » deux
+ * Cette table n'est pas le plan officiel : elle est écrite à la main par ce
+ * tiers. Le Sénat publie un plan numéroté (senat.fr, infocompo_encours11) dont
+ * les numéros suivent le même ordre (constat du 2027-01-02, non reproduit par
+ * script), sans remplacer cette table dans le dépôt. Seule correction : le siège 16 (écrit « 15 » deux
  * fois dans la source, le 16 manquant). Les 0 sont des emplacements sans
  * siège, qui occupent de la place dans le rang sans être dessinés.
  *
@@ -26,7 +27,7 @@
  * par groupe (sur 180). Cela valide les blocs, pas la place exacte de chaque
  * sénateur. Les `siege` des JSON de scrutins donnent le même classement de
  * groupes mais diffèrent d'environ 40 % des sièges (médiane de 9 degrés
- * d'écart sur 180) : écart non expliqué, voir docs/KNOWN-ISSUES.md.
+ * d'écart sur 180) : écart expliqué depuis #797 (places du jour du vote, voir docs/KNOWN-ISSUES.md).
  * Depuis #797, la place affichée est le `siege` du scrutin (fichier public du
  * Sénat, scr<session>-<n>.json), le même que celui de `votes.seat_number`.
  *

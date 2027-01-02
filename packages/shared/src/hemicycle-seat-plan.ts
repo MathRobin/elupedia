@@ -19,7 +19,9 @@
  * (`placeVotesOnSeats`). Jamais de place déduite du sens d'un vote.
  *
  * Appelants : packages/shorts/src/script-facts.ts (faits, et donc scène),
- * packages/shorts/src/remotion/timeline.ts (`paintHemicycle`).
+ * packages/shorts/src/remotion/timeline.ts (`paintHemicycle`), page
+ * packages/site/src/pages/scrutins/[id].astro (garde « aucun siège posé ») et
+ * packages/site/src/components/HemicycleChart.tsx (via l'index de @elupedia/shared).
  */
 
 import seatPlan from './hemicycle-seats.json' with { type: 'json' };

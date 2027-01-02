@@ -330,7 +330,7 @@ yarn --cwd packages/ingest ingest:senat:seats                           # écrit
 yarn --cwd packages/ingest ingest:senat:seats --accept-large-change     # renouvellement sénatorial
 ```
 
-Lit `senateurs.json` (voir `docs/DOMAINS.md`, « Places dans l'hémicycle du Sénat »). Idempotent : une seconde exécution sans changement donne 0 insérée, 0 supprimée.
+Lit `senateurs.json` (voir `docs/DOMAINS.md`, « Places dans l'hémicycle du Sénat »). Depuis #797, le site et les vidéos ne lisent plus cette table : les places affichées viennent de `votes.seat_number`. Idempotent : une seconde exécution sans changement donne 0 insérée, 0 supprimée.
 
 Garde-fous (abandon avant toute écriture, message explicite) :
 
