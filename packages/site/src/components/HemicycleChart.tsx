@@ -9,25 +9,23 @@
  *   de son sénateur (`senate_seats`). Un vote sans place connue n'est jamais
  *   posé : il est compté à part (« N votes non placés ») et les sièges sans
  *   vote sont dessinés en creux ;
- * - plan de salle réel de l'Assemblée nationale (`lib/hemicycle-seats.json`)
- *   dès qu'au moins un votant a un `seatNumber` connu ; les votants sans
- *   siège connu sont alors posés sur les sièges restés libres, et les
- *   sièges vides dessinés en creux ;
- * - disposition générique (`generateHemicycleSeats`) sinon (Parlement
- *   européen), où l'ordre des points suit l'ordre de `seats`.
+ * - Assemblée nationale (ticket #798) : le plan de salle réel
+ *   (`lib/hemicycle-seats.json`), chaque vote sur le siège de son votant.
+ *   Un vote sans siège connu, hors plan, ou dont le siège apparaît deux fois
+ *   dans le scrutin n'est jamais posé : il est compté à part (« N votes non
+ *   placés ») et les sièges sans vote sont dessinés en creux. Un scrutin sans
+ *   aucun siège connu (législatures 14 à 16) montre le plan vide et ce
+ *   compte, sans place inventée. Pas de disposition générique : l'europarl
+ *   n'a pas d'hémicycle sur la page.
  *
  * La position d'un siège se lit à sa forme et à sa couleur (`SeatMark`).
  * Les viewBox de l'AN et du Sénat sont calculés une fois, à l'import, à partir
- * de leurs coordonnées ; la disposition générique partage le repère de l'AN.
+ * de leurs coordonnées.
  * Le Sénat est dessiné en arche (tribune en bas), l'AN en cuvette.
  */
 import { useState, useMemo, useCallback } from 'react';
 import seatPositions from '../lib/hemicycle-seats.json';
-import {
-  generateHemicycleSeats,
-  placeSenateVotes,
-  senateSeatCoordinates,
-} from '@elupedia/shared';
+import { placeSenateVotes, senateSeatCoordinates } from '@elupedia/shared';
 
 type VotePosition = 'for' | 'against' | 'abstain' | 'absent';
 
@@ -200,10 +198,6 @@ export default function HemicycleChart({ seats, chamber = 'other' }: Props) {
   const seatMap = isSenate ? senateSeatMap : anSeatMap;
   const frame = isSenate ? SENATE_FRAME : AN_FRAME;
 
-  const hasSeatData =
-    isSenate ||
-    seats.some((s) => s.seatNumber != null && anSeatMap[String(s.seatNumber)]);
-
   const { positioned, unplacedCount } = useMemo<{
     positioned: PositionedSeat[];
     unplacedCount: number;
@@ -221,51 +215,34 @@ export default function HemicycleChart({ seats, chamber = 'other' }: Props) {
       };
     }
 
-    if (hasSeatData) {
-      const placed: PositionedSeat[] = [];
-      const unplaced: Seat[] = [];
-
-      for (const seat of seats) {
-        const coords =
-          seat.seatNumber != null
-            ? anSeatMap[String(seat.seatNumber)]
-            : undefined;
-        if (coords) {
-          placed.push({ seat, x: coords[0], y: coords[1] });
-        } else {
-          unplaced.push(seat);
-        }
-      }
-
-      // Les votants sans siège connu occupent les sièges restés libres ;
-      // s'il n'y en a pas assez, les derniers ne sont pas dessinés.
-      if (unplaced.length > 0) {
-        const usedPositions = new Set(placed.map((p) => `${p.x},${p.y}`));
-        const freeCoords = Object.values(anSeatMap).filter(
-          (c) => !usedPositions.has(`${c[0]},${c[1]}`),
+    // Assemblée (#798) : un vote n'est posé que sur le siège de son votant,
+    // et seulement si ce numéro est dans le plan et n'apparaît qu'une fois
+    // dans le scrutin. Sinon il est compté à part, comme au Sénat.
+    const numberCount = new Map<number, number>();
+    for (const seat of seats) {
+      if (seat.seatNumber != null) {
+        numberCount.set(
+          seat.seatNumber,
+          (numberCount.get(seat.seatNumber) ?? 0) + 1,
         );
-        for (let i = 0; i < unplaced.length && i < freeCoords.length; i++) {
-          placed.push({
-            seat: unplaced[i],
-            x: freeCoords[i][0],
-            y: freeCoords[i][1],
-          });
-        }
       }
-
-      return { positioned: placed, unplacedCount: 0 };
     }
-
-    const genericCoords = generateHemicycleSeats(seats.length);
-    return {
-      positioned: seats.map((seat, i) => ({
-        seat,
-        x: genericCoords[i][0],
-        y: genericCoords[i][1],
-      })),
-      unplacedCount: 0,
-    };
-  }, [seats, hasSeatData, isSenate]);
+    const placed: PositionedSeat[] = [];
+    let unplaced = 0;
+    for (const seat of seats) {
+      const n = seat.seatNumber;
+      const coords =
+        n != null && numberCount.get(n) === 1
+          ? anSeatMap[String(n)]
+          : undefined;
+      if (coords) {
+        placed.push({ seat, x: coords[0], y: coords[1] });
+      } else {
+        unplaced++;
+      }
+    }
+    return { positioned: placed, unplacedCount: unplaced };
+  }, [seats, isSenate]);
 
   // Convertit la position du siège (repère SVG) en pixels du conteneur,
   // le SVG étant redimensionné par CSS.
@@ -284,13 +261,9 @@ export default function HemicycleChart({ seats, chamber = 'other' }: Props) {
 
   if (positioned.length === 0 && unplacedCount === 0) return null;
 
-  const emptySeats = hasSeatData
-    ? Object.entries(seatMap)
-        .filter(
-          ([id]) => !positioned.some((p) => p.seat.seatNumber === Number(id)),
-        )
-        .map(([, coords]) => coords)
-    : [];
+  const emptySeats = Object.entries(seatMap)
+    .filter(([id]) => !positioned.some((p) => p.seat.seatNumber === Number(id)))
+    .map(([, coords]) => coords);
 
   return (
     <div className="relative">
@@ -381,7 +354,8 @@ export default function HemicycleChart({ seats, chamber = 'other' }: Props) {
       {unplacedCount > 0 && (
         <p className="mt-2 text-center text-xs text-slate-600 dark:text-slate-400">
           {unplacedCount} vote{unplacedCount > 1 ? 's' : ''} non placé
-          {unplacedCount > 1 ? 's' : ''} (place du sénateur inconnue), listé
+          {unplacedCount > 1 ? 's' : ''} (
+          {isSenate ? 'place du sénateur inconnue' : 'siège inconnu'}), listé
           {unplacedCount > 1 ? 's' : ''} plus bas.
         </p>
       )}

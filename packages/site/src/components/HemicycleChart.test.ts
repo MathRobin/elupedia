@@ -1,12 +1,15 @@
 /**
- * Tests de rendu de `HemicycleChart` pour le Sénat (#511), en rendu serveur :
- * les 348 sièges sont dessinés (pleins pour les votes placés, en creux sinon),
- * un vote sans place connue n'est pas posé mais compté à part.
+ * Tests de rendu de `HemicycleChart` en rendu serveur :
+ * - Sénat (#511) : les 348 sièges sont dessinés (pleins pour les votes placés,
+ *   en creux sinon), un vote sans place connue n'est pas posé mais compté à part ;
+ * - Assemblée (#798) : un vote n'est posé que sur le siège de son votant, s'il
+ *   est dans le plan et unique dans le scrutin ; sinon il est compté à part.
  */
 import { describe, it, expect } from 'vitest';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import HemicycleChart from './HemicycleChart';
+import seatPositions from '../lib/hemicycle-seats.json';
 
 const seat = (
   id: string,
@@ -116,5 +119,73 @@ describe('HemicycleChart, Sénat', () => {
     expect(out).toMatch(/<circle[^>]*fill="none"[^>]*stroke="#ef4444"/);
     expect(out).toMatch(/<rect[^>]*fill="#f59e0b"/);
     expect(out).toMatch(/<circle[^>]*fill="#10b981"/);
+  });
+});
+
+describe('HemicycleChart, Assemblée (#798)', () => {
+  // Un numéro de siège réel du plan de l'AN, et un autre différent.
+  const planNumbers = Object.keys(seatPositions).map(Number);
+  const known = planNumbers[0];
+  const other = planNumbers[1];
+  const planSize = planNumbers.length;
+
+  const an = (seats: ReturnType<typeof seat>[]) => html(seats, 'other');
+
+  it('pose chaque vote sur le siège de son votant', () => {
+    const out = an([seat('a', 'for', known), seat('b', 'against', other)]);
+    expect(filled(out, '#10b981')).toBe(1);
+    expect(filled(out, '#ef4444')).toBe(1);
+    expect(out).not.toContain('non placé');
+    // Les sièges sans vote sont dessinés en creux.
+    expect(
+      (out.match(/<circle[^>]*fill="none"[^>]*stroke="#e2e8f0"/g) ?? []).length,
+    ).toBe(planSize - 2);
+  });
+
+  it('ne pose jamais un vote sans siège connu sur un siège libre', () => {
+    const out = an([seat('a', 'for', known), seat('b', 'against', null)]);
+    expect(filled(out, '#10b981')).toBe(1);
+    expect(filled(out, '#ef4444')).toBe(0);
+    expect(out).toContain('1 vote non placé (siège inconnu)');
+    expect(out).toContain('listé plus bas');
+  });
+
+  it('pluriel : « N votes non placés » quand ils sont plusieurs', () => {
+    const out = an([
+      seat('a', 'for', known),
+      seat('b', 'against', null),
+      seat('c', 'abstain', null),
+    ]);
+    expect(out).toContain('2 votes non placés (siège inconnu)');
+    expect(out).toContain('listés plus bas');
+  });
+
+  it("un siège absent du plan n'est pas posé : vote non placé", () => {
+    const out = an([seat('a', 'for', 99999)]);
+    expect(filled(out, '#10b981')).toBe(0);
+    expect(out).toContain('1 vote non placé');
+  });
+
+  it("un siège en double dans le scrutin : aucun des deux votes n'est posé", () => {
+    const out = an([seat('a', 'for', known), seat('b', 'against', known)]);
+    expect(filled(out, '#10b981')).toBe(0);
+    expect(filled(out, '#ef4444')).toBe(0);
+    expect(out).toContain('2 votes non placés');
+  });
+
+  it('scrutin dont tous les sièges sont connus : aucune mention de non-placé', () => {
+    const out = an([seat('a', 'for', known), seat('b', 'against', other)]);
+    expect(out).not.toContain('non placé');
+    expect(out).not.toContain('Disposition indicative');
+  });
+
+  it('scrutin sans aucun siège connu : plan vide, aucune place inventée', () => {
+    const out = an([seat('a', 'for', null), seat('b', 'against', null)]);
+    expect(filled(out, '#10b981')).toBe(0);
+    expect(filled(out, '#ef4444')).toBe(0);
+    expect(out).toContain('2 votes non placés (siège inconnu)');
+    expect(
+      (out.match(/<circle[^>]*fill="none"[^>]*stroke="#e2e8f0"/g) ?? []).length,
+    ).toBe(planSize);
   });
 });
