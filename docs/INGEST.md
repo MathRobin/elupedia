@@ -194,6 +194,25 @@ DATABASE_URL=<url de dev> yarn --cwd packages/ingest ingest:communes --millesime
 - Idempotence : une seconde exécution sur le même millésime ne prévoit aucune écriture.
 - Tables : `communes`, `commune_slug_redirects` (écrites) ; `mandates` (lue, maires en exercice, `erroneous = false`).
 
+### `ingest:email:purge` — purge des inscriptions e-mail (M32T4, #658)
+
+Pas de source externe : lit et supprime dans `email_subscriptions`, `email_addresses` (adresses sans inscription restante). Lancée à la main, pas de DAG pour l'instant. Ne charge pas le `.env` racine : `DATABASE_URL` doit être dans l'environnement.
+
+```bash
+DATABASE_URL=<url de dev> yarn --cwd packages/ingest ingest:email:purge --dry-run
+DATABASE_URL=<url de dev> yarn --cwd packages/ingest ingest:email:purge
+DATABASE_URL=<url de dev> yarn --cwd packages/ingest ingest:email:purge --alerte-last-send 2027-04-10
+DATABASE_URL=<url de dev> yarn --cwd packages/ingest ingest:email:purge --announced 2027-03-01
+DATABASE_URL=<url de dev> yarn --cwd packages/ingest ingest:email:purge --abandoned
+```
+
+- Règles (`EMAIL_RETENTION`, `packages/shared/src/email-subscription-utils.ts`) : non confirmée depuis 7 jours après le consentement ; désinscrite (supprimée à cette purge, l'empreinte d'opposition reste) ; alerte confirmée, 30 jours après `--alerte-last-send` ; liste d'attente : supprimée si `--abandoned`, sinon 12 mois après `--announced`. Sans `--alerte-last-send`, aucune alerte n'est purgée (`alertePending` dans le rapport) ; sans `--announced` ni `--abandoned`, la liste d'attente n'est pas purgée (`waitlistPending`).
+- `--alerte-last-send AAAA-MM-JJ` : date du dernier envoi de la campagne d'alerte, à renseigner à la clôture. Toute alerte confirmée est alors supprimée 30 jours après cette date, y compris une inscription faite après la clôture (décision à valider avant #662).
+- Adresses sans inscription : supprimées seulement si non touchées depuis 24 heures (grâce, choix technique, voir `docs/DOMAINS.md`).
+- `--dry-run` applique les mêmes critères, sans écrire. Sortie : nombre par règle et adresses orphelines. Code 1 sur erreur de base ou d'option.
+- Tables : `email_subscriptions`, `email_addresses` (écrites) ; `email_opt_outs` (jamais purgée).
+- Fréquence proposée : une fois par jour, en fin de journée, en DAG Dagu (à décider, non créé).
+
 ### `ingest:maires` — Maires
 
 ```bash
