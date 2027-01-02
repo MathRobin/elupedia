@@ -32,6 +32,7 @@ import {
   STATUS_COLORS,
   STATUS_LABELS,
   formatDate,
+  hemicycleResult,
   reviewBadge,
 } from '../status';
 
@@ -324,6 +325,22 @@ export default function VideoDetailPage() {
                           — {m}
                         </Text>
                       ))}
+                    </Stack>
+                  );
+                })()}
+                {(() => {
+                  const hemicycle = hemicycleResult(video.notes);
+                  return (
+                    <Stack gap={2}>
+                      <Text size="sm" fw={500}>
+                        <span aria-hidden="true">{hemicycle.glyph} </span>
+                        {hemicycle.text}
+                      </Text>
+                      {hemicycle.motif ? (
+                        <Text size="sm" c="dimmed">
+                          — {hemicycle.motif}
+                        </Text>
+                      ) : null}
                     </Stack>
                   );
                 })()}

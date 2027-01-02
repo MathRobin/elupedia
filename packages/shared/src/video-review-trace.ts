@@ -24,6 +24,7 @@ export const REOPEN_LABEL = 'Remis en brouillon à la main';
 export interface AutoReviewCheck {
   label: string;
   ok: boolean;
+  /** Motif d'un doute ; sur un contrôle ok, une précision facultative (« chiffres seuls »). */
   motif: string | null;
 }
 
@@ -43,7 +44,8 @@ export interface AutoReviewTrace {
 
 const HEAD =
   /^\[revue auto (\d{4}-\d{2}-\d{2})\] (Approuvé automatiquement|Laissé en brouillon)\. Empreinte ([0-9a-f]{12})\.$/u;
-const CHECK = /^ {2}- (.+?) : (ok|doute(?:, (.*))?)$/u;
+const CHECK =
+  /^ {2}- (.+?) : (?:(?<ok>ok)(?:, (?<okNote>.*))?|doute(?:, (?<doute>.*))?)$/u;
 const REOPEN = /^\[revue \d{4}-\d{2}-\d{2}\] Remis en brouillon à la main/u;
 
 function oneLine(text: string): string {
@@ -55,7 +57,7 @@ export function formatAutoReviewBlock(block: AutoReviewBlock): string {
   const head = `[revue auto ${block.date}] ${verdict}. Empreinte ${block.fingerprint}.`;
   const checks = block.checks.map((c) =>
     c.ok
-      ? `  - ${c.label} : ok`
+      ? `  - ${c.label} : ok${c.motif ? `, ${oneLine(c.motif)}` : ''}`
       : `  - ${c.label} : doute, ${oneLine(c.motif ?? 'sans motif')}`,
   );
   return [head, ...checks].join('\n');
@@ -89,11 +91,12 @@ export function parseAutoReview(
     }
     const check = CHECK.exec(line);
     if (block && check) {
-      const ok = check[2] === 'ok';
+      const groups = check.groups ?? {};
+      const ok = groups.ok !== undefined;
       block.checks.push({
         label: check[1]!,
         ok,
-        motif: ok ? null : (check[3] ?? null),
+        motif: ok ? groups.okNote || null : (groups.doute ?? null),
       });
     }
   }

@@ -13,6 +13,8 @@ import {
 } from './review-auto.js';
 import type { ReviewVerdict } from './review-grid.js';
 import { formatAutoReviewBlock, parseAutoReview } from '@elupedia/shared';
+import type { ExpectedBallot, HemicycleTrace } from './hemicycle-trace.js';
+import { hemicycleLayout } from '@elupedia/shared/src/hemicycle-seat-plan.js';
 
 const facts: ShortFacts = {
   shortId: 'short-1',
@@ -145,6 +147,38 @@ const okVerdict: ReviewVerdict = {
   ].map((code) => ({ code, ok: true, motif: '' })) as ReviewVerdict['controls'],
 };
 
+/** Votes du scrutin b1 en base, sans siège connu : tout est non placé (chiffres seuls). */
+function unplacedVotes(): ExpectedBallot['votes'] {
+  const rep = (n: number, position: string) =>
+    Array.from({ length: n }, () => ({ seatNumber: null, position }));
+  return [
+    ...rep(280, 'for'),
+    ...rep(260, 'against'),
+    ...rep(10, 'abstain'),
+    ...rep(27, 'absent'),
+  ];
+}
+
+/** Trace du rendu de b1, sans siège dessiné : ce que produit un scrutin sans hémicycle. */
+function defaultTrace(): HemicycleTrace {
+  return {
+    version: 1,
+    shortId: 'short-1',
+    generatedAt: '2026-12-16T10:00:00.000Z',
+    ballots: [
+      {
+        ballotId: 'b1',
+        chamber: 'assemblee',
+        date: '2026-10-08',
+        available: true,
+        seats: [],
+        unplaced: 577,
+        totals: { for: 280, against: 260, abstain: 10, absent: 27 },
+      },
+    ],
+  };
+}
+
 function deps(over: Partial<AutoReviewDeps> = {}): {
   deps: AutoReviewDeps;
   model: ReturnType<typeof vi.fn>;
@@ -155,6 +189,15 @@ function deps(over: Partial<AutoReviewDeps> = {}): {
     deps: {
       currentFacts: async () => facts,
       fileExists: async () => true,
+      readTrace: async () => defaultTrace(),
+      expectedBallots: async () => [
+        {
+          ballotId: 'b1',
+          chamber: 'assemblee',
+          date: '2026-10-08',
+          votes: unplacedVotes(),
+        },
+      ],
       reviewText: model,
       today: '2026-12-16',
       ...over,
@@ -314,6 +357,7 @@ describe('decideAutoReview : non candidats et relectures inutiles', () => {
       voiceover,
       videoKey: VIDEO,
       thumbnailKey: THUMB,
+      trace: defaultTrace(),
     });
     const notes = `[revue auto 2026-12-15] Laissé en brouillon. Empreinte ${fingerprint}.\n  - vocabulaire : doute, termes : x`;
     const { deps: d, model } = deps();
@@ -357,7 +401,12 @@ describe('traçabilité', () => {
   });
 
   it('l empreinte change avec le script', () => {
-    const base = { voiceover, videoKey: VIDEO, thumbnailKey: THUMB };
+    const base = {
+      voiceover,
+      videoKey: VIDEO,
+      thumbnailKey: THUMB,
+      trace: null,
+    };
     const a = reviewFingerprint({ script: script(), ...base });
     const b = reviewFingerprint({
       script: script({ title: 'Autre titre' }),
@@ -378,6 +427,7 @@ describe('cache par empreinte : seul un verdict de fond est gardé', () => {
       voiceover,
       videoKey: VIDEO,
       thumbnailKey: THUMB,
+      trace: defaultTrace(),
     });
     const notes = formatAutoReviewBlock({
       date: '2026-12-15',
@@ -453,5 +503,149 @@ describe('decideAutoReview : scrutin ancien (#624)', () => {
     expect(outcome.kind).toBe('decided');
     if (outcome.kind !== 'decided') return;
     expect(checkOf(outcome, 'validation du script')?.ok).toBe(true);
+  });
+});
+
+describe('hémicycle (#799) : la revue compare la trace aux votes en base', () => {
+  const AN = hemicycleLayout('assemblee').seats;
+
+  /** Scrutin b1 : deux sièges posés, neuf votes non placés ; trace conforme. */
+  function placed(generatedAt = '2026-12-16T10:00:00.000Z') {
+    const expected: ExpectedBallot = {
+      ballotId: 'b1',
+      chamber: 'assemblee',
+      date: '2026-10-08',
+      votes: [
+        { seatNumber: AN[0]!.seatNumber, position: 'for' },
+        { seatNumber: AN[1]!.seatNumber, position: 'against' },
+        ...Array.from({ length: 9 }, () => ({
+          seatNumber: null,
+          position: 'abstain',
+        })),
+      ],
+    };
+    const trace: HemicycleTrace = {
+      version: 1,
+      shortId: 'short-1',
+      generatedAt,
+      ballots: [
+        {
+          ballotId: 'b1',
+          chamber: 'assemblee',
+          date: '2026-10-08',
+          available: true,
+          seats: [
+            {
+              seatNumber: AN[0]!.seatNumber,
+              position: 'for',
+              x: AN[0]!.x,
+              y: AN[0]!.y,
+            },
+            {
+              seatNumber: AN[1]!.seatNumber,
+              position: 'against',
+              x: AN[1]!.x,
+              y: AN[1]!.y,
+            },
+          ],
+          unplaced: 9,
+          totals: { for: 1, against: 1, abstain: 9, absent: 0 },
+        },
+      ],
+    };
+    return { expected, trace };
+  }
+
+  it('une vidéo conforme passe le contrôle et peut être approuvée', async () => {
+    const { expected, trace } = placed();
+    const { deps: d, model } = deps({
+      readTrace: async () => trace,
+      expectedBallots: async () => [expected],
+    });
+    const outcome = await decideAutoReview(row(), d);
+    if (outcome.kind !== 'decided') throw new Error('non décidé');
+    expect(checkOf(outcome, 'hémicycle')).toEqual({
+      label: 'hémicycle',
+      ok: true,
+      motif: null,
+    });
+    expect(outcome.approve).toBe(true);
+    expect(model).toHaveBeenCalledTimes(1);
+  });
+
+  it('un siège faussé bloque l approbation, sans appel au modèle', async () => {
+    const { expected, trace } = placed();
+    trace.ballots[0]!.seats[0]!.position = 'against';
+    const { deps: d, model } = deps({
+      readTrace: async () => trace,
+      expectedBallots: async () => [expected],
+    });
+    const outcome = await decideAutoReview(row(), d);
+    if (outcome.kind !== 'decided') throw new Error('non décidé');
+    expect(outcome.approve).toBe(false);
+    expect(checkOf(outcome, 'hémicycle')?.motif).toContain(
+      'mauvais sens de vote',
+    );
+    expect(checkOf(outcome, 'vocabulaire')?.motif).toContain('non vérifié');
+    expect(model).not.toHaveBeenCalled();
+  });
+
+  it('une trace absente (rendu d avant #799) reste en brouillon et demande de refaire le rendu', async () => {
+    const { deps: d, model } = deps({ readTrace: async () => null });
+    const outcome = await decideAutoReview(row(), d);
+    if (outcome.kind !== 'decided') throw new Error('non décidé');
+    expect(outcome.approve).toBe(false);
+    expect(checkOf(outcome, 'hémicycle')?.motif).toContain('refaire le rendu');
+    expect(model).not.toHaveBeenCalled();
+  });
+
+  it('une trace illisible reste en brouillon', async () => {
+    const { deps: d } = deps({ readTrace: async () => ({ version: 7 }) });
+    const outcome = await decideAutoReview(row(), d);
+    if (outcome.kind !== 'decided') throw new Error('non décidé');
+    expect(checkOf(outcome, 'hémicycle')?.motif).toContain('trace illisible');
+    expect(outcome.approve).toBe(false);
+  });
+
+  it('un scrutin sans hémicycle est permis, la mention « chiffres seuls » est écrite', async () => {
+    const { deps: d } = deps();
+    const outcome = await decideAutoReview(row(), d);
+    if (outcome.kind !== 'decided') throw new Error('non décidé');
+    expect(checkOf(outcome, 'hémicycle')).toEqual({
+      label: 'hémicycle',
+      ok: true,
+      motif: 'chiffres seuls',
+    });
+    expect(outcome.approve).toBe(true);
+    const text = formatAutoReviewBlock(outcome.block);
+    expect(text).toContain('  - hémicycle : ok, chiffres seuls');
+    expect(
+      parseAutoReview(text).block?.checks.find((c) => c.label === 'hémicycle'),
+    ).toEqual({
+      label: 'hémicycle',
+      ok: true,
+      motif: 'chiffres seuls',
+    });
+  });
+
+  it('une vidéo refaite est relue même si les fichiers ont le même nom', async () => {
+    const { expected, trace: before } = placed('2026-12-10T10:00:00.000Z');
+    const { trace: after } = placed('2026-12-16T10:00:00.000Z');
+    const r = row();
+    const oldFingerprint = reviewFingerprint({
+      script: stored().script,
+      voiceover,
+      videoKey: VIDEO,
+      thumbnailKey: THUMB,
+      trace: before,
+    });
+    const notes = `[revue auto 2026-12-11] Laissé en brouillon. Empreinte ${oldFingerprint}.\n  - hémicycle : doute, trace absente (rendu antérieur à #799)`;
+    const { deps: d, model } = deps({
+      readTrace: async () => after,
+      expectedBallots: async () => [expected],
+    });
+    const outcome = await decideAutoReview({ ...r, notes }, d);
+    expect(outcome.kind).toBe('decided');
+    expect(model).toHaveBeenCalledTimes(1);
   });
 });
