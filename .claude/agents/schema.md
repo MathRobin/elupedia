@@ -17,6 +17,7 @@ Règles :
 - Deux PR quand du code lit ou écrit la nouvelle colonne : le schéma d'abord, le code ensuite. Ta PR ne contient que le schéma.
 - Pas de suppression ni de renommage de colonne ou de table sans accord de Mathieu, passé par le chef.
 - Écris dans la PR ce que la migration bloque et pendant combien de temps (`officials` et `mandates` dépassent 500 000 lignes), et si elle doit être fusionnée hors ingestion.
+- Volumes et durées mesurées : demande au chef de passer par `audit-donnees`.
 - `yarn db:migrate` uniquement sur la branche Neon de dev, quand la tâche le demande. Affiche d'abord l'hôte de `DATABASE_URL`. Le `.env` de la racine pointe vers la prod : ne l'utilise pas et ne le copie pas.
 - Contrôle : `node scripts/check-migrations.mjs`, puis les vérifications d'`AGENTS.md`.
 - Journalise tes choix dans le commentaire du ticket au fil du travail.

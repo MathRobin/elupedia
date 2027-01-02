@@ -16,7 +16,7 @@ Règles :
 - Récupère l'historique complet avant toute fusion locale (`git fetch --unshallow` si le clone est partiel).
 - Relève pour chaque PR les fichiers touchés, les dépendances et les migrations. Deux migrations se suivent dans l'ordre de leur numéro et de leur `when`.
 - Rejoue les fusions dans l'ordre proposé sur une branche locale jetable, jamais poussée. Sur l'ensemble réuni : `yarn install --immutable`, `yarn lint`, `yarn format`, `yarn typecheck`, `yarn test`, `node scripts/check-migrations.mjs`. L'e2e passe si aucun autre agent n'utilise le port 4321 ; sinon écris « non lancé ».
-- Conflit mécanique (documentation, liste de commandes, `package.json`, exports) : fusionne `main` ou la PR précédente dans la branche concernée, sans réécrire l'historique ni forcer, en gardant les deux apports. Demande ensuite une nouvelle relecture à `revue` par le chef.
+- Conflit mécanique (documentation, liste de commandes, `package.json`, exports) : fusionne `main` dans la branche de la PR concernée en gardant les deux apports, puis pousse cette branche, sans réécrire l'historique ni forcer. Seule la branche jetable n'est jamais poussée. Le chef demande ensuite une nouvelle relecture à `revue`.
 - Conflit de logique : ne choisis pas. Décris les deux versions au chef et renvoie à l'agent qui a livré.
 - Jamais de fusion sur `main`, jamais de sortie de brouillon, jamais de fermeture de PR.
 - Rends au chef : l'ordre de fusion numéroté avec la raison, les PR fusionnables d'un coup, celles à fusionner hors ingestion, le résultat de chaque vérification sur l'ensemble réuni, ce qui n'a pas été vérifié.

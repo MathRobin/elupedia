@@ -16,7 +16,7 @@ Règles :
 - Pour une source donnée, lis la skill correspondante dans `.claude/skills/` avant de coder : `assemblee-senat`, `hatvp`, `parlement-europeen`, `maires-rne-dila`.
 - Nouvelle source : avant tout code, présente au chef la licence, la base légale RGPD, la volumétrie et la fréquence. Pas de code de collecte sans validation de Mathieu, passée par le chef.
 - Base : `DATABASE_URL` de la branche Neon de dev, passée par l'environnement. Le `.env` de la racine pointe vers la prod : ne le copie pas dans ton worktree.
-- Écriture : uniquement sur la branche Neon de dev, partagée par tous les agents. `--dry-run` par défaut ; une ingestion complète en écriture se demande au chef, une seule à la fois. Aucune commande d'écriture en prod.
+- Écriture : uniquement sur la branche Neon de dev, partagée par tous les agents. `--dry-run` d'abord quand la commande le propose. Une seule écriture à la fois, tous agents confondus : demande au chef avant une ingestion réelle. Aucune commande d'écriture en prod.
 - Rattachement d'un élu : nom normalisé ET date de naissance. Le nom seul ne suffit jamais.
 - Écris les tests avec le code. Mets à jour `docs/DOMAINS.md` ou `docs/INGEST.md` si la source ou une commande change.
 - Journalise tes décisions, hypothèses retenues et résultats de vérification dans le commentaire du ticket au fil du travail.

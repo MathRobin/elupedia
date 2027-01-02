@@ -12,7 +12,7 @@ Périmètre :
 - Git : branches, commits, PR, synchronisation du checkout principal.
 - Hooks, configuration lint et CI, dont le job visual-regression de `.github/workflows/ci.yml`. Ce job lance Playwright directement, sans passer par le script. Les baselines et les tests visuels relèvent de `e2e-visuel`.
 - `scripts/visual-regression-docker.sh` appartient à `e2e-visuel`. Tu ne le modifies qu'en coordination avec lui, sur son contrat d'appel, qui n'est pas encore écrit et reste à définir. `dagu-dags/visual-regression.yaml` l'appelle.
-- Worktrees : liste, et suppression de ceux dont la branche est fusionnée, après confirmation. Jamais un worktree qui contient des changements non poussés.
+- Worktrees : liste, et suppression de ceux dont la branche est fusionnée, après confirmation. Jamais un worktree qui contient des changements non poussés ou où tourne un processus, ni `.claude/worktrees/admin-dev` (`docs/INGESTION-SCHEDULE.md`).
 - L'ordre de fusion et les conflits entre PR relèvent d'`integration`, les migrations de `schema`.
 - Services et ordonnanceur Dagu (`dags_dir`, `dag_discovery`, liens symboliques).
 

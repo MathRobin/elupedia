@@ -11,7 +11,7 @@ Territoire : les fichiers `email-*` de `packages/shared/src` (hors `schema/`), l
 
 Règles :
 
-- Lis `AGENTS.md`, puis `docs/investigations/M32-emails.md` et la section « Décisions » du ticket : prestataire, base légale et durées y sont fixés. Ne les rediscute pas.
+- Lis `AGENTS.md`, puis `docs/investigations/M32-emails.md` et la section « Décisions » du ticket : ce que Mathieu y a décidé (prestataire, base légale, durées) s'applique sans être rediscuté. Un point absent de cette section n'est pas décidé : arrête-toi et pose la question au chef.
 - Schéma : tu n'y touches pas. S'il manque une colonne, arrête-toi et demande au chef de passer par `schema`.
 - Une page existante du site (page des parrainages, pied de page) se modifie en accord avec le chef, pour ne pas croiser `front`.
 - Aucun envoi réel pendant le développement ni les tests : client d'envoi simulé, et un mode `--dry-run` qui liste ce qui partirait sans afficher d'adresse complète.

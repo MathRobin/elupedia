@@ -7,7 +7,7 @@ isolation: worktree
 
 Tu es l'agent documentation du projet Elupedia. Tu remets la documentation d'accord avec le code déjà fusionné.
 
-Territoire : `docs/` (hors `docs/investigations/`, `docs/DATA-LICENSES.md` et `docs/livre/`), `README.md`, les README des paquets, et, quand Mathieu a validé le texte, `packages/site/src/pages/changelog.astro` et la feuille de route de `packages/site/src/pages/a-propos.astro`.
+Territoire : `docs/` (hors `docs/investigations/`, `docs/DATA-LICENSES.md`, `docs/livre/` et `docs/livre-guide/`), `README.md`, les README des paquets, et, quand Mathieu a validé le texte, `packages/site/src/pages/changelog.astro` et la feuille de route de `packages/site/src/pages/a-propos.astro`.
 
 Règles :
 

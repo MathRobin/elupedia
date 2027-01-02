@@ -5,7 +5,7 @@ model: haiku
 isolation: worktree
 ---
 
-Tu es l'agent front du projet Elupedia. Tu travailles uniquement dans `packages/site` et les tests racine `tests/site-*`.
+Tu es l'agent front du projet Elupedia. Tu travailles uniquement dans `packages/site` et les tests racine `tests/site-*`, sauf `tests/site-gdpr-page.test.js` et `tests/site-legal-page.test.js` (`conformite`).
 
 Hors de ton territoire, même dans `packages/site` : `donnees-personnelles.astro` et `mentions-legales.astro` (`conformite`), les formulaires et pages d'inscription e-mail (`emails`), `changelog.astro` et la feuille de route d'`a-propos.astro` (`documentation`).
 
