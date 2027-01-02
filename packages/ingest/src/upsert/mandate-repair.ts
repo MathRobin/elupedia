@@ -12,6 +12,8 @@
  *     terme du Sénat (ODSEN_ELUSEN), qui chevauche un terme exactement publié
  *     par le Sénat (même fin, début à SENATE_START_TOLERANCE_DAYS jours près).
  *     Supprimé : c'est la seconde ligne du même mandat, venue de l'AN.
+ * - `deces` (#760) : mandat ouvert d'un élu décédé, commencé avant le décès.
+ *   Clôturé à la date de décès (mise à jour, la ligne reste).
  *
  * Garde-fous, appliqués à chaque suppression :
  * - une ligne référencée par `mandate_corrections` ou `mandate_proposals`
@@ -28,9 +30,9 @@
 import { createHash } from 'node:crypto';
 import { isEmptyRange, isSenateTermTwin } from './mandate-match.js';
 
-export type RepairRule = 'plages-doublons';
+export type RepairRule = 'plages-doublons' | 'deces';
 
-export const REPAIR_RULES: readonly RepairRule[] = ['plages-doublons'];
+export const REPAIR_RULES: readonly RepairRule[] = ['plages-doublons', 'deces'];
 
 /** Types de mandat visés par `plages-doublons` (les mandats gouvernementaux ont leur propre circuit : `mandate_proposals`). */
 const RANGE_RULE_TYPES = new Set(['maire', 'senateur']);
@@ -47,6 +49,7 @@ export interface RepairOfficial {
   id: string;
   /** Matricule Sénat (`officials.senat_id`), ou null. */
   senatId: string | null;
+  deathDate: string | null;
 }
 
 /** Terme publié par le Sénat (ODSEN_ELUSEN), hors mandats synthétiques. */
@@ -66,11 +69,18 @@ export interface RepairInput {
   senatTermsByMatricule: ReadonlyMap<string, readonly SenatSourceTerm[]>;
 }
 
-export type RepairOperation = {
-  kind: 'delete';
-  rule: 'plage-vide' | 'doublon-senat';
-  mandate: RepairMandateRow;
-};
+export type RepairOperation =
+  | {
+      kind: 'delete';
+      rule: 'plage-vide' | 'doublon-senat';
+      mandate: RepairMandateRow;
+    }
+  | {
+      kind: 'update';
+      rule: 'deces';
+      mandate: RepairMandateRow;
+      endDate: string;
+    };
 
 export interface IntactCase {
   rule: string;
@@ -198,6 +208,30 @@ export function planMandateRepair(
     }
   }
 
+  if (rules.includes('deces')) {
+    for (const official of input.officials) {
+      if (!official.deathDate) continue;
+      const rows = mandatesByOfficial.get(official.id) ?? [];
+      for (const m of rows) {
+        if (m.endDate !== null || deleted.has(m.id)) continue;
+        if (m.startDate > official.deathDate) {
+          intact.push({
+            rule: 'deces',
+            mandate: m,
+            reason: 'mandat commencé après le décès : à traiter à la main',
+          });
+          continue;
+        }
+        operations.push({
+          kind: 'update',
+          rule: 'deces',
+          mandate: m,
+          endDate: official.deathDate,
+        });
+      }
+    }
+  }
+
   return { operations, intact };
 }
 
@@ -209,12 +243,14 @@ export function planHash(operations: readonly RepairOperation[]): string {
   const lines = operations
     .map((op) =>
       [
+        op.kind,
         op.rule,
         op.mandate.id,
         op.mandate.officialId,
         op.mandate.type,
         op.mandate.startDate,
         op.mandate.endDate ?? '',
+        op.kind === 'update' ? op.endDate : '',
       ].join('\t'),
     )
     .sort();

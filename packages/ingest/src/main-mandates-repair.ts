@@ -1,9 +1,9 @@
 /**
  * Point d'entrée CLI de la réparation des mandats (#759 plages vides et doublons
- * sénateur). Voir run-mandates-repair.ts.
+ * sénateur, #760 mandats ouverts après décès). Voir run-mandates-repair.ts.
  *
  * Commandes :
- * - `ingest:mandats:repair --rule plages-doublons` : dry-run, rien n'est
+ * - `ingest:mandats:repair --rule <plages-doublons|deces>` : dry-run, rien n'est
  *   écrit (défaut) ;
  * - `... --rule <r> --apply --backup <fichier> --expect <n> --expect-hash <sha256>` :
  *   refuse si le plan relu ne compte pas `n` opérations d'empreinte `sha256`

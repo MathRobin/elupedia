@@ -29,7 +29,7 @@
  */
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
-import { and, eq, inArray, sql } from 'drizzle-orm';
+import { and, eq, inArray, isNull, sql } from 'drizzle-orm';
 import {
   createDb,
   dataProvenance,
@@ -94,7 +94,7 @@ export async function readRepairInput(
   db: Db,
   rules: readonly RepairRule[],
 ): Promise<{ input: RepairInput; rows: Map<string, Record<string, unknown>> }> {
-  const inScope = sql`${mandates.officialId} in (select official_id from mandates where type in ('maire', 'senateur'))`;
+  const inScope = sql`${mandates.officialId} in (select official_id from mandates where type in ('maire', 'senateur')) or ${mandates.officialId} in (select id from officials where death_date is not null)`;
   const rawRows = await db.select().from(mandates).where(inScope);
   const rowsById = new Map<string, Record<string, unknown>>();
   const mandateRows: RepairMandateRow[] = [];
@@ -141,9 +141,12 @@ export async function readRepairInput(
     .select({
       id: officials.id,
       senatId: officials.senatId,
+      deathDate: officials.deathDate,
     })
     .from(officials)
-    .where(sql`${officials.senatId} is not null`);
+    .where(
+      sql`${officials.senatId} is not null or ${officials.deathDate} is not null`,
+    );
 
   const senatTermsByMatricule = new Map<string, SenatSourceTerm[]>();
   if (rules.includes('plages-doublons')) {
@@ -172,7 +175,7 @@ export async function readRepairInput(
 
 /** Lignes de la sauvegarde : état avant chaque opération, ligne complète. */
 export interface BackupEntry {
-  op: 'delete';
+  op: 'delete' | 'update';
   mandateId: string;
   before: Record<string, unknown>;
 }
@@ -243,7 +246,7 @@ export function verifyBackupFile(
     throw new Error('sauvegarde relue : identifiants différents du plan');
   }
   for (const entry of backup.entries) {
-    if (entry.op !== 'delete' || !entry.before?.id) {
+    if (!['delete', 'update'].includes(entry.op) || !entry.before?.id) {
       throw new Error('sauvegarde relue : ligne incomplète');
     }
   }
@@ -264,20 +267,39 @@ function deleteQuery(db: Db, op: RepairOperation) {
     .returning({ id: mandates.id });
 }
 
+/** Clôture à la date de décès (#760) ; garde : le mandat est toujours ouvert. */
+function updateQuery(db: Db, op: RepairOperation) {
+  if (op.kind !== 'update') throw new Error('updateQuery : opération delete');
+  return db
+    .update(mandates)
+    .set({ endDate: op.endDate, updatedAt: new Date() })
+    .where(and(eq(mandates.id, op.mandate.id), isNull(mandates.endDate)))
+    .returning({ id: mandates.id });
+}
+
+function operationQuery(db: Db, op: RepairOperation) {
+  return op.kind === 'delete' ? deleteQuery(db, op) : updateQuery(db, op);
+}
+
 export async function restoreBackup(
   db: Db,
   backup: RepairBackup,
-): Promise<{ inserted: number; alreadyPresent: number }> {
+): Promise<{ restored: number; alreadyPresent: number }> {
   const entries = [...backup.entries].reverse();
-  if (entries.length === 0) return { inserted: 0, alreadyPresent: 0 };
-  for (const entry of entries) {
-    if (entry.op !== 'delete')
-      throw new Error('sauvegarde : opération inconnue');
-  }
+  if (entries.length === 0) return { restored: 0, alreadyPresent: 0 };
   const queries = entries.map((entry) => {
     const before = entry.before as Record<string, unknown> & {
       updatedAt: string;
+      endDate: string | null;
     };
+    if (entry.op === 'update') {
+      // Clôture annulée : la fin d'origine (null, mandat ouvert) revient.
+      return db
+        .update(mandates)
+        .set({ endDate: before.endDate, updatedAt: new Date(before.updatedAt) })
+        .where(eq(mandates.id, entry.mandateId))
+        .returning({ id: mandates.id });
+    }
     return db
       .insert(mandates)
       .values({
@@ -293,7 +315,6 @@ export async function restoreBackup(
       ...(typeof queries)[number][],
     ],
   );
-  const inserted = results.reduce((n, r) => n + r.length, 0);
   const ids = entries.map((e) => e.mandateId);
   const present = await db
     .select({ id: mandates.id })
@@ -304,7 +325,9 @@ export async function restoreBackup(
       `restauration incomplète : ${ids.length - present.length} ligne(s) absente(s) (conflit sur l'index unique élu, type, début ?)`,
     );
   }
-  return { inserted, alreadyPresent: ids.length - inserted };
+  // Insertion sans effet (ligne déjà présente) : 0 ligne renvoyée ; clôture : 1.
+  const restored = results.reduce((n, r) => n + r.length, 0);
+  return { restored, alreadyPresent: entries.length - restored };
 }
 
 export async function runMandatesRepair(
@@ -358,7 +381,7 @@ export async function runMandatesRepair(
     return { mode: 'apply', rules: options.rules, plan, hash, applied: 0 };
   }
 
-  const queries = plan.operations.map((op) => deleteQuery(db, op));
+  const queries = plan.operations.map((op) => operationQuery(db, op));
   const results = await db.batch(
     queries as unknown as [
       (typeof queries)[number],
@@ -384,6 +407,7 @@ export function listOf(plan: RepairPlan): {
     type: string;
     startDate: string;
     endDate: string | null;
+    newEndDate?: string;
   }[];
   intact: {
     rule: string;
@@ -407,6 +431,7 @@ export function listOf(plan: RepairPlan): {
       type: op.mandate.type,
       startDate: op.mandate.startDate,
       endDate: op.mandate.endDate,
+      ...(op.kind === 'update' ? { newEndDate: op.endDate } : {}),
     })),
     intact: plan.intact.map(toIntact),
   };
@@ -416,7 +441,7 @@ export async function runMandatesRestore(
   db: Db,
   databaseUrl: string,
   restoreFile: string,
-): Promise<{ inserted: number; alreadyPresent: number }> {
+): Promise<{ restored: number; alreadyPresent: number }> {
   const backup = parseBackup(readFileSync(restoreFile, 'utf8'));
   if (backup.hostFingerprint !== hostFingerprint(databaseUrl)) {
     throw new Error(
@@ -425,7 +450,7 @@ export async function runMandatesRestore(
   }
   const counts = await restoreBackup(db, backup);
   logger.info(
-    `Restauration terminée : ${counts.inserted} ligne(s) réinsérée(s), ${counts.alreadyPresent} déjà présente(s).`,
+    `Restauration terminée : ${counts.restored} ligne(s) rétablie(s), ${counts.alreadyPresent} déjà présente(s).`,
   );
   return counts;
 }
@@ -435,12 +460,15 @@ export function bilanLine(report: RepairReport): string {
     ops: report.plan.operations.filter((o) => o.rule === rule).length,
     intact: report.plan.intact.filter((c) => c.rule === rule).length,
   });
-  const parts = ['plage-vide', 'doublon-senat', 'chevauchement-senat'].map(
-    (r) => {
-      const c = byRule(r);
-      return `${r} : ${c.ops} ${report.mode === 'apply' ? 'traité(s)' : 'à traiter'}, ${c.intact} intact(s)`;
-    },
-  );
+  const parts = [
+    'plage-vide',
+    'doublon-senat',
+    'chevauchement-senat',
+    'deces',
+  ].map((r) => {
+    const c = byRule(r);
+    return `${r} : ${c.ops} ${report.mode === 'apply' ? 'traité(s)' : 'à traiter'}, ${c.intact} intact(s)`;
+  });
   const fingerprint =
     report.mode === 'dry-run'
       ? ` ; à passer en --expect ${report.plan.operations.length} --expect-hash ${report.hash}`

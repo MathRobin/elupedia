@@ -396,7 +396,7 @@ Tables qui référencent `mandates` : `mandate_corrections` (`mandate_id`, clé 
 
 Sauvegarde (`--apply` exige `--backup`) : fichier neuf hors dépôt, état complet de chaque ligne supprimée, empreinte de l'hôte de la base (jamais l'hôte lui-même). `--restore` réinsère les lignes et refuse une base dont l'empreinte ne correspond pas. Liste `--list` : identifiants et dates, sans nom.
 
-Répétition sur la base de dev (2027-01-01, avant l'ajout de `--expect` / `--expect-hash` et de la relecture de sauvegarde) : dry-run 44 plages + 8 doublons + 187 intacts ; `--apply` : 52 lignes supprimées ; seconde passe : 0 à traiter ; `--restore` : 52 lignes rétablies, empreinte de la table `mandates` identique à l'état de départ. À rejouer avec le code actuel avant la production.
+Répétition sur la base de dev (2027-01-01, code de la tête de #779, `91b7d8f4`) : dry-run 44 plages + 8 doublons + 187 intacts ; `--apply` avec `--expect` faux (51 au lieu de 52), puis avec `--expect-hash` faux : refusés, sans sauvegarde ni écriture ; `--apply` avec sauvegarde : 52 lignes supprimées, `mandates` de 778 765 à 778 713 (maires 70 197 → 70 154, sénateurs 3 939 → 3 930) ; seconde passe : 0 à traiter ; `--restore` sur une base d'autre empreinte : refusé ; `--restore` : 52 lignes rétablies, empreinte de la table `mandates` identique à l'état de départ ; `--apply` final pour laisser la base réparée. `check:coherence` : « fin avant ou égale au début » 51 → 7 (6 intacts et un secrétaire d'État hors périmètre), chevauchements de mandats 260 → 252, total 820 → 765. Transaction : une instruction invalide au milieu d'un lot de deux clôtures n'applique rien (vérifié sur dev). Seconde passe de l'ingestion : `ingest:senat --only senateurs` (7 min) : 0 créé, 0 mis à jour, dry-runs à 0. Ce run réécrit `updated_at` des 3 732 mandats sénateur (comportement existant, sans effet sur les sitemaps, qui lisent `officials.updated_at`) : une empreinte de `mandates` ne se compare pas après une ingestion. L'AN et le RNE (maires) n'ont pas été rejoués : collecte longue.
 
 Ordre en production (Mathieu, une étape après l'autre, base de production, hors ingestion en cours) :
 
@@ -410,6 +410,26 @@ La réparation ne fait pas de réouverture : elle ne touche que les lignes list�
 **Décision à prendre (non traitée par le code)** : faut-il retenir le Sénat comme source des mandats sénatoriaux (suppression des lignes AN qui chevauchent un terme publié par le Sénat) ? Les 187 lignes n'ont pas été touchées.
 
 Ingestion corrigée (#759) : `upsert/mandate-match.ts` (règle 1 bis, sénateur clos à 10 jours près, rapprochement « tolérant » : la date de début n'est pas réécrite par l'AN) ; `upsert/officials.ts` et `upsert/senators.ts` (un intervalle vide publié par la source n'est pas écrit) ; `upsert/mayors.ts` (#778) : quand la prise de fonction du successeur n'est pas postérieure au début du prédécesseur, le prédécesseur est clos à la date du constat (passe du jour, où il ne figure plus au RNE), avec une ligne de provenance « fin constatée » (`data_provenance`, `source_table` = `mandates`, `rawData.motif` = `fin-constatee`, compteur `summary.endedConstatee`). Le successeur ne crée ainsi jamais deux maires en cours. Seul cas restant : prédécesseur commencé le jour même du constat, non clos, compté en `summary.skippedZeroLength` ; il se clôt à la passe suivante. Le rattrapage des lignes existantes reste la commande ci-dessus.
+
+### `ingest:mandats:repair --rule deces` — mandats ouverts après décès (#760)
+
+```
+DATABASE_URL=<url de dev> yarn --cwd packages/ingest ingest:mandats:repair --rule deces --list <fichier hors dépôt>   # dry-run (défaut)
+DATABASE_URL=<url de dev> yarn --cwd packages/ingest ingest:mandats:repair --rule deces --apply --backup <fichier hors dépôt> --expect <n> --expect-hash <sha256>
+DATABASE_URL=<url de dev> yarn --cwd packages/ingest ingest:mandats:repair --restore <fichier de sauvegarde>
+```
+
+Règle : un mandat sans fin, d'un élu dont la fiche porte une date de décès, commencé avant ce décès, est clôturé à la date de décès. La ligne reste (mise à jour, pas de suppression). Un mandat commencé après le décès n'est pas touché (listé « intact »).
+
+Cas de la base de dev (2027-01-01) : 3 mandats ouverts d'élus décédés, 3 lignes à clôturer (un mandat de chargé de mission commencé en 2002, un mandat de membre d'assemblée à statut particulier et un mandat de conseiller départemental, commencés en 2021). Dates de décès vérifiées dans la source : AN (`etatCivil.dateDeces` du dernier instantané `officials.full`) pour les trois, Sénat (`Date_de_deces`, `ODSEN_GENERAL`) pour le conseiller départemental, qui a aussi un matricule. Le RNE ne publie pas de date de décès. Les dates de décès de la base coïncident avec ces sources.
+
+Ingestion (révisée #779) : `upsert/officials.ts` (`ingest:an`, étape `deputes`) ne clôt plus automatiquement un mandat que l'AN publie en cours pour un élu décédé. Un tel mandat est signalé dans le journal (« non clos automatiquement »). `endDateAfterDeath` ne rouvre jamais un mandat déjà clos d'un élu décédé (clôture par cette commande, ou postérieure au décès) : l'AN le republiant ouvert ne le rouvre pas (le rapprochement par date de début réécrivait `end_date` à vide). `upsert/senators.ts` ne rouvre pas un mandat clos (la fin déjà en base est conservée). Les upserts RNE (conseillers, membres d'assemblée) ne rapprochent que les mandats ouverts : ils ne rouvrent pas un mandat clos, et une même date de début tombe sur la contrainte unique (ligne ignorée, comptée).
+
+Contrôle : `check:coherence`, règle `active_mandate_after_death` (existante), signale un mandat actif après décès (tolérance de 2 jours pour un mandat clos). Aucune fermeture automatique : un nouveau cas se traite par cette commande, après vérification des dates.
+
+Répétition sur la base de dev (2027-01-01, code de la tête de #779) : dry-run 3 ; `--expect` faux (2 au lieu de 3) puis `--expect-hash` faux : refusés, sans écriture ; `--apply` avec sauvegarde : 3 clôtures à la date de décès ; seconde passe : 0 à traiter ; `--restore` : 3 lignes rétablies, empreinte de la table `mandates` identique à l'état de départ ; `--apply` final. `check:coherence`, règle « mandat encore actif après décès » : 7 → 4. Les 4 restants sont des mandats clos plus de 2 jours après le décès (trois mandats de maire, un de conseiller communautaire), hors de ce ticket, non touchés : à traiter à part.
+
+Ordre en production (Mathieu) : 1) dry-run `--rule deces --list <fichier hors dépôt>`, vérifier les trois cas, noter `n` et `sha256` affichés ; 2) `--rule deces --apply --backup <fichier hors dépôt> --expect <n> --expect-hash <sha256>` ; 3) `check:coherence` : plus aucun mandat ouvert après décès (les cas restants sont des mandats clos plus de 2 jours après le décès, voir la répétition ci-dessus) ; 4) garder la sauvegarde hors dépôt. Retour arrière : `--restore <fichier de sauvegarde>`.
 
 ### `ingest:press:maires`, `ingest:press:conseillers-dep` — Presse, tous mandats
 

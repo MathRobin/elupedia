@@ -170,6 +170,57 @@ describe('planMandateRepair, plages-doublons', () => {
   });
 });
 
+describe('planMandateRepair, deces', () => {
+  it('closes an open mandate at the death date when it started before', () => {
+    const plan = planMandateRepair(
+      input({
+        mandates: [
+          row('a', 'o1', 'conseiller_departemental', '2021-07-01', null),
+        ],
+        mandateCountByOfficial: new Map([['o1', 1]]),
+        officials: [{ id: 'o1', senatId: null, deathDate: '2026-12-03' }],
+      }),
+      ['deces'],
+    );
+    expect(plan.operations).toEqual([
+      expect.objectContaining({
+        kind: 'update',
+        rule: 'deces',
+        endDate: '2026-12-03',
+      }),
+    ]);
+  });
+
+  it('leaves a closed mandate and a living official alone', () => {
+    const plan = planMandateRepair(
+      input({
+        mandates: [
+          row('a', 'o1', 'depute', '2007-06-01', '2010-06-01'),
+          row('b', 'o2', 'depute', '2010-06-01', null),
+        ],
+        officials: [
+          { id: 'o1', senatId: null, deathDate: '2027-01-01' },
+          { id: 'o2', senatId: null, deathDate: null },
+        ],
+      }),
+      ['deces'],
+    );
+    expect(plan.operations).toHaveLength(0);
+  });
+
+  it('reports, without closing, a mandate that starts after the death', () => {
+    const plan = planMandateRepair(
+      input({
+        mandates: [row('a', 'o1', 'maire', '2027-02-01', null)],
+        officials: [{ id: 'o1', senatId: null, deathDate: '2026-12-03' }],
+      }),
+      ['deces'],
+    );
+    expect(plan.operations).toHaveLength(0);
+    expect(plan.intact[0].rule).toBe('deces');
+  });
+});
+
 describe('planHash et garde-fous de --apply', () => {
   const plan = () =>
     planMandateRepair(

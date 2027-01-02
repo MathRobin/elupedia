@@ -464,6 +464,84 @@ describe('upsertOfficials — mandat en cours cross-source (AN + Sénat)', () =>
     expect(inserts.filter((i) => i.table === 'mandates')).toHaveLength(0);
     expect(updates.filter((u) => u.table === 'mandates')).toHaveLength(0);
   });
+
+  // #779 : l'AN publie en cours un mandat d'un élu décédé dont la base l'a ouvert :
+  // il n'est pas clos à l'ingestion (signalement seulement).
+  it('does not close an ongoing source mandate of a deceased official (#779)', async () => {
+    const { db, updates } = createQueueMockDb([
+      [],
+      [],
+      [existingOfficial],
+      [
+        {
+          id: 'mandate-ouvert',
+          type: 'senateur',
+          startDate: '2021-07-02',
+          endDate: null,
+          department: 'Haute-Marne',
+        },
+      ],
+      [],
+    ]);
+    const deceasedFromAn: Depute = {
+      ...senateurMandateFromAn,
+      death_date: '2026-09-30',
+      allMandates: [
+        {
+          type: 'senateur',
+          nom_circo: '',
+          num_deptmt: '',
+          num_circo: 0,
+          mandat_debut: '2021-07-02',
+        },
+      ],
+    };
+
+    const { upsertOfficials } = await import('./officials.js');
+    await upsertOfficials(db as never, [deceasedFromAn]);
+
+    const mandateUpdate = updates.find((u) => u.table === 'mandates');
+    expect(mandateUpdate?.set.endDate).toBeNull();
+  });
+
+  // #779 : un mandat clos à la date de décès (par ingest:mandats:repair) reste
+  // clos quand l'AN le republie ouvert.
+  it('keeps a mandate closed at the death date closed when the source republishes it open (#779)', async () => {
+    const { db, updates } = createQueueMockDb([
+      [],
+      [],
+      [existingOfficial],
+      [
+        {
+          id: 'mandate-clos',
+          type: 'senateur',
+          startDate: '2021-07-02',
+          endDate: '2026-09-30',
+          department: 'Haute-Marne',
+        },
+      ],
+      [],
+    ]);
+    const deceasedFromAn: Depute = {
+      ...senateurMandateFromAn,
+      death_date: '2026-09-30',
+      allMandates: [
+        {
+          type: 'senateur',
+          nom_circo: '',
+          num_deptmt: '',
+          num_circo: 0,
+          mandat_debut: '2021-07-02',
+        },
+      ],
+    };
+
+    const { upsertOfficials } = await import('./officials.js');
+    await upsertOfficials(db as never, [deceasedFromAn]);
+
+    const mandateUpdate = updates.find((u) => u.table === 'mandates');
+    expect(mandateUpdate?.set).toMatchObject({ endDate: '2026-09-30' });
+  });
 });
 
 describe('upsertOfficials — propositions gouvernementales (#475)', () => {
