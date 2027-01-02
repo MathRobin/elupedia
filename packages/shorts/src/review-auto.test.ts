@@ -170,7 +170,7 @@ function defaultTrace(): HemicycleTrace {
         ballotId: 'b1',
         chamber: 'assemblee',
         date: '2026-10-08',
-        available: true,
+        available: false,
         seats: [],
         unplaced: 577,
         totals: { for: 280, against: 260, abstain: 10, absent: 27 },
