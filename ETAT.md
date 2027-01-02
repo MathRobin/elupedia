@@ -54,7 +54,7 @@ Les douze premières sont approuvées par `revue`, CI verte, et se fusionnent sa
 2. #777 : index sur `mandates (commune_code)` (#643). À fusionner quand aucune ingestion ne tourne : la migration bloque les écritures quelques secondes.
 3. #778 : plages vides et doublons de mandats (#759).
 4. #779 : mandats restés ouverts après un décès (#760).
-5. #781 : inscriptions e-mail (#658). Tests d'intégration non rejoués après les dernières corrections.
+5. #781 : inscriptions e-mail (#658). Tests d'intégration rejoués sur la dev après les dernières corrections : 34 sur 34.
 6. #792 : écran d'administration des inscriptions (#664).
 7. #785 : page commune (#643).
 8. #787 : élections, députés et transparence sur la page commune (#644).
