@@ -10,8 +10,8 @@
  *
  * Appelants : remotion/Short.tsx.
  * Pièges : certains textes sont en dur dans le rendu : mention « licence ouverte »
- * de la scène source. Les mentions de l'hémicycle (places du Sénat indisponibles,
- * disposition non officielle) viennent du plan (`hemicycle-seat-plan.ts`).
+ * de la scène source. Les mentions de l'hémicycle (places non disponibles,
+ * dessin simplifié du Sénat) viennent du plan (`hemicycle-seat-plan.ts`).
  * Les barres des groupes sont limitées à 12 et triées par sigle, pas par effectif.
  */
 import React from 'react';
@@ -187,12 +187,9 @@ export const HemicycleScene: React.FC<{ ballot: BallotFacts }> = ({
     () => paintHemicycle(seating?.seats ?? [], layout?.seats ?? []),
     [seating, layout],
   );
-  // Sans aucun vote posé, on ne dessine pas la salle : mieux vaut les chiffres
-  // seuls qu'un plan où rien n'est à sa place.
-  const showSeats =
-    layout !== null &&
-    (seating?.available ?? false) &&
-    (seating?.seats.length ?? 0) > 0;
+  // Dès qu'un siège est posé, la salle est dessinée. Sans aucun vote posé, on ne
+  // la dessine pas : mieux vaut les chiffres seuls qu'un plan où rien n'est à sa place.
+  const showSeats = layout !== null && (seating?.seats.length ?? 0) > 0;
   // Révélation progressive des sièges sur 1,5 s.
   const revealed = interpolate(frame, [0, fps * 1.5], [0, painted.length], {
     extrapolateRight: 'clamp',
@@ -275,7 +272,7 @@ export const HemicycleScene: React.FC<{ ballot: BallotFacts }> = ({
           sur {ballot.counts.seats} n'ont pas pris part au vote
         </span>
       </div>
-      {layout && seating && !seating.available && layout.unavailableNote ? (
+      {layout && !showSeats && layout.unavailableNote ? (
         <div
           style={{
             fontFamily: FONT,

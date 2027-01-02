@@ -2,9 +2,7 @@ import { describe, it, expect } from 'vitest';
 import {
   buildBallotFacts,
   isArchiveSelection,
-  buildAssemblySeating,
   buildSeating,
-  buildSenateSeating,
   spokenGroupName,
   withSeating,
 } from './script-facts.js';
@@ -92,73 +90,62 @@ describe('spokenGroupName', () => {
   });
 });
 
-const AFTER = '2026-10-08';
-const BEFORE = '2025-10-09';
+const SENAT = hemicycleLayout('senat');
+const ASSEMBLEE = hemicycleLayout('assemblee');
 
-describe('buildSenateSeating (#511)', () => {
-  it('pose chaque vote sur la place de son sénateur, triée par numéro', () => {
-    const seating = buildSenateSeating(
+describe('buildSeating (#797, règle commune aux deux chambres)', () => {
+  it('pose chaque vote sur son siège, triés par numéro', () => {
+    const seating = buildSeating(
       [
-        { seatNumber: 200, position: 'against' },
-        { seatNumber: 3, position: 'for' },
-        { seatNumber: 120, position: 'abstain' },
+        { seatNumber: 42, position: 'against' },
+        { seatNumber: 5, position: 'for' },
+        { seatNumber: 11, position: 'abstain' },
       ],
-      AFTER,
+      SENAT,
     );
     expect(seating).toMatchObject({
-      available: true,
       seats: [
-        { seatNumber: 3, position: 'for' },
-        { seatNumber: 120, position: 'abstain' },
-        { seatNumber: 200, position: 'against' },
+        { seatNumber: 5, position: 'for' },
+        { seatNumber: 11, position: 'abstain' },
+        { seatNumber: 42, position: 'against' },
       ],
       unplaced: 0,
     });
   });
 
-  it('compte à part les votes sans place connue, sans les placer', () => {
-    const seating = buildSenateSeating(
+  it('compte à part les votes sans siège, hors plan, ou sur un siège en double', () => {
+    const seating = buildSeating(
       [
         { seatNumber: 5, position: 'for' },
         { seatNumber: null, position: 'for' },
         { seatNumber: null, position: 'against' },
-        { seatNumber: 5, position: 'against' }, // siège 5 en double : aucun des deux
-        { seatNumber: 999, position: 'for' }, // hors salle
+        { seatNumber: 10, position: 'against' },
+        { seatNumber: 10, position: 'for' }, // siège pris deux fois : aucun des deux n'est posé
+        { seatNumber: 999, position: 'for' }, // hors plan
       ],
-      AFTER,
+      SENAT,
     );
-    expect(seating.seats).toEqual([]);
+    expect(seating.seats).toEqual([{ seatNumber: 5, position: 'for' }]);
     expect(seating.unplaced).toBe(5);
   });
 
   it('ramène une position inconnue à « absent » (gris)', () => {
-    const seating = buildSenateSeating(
-      [{ seatNumber: 1, position: 'non_votant' }],
-      AFTER,
+    const seating = buildSeating(
+      [{ seatNumber: 5, position: 'non_votant' }],
+      SENAT,
     );
-    expect(seating.seats).toEqual([{ seatNumber: 1, position: 'absent' }]);
+    expect(seating.seats).toEqual([{ seatNumber: 5, position: 'absent' }]);
   });
 
-  it('table des places vide : aucun vote posé, tous non placés', () => {
-    const seating = buildSenateSeating(
+  it('aucun siège connu : aucune place posée, tous les votes comptés à part', () => {
+    const seating = buildSeating(
       [
         { seatNumber: null, position: 'for' },
         { seatNumber: null, position: 'against' },
       ],
-      AFTER,
+      SENAT,
     );
-    expect(seating).toMatchObject({ available: true, seats: [], unplaced: 2 });
-  });
-
-  it('scrutin d’avant le renouvellement de 2026 : aucune place posée, même connue', () => {
-    const seating = buildSenateSeating(
-      [
-        { seatNumber: 10, position: 'for' },
-        { seatNumber: 11, position: 'against' },
-      ],
-      BEFORE,
-    );
-    expect(seating).toMatchObject({ available: false, seats: [], unplaced: 2 });
+    expect(seating).toMatchObject({ seats: [], unplaced: 2 });
   });
 });
 
@@ -166,12 +153,11 @@ describe('seating dans les faits', () => {
   const senat = {
     ...base,
     anId: 'senat-scrutin-2026-12',
-    date: AFTER,
     groups: [],
     counts: { for: 1, against: 1, abstain: 0, absent: 0 },
   };
 
-  it('est rempli pour un scrutin du Sénat qui fournit ses votes', () => {
+  it('pose les votes du Sénat sur leur siège (votes.seat_number)', () => {
     const b = buildBallotFacts({
       ...senat,
       seatVotes: [
@@ -181,13 +167,12 @@ describe('seating dans les faits', () => {
     });
     expect(b.chamber).toBe('Sénat');
     expect(b.seating).toMatchObject({
-      available: true,
       seats: [{ seatNumber: 10, position: 'for' }],
       unplaced: 1,
     });
   });
 
-  it('est rempli pour l’Assemblée avec le siège de chaque votant (#795)', () => {
+  it('pose les votes de l’Assemblée avec le siège de chaque votant (#795)', () => {
     const b = buildBallotFacts({
       ...base,
       groups: [],
@@ -198,7 +183,6 @@ describe('seating dans les faits', () => {
     });
     expect(b.chamber).toBe('Assemblée nationale');
     expect(b.seating).toMatchObject({
-      available: true,
       seats: [{ seatNumber: 10, position: 'for' }],
       unplaced: 1,
     });
@@ -210,14 +194,16 @@ describe('seating dans les faits', () => {
   });
 });
 
-describe('buildAssemblySeating et buildSeating (#795)', () => {
-  it('pose un vote de l’Assemblée sur son siège du plan, sans date', () => {
-    const seating = buildAssemblySeating([
-      { seatNumber: 1, position: 'against' },
-      { seatNumber: 582, position: 'for' },
-    ]);
+describe('buildSeating sur le plan de l’Assemblée (#795)', () => {
+  it('pose un vote de l’Assemblée sur son siège du plan', () => {
+    const seating = buildSeating(
+      [
+        { seatNumber: 1, position: 'against' },
+        { seatNumber: 582, position: 'for' },
+      ],
+      ASSEMBLEE,
+    );
     expect(seating).toMatchObject({
-      available: true,
       seats: [
         { seatNumber: 1, position: 'against' },
         { seatNumber: 582, position: 'for' },
@@ -226,130 +212,86 @@ describe('buildAssemblySeating et buildSeating (#795)', () => {
     });
   });
 
-  it('ne pose pas un numéro absent du plan ni un siège partagé', () => {
-    const seating = buildAssemblySeating([
-      { seatNumber: 1, position: 'for' },
-      { seatNumber: 1, position: 'against' },
-      { seatNumber: 2, position: 'for' },
-      { seatNumber: 9999, position: 'for' },
-    ]);
-    // Le siège 1 apparaît deux fois : aucun des deux n'est posé.
-    expect(seating.seats).toEqual([{ seatNumber: 2, position: 'for' }]);
+  it('ne pose pas un numéro absent du plan ni un siège déjà pris', () => {
+    const seating = buildSeating(
+      [
+        { seatNumber: 1, position: 'for' },
+        { seatNumber: 1, position: 'against' },
+        { seatNumber: 9999, position: 'for' },
+      ],
+      ASSEMBLEE,
+    );
+    expect(seating.seats).toEqual([]);
     expect(seating.unplaced).toBe(3);
   });
 
-  it('scrutin sans aucun siège : aucune place, chiffres seuls', () => {
-    const seating = buildAssemblySeating([
-      { seatNumber: null, position: 'for' },
-      { seatNumber: null, position: 'against' },
-    ]);
-    expect(seating).toMatchObject({ available: true, seats: [], unplaced: 2 });
-  });
-
-  it('buildSeating pose sur le plan qu’on lui passe (fonction commune)', () => {
-    const coords = {
-      viewBox: '',
-      seatNoun: '',
-      caveat: null,
-      unavailableNote: null,
-      seats: [{ seatNumber: 7, x: 0, y: 0 }],
-    };
-    expect(
-      buildSeating(
-        [
-          { seatNumber: 7, position: 'for' },
-          { seatNumber: 8, position: 'for' },
-        ],
-        coords,
-        true,
-      ),
-    ).toMatchObject({
-      available: true,
-      seats: [{ seatNumber: 7, position: 'for' }],
-      unplaced: 1,
-    });
-    expect(
-      buildSeating([{ seatNumber: 7, position: 'for' }], coords, false),
-    ).toMatchObject({ available: false, seats: [], unplaced: 1 });
-  });
-
   it('chaque numéro posé est un siège réel du plan de l’Assemblée', () => {
-    const seats = hemicycleLayout('assemblee').seats;
-    const seating = buildAssemblySeating(
-      seats.map((s) => ({ seatNumber: s.seatNumber, position: 'for' })),
+    const seating = buildSeating(
+      ASSEMBLEE.seats.map((s) => ({
+        seatNumber: s.seatNumber,
+        position: 'for',
+      })),
+      ASSEMBLEE,
     );
-    expect(seating.seats).toHaveLength(seats.length);
+    expect(seating.seats).toHaveLength(ASSEMBLEE.seats.length);
     expect(seating.unplaced).toBe(0);
   });
 });
 
 describe('withSeating (relecture au rendu)', () => {
-  /** Base factice : select().from().leftJoin().where() renvoie `rows`. */
-  const fakeDb = (
-    rows: {
-      position: string;
-      assemblySeat: number | null;
-      senateSeat: number | null;
-    }[],
-  ) => {
+  /** Base factice : select().from().where() renvoie `rows`. */
+  const fakeDb = (rows: { position: string; seatNumber: number | null }[]) => {
     const chain = {
       from: () => chain,
-      leftJoin: () => chain,
       where: () => Promise.resolve(rows),
     };
     return { select: () => chain } as never;
   };
-  const senatBallot = (date: string) =>
+  const senatBallot = () =>
     buildBallotFacts({
       ...base,
       anId: 'senat-scrutin-2026-12',
-      date,
       groups: [],
     });
 
-  it('complète les faits figés d’un scrutin du Sénat, laisse l’AN intact', async () => {
-    const an = buildBallotFacts({ ...base, groups: [] });
-    const facts = { shortId: 's', ballots: [senatBallot(AFTER), an] };
+  it('relit les sièges du Sénat depuis votes.seat_number, sans date de bascule', async () => {
     const out = await withSeating(
       fakeDb([
-        { position: 'for', assemblySeat: 5, senateSeat: 42 },
-        { position: 'against', assemblySeat: 6, senateSeat: null },
+        { position: 'for', seatNumber: 42 },
+        { position: 'against', seatNumber: null },
       ]),
-      facts,
+      { shortId: 's', ballots: [senatBallot()] },
     );
     expect(out.ballots[0].seating).toMatchObject({
-      available: true,
       seats: [{ seatNumber: 42, position: 'for' }],
       unplaced: 1,
     });
-    // L'Assemblée est relue elle aussi : le reste du fait est inchangé.
-    expect(out.ballots[1]).toEqual({ ...an, seating: out.ballots[1].seating });
-    expect(out.ballots[1].seating?.seats).toHaveLength(2);
   });
 
-  it('un scrutin d’avant 2026 ne reçoit aucune place', async () => {
-    const out = await withSeating(
-      fakeDb([{ position: 'for', assemblySeat: null, senateSeat: 42 }]),
-      { shortId: 's', ballots: [senatBallot(BEFORE)] },
-    );
-    expect(out.ballots[0].seating?.available).toBe(false);
-    expect(out.ballots[0].seating?.seats).toEqual([]);
-  });
-
-  it('relit le siège de l’Assemblée (votes.seat_number) pour un fait figé sans places', async () => {
+  it('relit aussi l’Assemblée et ne touche pas au reste du fait', async () => {
     const an = buildBallotFacts({ ...base, groups: [] });
     const out = await withSeating(
       fakeDb([
-        { position: 'for', assemblySeat: 12, senateSeat: null },
-        { position: 'against', assemblySeat: null, senateSeat: null },
+        { position: 'for', seatNumber: 12 },
+        { position: 'against', seatNumber: null },
       ]),
       { shortId: 's', ballots: [an] },
     );
-    expect(out.ballots[0].seating).toMatchObject({
-      available: true,
-      seats: [{ seatNumber: 12, position: 'for' }],
-      unplaced: 1,
+    expect(out.ballots[0]).toMatchObject({
+      ...an,
+      seating: {
+        seats: [{ seatNumber: 12, position: 'for' }],
+        unplaced: 1,
+      },
     });
+  });
+
+  it('sans aucun siège connu, aucune place posée', async () => {
+    const out = await withSeating(
+      fakeDb([{ position: 'for', seatNumber: null }]),
+      { shortId: 's', ballots: [senatBallot()] },
+    );
+    expect(out.ballots[0].seating).toMatchObject({ seats: [], unplaced: 1 });
   });
 });
 
@@ -358,7 +300,6 @@ describe('factsMessage', () => {
     const senat = buildBallotFacts({
       ...base,
       anId: 'senat-scrutin-2026-12',
-      date: AFTER,
       groups: [],
       seatVotes: [{ seatNumber: 10, position: 'for' }],
     });

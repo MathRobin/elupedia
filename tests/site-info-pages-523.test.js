@@ -73,8 +73,8 @@ describe('À propos (#523)', () => {
     expect(content).toContain('note corrective');
   });
 
-  it('signale la disposition non officielle du Sénat et les vidéos par IA', () => {
-    expect(content).toContain('indicative et non officielle');
+  it('signale le dessin simplifié du Sénat et les vidéos par IA', () => {
+    expect(content).toContain('représentation simplifiée');
     expect(content).toContain('Vidéos courtes');
     expect(content).toContain('voix est synthétique');
   });

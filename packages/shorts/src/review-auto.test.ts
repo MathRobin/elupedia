@@ -170,7 +170,7 @@ function defaultTrace(): HemicycleTrace {
         ballotId: 'b1',
         chamber: 'assemblee',
         date: '2026-10-08',
-        available: true,
+        available: false,
         seats: [],
         unplaced: 577,
         totals: { for: 280, against: 260, abstain: 10, absent: 27 },
@@ -195,7 +195,6 @@ function deps(over: Partial<AutoReviewDeps> = {}): {
           ballotId: 'b1',
           chamber: 'assemblee',
           date: '2026-10-08',
-          applies: true,
           votes: unplacedVotes(),
         },
       ],
@@ -516,7 +515,6 @@ describe('hémicycle (#799) : la revue compare la trace aux votes en base', () =
       ballotId: 'b1',
       chamber: 'assemblee',
       date: '2026-10-08',
-      applies: true,
       votes: [
         { seatNumber: AN[0]!.seatNumber, position: 'for' },
         { seatNumber: AN[1]!.seatNumber, position: 'against' },
@@ -570,7 +568,6 @@ describe('hémicycle (#799) : la revue compare la trace aux votes en base', () =
       ballotId: 'b1',
       chamber: 'senat',
       date: '2026-12-09',
-      applies: true,
       votes: [
         { seatNumber: S[0]!.seatNumber, position: 'for' },
         { seatNumber: S[1]!.seatNumber, position: 'against' },

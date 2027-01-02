@@ -19,7 +19,9 @@
  * (`placeVotesOnSeats`). Jamais de place déduite du sens d'un vote.
  *
  * Appelants : packages/shorts/src/script-facts.ts (faits, et donc scène),
- * packages/shorts/src/remotion/timeline.ts (`paintHemicycle`).
+ * packages/shorts/src/remotion/timeline.ts (`paintHemicycle`), page
+ * packages/site/src/pages/scrutins/[id].astro (garde « aucun siège posé ») et
+ * packages/site/src/components/HemicycleChart.tsx (via l'index de @elupedia/shared).
  */
 
 import seatPlan from './hemicycle-seats.json' with { type: 'json' };
@@ -43,7 +45,7 @@ export interface HemicycleLayout {
   seatNoun: string;
   /** Mention affichée sous le plan, ou null. */
   caveat: string | null;
-  /** Mention quand les places ne valent pas pour le scrutin, ou null. */
+  /** Mention affichée quand aucun siège n'est posé pour le scrutin, ou null. */
   unavailableNote: string | null;
 }
 
@@ -76,7 +78,7 @@ function assemblyLayout(): HemicycleLayout {
     seats,
     seatNoun: 'siège du député',
     caveat: null,
-    unavailableNote: null,
+    unavailableNote: 'Les places ne sont pas disponibles pour ce scrutin.',
   };
 }
 
@@ -88,9 +90,8 @@ function senateLayout(): HemicycleLayout {
     viewBox: '-102 -8 204 112',
     seats,
     seatNoun: 'place du sénateur',
-    caveat: 'Disposition indicative, non officielle',
-    unavailableNote:
-      "Places des sénateurs non disponibles avant le renouvellement d'octobre 2026",
+    caveat: 'Places selon le plan du Sénat, dessin simplifié',
+    unavailableNote: 'Les places ne sont pas disponibles pour ce scrutin.',
   };
 }
 

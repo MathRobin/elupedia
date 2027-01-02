@@ -114,3 +114,34 @@ describe('placeVotesOnSeats', () => {
     expect(unplaced).toHaveLength(4);
   });
 });
+
+describe('placeVotesOnSeats (#797, Sénat et Assemblée)', () => {
+  const coords = new Set([1, 2, 7, 8]);
+
+  it('place les votes sur leur siège et compte à part ceux sans siège connu', () => {
+    const { placed, unplaced } = placeVotesOnSeats(
+      [
+        { id: 'a', seatNumber: 1 },
+        { id: 'b', seatNumber: 2 },
+        { id: 'c', seatNumber: null },
+      ],
+      coords,
+    );
+    expect([...placed.keys()].sort((x, y) => x - y)).toEqual([1, 2]);
+    expect(unplaced.map((u) => u.id)).toEqual(['c']);
+  });
+
+  it('met à part les deux votes d’un siège en double, et un numéro hors plan', () => {
+    const { placed, unplaced } = placeVotesOnSeats(
+      [
+        { id: 'a', seatNumber: 0 },
+        { id: 'b', seatNumber: 7 },
+        { id: 'c', seatNumber: 7 },
+        { id: 'd', seatNumber: 8 },
+      ],
+      coords,
+    );
+    expect([...placed.keys()]).toEqual([8]);
+    expect(unplaced.map((u) => u.id)).toEqual(['a', 'b', 'c']);
+  });
+});

@@ -11,9 +11,9 @@
  * trace est ce que la scène a reçu, pas ce qui a été peint à l'écran.
  *
  * Commun aux deux chambres : la place de chaque vote vient de `loadSeatRows`
- * (script-facts.ts), la même lecture que le rendu, et la règle de validité des
- * places (`seatsApply`) aussi ; le plan est `hemicycleLayout(chambre)` ; la pose
- * suit `placeVotesOnSeats`.
+ * (script-facts.ts, `votes.seat_number`), la même lecture que le rendu, sans
+ * date de bascule ; le plan est `hemicycleLayout(chambre)` ; la pose suit
+ * `placeVotesOnSeats`.
  *
  * Seuil : plus de `UNPLACED_DOUBT_MAX` votes non placés sur un scrutin dont le
  * plan est connu, c'est un doute. Données au 2027-01-02 : 17e législature,
@@ -41,12 +41,7 @@ import {
   placeVotesOnSeats,
   type HemicycleChamber,
 } from '@elupedia/shared/src/hemicycle-seat-plan.js';
-import {
-  loadSeatRows,
-  seatOfVote,
-  seatsApply,
-  type BallotFacts,
-} from './script-facts.js';
+import { loadSeatRows, type BallotFacts } from './script-facts.js';
 import { paintHemicycle } from './remotion/timeline.js';
 
 export const HEMICYCLE_TRACE_FILE = 'hemicycle-trace.json';
@@ -87,8 +82,6 @@ export interface ExpectedBallot {
   ballotId: string;
   chamber: HemicycleChamber;
   date: string;
-  /** Les places valent-elles pour ce scrutin ? Même règle que le rendu (`seatsApply`). */
-  applies: boolean;
   /** Un vote par votant, avec le numéro de son siège (null si inconnu). */
   votes: { seatNumber: number | null; position: string }[];
 }
@@ -232,19 +225,18 @@ export function compareHemicycle(
       continue;
     }
     const total = e.votes.length;
-    const applies = e.applies;
     const plan = new Map(
       hemicycleLayout(e.chamber).seats.map((s) => [s.seatNumber, s]),
     );
-    const { placed, unplaced } = applies
-      ? placeVotesOnSeats(e.votes, { has: (n) => plan.has(n) })
-      : { placed: new Map(), unplaced: e.votes };
+    const { placed, unplaced } = placeVotesOnSeats(e.votes, {
+      has: (n) => plan.has(n),
+    });
     const expectedByNumber = new Map(
       [...placed].map(([n, v]) => [n, normalizePosition(v.position)]),
     );
     const local: string[] = [];
 
-    if (traced.available !== applies) {
+    if (traced.available !== placed.size > 0) {
       local.push('places non concordantes avec la date du scrutin');
     }
 
@@ -396,11 +388,10 @@ export async function loadExpectedBallots(
       ballotId: ref.ballotId,
       chamber: chamber === 'Sénat' ? 'senat' : 'assemblee',
       date: ref.date,
-      applies: seatsApply(chamber, ref.date),
       votes: rows
         .filter((r) => r.ballotId === ref.ballotId)
         .map((r) => ({
-          seatNumber: seatOfVote(r, chamber),
+          seatNumber: r.seatNumber,
           position: r.position,
         })),
     };

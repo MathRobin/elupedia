@@ -94,15 +94,17 @@ export {
   isIndexableOfficial,
   type IndexabilityExceptions,
 } from './mandate-labels.js';
-export { generateHemicycleSeats } from './hemicycle-layout.js';
 export {
   SENATE_LAYOUT,
   SENATE_SEATS_TOTAL,
   senateSeatCoordinates,
-  placeSenateVotes,
-  senateSeatsApply,
-  SENATE_SEATS_VALID_FROM,
 } from './senate-layout.js';
+export {
+  hemicycleLayout,
+  placeVotesOnSeats,
+  type HemicycleChamber,
+  type HemicycleLayout,
+} from './hemicycle-seat-plan.js';
 export {
   POLITICAL_GROUP_ORDER,
   politicalGroupRank,

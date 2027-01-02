@@ -26,7 +26,6 @@ function anBallot(): ExpectedBallot {
     ballotId: 'an-1',
     chamber: 'assemblee',
     date: '2025-03-04',
-    applies: true,
     votes: [
       { seatNumber: AN_SEATS[0]!.seatNumber, position: 'for' },
       { seatNumber: AN_SEATS[1]!.seatNumber, position: 'against' },
@@ -41,7 +40,6 @@ function senatBallot(): ExpectedBallot {
     ballotId: 'senat-1',
     chamber: 'senat',
     date: '2026-12-09',
-    applies: true,
     votes: [
       { seatNumber: SENAT_SEATS[0]!.seatNumber, position: 'against' },
       { seatNumber: 999, position: 'for' },
@@ -117,11 +115,27 @@ describe('buildHemicycleTrace : la trace vient du chemin de rendu', () => {
     expect(b.unplaced).toBe(1);
   });
 
-  it('Sénat avant le renouvellement : aucune place, tous les votes non placés', () => {
+  it('Sénat 2025 (avant le renouvellement) : ses places valent, comme en 2026 (#797)', () => {
+    const expected: ExpectedBallot = { ...senatBallot(), date: '2025-10-09' };
+    const trace = renderedTrace([expected]);
+    const b = withBallot(trace, 'senat-1');
+    expect(b.available).toBe(true);
+    expect(b.seats).toHaveLength(1);
+    expect(b.unplaced).toBe(1);
+    expect(compareHemicycle(trace, [expected])).toEqual({
+      ok: true,
+      chiffresSeuls: false,
+      motifs: [],
+    });
+  });
+
+  it('Sénat sans aucun siège : rien de posé, tous les votes non placés, chiffres seuls', () => {
     const expected: ExpectedBallot = {
       ...senatBallot(),
-      date: '2025-10-09',
-      applies: false,
+      votes: [
+        { seatNumber: null, position: 'against' },
+        { seatNumber: null, position: 'for' },
+      ],
     };
     const trace = renderedTrace([expected]);
     const b = withBallot(trace, 'senat-1');
@@ -280,14 +294,19 @@ describe('parseHemicycleTrace', () => {
 });
 
 describe('Sénat : rendu et revue lisent la même règle de validité des places', () => {
-  it('Sénat avant le renouvellement : le rendu ne pose rien, la revue est d accord (chiffres seuls)', () => {
+  it('Sénat sans aucun siège : le rendu ne pose rien, la revue est d accord (chiffres seuls)', () => {
     const expected: ExpectedBallot = {
       ...senatBallot(),
-      date: '2025-10-09',
-      applies: false,
+      votes: [{ seatNumber: null, position: 'for' }],
     };
     const v = compareHemicycle(renderedTrace([expected]), [expected]);
     expect(v).toEqual({ ok: true, chiffresSeuls: true, motifs: [] });
+  });
+
+  it('Sénat 2025 : une trace conforme passe le contrôle, quelle que soit la date', () => {
+    const expected = { ...senatBallot(), date: '2025-10-09' };
+    const v = compareHemicycle(renderedTrace([expected]), [expected]);
+    expect(v).toEqual({ ok: true, chiffresSeuls: false, motifs: [] });
   });
 
   it('Sénat après le renouvellement : une trace conforme passe le contrôle', () => {
@@ -296,12 +315,27 @@ describe('Sénat : rendu et revue lisent la même règle de validité des places
     expect(v).toEqual({ ok: true, chiffresSeuls: false, motifs: [] });
   });
 
-  it('une trace qui pose des places alors que la revue dit le contraire est un écart', () => {
-    const expected: ExpectedBallot = { ...senatBallot(), applies: false };
+  it('un siège faussé sur le Sénat bloque le contrôle', () => {
+    const expected = senatBallot();
+    const faussé: ExpectedBallot = {
+      ...expected,
+      votes: [
+        { seatNumber: SENAT_SEATS[7]!.seatNumber, position: 'against' },
+        { seatNumber: 999, position: 'for' },
+      ],
+    };
+    const v = compareHemicycle(renderedTrace([faussé]), [expected]);
+    expect(v.ok).toBe(false);
+  });
+
+  it('une trace qui pose des places alors que la revue n en attend aucune est un écart', () => {
+    const expected: ExpectedBallot = {
+      ...senatBallot(),
+      votes: [{ seatNumber: null, position: 'against' }],
+    };
     const trace = renderedTrace([senatBallot()]);
     const v = compareHemicycle(trace, [expected]);
     expect(v.ok).toBe(false);
-    expect(v.motifs.join(' ')).toContain('places non concordantes');
   });
 });
 
