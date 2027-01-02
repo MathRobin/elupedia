@@ -127,6 +127,12 @@ describe('Page détail scrutin — neutralité Parlement européen (M24T7)', () 
     expect(content).toContain('eq(mandates.type, voterMandateType)');
   });
 
+  it('places Assemblée votes only from votes.seat_number, passed as seatNumber to the chart (#798)', () => {
+    const content = readFileSync(pagePath, 'utf-8');
+    expect(content).toContain('(v.seatNumber ?? null)');
+    expect(content).toContain('seatNumber: v.seatNumber,');
+  });
+
   it('places Senate votes from senate_seats only for ballots on or after the renewal date (#511)', () => {
     const content = readFileSync(pagePath, 'utf-8');
     expect(content).toContain("ballot.anId?.startsWith('senat-scrutin-')");
