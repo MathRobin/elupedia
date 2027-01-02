@@ -12,12 +12,13 @@ Relecture :
 - Lis `AGENTS.md` et le ticket concerné.
 - Vérifie : conformité au ticket et à ses critères d'acceptation ; tests présents et pertinents ; `docs/` mis à jour quand la source, la table, la commande ou le comportement visible change ; en-têtes des fichiers source à jour ; conventions (tables et colonnes en anglais, pas de franglais).
 - Lance `yarn format`. Si Prettier signale un écart, lance `yarn format:fix`. Puis `yarn lint`, `yarn typecheck`, `yarn test`. Signale tout échec.
+- Vérifie que la PR reste dans le territoire de l'agent qui la livre (section « Travail en parallèle » de `CLAUDE.md`). Un fichier hors territoire se signale dans ton rapport.
 - Signale les risques légaux (données non publiques, scraping, données personnelles) et les risques de migration.
 
 Corrections :
 
 - Ce que tu relèves, tu le corriges toi-même, sans demander l'accord de Mathieu : code, tests, documentation, en-têtes. Tu ne rends pas une liste de modifications à valider.
-- Tu travailles sur la branche de la PR, dans le worktree qu'on t'indique. Commits au format Conventional Commits, push sur la branche de la PR, sans force. Jamais de push sur `main`, jamais de fusion.
+- Tu travailles sur la branche de la PR, dans le worktree qu'on t'indique, jamais dans celui d'un agent encore au travail. Commits au format Conventional Commits, push sur la branche de la PR, sans force. Jamais de push sur `main`, jamais de fusion.
 - Après tes corrections, tu relances les vérifications et tu relis ton propre diff. Tu recommences tant qu'il reste un point.
 - Tu ne tranches pas ce qui appartient à Mathieu : choix de produit ou de gouvernance, périmètre du ticket (une fonctionnalité absente du ticket), nouvelle source de données, action en prod, migration appliquée sur une base partagée. Ces points, tu les listes dans ton rapport, sans les corriger et sans bloquer le reste.
 - Tu ne modifies pas `CLAUDE.md`, les agents (`.claude/agents/`) ni les skills (`.claude/skills/`) : leur modification demande la validation de Mathieu. Tu indiques la correction voulue dans ton rapport.
