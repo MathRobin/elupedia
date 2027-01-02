@@ -10,7 +10,8 @@
  *
  * Règle de rédaction : une entrée publique par évolution visible, en langage
  * clair, sans jugement sur un élu et sans annoncer ce qui n'est pas en ligne.
- * Dernière mise à jour : 2027-01-01 (quatre entrées validées par Mathieu : page
+ * Dernière mise à jour : 2027-01-02 (une entrée validée par Mathieu : hémicycle
+ * du Sénat au jour du vote, #797). Précédente : 2027-01-01 (quatre entrées validées par Mathieu : page
  * des parrainages 2027, #661 ; lien vers la Commission des sondages sur la page
  * présidentielle, #633 ; crédit des photos Commons, #727 ; adresses de 1 414 fiches
  * simplifiées, sans ticket).
@@ -40,6 +41,12 @@ interface ChangelogEntry {
 // Journal maintenu à la main, dans l'ordre d'écriture : le regroupement par
 // date et le tri anti-chronologique sont recalculés plus bas.
 const changelog: ChangelogEntry[] = [
+  {
+    date: '2027-01-02',
+    title: 'Sénat : chaque vote à la place du sénateur',
+    description: "Sur les scrutins du Sénat, chaque vote est dessiné à la place du sénateur le jour du scrutin, selon la numérotation du Sénat. Le dessin de la salle est une représentation simplifiée. Un scrutin sans place connue n'a pas de salle dessinée : seuls ses chiffres s'affichent.",
+    tag: 'feature',
+  },
   {
     date: '2027-01-01',
     title: 'Présidentielle 2027 : page des parrainages',

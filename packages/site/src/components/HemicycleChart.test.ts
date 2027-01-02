@@ -1,15 +1,16 @@
 /**
  * Tests de rendu de `HemicycleChart` en rendu serveur :
- * - Sénat (#511) : les 348 sièges sont dessinés (pleins pour les votes placés,
- *   en creux sinon), un vote sans place connue n'est pas posé mais compté à part ;
- * - Assemblée (#798) : un vote n'est posé que sur le siège de son votant, s'il
- *   est dans le plan et unique dans le scrutin ; sinon il est compté à part.
+ * - Sénat (#511, règle commune depuis #797) : les 348 sièges sont dessinés
+ *   (pleins pour les votes placés, en creux sinon), un vote sans place connue,
+ *   hors plan ou sur un siège en double n'est pas posé mais compté à part ;
+ * - Assemblée (#798) : même règle, sur le plan de l'Assemblée ;
+ * - sans aucun siège posé, rien n'est rendu (la page écrit la phrase à la place).
  */
 import { describe, it, expect } from 'vitest';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import HemicycleChart from './HemicycleChart';
-import seatPositions from '../lib/hemicycle-seats.json';
+import seatPositions from '@elupedia/shared/src/hemicycle-seats.json';
 
 const seat = (
   id: string,
@@ -43,12 +44,13 @@ const filled = (markup: string, color: string) =>
   ).length;
 
 describe('HemicycleChart, Sénat', () => {
-  it('signale une disposition indicative et non officielle', () => {
+  it('dit que chaque vote est à la place du sénateur, dessin simplifié', () => {
     const out = html([seat('a', 'for', 1)], 'senat');
-    expect(out).toContain('Disposition indicative');
-    expect(out).toContain('pas été comparée à un plan officiel');
+    expect(out).toContain(
+      'Chaque vote est dessiné à la place du sénateur le jour du scrutin, selon la numérotation du Sénat. Le dessin de la salle est une représentation simplifiée.',
+    );
     expect(html([seat('a', 'for', 1)], 'other')).not.toContain(
-      'Disposition indicative',
+      'représentation simplifiée',
     );
   });
 
@@ -81,10 +83,20 @@ describe('HemicycleChart, Sénat', () => {
     expect(out).toContain('2 votes non placés');
   });
 
-  it('table des places vide : aucun vote posé, tous non placés', () => {
-    const out = html([seat('a', 'for', null)], 'senat');
+  it('aucun siège posé : rien n’est dessiné, pas de plan vide', () => {
+    expect(html([seat('a', 'for', null)], 'senat')).toBe('');
+    expect(html([seat('a', 'for', 999)], 'senat')).toBe('');
+  });
+
+  it('un siège en double : les deux votes sont non placés, comme à l’Assemblée', () => {
+    const out = html(
+      [seat('a', 'for', 5), seat('b', 'against', 5), seat('c', 'abstain', 7)],
+      'senat',
+    );
     expect(filled(out, '#10b981')).toBe(0);
-    expect(out).toContain('1 vote non placé');
+    expect(filled(out, '#ef4444')).toBe(0);
+    expect(filled(out, '#f59e0b')).toBe(1);
+    expect(out).toContain('2 votes non placés');
   });
 
   it('place chaque vote à des coordonnées différentes selon son siège, pas selon son sens', () => {
@@ -176,15 +188,20 @@ describe('HemicycleChart, Assemblée (#798)', () => {
   });
 
   it("un siège absent du plan n'est pas posé : vote non placé", () => {
-    const out = an([seat('a', 'for', 99999)]);
-    expect(filled(out, '#10b981')).toBe(0);
+    const out = an([seat('a', 'for', known), seat('b', 'for', 99999)]);
+    expect(filled(out, '#10b981')).toBe(1);
     expect(out).toContain('1 vote non placé');
   });
 
   it("un siège en double dans le scrutin : aucun des deux votes n'est posé", () => {
-    const out = an([seat('a', 'for', known), seat('b', 'against', known)]);
+    const out = an([
+      seat('a', 'for', known),
+      seat('b', 'against', known),
+      seat('c', 'abstain', other),
+    ]);
     expect(filled(out, '#10b981')).toBe(0);
     expect(filled(out, '#ef4444')).toBe(0);
+    expect(filled(out, '#f59e0b')).toBe(1);
     expect(out).toContain('2 votes non placés');
   });
 
@@ -194,13 +211,7 @@ describe('HemicycleChart, Assemblée (#798)', () => {
     expect(out).not.toContain('Disposition indicative');
   });
 
-  it('scrutin sans aucun siège connu : plan vide, aucune place inventée', () => {
-    const out = an([seat('a', 'for', null), seat('b', 'against', null)]);
-    expect(filled(out, '#10b981')).toBe(0);
-    expect(filled(out, '#ef4444')).toBe(0);
-    expect(out).toContain('2 votes non placés (siège inconnu)');
-    expect(
-      (out.match(/<circle[^>]*fill="none"[^>]*stroke="#e2e8f0"/g) ?? []).length,
-    ).toBe(planSize);
+  it('scrutin sans aucun siège connu (AN 14 à 16) : rien n’est dessiné', () => {
+    expect(an([seat('a', 'for', null), seat('b', 'against', null)])).toBe('');
   });
 });

@@ -333,13 +333,15 @@ Relevé lors de la vérification des chiffres du guide (`docs/livre-guide/02-chi
 - `lib/static-map.ts` : vestige sans appelant (doublon de `packages/ingest/src/services/static-map.ts`).
 - `lib/election-types.ts` : `PanoramaCandidate` mélange champs français (`nom`, `prenom`, `liste`, `sortant`) et anglais.
 
-## Places de l'hémicycle du Sénat : `siege` et disposition non vérifiés (#511)
+## Places de l'hémicycle du Sénat : numérotation et disposition de la salle (#511, #797)
 
-`senate_seats` est alimentée depuis `senat.fr/api-senat/senateurs.json`. Ce champ `siege` n'est pas vérifié contre un plan officiel. Il diverge d'environ 40 % des `siege` portés par les JSON de scrutins (relevé sur les 60 premiers scrutins de la session 2025 : 9 788 concordances, 6 992 écarts sur 16 780 votes comparables, taux stable sur toute la session). Aucune cause n'est établie. Les JSON de scrutins ne sont pas utilisés pour la place.
+Résolu en partie par #797 : la place affichée est désormais le `siege` du scrutin (fichier public du Sénat, lu dans `votes.seat_number`), et non plus `senate_seats`. Le relevé de 2025 qui donnait 40 % d'écart entre `senateurs.json` et les scrutins ne vaut plus pour l'affichage. Constats sur la base de dev du 2027-01-02 : scrutins 1, 56 et 287 de 2026 : 0 écart avec le fichier public ; scrutin 336 de 2025 : 0 écart.
 
-L'hémicycle (vidéos et page `/scrutins/<id>`) dessine chaque vote sur cette place, avec la disposition des sièges de `packages/shared/src/senate-layout.ts`, tirée d'une visualisation tierce (Kurea/visu_senat, MIT) : ni la numérotation ni la position des sièges ne sont officielles. Seul contrôle : les groupes se rangent dans l'ordre politique attendu avec les `siege` de `senateurs.json` (comme avec ceux des scrutins), ce qui valide les grands blocs, pas la place exacte d'un sénateur. Un sénateur peut être dessiné quelques sièges à côté de sa vraie place. Décision de Mathieu (2026-12-18) : table gardée, rendu indicatif, mention « Disposition indicative, non officielle » sur la page et dans la vidéo. **À lever avant de présenter l'hémicycle du Sénat comme exact** (plan officiel ou confirmation du Sénat, jamais comparé à un plan officiel).
+Reste ouvert :
 
-`senate_seats` est un instantané des sénateurs actuels, sans historique : la place d'un sénateur réélu a pu changer au renouvellement. Les places ne sont donc posées que pour les scrutins à partir du 2026-10-01 (`senateSeatsApply`, hypothèse : date de début des mandats issus des sénatoriales 2026) ; avant, l'hémicycle n'est pas dessiné (vidéo : chiffres seuls ; page : message) et aucun vote n'est placé. Après cette date, les votes d'un sénateur sans place connue (siège vacant, remplaçant non encore relevé) sont « non placés ».
+- **Disposition de la salle** : `senate-layout.ts` reprend la table de Kurea/visu_senat (MIT). Le dessin est une représentation simplifiée. Le site et la vidéo le disent (« représentation simplifiée », « dessin simplifié »). Un plan officiel numéroté existe (https://www.senat.fr/themas/infocompo_encours/infocompo_encours11.html) : ses numéros suivent le même ordre que la table (écart d'angle médian de 1,7 degré, maximum 6,9), non reproduit par un script. Ne pas dire que le dessin est officiel.
+- **Sièges absents** : 40 votes sur 99 871 de la session 2026 n'ont pas de siège en base ; ils sont comptés à part (« non placés »), jamais posés. Un scrutin sans aucun siège (session 2021, une partie de 2022) n'est pas dessiné.
+- **Table `senate_seats`** : plus lue par le site ni par les vidéos (#797). Elle est toujours écrite par `ingest:senat:seats` (étape `ingest-senat` du DAG) et lue par `merge-duplicate-officials`. Usage restant à confirmer par le chef : retrait de la table, de sa commande et de son étape de DAG proposé, non fait.
 
 ## Régression visuelle : le bloc « Mandat en cours » dépend encore de l'ingestion
 

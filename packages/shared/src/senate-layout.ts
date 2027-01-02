@@ -29,26 +29,18 @@
  * sénateur. Les `siege` des JSON de scrutins donnent le même classement de
  * groupes mais diffèrent d'environ 40 % des sièges (médiane de 9 degrés
  * d'écart sur 180) : écart non expliqué, voir docs/KNOWN-ISSUES.md.
+ * Depuis #797, la place affichée est le `siege` du scrutin (fichier public du
+ * Sénat, scr<session>-<n>.json), le même que celui de `votes.seat_number`.
  *
  * Géométrie : les rangs sont des arcs de 180° de rayon croissant (de
  * 34 à 95), les blocs d'un rang sont séparés par des allées (1 place de
  * siège ; rangs à plus de 4 blocs : les allées alternent 0,7 puis 1), de sorte
  * que l'écart entre sièges d'un même rang reste à peu près constant.
  *
- * Validité des places : `senate_seats` est un instantané des sénateurs
- * actuels. Avant le renouvellement du 1er octobre 2026 (début des mandats
- * issus des sénatoriales 2026), la place d'un sénateur pouvait être
- * différente : `senateSeatsApply` n'autorise la pose des votes que pour les
- * scrutins à partir de cette date.
+ * Place du sénateur : la place d'un vote vient de `votes.seat_number` (numéro
+ * du Sénat, lu par scrutin) et se pose avec `placeVotesOnSeats`, la même règle
+ * que l'Assemblée (`hemicycle-seat-plan.ts`). La table ne sert qu'à dessiner.
  */
-
-/** Premier jour où les places de `senate_seats` valent pour un scrutin (AAAA-MM-JJ). */
-export const SENATE_SEATS_VALID_FROM = '2026-10-01';
-
-/** Les places de `senate_seats` s'appliquent-elles à un scrutin de cette date (AAAA-MM-JJ) ? */
-export function senateSeatsApply(ballotDate: string): boolean {
-  return ballotDate >= SENATE_SEATS_VALID_FROM;
-}
 
 /** Rangs du premier (près de la tribune) au dernier, chacun une liste de blocs de sièges. */
 export const SENATE_LAYOUT: readonly (readonly (readonly number[])[])[] = [
@@ -194,28 +186,4 @@ export function senateSeatCoordinates(): ReadonlyMap<number, [number, number]> {
   });
   cached = coords;
   return coords;
-}
-
-/**
- * Répartit des votes (un par sénateur) entre sièges connus et votes non
- * placés. Un vote est non placé si son sénateur n'a pas de place connue
- * (ancien sénateur, siège vacant, `senate_seats` vide), si le numéro n'est pas
- * un siège de la salle, ou si le siège est déjà pris par un autre vote du
- * même scrutin : on ne déduit jamais une place du sens du vote.
- */
-export function placeSenateVotes<T extends { seatNumber: number | null }>(
-  items: readonly T[],
-): { placed: Map<number, T>; unplaced: T[] } {
-  const coords = senateSeatCoordinates();
-  const placed = new Map<number, T>();
-  const unplaced: T[] = [];
-  for (const item of items) {
-    const seat = item.seatNumber;
-    if (seat == null || !coords.has(seat) || placed.has(seat)) {
-      unplaced.push(item);
-    } else {
-      placed.set(seat, item);
-    }
-  }
-  return { placed, unplaced };
 }

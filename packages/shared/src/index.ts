@@ -99,10 +99,11 @@ export {
   SENATE_LAYOUT,
   SENATE_SEATS_TOTAL,
   senateSeatCoordinates,
-  placeSenateVotes,
-  senateSeatsApply,
-  SENATE_SEATS_VALID_FROM,
 } from './senate-layout.js';
+export {
+  assemblySeatCoordinates,
+  placeVotesOnSeats,
+} from './hemicycle-seat-plan.js';
 export {
   POLITICAL_GROUP_ORDER,
   politicalGroupRank,

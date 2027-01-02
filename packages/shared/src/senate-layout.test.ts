@@ -8,8 +8,6 @@ import {
   SENATE_LAYOUT,
   SENATE_SEATS_TOTAL,
   senateSeatCoordinates,
-  placeSenateVotes,
-  senateSeatsApply,
 } from './senate-layout.js';
 import { SENATE_SEAT_COUNT } from './schema/senate-seats.js';
 
@@ -82,48 +80,5 @@ describe('senateSeatCoordinates', () => {
     // Rang 0 : 6 emplacements sans siège, puis le siège 1 (à gauche du centre).
     expect(x).toBeLessThan(-10);
     expect(x).toBeGreaterThan(-30);
-  });
-});
-
-describe('placeSenateVotes', () => {
-  it('place les votes sur leur siège et compte à part ceux sans siège connu', () => {
-    const { placed, unplaced } = placeSenateVotes([
-      { id: 'a', seatNumber: 12 },
-      { id: 'b', seatNumber: 340 },
-      { id: 'c', seatNumber: null },
-    ]);
-    expect([...placed.keys()].sort((x, y) => x - y)).toEqual([12, 340]);
-    expect(placed.get(12)?.id).toBe('a');
-    expect(unplaced.map((u) => u.id)).toEqual(['c']);
-  });
-
-  it('refuse un numéro hors salle et un siège pris deux fois, sans rien déduire', () => {
-    const { placed, unplaced } = placeSenateVotes([
-      { id: 'a', seatNumber: 0 },
-      { id: 'b', seatNumber: 349 },
-      { id: 'c', seatNumber: 7 },
-      { id: 'd', seatNumber: 7 },
-    ]);
-    expect([...placed.keys()]).toEqual([7]);
-    expect(placed.get(7)?.id).toBe('c');
-    expect(unplaced.map((u) => u.id)).toEqual(['a', 'b', 'd']);
-  });
-
-  it('ne place rien sans données de siège (table vide)', () => {
-    const { placed, unplaced } = placeSenateVotes([
-      { seatNumber: null },
-      { seatNumber: null },
-    ]);
-    expect(placed.size).toBe(0);
-    expect(unplaced).toHaveLength(2);
-  });
-});
-
-describe('senateSeatsApply', () => {
-  it('refuse les scrutins d’avant le renouvellement de 2026, accepte ceux d’après', () => {
-    expect(senateSeatsApply('2025-10-09')).toBe(false);
-    expect(senateSeatsApply('2026-09-30')).toBe(false);
-    expect(senateSeatsApply('2026-10-01')).toBe(true);
-    expect(senateSeatsApply('2026-12-10')).toBe(true);
   });
 });

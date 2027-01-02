@@ -166,10 +166,11 @@ function unplacedLabel(count: number, isSenate: boolean): string {
 }
 
 /**
- * Scène hémicycle. Assemblée (#795) et Sénat (#511) : chaque vote est posé sur
+ * Scène hémicycle. Assemblée (#795) et Sénat (#797) : chaque vote est posé sur
  * le siège de son votant (`ballot.seating`), les sièges sans vote posé restent
- * gris, et « N votes non placés » compte ceux dont le siège est inconnu. Sans
- * aucun siège posé (scrutin sans place connue), seuls les chiffres s'affichent.
+ * gris, et « N votes non placés » compte ceux dont le siège est inconnu. Dès
+ * qu'un siège est posé, la salle est dessinée. Sans aucun siège posé (scrutin
+ * sans place connue), seuls les chiffres s'affichent, avec une phrase neutre.
  */
 export const HemicycleScene: React.FC<{ ballot: BallotFacts }> = ({
   ballot,
@@ -190,8 +191,7 @@ export const HemicycleScene: React.FC<{ ballot: BallotFacts }> = ({
   );
   // Sans aucun vote posé, on ne dessine pas la salle : mieux vaut les chiffres
   // seuls qu'un plan où rien n'est à sa place.
-  const showSeats =
-    (seating?.available ?? false) && (seating?.seats.length ?? 0) > 0;
+  const showSeats = (seating?.seats.length ?? 0) > 0;
   // Révélation progressive des sièges sur 1,5 s.
   const revealed = interpolate(frame, [0, fps * 1.5], [0, painted.length], {
     extrapolateRight: 'clamp',
@@ -274,7 +274,7 @@ export const HemicycleScene: React.FC<{ ballot: BallotFacts }> = ({
           sur {ballot.counts.seats} n'ont pas pris part au vote
         </span>
       </div>
-      {isSenate && seating && !seating.available ? (
+      {!showSeats ? (
         <div
           style={{
             fontFamily: FONT,
@@ -283,13 +283,12 @@ export const HemicycleScene: React.FC<{ ballot: BallotFacts }> = ({
             textAlign: 'center',
           }}
         >
-          Places des sénateurs non disponibles avant le renouvellement d'octobre
-          2026
+          Les places ne sont pas disponibles pour ce scrutin.
         </div>
       ) : null}
       {isSenate && showSeats ? (
         <div style={{ fontFamily: FONT, fontSize: 24, color: COLORS.muted }}>
-          Disposition indicative, non officielle
+          Places selon le plan du Sénat, dessin simplifié
         </div>
       ) : null}
       {showSeats && seating && seating.unplaced > 0 ? (

@@ -3,20 +3,15 @@
  * (pour / contre / abstention / absent), avec info-bulle au survol et légende.
  *
  * Rendu sur `pages/scrutins/[id].astro` avec `client:load` (info-bulle
- * interactive). Deux modes de placement :
- * - Sénat (`chamber="senat"`, ticket #511) : les 348 sièges de la salle
- *   (`senateSeatCoordinates` de `@elupedia/shared`), chaque vote sur la place
- *   de son sénateur (`senate_seats`). Un vote sans place connue n'est jamais
- *   posé : il est compté à part (« N votes non placés ») et les sièges sans
- *   vote sont dessinés en creux ;
- * - Assemblée nationale (ticket #798) : le plan de salle réel
- *   (`lib/hemicycle-seats.json`), chaque vote sur le siège de son votant.
- *   Un vote sans siège connu, hors plan, ou dont le siège apparaît deux fois
- *   dans le scrutin n'est jamais posé : il est compté à part (« N votes non
- *   placés ») et les sièges sans vote sont dessinés en creux. Un scrutin sans
- *   aucun siège connu (législatures 14 à 16) montre le plan vide et ce
- *   compte, sans place inventée. Pas de disposition générique : l'europarl
- *   n'a pas d'hémicycle sur la page.
+ * interactive). Une seule règle pour les deux chambres (#797) : chaque vote est
+ * posé sur le siège de son votant (`votes.seat_number`, numéro du jour du vote),
+ * sur le plan de sa chambre (Sénat : `senateSeatCoordinates`, 348 sièges ;
+ * Assemblée : `lib/hemicycle-seats.json`, #798). Un vote sans siège connu, hors
+ * plan, ou dont le siège apparaît deux fois dans le scrutin n'est jamais posé :
+ * il est compté à part (« N votes non placés ») et les sièges sans vote sont
+ * dessinés en creux. Le composant ne dessine rien s'il n'a aucun siège posé :
+ * la page affiche alors la phrase « places non disponibles » à la place.
+ * Pas de disposition générique : l'europarl n'a pas d'hémicycle sur la page.
  *
  * La position d'un siège se lit à sa forme et à sa couleur (`SeatMark`).
  * Les viewBox de l'AN et du Sénat sont calculés une fois, à l'import, à partir
@@ -25,7 +20,11 @@
  */
 import { useState, useMemo, useCallback } from 'react';
 import seatPositions from '@elupedia/shared/src/hemicycle-seats.json';
-import { placeSenateVotes, senateSeatCoordinates } from '@elupedia/shared';
+import {
+  assemblySeatCoordinates,
+  placeVotesOnSeats,
+  senateSeatCoordinates,
+} from '@elupedia/shared';
 
 type VotePosition = 'for' | 'against' | 'abstain' | 'absent';
 
@@ -36,14 +35,14 @@ interface Seat {
   position: VotePosition;
   politicalGroup: string | null;
   slug: string | null;
-  /** Numéro de siège (AN : officiel ; Sénat : `senate_seats`), null si inconnu. */
+  /** Numéro de siège (`votes.seat_number`, les deux chambres), null si inconnu. */
   seatNumber: number | null;
 }
 
 /** Props injectées par la page Astro. */
 interface Props {
   seats: Seat[];
-  /** `senat` : placement par siège du Sénat (voir l'en-tête). */
+  /** `senat` : plan et dessin du Sénat (voir l'en-tête). */
   chamber?: 'senat' | 'other';
 }
 
@@ -202,47 +201,18 @@ export default function HemicycleChart({ seats, chamber = 'other' }: Props) {
     positioned: PositionedSeat[];
     unplacedCount: number;
   }>(() => {
-    if (isSenate) {
-      // Un vote sans place connue n'est pas posé : compté à part, jamais
-      // placé sur un siège libre (#511).
-      const { placed, unplaced } = placeSenateVotes(seats);
-      return {
-        positioned: [...placed.entries()].map(([n, seat]) => {
-          const [x, y] = senateSeatMap[String(n)];
-          return { seat, x, y };
-        }),
-        unplacedCount: unplaced.length,
-      };
-    }
-
-    // Assemblée (#798) : un vote n'est posé que sur le siège de son votant,
-    // et seulement si ce numéro est dans le plan et n'apparaît qu'une fois
-    // dans le scrutin. Sinon il est compté à part, comme au Sénat.
-    const numberCount = new Map<number, number>();
-    for (const seat of seats) {
-      if (seat.seatNumber != null) {
-        numberCount.set(
-          seat.seatNumber,
-          (numberCount.get(seat.seatNumber) ?? 0) + 1,
-        );
-      }
-    }
-    const placed: PositionedSeat[] = [];
-    let unplaced = 0;
-    for (const seat of seats) {
-      const n = seat.seatNumber;
-      const coords =
-        n != null && numberCount.get(n) === 1
-          ? anSeatMap[String(n)]
-          : undefined;
-      if (coords) {
-        placed.push({ seat, x: coords[0], y: coords[1] });
-      } else {
-        unplaced++;
-      }
-    }
-    return { positioned: placed, unplacedCount: unplaced };
-  }, [seats, isSenate]);
+    const coords = isSenate
+      ? senateSeatCoordinates()
+      : assemblySeatCoordinates();
+    const { placed, unplaced } = placeVotesOnSeats(seats, coords);
+    return {
+      positioned: [...placed.entries()].map(([n, seat]) => {
+        const [x, y] = seatMap[String(n)];
+        return { seat, x, y };
+      }),
+      unplacedCount: unplaced.length,
+    };
+  }, [seats, isSenate, seatMap]);
 
   // Convertit la position du siège (repère SVG) en pixels du conteneur,
   // le SVG étant redimensionné par CSS.
@@ -259,7 +229,7 @@ export default function HemicycleChart({ seats, chamber = 'other' }: Props) {
 
   const handleMouseLeave = useCallback(() => setTooltip(null), []);
 
-  if (positioned.length === 0 && unplacedCount === 0) return null;
+  if (positioned.length === 0) return null;
 
   const emptySeats = Object.entries(seatMap)
     .filter(([id]) => !positioned.some((p) => p.seat.seatNumber === Number(id)))
@@ -344,10 +314,9 @@ export default function HemicycleChart({ seats, chamber = 'other' }: Props) {
 
       {isSenate && (
         <p className="mt-2 text-center text-xs text-slate-600 dark:text-slate-400">
-          Disposition indicative : la place de chaque sénateur vient du relevé
-          du Sénat, la disposition de la salle n&apos;est pas officielle et
-          n&apos;a pas été comparée à un plan officiel. Places valables pour les
-          scrutins à partir du 1er octobre 2026.
+          Chaque vote est dessiné à la place du sénateur le jour du scrutin,
+          selon la numérotation du Sénat. Le dessin de la salle est une
+          représentation simplifiée.
         </p>
       )}
 

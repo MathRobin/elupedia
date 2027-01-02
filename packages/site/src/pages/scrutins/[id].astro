@@ -12,10 +12,11 @@
  * l'Assemblée nationale, du Sénat et du Parlement européen (type `europarl`,
  * délégation française uniquement). Charge le scrutin, les votes individuels
  * enrichis de l'élu et de son mandat (groupe, département), et les consignes
- * de vote par groupe. Rend l'hémicycle (AN et Sénat ; le Sénat place chaque
- * vote sur la place du sénateur, `senate_seats`, #511 ; l'AN pose chaque vote
- * sur le siège de son votant, #798, et compte à part ce qui n'a pas de siège
- * connu), la carte par
+ * de vote par groupe. Rend l'hémicycle (AN et Sénat) : chaque vote est posé
+ * sur le siège de son votant, `votes.seat_number` pour les deux chambres (#797,
+ * numéro du jour du vote ; l'AN depuis #798), et ce qui n'a pas de siège connu
+ * est compté à part. Sans aucun siège posé, la page dit que les places ne sont
+ * pas disponibles pour ce scrutin, sans dessiner de salle. La carte par
  * département, la liste nominative filtrable et le JSON-LD VoteAction.
  * Id qui n'est pas un UUID ou scrutin absent : 404 nue (`lib/ballot-id.ts`).
  * Plusieurs chaînes exactes de ce fichier sont vérifiées par
@@ -28,7 +29,7 @@
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import { getDb } from '../../lib/db.js';
 import { isBallotId } from '../../lib/ballot-id.js';
-import { ballots, votes, officials, mandates, ballotGroupPositions, officialBallotSources, senateSeats, senateSeatsApply, } from '@elupedia/shared'
+import { ballots, votes, officials, mandates, ballotGroupPositions, officialBallotSources, placeVotesOnSeats, assemblySeatCoordinates, senateSeatCoordinates, } from '@elupedia/shared'
 import { eq, isNull, and, or, inArray, lte, gte } from 'drizzle-orm';
 import { DEPARTMENT_CODES } from '../../lib/department-codes.js';
 import DepartmentMapWrapper from '../../components/DepartmentMapWrapper';
@@ -81,18 +82,10 @@ const officialRows = officialIds.length > 0
   : [];
 const officialMap = new Map(officialRows.map((o) => [o.id, o]));
 
-// Sénat : le votes.seat_number est vide (le JSON de scrutin donne un `siege`
-// qui diffère de la liste courante pour ~40 % des votes, il n'est pas lu).
-// La place vient de `senate_seats` ; sans place connue, le vote n'est pas
-// placé dans l'hémicycle (compté à part), jamais déduit (#511). `senate_seats`
-// ne porte que les places actuelles : avant le renouvellement du 1er octobre
-// 2026 elles ne valent pas, l'hémicycle n'est alors pas dessiné.
+// Le siège de chaque votant vient de `votes.seat_number`, pour les deux chambres
+// (#797) : numéro du jour du vote, lu dans le fichier public du Sénat ou de
+// l'Assemblée. Un vote sans siège, ou sur un siège pris deux fois, n'est pas posé.
 const isSenate = ballot.anId?.startsWith('senat-scrutin-') ?? false;
-const senateSeatsAvailable = isSenate && senateSeatsApply(ballot.date);
-const senateSeatRows = senateSeatsAvailable && officialIds.length > 0
-  ? await db.select({ officialId: senateSeats.officialId, seatNumber: senateSeats.seatNumber }).from(senateSeats).where(inArray(senateSeats.officialId, officialIds))
-  : [];
-const senateSeatMap = new Map(senateSeatRows.map((r) => [r.officialId, r.seatNumber]));
 
 // Mandat en vigueur à la date du scrutin (et non le mandat en cours) : un
 // scrutin de 2018 doit donner la circonscription de 2018.
@@ -118,9 +111,16 @@ const ballotVotes = ballotVotesRaw
       photoUrl: official.photoUrl,
       politicalGroup: v.groupName ?? mandate?.politicalGroup ?? null,
       department: mandate?.department ?? null,
-      seatNumber: isSenate ? (senateSeatMap.get(v.officialId) ?? null) : (v.seatNumber ?? null),
+      seatNumber: v.seatNumber ?? null,
     };
   });
+
+// Une salle n'est dessinée que si au moins un vote y a un siège posé ; sinon,
+// la page dit que les places ne sont pas disponibles pour ce scrutin.
+const hemicycleHasSeats = placeVotesOnSeats(
+  ballotVotes,
+  isSenate ? senateSeatCoordinates() : assemblySeatCoordinates(),
+).placed.size > 0;
 
 // --- Consignes de vote par groupe (position majoritaire, ingérée) ---------
 const groupPositions = await db
@@ -318,9 +318,9 @@ const sourceUrl = isEuroparl
         <h2 class="text-lg font-semibold border-l-4 border-indigo-500 pl-3 dark:text-white">
           Hémicycle
         </h2>
-        {isSenate && !senateSeatsAvailable ? (
+        {!hemicycleHasSeats ? (
           <p class="mt-4 text-sm text-slate-600 dark:text-slate-400">
-            Les places des sénateurs ne sont pas disponibles pour les scrutins d'avant le renouvellement d'octobre 2026 : l'hémicycle n'est pas dessiné. Les votes figurent dans la liste ci-dessous.
+            Les places ne sont pas disponibles pour ce scrutin. Les votes figurent dans la liste ci-dessous.
           </p>
         ) : (
         <div class="mt-4 max-w-2xl mx-auto">
