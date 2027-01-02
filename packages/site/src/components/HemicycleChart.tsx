@@ -20,11 +20,7 @@
  */
 import { useState, useMemo, useCallback } from 'react';
 import seatPositions from '@elupedia/shared/src/hemicycle-seats.json';
-import {
-  assemblySeatCoordinates,
-  placeVotesOnSeats,
-  senateSeatCoordinates,
-} from '@elupedia/shared';
+import { placeVotesOnSeats, senateSeatCoordinates } from '@elupedia/shared';
 
 type VotePosition = 'for' | 'against' | 'abstain' | 'absent';
 
@@ -201,10 +197,10 @@ export default function HemicycleChart({ seats, chamber = 'other' }: Props) {
     positioned: PositionedSeat[];
     unplacedCount: number;
   }>(() => {
-    const coords = isSenate
-      ? senateSeatCoordinates()
-      : assemblySeatCoordinates();
-    const { placed, unplaced } = placeVotesOnSeats(seats, coords);
+    // Même règle pour les deux chambres (`placeVotesOnSeats`) ; le plan du
+    // chart (`seatMap`) porte les numéros connus de chaque chambre.
+    const known = new Set(Object.keys(seatMap).map(Number));
+    const { placed, unplaced } = placeVotesOnSeats(seats, known);
     return {
       positioned: [...placed.entries()].map(([n, seat]) => {
         const [x, y] = seatMap[String(n)];
@@ -212,7 +208,7 @@ export default function HemicycleChart({ seats, chamber = 'other' }: Props) {
       }),
       unplacedCount: unplaced.length,
     };
-  }, [seats, isSenate, seatMap]);
+  }, [seats, seatMap]);
 
   // Convertit la position du siège (repère SVG) en pixels du conteneur,
   // le SVG étant redimensionné par CSS.

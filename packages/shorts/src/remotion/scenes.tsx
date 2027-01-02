@@ -5,13 +5,13 @@
  * barres des groupes (deux temps : position majoritaire puis détail des votes),
  * focus sur un groupe, source (logo, URL, licence), graphique « thème ». Sources :
  * `ShortFacts` (script-facts.ts), `Scene` (script-schema.ts), placements du Sénat
- * (@elupedia/shared, senate-layout) et des hémicycles (hemicycle-seat-plan).
+ * (@elupedia/shared, political-group-colors) ; les plans d'hémicycle viennent des faits (`seating.layout`).
  *
  * Appelants : remotion/Short.tsx.
  * Pièges : certains textes sont en dur dans le rendu : mention « licence ouverte »
- * de la scène source, et message « avant le renouvellement d'octobre 2026 » quand
- * les places du Sénat sont indisponibles. Les barres des groupes sont limitées à
- * 12 et triées par sigle, pas par effectif.
+ * de la scène source. Les mentions de l'hémicycle (places non disponibles,
+ * dessin simplifié du Sénat) viennent du plan (`hemicycle-seat-plan.ts`).
+ * Les barres des groupes sont limitées à 12 et triées par sigle, pas par effectif.
  */
 import React from 'react';
 import {
@@ -22,8 +22,6 @@ import {
   useCurrentFrame,
   useVideoConfig,
 } from 'remotion';
-import { assemblySeatCoordinates } from '@elupedia/shared/src/hemicycle-seat-plan.js';
-import { senateSeatCoordinates } from '@elupedia/shared/src/senate-layout.js';
 import { POLITICAL_GROUP_COLORS } from '@elupedia/shared/src/political-group-colors.js';
 import type { BallotFacts, ChartFacts, ShortFacts } from '../script-facts.js';
 import type { Scene } from '../script-schema.js';
@@ -159,39 +157,33 @@ const SEAT_COLORS = {
 } as const;
 
 /** « N votes non placés (siège inconnu) », avec l'accord du nombre. */
-function unplacedLabel(count: number, isSenate: boolean): string {
+function unplacedLabel(count: number, seatNoun: string): string {
   const plural = count > 1;
-  const seatWord = isSenate ? 'place du sénateur' : 'siège du député';
-  return `${count} vote${plural ? 's' : ''} non placé${plural ? 's' : ''} (${seatWord} inconnu${plural ? 'e' : ''})`;
+  return `${count} vote${plural ? 's' : ''} non placé${plural ? 's' : ''} (${seatNoun} inconnu${plural ? 'e' : ''})`;
 }
 
 /**
- * Scène hémicycle. Assemblée (#795) et Sénat (#797) : chaque vote est posé sur
- * le siège de son votant (`ballot.seating`), les sièges sans vote posé restent
- * gris, et « N votes non placés » compte ceux dont le siège est inconnu. Dès
- * qu'un siège est posé, la salle est dessinée. Sans aucun siège posé (scrutin
- * sans place connue), seuls les chiffres s'affichent, avec une phrase neutre.
+ * Scène hémicycle. Chaque vote est posé sur le siège de son votant
+ * (`ballot.seating`, plan fourni par `seating.layout` dans le repère commun) ;
+ * les sièges sans vote posé restent gris, et « N votes non placés » compte ceux
+ * dont le siège est inconnu. Sans aucun siège posé, seuls les chiffres
+ * s'affichent. La scène ne connaît pas la chambre : cadrage et libellés viennent
+ * du plan.
  */
 export const HemicycleScene: React.FC<{ ballot: BallotFacts }> = ({
   ballot,
 }) => {
   const frame = useCurrentFrame();
   const { fps } = useVideoConfig();
-  const isSenate = ballot.chamber === 'Sénat';
   const seating = ballot.seating ?? null;
-  // Plan de la chambre : numéro de siège → [x, y] (repère partagé, voir
-  // `hemicycle-seat-plan.ts`). Triés par numéro pour fixer l'ordre des sièges.
-  const plan = React.useMemo(
-    () => (isSenate ? senateSeatCoordinates() : assemblySeatCoordinates()),
-    [isSenate],
-  );
+  const layout = seating?.layout ?? null;
   const painted = React.useMemo(
-    () => paintHemicycle(seating?.seats ?? [], plan),
-    [seating, plan],
+    () => paintHemicycle(seating?.seats ?? [], layout?.seats ?? []),
+    [seating, layout],
   );
-  // Sans aucun vote posé, on ne dessine pas la salle : mieux vaut les chiffres
-  // seuls qu'un plan où rien n'est à sa place.
-  const showSeats = (seating?.seats.length ?? 0) > 0;
+  // Dès qu'un siège est posé, la salle est dessinée. Sans aucun vote posé, on ne
+  // la dessine pas : mieux vaut les chiffres seuls qu'un plan où rien n'est à sa place.
+  const showSeats = layout !== null && (seating?.seats.length ?? 0) > 0;
   // Révélation progressive des sièges sur 1,5 s.
   const revealed = interpolate(frame, [0, fps * 1.5], [0, painted.length], {
     extrapolateRight: 'clamp',
@@ -199,9 +191,9 @@ export const HemicycleScene: React.FC<{ ballot: BallotFacts }> = ({
 
   return (
     <Center top={260}>
-      {showSeats ? (
+      {showSeats && layout ? (
         <svg
-          viewBox="-102 -8 204 112"
+          viewBox={layout.viewBox}
           width={940}
           height={520}
           style={{ overflow: 'visible' }}
@@ -210,7 +202,7 @@ export const HemicycleScene: React.FC<{ ballot: BallotFacts }> = ({
             <Seat
               key={seat.seatNumber}
               x={seat.x}
-              y={100 - seat.y}
+              y={seat.y}
               position={seat.position}
               revealed={i < revealed}
             />
@@ -274,7 +266,7 @@ export const HemicycleScene: React.FC<{ ballot: BallotFacts }> = ({
           sur {ballot.counts.seats} n'ont pas pris part au vote
         </span>
       </div>
-      {!showSeats ? (
+      {layout && !showSeats && layout.unavailableNote ? (
         <div
           style={{
             fontFamily: FONT,
@@ -283,17 +275,17 @@ export const HemicycleScene: React.FC<{ ballot: BallotFacts }> = ({
             textAlign: 'center',
           }}
         >
-          Les places ne sont pas disponibles pour ce scrutin.
+          {layout.unavailableNote}
         </div>
       ) : null}
-      {isSenate && showSeats ? (
+      {showSeats && layout?.caveat ? (
         <div style={{ fontFamily: FONT, fontSize: 24, color: COLORS.muted }}>
-          Places selon le plan du Sénat, dessin simplifié
+          {layout.caveat}
         </div>
       ) : null}
-      {showSeats && seating && seating.unplaced > 0 ? (
+      {showSeats && seating && layout && seating.unplaced > 0 ? (
         <div style={{ fontFamily: FONT, fontSize: 28, color: COLORS.muted }}>
-          {unplacedLabel(seating.unplaced, isSenate)}
+          {unplacedLabel(seating.unplaced, layout.seatNoun)}
         </div>
       ) : null}
       {ballot.result ? <ResultBadge result={ballot.result} delay={40} /> : null}

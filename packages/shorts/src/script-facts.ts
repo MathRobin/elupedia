@@ -24,12 +24,12 @@ import {
 import {
   officialBallotSources,
   politicalBloc,
-  senateSeatCoordinates,
   type BallotSourceLink,
 } from '@elupedia/shared';
 import {
-  assemblySeatCoordinates,
+  hemicycleLayout,
   placeVotesOnSeats,
+  type HemicycleLayout,
 } from '@elupedia/shared/src/hemicycle-seat-plan.js';
 import { CHAMBER_SIZE_FALLBACK, chamberOf } from './select-candidates.js';
 
@@ -75,19 +75,25 @@ export type SeatVotePosition = 'for' | 'against' | 'abstain' | 'absent';
 export interface SeatingFacts {
   seats: { seatNumber: number; position: SeatVotePosition }[];
   unplaced: number;
+  /** Plan de la chambre, dans le repère commun (`hemicycle-seat-plan.ts`). */
+  layout: HemicycleLayout;
 }
 
 /**
- * Pose les lignes {siège, position} d'un scrutin sur `coords` (plan de la
- * chambre, numéro → [x, y]) : règle commune au Sénat et à l'Assemblée
- * (`placeVotesOnSeats`). Pur, testable.
+ * Pose les lignes {siège, position} d'un scrutin sur le plan `layout` de sa
+ * chambre : règle commune au Sénat et à l'Assemblée (`placeVotesOnSeats`).
+ * Pur, testable.
  */
 export function buildSeating(
   voteRows: { seatNumber: number | null; position: string }[],
-  coords: ReadonlyMap<number, unknown>,
+  layout: HemicycleLayout,
 ): SeatingFacts {
-  const { placed, unplaced } = placeVotesOnSeats(voteRows, coords);
+  const known = new Set(layout.seats.map((seat) => seat.seatNumber));
+  const { placed, unplaced } = placeVotesOnSeats(voteRows, {
+    has: (n) => known.has(n),
+  });
   return {
+    layout,
     seats: [...placed.entries()]
       .sort(([a], [b]) => a - b)
       .map(([seatNumber, v]) => ({
@@ -100,13 +106,11 @@ export function buildSeating(
   };
 }
 
-/** Plan de la chambre : Sénat (`senate-layout.ts`) ou Assemblée (`hemicycle-seat-plan.ts`). */
-export function seatCoordinatesOf(
+/** Plan de la chambre : Sénat ou Assemblée, dans le repère commun (`hemicycleLayout`). */
+export function seatLayoutOf(
   chamber: 'Assemblée nationale' | 'Sénat',
-): ReadonlyMap<number, unknown> {
-  return chamber === 'Sénat'
-    ? senateSeatCoordinates()
-    : assemblySeatCoordinates();
+): HemicycleLayout {
+  return hemicycleLayout(chamber === 'Sénat' ? 'senat' : 'assemblee');
 }
 
 /**
@@ -122,7 +126,7 @@ export async function loadSeating(
     .select({ position: votes.position, seatNumber: votes.seatNumber })
     .from(votes)
     .where(eq(votes.ballotId, ballotId));
-  return buildSeating(rows, seatCoordinatesOf(chamber));
+  return buildSeating(rows, seatLayoutOf(chamber));
 }
 
 /**
@@ -467,9 +471,7 @@ export function buildBallotFacts(input: {
     seating: input.seatVotes
       ? buildSeating(
           input.seatVotes,
-          seatCoordinatesOf(
-            chamber === 'senat' ? 'Sénat' : 'Assemblée nationale',
-          ),
+          seatLayoutOf(chamber === 'senat' ? 'Sénat' : 'Assemblée nationale'),
         )
       : null,
     blocs: {

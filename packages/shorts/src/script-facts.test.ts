@@ -6,7 +6,7 @@ import {
   spokenGroupName,
   withSeating,
 } from './script-facts.js';
-import { assemblySeatCoordinates } from '@elupedia/shared/src/hemicycle-seat-plan.js';
+import { hemicycleLayout } from '@elupedia/shared/src/hemicycle-seat-plan.js';
 import { factsMessage } from './generate-script.js';
 
 const group = (
@@ -90,12 +90,8 @@ describe('spokenGroupName', () => {
   });
 });
 
-const SENAT_COORDS = new Map<number, [number, number]>([
-  [10, [0, 0]],
-  [11, [1, 0]],
-  [42, [2, 0]],
-  [5, [3, 0]],
-]);
+const SENAT = hemicycleLayout('senat');
+const ASSEMBLEE = hemicycleLayout('assemblee');
 
 describe('buildSeating (#797, règle commune aux deux chambres)', () => {
   it('pose chaque vote sur son siège, triés par numéro', () => {
@@ -105,9 +101,9 @@ describe('buildSeating (#797, règle commune aux deux chambres)', () => {
         { seatNumber: 5, position: 'for' },
         { seatNumber: 11, position: 'abstain' },
       ],
-      SENAT_COORDS,
+      SENAT,
     );
-    expect(seating).toEqual({
+    expect(seating).toMatchObject({
       seats: [
         { seatNumber: 5, position: 'for' },
         { seatNumber: 11, position: 'abstain' },
@@ -127,7 +123,7 @@ describe('buildSeating (#797, règle commune aux deux chambres)', () => {
         { seatNumber: 10, position: 'for' }, // siège pris deux fois : aucun des deux n'est posé
         { seatNumber: 999, position: 'for' }, // hors plan
       ],
-      SENAT_COORDS,
+      SENAT,
     );
     expect(seating.seats).toEqual([{ seatNumber: 5, position: 'for' }]);
     expect(seating.unplaced).toBe(5);
@@ -136,7 +132,7 @@ describe('buildSeating (#797, règle commune aux deux chambres)', () => {
   it('ramène une position inconnue à « absent » (gris)', () => {
     const seating = buildSeating(
       [{ seatNumber: 5, position: 'non_votant' }],
-      SENAT_COORDS,
+      SENAT,
     );
     expect(seating.seats).toEqual([{ seatNumber: 5, position: 'absent' }]);
   });
@@ -147,9 +143,9 @@ describe('buildSeating (#797, règle commune aux deux chambres)', () => {
         { seatNumber: null, position: 'for' },
         { seatNumber: null, position: 'against' },
       ],
-      SENAT_COORDS,
+      SENAT,
     );
-    expect(seating).toEqual({ seats: [], unplaced: 2 });
+    expect(seating).toMatchObject({ seats: [], unplaced: 2 });
   });
 });
 
@@ -170,7 +166,7 @@ describe('seating dans les faits', () => {
       ],
     });
     expect(b.chamber).toBe('Sénat');
-    expect(b.seating).toEqual({
+    expect(b.seating).toMatchObject({
       seats: [{ seatNumber: 10, position: 'for' }],
       unplaced: 1,
     });
@@ -186,7 +182,7 @@ describe('seating dans les faits', () => {
       ],
     });
     expect(b.chamber).toBe('Assemblée nationale');
-    expect(b.seating).toEqual({
+    expect(b.seating).toMatchObject({
       seats: [{ seatNumber: 10, position: 'for' }],
       unplaced: 1,
     });
@@ -205,9 +201,9 @@ describe('buildSeating sur le plan de l’Assemblée (#795)', () => {
         { seatNumber: 1, position: 'against' },
         { seatNumber: 582, position: 'for' },
       ],
-      assemblySeatCoordinates(),
+      ASSEMBLEE,
     );
-    expect(seating).toEqual({
+    expect(seating).toMatchObject({
       seats: [
         { seatNumber: 1, position: 'against' },
         { seatNumber: 582, position: 'for' },
@@ -223,19 +219,21 @@ describe('buildSeating sur le plan de l’Assemblée (#795)', () => {
         { seatNumber: 1, position: 'against' },
         { seatNumber: 9999, position: 'for' },
       ],
-      assemblySeatCoordinates(),
+      ASSEMBLEE,
     );
     expect(seating.seats).toEqual([]);
     expect(seating.unplaced).toBe(3);
   });
 
   it('chaque numéro posé est un siège réel du plan de l’Assemblée', () => {
-    const coords = assemblySeatCoordinates();
     const seating = buildSeating(
-      [...coords.keys()].map((n) => ({ seatNumber: n, position: 'for' })),
-      coords,
+      ASSEMBLEE.seats.map((s) => ({
+        seatNumber: s.seatNumber,
+        position: 'for',
+      })),
+      ASSEMBLEE,
     );
-    expect(seating.seats).toHaveLength(coords.size);
+    expect(seating.seats).toHaveLength(ASSEMBLEE.seats.length);
     expect(seating.unplaced).toBe(0);
   });
 });
@@ -264,7 +262,7 @@ describe('withSeating (relecture au rendu)', () => {
       ]),
       { shortId: 's', ballots: [senatBallot()] },
     );
-    expect(out.ballots[0].seating).toEqual({
+    expect(out.ballots[0].seating).toMatchObject({
       seats: [{ seatNumber: 42, position: 'for' }],
       unplaced: 1,
     });
@@ -279,7 +277,7 @@ describe('withSeating (relecture au rendu)', () => {
       ]),
       { shortId: 's', ballots: [an] },
     );
-    expect(out.ballots[0]).toEqual({
+    expect(out.ballots[0]).toMatchObject({
       ...an,
       seating: {
         seats: [{ seatNumber: 12, position: 'for' }],
@@ -293,7 +291,7 @@ describe('withSeating (relecture au rendu)', () => {
       fakeDb([{ position: 'for', seatNumber: null }]),
       { shortId: 's', ballots: [senatBallot()] },
     );
-    expect(out.ballots[0].seating).toEqual({ seats: [], unplaced: 1 });
+    expect(out.ballots[0].seating).toMatchObject({ seats: [], unplaced: 1 });
   });
 });
 

@@ -101,8 +101,10 @@ export {
   senateSeatCoordinates,
 } from './senate-layout.js';
 export {
-  assemblySeatCoordinates,
+  hemicycleLayout,
   placeVotesOnSeats,
+  type HemicycleChamber,
+  type HemicycleLayout,
 } from './hemicycle-seat-plan.js';
 export {
   POLITICAL_GROUP_ORDER,

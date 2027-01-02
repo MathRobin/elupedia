@@ -29,7 +29,7 @@
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import { getDb } from '../../lib/db.js';
 import { isBallotId } from '../../lib/ballot-id.js';
-import { ballots, votes, officials, mandates, ballotGroupPositions, officialBallotSources, placeVotesOnSeats, assemblySeatCoordinates, senateSeatCoordinates, } from '@elupedia/shared'
+import { ballots, votes, officials, mandates, ballotGroupPositions, officialBallotSources, placeVotesOnSeats, hemicycleLayout, } from '@elupedia/shared'
 import { eq, isNull, and, or, inArray, lte, gte } from 'drizzle-orm';
 import { DEPARTMENT_CODES } from '../../lib/department-codes.js';
 import DepartmentMapWrapper from '../../components/DepartmentMapWrapper';
@@ -117,10 +117,8 @@ const ballotVotes = ballotVotesRaw
 
 // Une salle n'est dessinée que si au moins un vote y a un siège posé ; sinon,
 // la page dit que les places ne sont pas disponibles pour ce scrutin.
-const hemicycleHasSeats = placeVotesOnSeats(
-  ballotVotes,
-  isSenate ? senateSeatCoordinates() : assemblySeatCoordinates(),
-).placed.size > 0;
+const hemicycleKnownSeats = new Set(hemicycleLayout(isSenate ? 'senat' : 'assemblee').seats.map((s) => s.seatNumber));
+const hemicycleHasSeats = placeVotesOnSeats(ballotVotes, hemicycleKnownSeats).placed.size > 0;
 
 // --- Consignes de vote par groupe (position majoritaire, ingérée) ---------
 const groupPositions = await db

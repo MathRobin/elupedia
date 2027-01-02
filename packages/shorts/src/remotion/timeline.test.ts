@@ -1,6 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { senateSeatCoordinates } from '@elupedia/shared/src/senate-layout.js';
-import { assemblySeatCoordinates } from '@elupedia/shared/src/hemicycle-seat-plan.js';
+import { hemicycleLayout } from '@elupedia/shared/src/hemicycle-seat-plan.js';
 import {
   activeChunk,
   paintHemicycle,
@@ -136,13 +135,13 @@ describe('chunkWords', () => {
 
 describe('paintHemicycle', () => {
   // Plan de cinq sièges aux coordonnées distinctes : chaque siège a sa place.
-  const plan = new Map<number, [number, number]>([
-    [1, [-40, 10]],
-    [2, [-20, 20]],
-    [3, [0, 30]],
-    [4, [20, 20]],
-    [5, [40, 10]],
-  ]);
+  const plan = [
+    { seatNumber: 1, x: -40, y: 10 },
+    { seatNumber: 2, x: -20, y: 20 },
+    { seatNumber: 3, x: 0, y: 30 },
+    { seatNumber: 4, x: 20, y: 20 },
+    { seatNumber: 5, x: 40, y: 10 },
+  ];
 
   it('pose chaque vote sur le siège de son votant, à ses coordonnées', () => {
     const painted = paintHemicycle(
@@ -185,7 +184,7 @@ describe('paintHemicycle', () => {
   it('couvre les 348 sièges du Sénat', () => {
     const painted = paintHemicycle(
       [{ seatNumber: 348, position: 'for' }],
-      senateSeatCoordinates(),
+      hemicycleLayout('senat').seats,
     );
     expect(painted).toHaveLength(348);
     expect(painted.filter((p) => p.position === 'for')).toHaveLength(1);
@@ -193,16 +192,12 @@ describe('paintHemicycle', () => {
   });
 
   it('couvre les 582 sièges de l Assemblée, avec le vote au bon numéro', () => {
-    const coords = assemblySeatCoordinates();
-    const painted = paintHemicycle(
-      [{ seatNumber: 1, position: 'for' }],
-      coords,
-    );
-    expect(painted).toHaveLength(coords.size);
-    const seat1 = painted.find((p) => p.seatNumber === 1);
-    expect(seat1).toEqual({
-      seatNumber: 1,
-      ...{ x: coords.get(1)![0], y: coords.get(1)![1] },
+    const seats = hemicycleLayout('assemblee').seats;
+    const painted = paintHemicycle([{ seatNumber: 1, position: 'for' }], seats);
+    expect(painted).toHaveLength(seats.length);
+    const seat1 = seats.find((p) => p.seatNumber === 1)!;
+    expect(painted.find((p) => p.seatNumber === 1)).toEqual({
+      ...seat1,
       position: 'for',
     });
     expect(painted.filter((p) => p.position === 'for')).toHaveLength(1);
