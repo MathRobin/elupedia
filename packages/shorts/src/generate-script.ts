@@ -192,14 +192,17 @@ export const ARCHIVE_NOTICE = [
 ].join('\n');
 
 export function factsMessage(facts: ShortFacts): string {
-  // Les places du Sénat ne servent qu'au dessin de l'hémicycle : le modèle
-  // n'en a pas besoin et la voix ne doit jamais en citer.
+  // Les sièges (Sénat, Assemblée) ne servent qu'au dessin de l'hémicycle : le
+  // modèle n'en a pas besoin et la voix ne doit jamais en citer. `senateSeating`
+  // est l'ancien nom, encore présent dans certains faits figés.
   const forModel = {
     ...facts,
     ballots: facts.ballots.map((b) => {
-      const rest: Omit<typeof b, 'senateSeating'> & {
+      const rest: Omit<typeof b, 'seating'> & {
+        seating?: unknown;
         senateSeating?: unknown;
       } = { ...b };
+      delete rest.seating;
       delete rest.senateSeating;
       return rest;
     }),

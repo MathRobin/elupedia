@@ -10,7 +10,7 @@
  *   posé : il est compté à part (« N votes non placés ») et les sièges sans
  *   vote sont dessinés en creux ;
  * - Assemblée nationale (ticket #798) : le plan de salle réel
- *   (`lib/hemicycle-seats.json`), chaque vote sur le siège de son votant.
+ *   (`packages/shared/src/hemicycle-seats.json`), chaque vote sur le siège de son votant.
  *   Un vote sans siège connu, hors plan, ou dont le siège apparaît deux fois
  *   dans le scrutin n'est jamais posé : il est compté à part (« N votes non
  *   placés ») et les sièges sans vote sont dessinés en creux. Un scrutin sans
@@ -24,7 +24,7 @@
  * Le Sénat est dessiné en arche (tribune en bas), l'AN en cuvette.
  */
 import { useState, useMemo, useCallback } from 'react';
-import seatPositions from '../lib/hemicycle-seats.json';
+import seatPositions from '@elupedia/shared/src/hemicycle-seats.json';
 import { placeSenateVotes, senateSeatCoordinates } from '@elupedia/shared';
 
 type VotePosition = 'for' | 'against' | 'abstain' | 'absent';
