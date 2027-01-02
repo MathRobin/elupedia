@@ -6,7 +6,7 @@
  * interactive). Une seule règle pour les deux chambres (#797) : chaque vote est
  * posé sur le siège de son votant (`votes.seat_number`, numéro du jour du vote),
  * sur le plan de sa chambre (Sénat : `senateSeatCoordinates`, 348 sièges ;
- * Assemblée : `lib/hemicycle-seats.json`, #798). Un vote sans siège connu, hors
+ * Assemblée : `packages/shared/src/hemicycle-seats.json`, #798). Un vote sans siège connu, hors
  * plan, ou dont le siège apparaît deux fois dans le scrutin n'est jamais posé :
  * il est compté à part (« N votes non placés ») et les sièges sans vote sont
  * dessinés en creux. Le composant ne dessine rien s'il n'a aucun siège posé :
