@@ -35,7 +35,7 @@ const W3C_DATETIME =
  * de référence (E2E_MAIRE_SLUG, défaut `jerome-loubet`, maire en cours et
  * adjoint, son mandat principal est « maire ») doit y figurer.
  */
-const MAIRES_MIN_URLS = 30_000;
+const MAIRES_MIN_URLS = 30_000; // total des deux premières parties : la famille dépasse une partie
 const MAIRE_SLUG = process.env.E2E_MAIRE_SLUG ?? 'jerome-loubet';
 
 test.describe('Sitemaps des élus par famille (#552)', () => {
@@ -44,10 +44,22 @@ test.describe('Sitemaps des élus par famille (#552)', () => {
   test('famille maires : taille et mandat principal réels (garde contre le tri textuel)', async ({
     request,
   }) => {
-    const body = await (await request.get('/sitemap-elus-maires-1.xml')).text();
-    const urls = body.match(/<url>/g)?.length ?? 0;
-    expect(urls, 'famille maires trop petite').toBeGreaterThan(MAIRES_MIN_URLS);
-    expect(body).toContain(
+    // Parties de 25 000 (ELUS_SITEMAP_PART_SIZE) : la famille tient sur plusieurs
+    // parties. La partie 1 est pleine et la famille dépasse MAIRES_MIN_URLS
+    // au total, partie 2 comprise.
+    const part1 = await (
+      await request.get('/sitemap-elus-maires-1.xml')
+    ).text();
+    const part2Response = await request.get('/sitemap-elus-maires-2.xml');
+    expect(part2Response.status()).toBe(200);
+    const part2 = await part2Response.text();
+    const count = (body: string) => body.match(/<url>/g)?.length ?? 0;
+    expect(count(part1), 'partie 1 maires non pleine').toBe(25_000);
+    expect(
+      count(part1) + count(part2),
+      'famille maires trop petite',
+    ).toBeGreaterThan(MAIRES_MIN_URLS);
+    expect(part1 + part2).toContain(
       `<loc>https://www.elupedia.fr/elus/${MAIRE_SLUG}</loc>`,
     );
   });
