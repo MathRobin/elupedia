@@ -9,7 +9,7 @@ import { describe, it, expect } from 'vitest';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import HemicycleChart from './HemicycleChart';
-import seatPositions from '../lib/hemicycle-seats.json';
+import seatPositions from '@elupedia/shared/src/hemicycle-seats.json';
 
 const seat = (
   id: string,

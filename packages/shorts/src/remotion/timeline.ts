@@ -7,6 +7,9 @@
  *   rapide que prévu ne laisse donc pas de blanc.
  * - Sans voix (démo, sous-titres estimés), la durée prévue par le script sert
  *   de base, allongée si les sous-titres estimés dépassent.
+ *
+ * Hors découpage : `paintHemicycle` (pose des votes sur les sièges, #795), et
+ * les regroupements des scènes de groupes (`groupBreakdown`, `orderGroups`).
  */
 
 import type { Scene, ShortScript } from '../script-schema.js';
