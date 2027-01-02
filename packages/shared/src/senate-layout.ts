@@ -1,11 +1,10 @@
 /**
  * Disposition des 348 sièges de l'hémicycle du Sénat (ticket #511) : table
  * « rang → blocs → numéros de siège » et coordonnées [x, y] par numéro, dans
- * le même repère que `generateHemicycleSeats` et que hemicycle-seats.json
- * (x centré sur 0, y croissant du premier rang, près de la tribune, vers le
- * dernier). Consommée par `HemicycleChart` (site) et `HemicycleScene`
- * (packages/shorts) ; ne pas confondre avec la disposition générique de
- * l'AN et du Parlement européen, qui reste dans `hemicycle-layout.ts`.
+ * repère d'origine : tribune à y = 0, y croissant vers le fond. Le repère
+ * commun (tribune en bas) est calculé dans `hemicycle-seat-plan.ts` (y' = 100 - y),
+ * qui alimente les vidéos ; `HemicycleChart` (site) inverse y lui-même.
+ * Ne pas confondre avec la disposition générique de `hemicycle-layout.ts`.
  *
  * Source de la table : `index.html` de https://github.com/Kurea/visu_senat,
  * une visualisation tierce qui charge le même

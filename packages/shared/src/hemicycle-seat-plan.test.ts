@@ -97,18 +97,20 @@ describe.each<HemicycleChamber>(['assemblee', 'senat'])(
 );
 
 describe('placeVotesOnSeats', () => {
-  it('ne pose pas un numéro absent du plan ni un siège déjà pris', () => {
+  it('ne pose pas un numéro absent du plan ni un siège partagé', () => {
     const coords = new Set([1, 2]);
     const { placed, unplaced } = placeVotesOnSeats(
       [
         { seatNumber: 1, p: 'for' },
         { seatNumber: 1, p: 'against' },
+        { seatNumber: 2, p: 'for' },
         { seatNumber: 9, p: 'for' },
         { seatNumber: null, p: 'for' },
       ],
       coords,
     );
-    expect([...placed.keys()]).toEqual([1]);
-    expect(unplaced).toHaveLength(3);
+    // Le siège 1 apparaît deux fois : aucun des deux n'est posé.
+    expect([...placed.keys()]).toEqual([2]);
+    expect(unplaced).toHaveLength(4);
   });
 });

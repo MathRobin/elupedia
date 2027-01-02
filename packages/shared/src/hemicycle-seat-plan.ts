@@ -101,17 +101,24 @@ function round(value: number): number {
 /**
  * Répartit des votes (un par votant) entre sièges posés et votes non placés.
  * Un vote est non placé si son siège est absent, n'est pas dans le plan
- * (`coords.has`), ou s'il est déjà pris par un autre vote du même scrutin.
+ * (`coords.has`), ou s'il est partagé avec un autre vote du même scrutin : dans
+ * ce cas aucun des deux n'est posé (jamais d'ordre d'arrivée pour trancher).
  */
 export function placeVotesOnSeats<T extends { seatNumber: number | null }>(
   items: readonly T[],
   coords: { has(seatNumber: number): boolean },
 ): { placed: Map<number, T>; unplaced: T[] } {
+  const count = new Map<number, number>();
+  for (const item of items) {
+    if (item.seatNumber != null) {
+      count.set(item.seatNumber, (count.get(item.seatNumber) ?? 0) + 1);
+    }
+  }
   const placed = new Map<number, T>();
   const unplaced: T[] = [];
   for (const item of items) {
     const seat = item.seatNumber;
-    if (seat == null || !coords.has(seat) || placed.has(seat)) {
+    if (seat == null || !coords.has(seat) || count.get(seat) !== 1) {
       unplaced.push(item);
     } else {
       placed.set(seat, item);

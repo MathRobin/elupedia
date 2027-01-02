@@ -5,13 +5,14 @@
  * barres des groupes (deux temps : position majoritaire puis détail des votes),
  * focus sur un groupe, source (logo, URL, licence), graphique « thème ». Sources :
  * `ShortFacts` (script-facts.ts), `Scene` (script-schema.ts), placements du Sénat
- * (@elupedia/shared, political-group-colors) ; les plans d'hémicycle viennent des faits (`seating.layout`).
+ * (@elupedia/shared, political-group-colors) ; les plans d'hémicycle viennent
+ * des faits (`seating.layout`).
  *
  * Appelants : remotion/Short.tsx.
  * Pièges : certains textes sont en dur dans le rendu : mention « licence ouverte »
  * de la scène source. Les mentions de l'hémicycle (places du Sénat indisponibles,
- * disposition non officielle) viennent du plan (`hemicycle-seat-plan.ts`). Les barres des groupes sont limitées à
- * 12 et triées par sigle, pas par effectif.
+ * disposition non officielle) viennent du plan (`hemicycle-seat-plan.ts`).
+ * Les barres des groupes sont limitées à 12 et triées par sigle, pas par effectif.
  */
 import React from 'react';
 import {
@@ -156,10 +157,15 @@ const SEAT_COLORS = {
   absent: COLORS.absent,
 } as const;
 
-/** « N votes non placés (siège inconnu) », avec l'accord du nombre. */
+/**
+ * « N votes non placés (siège du député inconnu) », avec l'accord du nombre.
+ * L'adjectif suit le genre du nom du siège (« siège » masculin, « place »
+ * féminin) ; il reste au singulier, chaque vote renvoie à un seul siège.
+ */
 function unplacedLabel(count: number, seatNoun: string): string {
   const plural = count > 1;
-  return `${count} vote${plural ? 's' : ''} non placé${plural ? 's' : ''} (${seatNoun} inconnu${plural ? 'e' : ''})`;
+  const adjective = seatNoun.startsWith('place') ? 'inconnue' : 'inconnu';
+  return `${count} vote${plural ? 's' : ''} non placé${plural ? 's' : ''} (${seatNoun} ${adjective})`;
 }
 
 /**

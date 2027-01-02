@@ -122,13 +122,13 @@ describe('buildSenateSeating (#511)', () => {
         { seatNumber: 5, position: 'for' },
         { seatNumber: null, position: 'for' },
         { seatNumber: null, position: 'against' },
-        { seatNumber: 5, position: 'against' }, // siège déjà pris
+        { seatNumber: 5, position: 'against' }, // siège 5 en double : aucun des deux
         { seatNumber: 999, position: 'for' }, // hors salle
       ],
       AFTER,
     );
-    expect(seating.seats).toEqual([{ seatNumber: 5, position: 'for' }]);
-    expect(seating.unplaced).toBe(4);
+    expect(seating.seats).toEqual([]);
+    expect(seating.unplaced).toBe(5);
   });
 
   it('ramène une position inconnue à « absent » (gris)', () => {
@@ -226,14 +226,16 @@ describe('buildAssemblySeating et buildSeating (#795)', () => {
     });
   });
 
-  it('ne pose pas un numéro absent du plan ni un siège déjà pris', () => {
+  it('ne pose pas un numéro absent du plan ni un siège partagé', () => {
     const seating = buildAssemblySeating([
       { seatNumber: 1, position: 'for' },
       { seatNumber: 1, position: 'against' },
+      { seatNumber: 2, position: 'for' },
       { seatNumber: 9999, position: 'for' },
     ]);
-    expect(seating.seats).toEqual([{ seatNumber: 1, position: 'for' }]);
-    expect(seating.unplaced).toBe(2);
+    // Le siège 1 apparaît deux fois : aucun des deux n'est posé.
+    expect(seating.seats).toEqual([{ seatNumber: 2, position: 'for' }]);
+    expect(seating.unplaced).toBe(3);
   });
 
   it('scrutin sans aucun siège : aucune place, chiffres seuls', () => {

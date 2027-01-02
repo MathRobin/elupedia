@@ -3,13 +3,13 @@
  * dispose pas d'un plan de salle réel (cf. hemicycle-seats.json pour
  * l'Assemblée nationale, dont les votes portent un numéro de siège officiel ;
  * le Sénat a sa propre disposition, `senate-layout.ts`). Consommé par
- * `HemicycleChart` (Parlement européen) : l'Assemblée et le Sénat ont un plan
- * réel, et les vidéos ne l'utilisent plus depuis #795.
+ * plus consommé ni par le site ni par les vidéos (l'Assemblée et le Sénat ont
+ * un plan réel, #795 et #798) ; seulement exporté par `index.ts`. À retirer
+ * dans un ticket dédié si personne ne l'utilise.
  *
  * Répartit les sièges sur des rangées concentriques en arc de 180°, avec un
  * nombre de sièges par rangée proportionnel à son rayon (densité angulaire
- * constante), dans le même repère que hemicycle-seats.json (x centré sur 0,
- * y croissant du premier rang — près du podium — vers le dernier).
+ * constante). Repère propre à cette disposition, sans lien avec le plan de l'AN.
  */
 
 /** Rayon du premier rang (près du podium) et du dernier, dans le repère de hemicycle-seats.json. */
