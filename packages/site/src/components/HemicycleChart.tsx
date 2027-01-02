@@ -10,7 +10,8 @@
  * plan, ou dont le siège apparaît deux fois dans le scrutin n'est jamais posé :
  * il est compté à part (« N votes non placés ») et les sièges sans vote sont
  * dessinés en creux. Le composant ne dessine rien s'il n'a aucun siège posé :
- * la page affiche alors la phrase « places non disponibles » à la place.
+ * la page affiche alors la phrase « Les places ne sont pas disponibles pour ce
+ * scrutin. » à la place.
  * Pas de disposition générique : l'europarl n'a pas d'hémicycle sur la page.
  *
  * La position d'un siège se lit à sa forme et à sa couleur (`SeatMark`).
