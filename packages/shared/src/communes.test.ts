@@ -9,6 +9,8 @@ import {
   isCommuneCode,
   parseCommuneSlug,
   COG_TYPECOM_TO_COMMUNE_TYPE,
+  compareCommunesFr,
+  communeSortName,
 } from './communes.js';
 
 describe('buildCommuneSlug', () => {
@@ -77,5 +79,39 @@ describe('isCommuneCode et types COG', () => {
       COMA: 'commune_associee',
       ARM: 'arrondissement_municipal',
     });
+  });
+});
+
+describe('compareCommunesFr', () => {
+  const tri = (noms: string[]) => [...noms].sort(compareCommunesFr);
+
+  it('ignore l’article initial', () => {
+    expect(communeSortName("L'Abergement-Clémenciat")).toBe(
+      'Abergement-Clémenciat',
+    );
+    expect(communeSortName('Le Cannet')).toBe('Cannet');
+    expect(communeSortName('Les Sables')).toBe('Sables');
+    expect(communeSortName('Lyon')).toBe('Lyon');
+  });
+
+  it('classe « Le Cannet » au C (Cannet) et « L’Abergement » au A', () => {
+    expect(tri(['Bordeaux', 'Le Cannet', "L'Abergement", 'Cenon'])).toEqual([
+      "L'Abergement",
+      'Bordeaux',
+      'Le Cannet',
+      'Cenon',
+    ]);
+  });
+
+  it('ignore les accents et la casse', () => {
+    expect(tri(['Éragny', 'Eaunes', 'ecully'])).toEqual([
+      'Eaunes',
+      'ecully',
+      'Éragny',
+    ]);
+  });
+
+  it('trie les nombres dans le nom naturellement', () => {
+    expect(tri(['Vallée 10', 'Vallée 9'])).toEqual(['Vallée 9', 'Vallée 10']);
   });
 });

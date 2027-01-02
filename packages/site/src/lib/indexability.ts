@@ -28,10 +28,11 @@
  *
  * Appelants : lib/annuaire-elus.ts (liste par défaut, indicateur `indexable`),
  * lib/sitemap-elus.ts (fiches listées), pages/elus/[slug]/index.astro et
- * embed.astro (balise robots, via `loadIndexabilityExceptions`).
+ * embed.astro (balise robots, via `loadIndexabilityExceptions`), lib/commune-page.ts
+ * (lien des noms du conseil, via `loadIndexabilityExceptionsBatch`).
  * Tests : lib/indexability.test.ts (SQL rendu, sans connexion) et lib/fiche-noindex.test.ts.
  */
-import { eq, sql, type SQL } from 'drizzle-orm';
+import { eq, inArray, sql, type SQL } from 'drizzle-orm';
 import {
   NON_INDEXABLE_ONLY_TYPES,
   NO_INDEXABILITY_EXCEPTIONS,
@@ -115,4 +116,34 @@ export async function loadIndexabilityExceptions(
     sponsorship: Boolean(row.sponsorship),
     press: Boolean(row.press),
   };
+}
+
+/**
+ * Exceptions de plusieurs fiches en une requête (#643 : conseil d'une commune).
+ * Même calcul que `loadIndexabilityExceptions`, sans la boucle par élu. Un id
+ * absent de la base n'apparaît pas dans la table rendue.
+ */
+export async function loadIndexabilityExceptionsBatch(
+  officialIds: readonly string[],
+  db: ReturnType<typeof getDb> = getDb(),
+): Promise<Map<string, IndexabilityExceptions>> {
+  const result = new Map<string, IndexabilityExceptions>();
+  if (officialIds.length === 0) return result;
+  const rows = await db
+    .select({
+      id: officials.id,
+      hatvp: sql<boolean>`(${officials.id} in (select hi.official_id from interests hi) or ${officials.id} in (select hd.official_id from declaration_snapshots hd))`,
+      sponsorship: sql<boolean>`(${officials.id} in (select hs.official_id from sponsorships hs where hs.official_id is not null))`,
+      press: sql<boolean>`exists (select 1 from ${pressMentions} hp where hp.official_id = ${officials.id})`,
+    })
+    .from(officials)
+    .where(inArray(officials.id, [...officialIds]));
+  for (const row of rows) {
+    result.set(row.id, {
+      hatvp: Boolean(row.hatvp),
+      sponsorship: Boolean(row.sponsorship),
+      press: Boolean(row.press),
+    });
+  }
+  return result;
 }

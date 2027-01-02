@@ -355,6 +355,12 @@ mandat ; le rendre insensible reviendrait à ne plus rien vérifier. À reprendr
 le jour où il échoue pour de bon, avec une fiche figée ou un jeu de données de
 test.
 
+## Régression visuelle : année du pied de page (#645)
+
+`BaseLayout.astro` écrit « © 2024–{année} » avec `new Date().getFullYear()` au rendu. Les captures pleine page (accueil, à propos, données personnelles, présidentielle desktop et mobile) contiennent donc l'année courante : elles changent chaque 1er janvier, et la CI compare à la base de production. Aucun masque n'existe pour cet élément.
+
+Au 1er janvier 2028, à régénérer par `sh scripts/visual-regression-docker.sh --update-snapshots=all`, puis revue des captures (seule la ligne de copyright doit changer). Solution de rechange : poser un masque sur le texte « © 2024– » dans `visual.spec.ts`, ce qui change toutes ces captures une fois.
+
 ## Annuaire `/elus` à l'échelle (#572)
 
 Mesures historiques sur la branche Neon de dev, avant le retrait de la garde #573 (#562, PR #584) : 527 876 élus, 778 785 mandats, client côté serveur, p50 / p95, 10 appels par scénario, garde active (72 174 élus avec un mandat en cours visible) :
@@ -403,3 +409,7 @@ Relevé Vercel du 2026-11-29 au 2026-12-28 : 2 015 575 requêtes, dont 986 989 d
 ## CI : build de déploiement (#709)
 
 - **Le build de l'adaptateur Vercel n'est pas exercé sur les PR** : `vercel build` ne tourne qu'au push sur `main`. Le 2026-12-27 (run 52159309051), satori est passé de 0.64 à 0.67 (#615) et n'a plus dépendu de `harfbuzzjs`, alors que `includeFiles` (`packages/site/astro.config.ts`) pointait encore vers `harfbuzzjs/hb.wasm` : le déploiement a échoué avec `ENOENT`, la PR était verte. Corrigé par #616, qui a retiré `includeFiles`. Ce cas ne peut pas revenir tel quel, mais une erreur du même type (hook `astro:build:done` de l'adaptateur) resterait invisible avant la fusion. Un `astro build` du site sur les PR l'aurait montrée ; non ajouté.
+
+## Dates de mise à jour des mandats maires (#647)
+
+- **`mandates.updated_at` bouge à chaque passage de `ingest:maires`** : `packages/ingest/src/upsert/mayors.ts` réécrit sans condition le mandat en cours de chaque maire (`updatedAt: new Date()`), même sans changement. Toutes les 5 jours, la date de tous les mandats maires est donc neuve. Le `lastmod` des sitemaps communes n'utilise pas cette colonne (#647). À corriger : n'écrire que si district, département, date ou fin changent (`planCommuneChanges` fait déjà ce calcul pour `communes`). Même motif signalé le même soir pour `ingest:senat` (`senators.ts`, `senat-mandats-2026.ts` : `updated_at` réécrit sur 3 732 mandats de sénateur sans changement). `conseillers-municipaux.ts` écrit sous garde de changement dans le bloc vérifié ; les autres écritures de mandats n'ont pas été revues une à une.
