@@ -10,6 +10,14 @@
  * minuscules — le RNE ne fournit aucun identifiant stable. Mandat : un seul
  * mandat 'maire' actif par commune ; pour un maire donné,
  * (official_id, type, commune_code) actif (end_date NULL).
+ * Clôture ignorée (#759) : si la prise de fonction du successeur n'est pas
+ * postérieure au début du mandat du prédécesseur, la clôture donnerait une plage
+ * vide : le prédécesseur est clos à la date du constat (aujourd'hui, il ne figure
+ * plus au RNE) avec une provenance « fin constatée » (summary.endedConstatee). Seul
+ * cas restant : prédécesseur commencé le jour même, compté en skippedZeroLength
+ * (doublon transitoire, résorbé à la passe suivante). Rattrapage des lignes déjà
+ * créées : `ingest:mandats:repair --rule plages-doublons`.
+ *
  * Idempotent : date inchangée ou antérieure -> réécriture en place ; date de
  * prise de fonction plus récente -> clôture + nouveau mandat (réélection
  * historisée) ; commune absente du RNE -> mandat actif clôturé à la date du
@@ -29,10 +37,13 @@
  * `official_slug_redirects`.
  */
 import { loadTakenSlugs, uniqueSlug } from './slug-pool.js';
+import { isClosureAfterStart } from './mandate-match.js';
 import { type NeonHttpDatabase } from 'drizzle-orm/neon-http';
 import { officials, mandates, normalizePersonName } from '@elupedia/shared';
 import { eq, and, isNull, gt } from 'drizzle-orm';
 import type { RneMaire } from '../sources/rne-maires.js';
+import { RNE_MAIRES_URL } from '../sources/rne-maires.js';
+import { writeProvenance } from './provenance.js';
 import { logger } from '../logger.js';
 import {
   applyOfficialAliases,
@@ -46,6 +57,9 @@ import {
 import { putIfAbsent, selectAllById } from '../utils/paged-select.js';
 
 const MANDATE_TYPE = 'maire' as const;
+/** Provenance des fins constatées (#778) : source RNE, Licence Ouverte 2.0. */
+const RNE_SOURCE_NAME = 'Répertoire national des élus (RNE) - data.gouv.fr';
+const RNE_LEGAL_BASIS = 'Licence Ouverte 2.0 (Etalab) - RNE';
 const BATCH_SIZE = 200;
 const CHECKPOINT_NAME = 'upsert-mayors';
 // Pause entre deux lots pour limiter le débit de requêtes vers Neon
@@ -106,6 +120,8 @@ export async function upsertMayors(
     officials: 0,
     mandates: 0,
     ended: 0,
+    skippedZeroLength: 0,
+    endedConstatee: 0,
     reelected: 0,
     skipped: 0,
   };
@@ -163,13 +179,14 @@ export async function upsertMayors(
   // changements de titulaire et est tenue à jour au fil des insertions.
   const activeMandatesByCommune = new Map<
     string,
-    { id: string; officialId: string }
+    { id: string; officialId: string; startDate: string }
   >();
   const activeMandates = await db
     .select({
       id: mandates.id,
       officialId: mandates.officialId,
       communeCode: mandates.communeCode,
+      startDate: mandates.startDate,
     })
     .from(mandates)
     .where(and(eq(mandates.type, MANDATE_TYPE), isNull(mandates.endDate)));
@@ -179,6 +196,7 @@ export async function upsertMayors(
       activeMandatesByCommune.set(mandate.communeCode, {
         id: mandate.id,
         officialId: mandate.officialId,
+        startDate: mandate.startDate,
       });
     }
   }
@@ -235,16 +253,48 @@ export async function upsertMayors(
       // date de prise de fonction du successeur (à défaut, aujourd'hui).
       const previous = activeMandatesByCommune.get(maire.communeCode);
 
+      const closeAt =
+        maire.functionStartDate || maire.mandateStartDate || today;
+      // Successeur pris en fonction le jour même où le prédécesseur a commencé
+      // (#759) : la clôture à cette date donnerait une plage vide. Le
+      // prédécesseur est alors clos à la date du constat (aujourd'hui : il ne
+      // figure plus au RNE), avec une provenance « fin constatée ». Sans cette
+      // clôture, deux maires seraient en cours sur la commune. Voir
+      // docs/INGEST.md, « ingest:mandats:repair ».
       if (previous && previous.officialId !== official.id) {
-        await db
-          .update(mandates)
-          .set({
-            endDate: maire.functionStartDate || maire.mandateStartDate || today,
-            updatedAt: new Date(),
-          })
-          .where(eq(mandates.id, previous.id));
-        summary.ended++;
-        activeMandatesByCommune.delete(maire.communeCode);
+        const constatee = !isClosureAfterStart(previous.startDate, closeAt);
+        const endDate = constatee ? today : closeAt;
+        if (!isClosureAfterStart(previous.startDate, endDate)) {
+          logger.warn(
+            `  Clôture ignorée pour ${maire.communeCode} : mandat précédent commencé le ${previous.startDate}, le jour du constat ${today} n'est pas postérieur ; doublon transitoire jusqu'à la passe du lendemain`,
+          );
+          summary.skippedZeroLength++;
+        } else {
+          await db
+            .update(mandates)
+            .set({
+              endDate,
+              updatedAt: new Date(),
+            })
+            .where(eq(mandates.id, previous.id));
+          if (constatee) {
+            await writeProvenance(db, {
+              sourceTable: 'mandates',
+              sourceRecordId: previous.id,
+              sourceName: RNE_SOURCE_NAME,
+              sourceUrl: RNE_MAIRES_URL,
+              legalBasis: RNE_LEGAL_BASIS,
+              rawData: {
+                motif: 'fin-constatee',
+                successeurPriseDeFonction: closeAt,
+                dateConstat: today,
+              },
+            });
+            summary.endedConstatee++;
+          }
+          summary.ended++;
+          activeMandatesByCommune.delete(maire.communeCode);
+        }
       }
 
       const activeMandateRows = await db
@@ -304,6 +354,7 @@ export async function upsertMayors(
           activeMandatesByCommune.set(maire.communeCode, {
             id: inserted!.id,
             officialId: official.id,
+            startDate: newStartDate,
           });
           summary.mandates++;
         } catch (error) {
@@ -336,6 +387,7 @@ export async function upsertMayors(
           activeMandatesByCommune.set(maire.communeCode, {
             id: inserted!.id,
             officialId: official.id,
+            startDate: newStartDate,
           });
           summary.reelected++;
           summary.mandates++;
