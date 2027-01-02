@@ -44,8 +44,10 @@ export const votes = pgTable(
       .notNull()
       .references(() => officials.id),
     position: varchar('position', { length: 20 }).notNull(),
-    // Numéro de siège dans l'hémicycle (`numPlace` AN), pour la
-    // visualisation ; null hors AN.
+    // Numéro de siège dans l'hémicycle pour la visualisation : `numPlace`
+    // AN, `siege` Sénat (place le jour du vote, #796). Null hors AN et Sénat,
+    // ou si la source ne donne pas de siège valide (entier 1 à 348, unique
+    // dans le scrutin).
     seatNumber: integer('seat_number'),
     // Groupe politique du votant au moment du scrutin (voir en-tête).
     groupName: varchar('group_name', { length: 255 }),
