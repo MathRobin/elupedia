@@ -1,7 +1,7 @@
 /**
  * Sitemaps des élus par famille (#552) : l'index liste les parties de chaque
  * famille (parlementaires, maires, autres), une partie de chaque famille est un
- * XML de sitemap valide (50 000 URLs au plus, `lastmod` sur chaque URL), la
+ * XML de sitemap valide (25 000 URLs au plus, #640, `lastmod` sur chaque URL), la
  * fiche de Paul Midy (`paul-midy`, député en cours) figure parmi les
  * parlementaires, un échantillon d'URLs répond 200 (aucune fiche sans mandat
  * n'est listée), la famille `maires` est de taille réelle (garde contre la
@@ -22,7 +22,7 @@ const FAMILIES = ['parlementaires', 'maires', 'autres'] as const;
  * confondre avec une autre fiche.
  */
 const PARLEMENTAIRE_SLUG_RE = /^paul-midy(?:-1)?$/;
-const MAX_URLS = 50_000;
+const MAX_URLS = 25_000;
 const W3C_DATETIME =
   /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?(Z|[+-]\d{2}:\d{2})$/;
 

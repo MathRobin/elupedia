@@ -449,6 +449,13 @@
       "when": 1798836755738,
       "tag": "0063_mandates_commune_index",
       "breakpoints": true
+    },
+    {
+      "idx": 64,
+      "version": "7",
+      "when": 1798837053891,
+      "tag": "0064_email_subscriptions",
+      "breakpoints": true
     }
   ]
 }

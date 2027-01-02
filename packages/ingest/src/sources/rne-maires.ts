@@ -18,7 +18,7 @@
  */
 import { logger } from '../logger.js';
 
-const RNE_MAIRES_URL =
+export const RNE_MAIRES_URL =
   'https://www.data.gouv.fr/api/1/datasets/r/2876a346-d50c-4911-934e-19ee07b0e503';
 
 /** Nombre de colonnes attendu par ligne ; en deçà, la ligne est rejetée. */

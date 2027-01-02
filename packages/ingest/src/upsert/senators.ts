@@ -19,6 +19,10 @@
  * - mandat : mandat actif du même type si la source ne donne pas de fin,
  *   sinon official + type + date de début.
  *
+ * Garde-fous (#759) : intervalle vide ignoré ; un mandat clos déjà publié par
+ * l'AN (même fin, début à quelques jours près) est réutilisé, et sa date de
+ * début prend celle du Sénat (plus précise). Voir mandate-match.ts.
+ *
  * Idempotent. Jamais écrasés : le `slug` existant et la `photo_url` AN quand
  * le Sénat n'en a pas. Attention : nom, prénom et date de naissance d'une
  * fiche déjà rattachée par matricule SONT réécrits par le Sénat.
@@ -54,6 +58,7 @@ import { withRetry, describeError } from '../utils/retry.js';
 import { writeProvenance } from './provenance.js';
 import { slugFallbackRefusal } from './senat-rattachement.js';
 import { loadRedirectSlugs, uniqueSlugInDb } from './slug-pool.js';
+import { isEmptyRange, isSenateTermTwin } from './mandate-match.js';
 
 /** Table logique de provenance du JSON Sénat (clé : matricule). */
 const PROVENANCE_TABLE = 'senateurs';
@@ -265,6 +270,13 @@ async function processSenateurRecord(
   }
 
   for (const mandat of senateur.mandats) {
+    // Intervalle vide dans la source (fin ≤ début) : jamais écrit (#759).
+    if (isEmptyRange(mandat.start_date, mandat.end_date)) {
+      logger.warn(
+        `  Mandat sénateur ignoré (fin ${mandat.end_date} ≤ début ${mandat.start_date}), matricule ${senateur.matricule}`,
+      );
+      continue;
+    }
     const mandateColumns = { id: mandates.id, endDate: mandates.endDate };
 
     // 1) Même mandat identifié par sa date de début exacte. Toujours tenté
@@ -290,6 +302,30 @@ async function processSenateurRecord(
     // provisoire (mandat synthétique de fetchSenateurs) ou différer de celle
     // posée par une autre source (AN, senat-mandats-2026), et on ne veut pas
     // dupliquer le mandat quand la vraie date arrive ensuite.
+    // 1 bis (#759) : mandat clos déjà publié par l'AN, même fin, début à
+    // quelques jours près : c'est le même mandat. Le Sénat, plus précis,
+    // réécrit la date de début (pas de seconde ligne qui chevauche).
+    if (existingMandat.length === 0 && mandat.end_date !== null) {
+      const closed = await db
+        .select({
+          id: mandates.id,
+          startDate: mandates.startDate,
+          endDate: mandates.endDate,
+        })
+        .from(mandates)
+        .where(
+          and(
+            eq(mandates.officialId, officialId),
+            eq(mandates.type, 'senateur'),
+            eq(mandates.endDate, mandat.end_date),
+          ),
+        );
+      const twin = closed.find((row) =>
+        isSenateTermTwin(row, mandat.start_date, mandat.end_date),
+      );
+      if (twin) existingMandat = [{ id: twin.id, endDate: twin.endDate }];
+    }
+
     if (existingMandat.length === 0 && mandat.end_date === null) {
       existingMandat = await db
         .select(mandateColumns)

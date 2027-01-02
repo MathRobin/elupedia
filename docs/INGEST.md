@@ -194,6 +194,25 @@ DATABASE_URL=<url de dev> yarn --cwd packages/ingest ingest:communes --millesime
 - Idempotence : une seconde exécution sur le même millésime ne prévoit aucune écriture.
 - Tables : `communes`, `commune_slug_redirects` (écrites) ; `mandates` (lue, maires en exercice, `erroneous = false`).
 
+### `ingest:email:purge` — purge des inscriptions e-mail (M32T4, #658)
+
+Pas de source externe : lit et supprime dans `email_subscriptions`, `email_addresses` (adresses sans inscription restante). Lancée à la main, pas de DAG pour l'instant. Ne charge pas le `.env` racine : `DATABASE_URL` doit être dans l'environnement.
+
+```bash
+DATABASE_URL=<url de dev> yarn --cwd packages/ingest ingest:email:purge --dry-run
+DATABASE_URL=<url de dev> yarn --cwd packages/ingest ingest:email:purge
+DATABASE_URL=<url de dev> yarn --cwd packages/ingest ingest:email:purge --alerte-last-send 2027-04-10
+DATABASE_URL=<url de dev> yarn --cwd packages/ingest ingest:email:purge --announced 2027-03-01
+DATABASE_URL=<url de dev> yarn --cwd packages/ingest ingest:email:purge --abandoned
+```
+
+- Règles (`EMAIL_RETENTION`, `packages/shared/src/email-subscription-utils.ts`) : non confirmée depuis 7 jours après le consentement ; désinscrite (supprimée à cette purge, l'empreinte d'opposition reste) ; alerte confirmée, 30 jours après `--alerte-last-send` ; liste d'attente : supprimée si `--abandoned`, sinon 12 mois après `--announced`. Sans `--alerte-last-send`, aucune alerte n'est purgée (`alertePending` dans le rapport) ; sans `--announced` ni `--abandoned`, la liste d'attente n'est pas purgée (`waitlistPending`).
+- `--alerte-last-send AAAA-MM-JJ` : date du dernier envoi de la campagne d'alerte, à renseigner à la clôture. Toute alerte confirmée est alors supprimée 30 jours après cette date, y compris une inscription faite après la clôture (décision à valider avant #662).
+- Adresses sans inscription : supprimées seulement si non touchées depuis 24 heures (grâce, choix technique, voir `docs/DOMAINS.md`).
+- `--dry-run` applique les mêmes critères, sans écrire. Sortie : nombre par règle et adresses orphelines. Code 1 sur erreur de base ou d'option.
+- Tables : `email_subscriptions`, `email_addresses` (écrites) ; `email_opt_outs` (jamais purgée).
+- Fréquence proposée : une fois par jour, en fin de journée, en DAG Dagu (à décider, non créé).
+
 ### `ingest:maires` — Maires
 
 ```bash
@@ -367,6 +386,69 @@ Dry-run par défaut : compte par règle et par raison d'ignorance, redirections 
   Sauvegarde et liste contiennent des noms et des dates : ne jamais les committer. Application en prod faite par Mathieu après relecture de la liste.
 
 Lignes supprimées par la fusion : les lignes du doublon dont la clé naturelle (`NATURAL_KEYS`) existe déjà sur la fiche conservée (presse : même `source_url` ; intérêts : même type, entité, date ; mandats : même type et date de début). Les autres sont réaffectées.
+
+### `ingest:mandats:repair` — plages vides et doublons sénateur (#759)
+
+```
+DATABASE_URL=<url de dev> yarn --cwd packages/ingest ingest:mandats:repair --rule plages-doublons --list <fichier hors dépôt>   # dry-run (défaut) : rien n'est écrit ; affiche le nombre d'opérations et l'empreinte du plan
+DATABASE_URL=<url de dev> yarn --cwd packages/ingest ingest:mandats:repair --rule plages-doublons --apply --backup <fichier hors dépôt> --expect <n> --expect-hash <sha256>   # n et sha256 : relus dans le dry-run
+DATABASE_URL=<url de dev> yarn --cwd packages/ingest ingest:mandats:repair --restore <fichier de sauvegarde>
+```
+
+`--apply` refuse, avant toute écriture, si le plan relu ne compte pas `--expect` opérations ou n'a pas l'empreinte `--expect-hash` : le plan n'a pas changé depuis le dry-run. Il écrit la sauvegarde, la relit et vérifie qu'elle contient les lignes prévues, puis supprime dans une seule transaction (`db.batch`). Si une suppression touche 0 ligne (garde refusée entre-temps), la commande s'arrête avec un message : les autres suppressions sont validées, le retour arrière est `--restore`.
+
+Causes établies (base de dev, copie du 2027-01-01 ; source Sénat `ODSEN_ELUSEN` relue le même jour ; AN relu dans `officials.full`) :
+
+- **47 mandats de maire à plage vide** (fin = début, mars et juin 2026) : `upsert/mayors.ts` clôt le prédécesseur à la date de prise de fonction du successeur, sans vérifier qu'elle est postérieure au début du prédécesseur. Quand les deux dates coïncident, la clôture donne une plage vide. Un seul cas de la base reste hors de cette règle (secrétaire d'État, 2016), traité par le circuit gouvernemental, non touché.
+- **3 mandats de sénateur à plage vide** (2020) : la source `ODSEN_ELUSEN` publie elle-même trois lignes fin = début. Vérifié sur la source.
+- **Chevauchements de mandats sénateur** : pas une ligne en double à la source. L'AN et le Sénat décrivent le même mandat avec des dates de début différentes (AN : souvent le 1er octobre ; Sénat : date réelle). Les deux lignes coexistent, car aucun rapprochement ne compare les mandats clos de deux sources. Sur 201 paires qui se chevauchent de plus de 30 jours (mandats de la base) : 8 sont des doublons nets (même fin, début à 10 jours près, un terme du Sénat publié tel quel) ; 187 lignes chevauchent un terme publié par le Sénat sans doublon net (fin ou début différents) ; 6 paires n'entrent dans aucune règle.
+
+Règles de la réparation :
+
+- `plage-vide` (maire et sénateur) : ligne supprimée, sauf si elle est référencée par `mandate_corrections` ou `mandate_proposals`, ou si la fiche n'aurait plus aucun mandat (listée « intacte »).
+- `doublon-senat` : ligne sénateur qui ne correspond à aucun terme publié par le Sénat, face à un terme publié exactement (même fin, début à 10 jours près) : supprimée, même garde-fous.
+- `chevauchement-senat` : non traité. Les 187 cas sont listés « intacts » avec la raison ; décision à prendre (voir ci-dessous).
+
+**Pourquoi supprimer les lignes maire à plage vide plutôt que les clôturer en « fin constatée » (#778)** : une clôture à la date du constat donnerait à ce mandat une durée (début → date de la passe) qui chevaucherait le mandat du successeur, pris en fonction le même jour. Deux maires sur la même période seraient faux, et aucune date de fin n'est vérifiable : la source ne dit pas quand le prédécesseur a cessé. La ligne ne porte donc aucune information que le successeur ne couvre déjà. La suppression tient dans la durée : l'ingestion ne recrée une ligne maire que pour le titulaire RNE actuel (un seul par commune), et la garde de clôture ne produit plus de plage vide (voir « Ingestion corrigée » ci-dessous). Les lignes supprimées figurent dans la sauvegarde.
+
+Tables qui référencent `mandates` : `mandate_corrections` (`mandate_id`, clé étrangère) et `mandate_proposals` (idem), sans cascade ; `data_provenance` (`source_table` = `mandates`, `source_record_id` = identifiant du mandat, sans clé étrangère). Une ligne citée par l'une de ces tables est refusée. Les autres tables ne portent pas d'identifiant de mandat.
+
+Sauvegarde (`--apply` exige `--backup`) : fichier neuf hors dépôt, état complet de chaque ligne supprimée, empreinte de l'hôte de la base (jamais l'hôte lui-même). `--restore` réinsère les lignes et refuse une base dont l'empreinte ne correspond pas. Liste `--list` : identifiants et dates, sans nom.
+
+Répétition sur la base de dev (2027-01-01, code de la tête de #779, `91b7d8f4`) : dry-run 44 plages + 8 doublons + 187 intacts ; `--apply` avec `--expect` faux (51 au lieu de 52), puis avec `--expect-hash` faux : refusés, sans sauvegarde ni écriture ; `--apply` avec sauvegarde : 52 lignes supprimées, `mandates` de 778 765 à 778 713 (maires 70 197 → 70 154, sénateurs 3 939 → 3 930) ; seconde passe : 0 à traiter ; `--restore` sur une base d'autre empreinte : refusé ; `--restore` : 52 lignes rétablies, empreinte de la table `mandates` identique à l'état de départ ; `--apply` final pour laisser la base réparée. `check:coherence` : « fin avant ou égale au début » 51 → 7 (6 intacts et un secrétaire d'État hors périmètre), chevauchements de mandats 260 → 252, total 820 → 765. Transaction : une instruction invalide au milieu d'un lot de deux clôtures n'applique rien (vérifié sur dev). Seconde passe de l'ingestion : `ingest:senat --only senateurs` (7 min) : 0 créé, 0 mis à jour, dry-runs à 0. Ce run réécrit `updated_at` des 3 732 mandats sénateur (comportement existant, sans effet sur les sitemaps, qui lisent `officials.updated_at`) : une empreinte de `mandates` ne se compare pas après une ingestion. L'AN et le RNE (maires) n'ont pas été rejoués : collecte longue.
+
+Ordre en production (Mathieu, une étape après l'autre, base de production, hors ingestion en cours) :
+
+1. `--rule plages-doublons --list <fichier hors dépôt>` (dry-run) : relire les comptes (référence dev : 44 plages, 8 doublons, 187 intacts ; la prod peut différer) et noter `n` et `sha256` affichés.
+2. `--rule plages-doublons --apply --backup <fichier hors dépôt> --expect <n> --expect-hash <sha256>`.
+3. Relancer le dry-run de l'étape 1 : 0 à traiter.
+4. Garder le fichier de sauvegarde hors dépôt. Retour arrière : `--restore <fichier de sauvegarde>` (réinsère les lignes supprimées ; relancer sans effet).
+
+La réparation ne fait pas de réouverture : elle ne touche que les lignes listées. Ne pas lancer une ingestion pendant l'application.
+
+**Décision à prendre (non traitée par le code)** : faut-il retenir le Sénat comme source des mandats sénatoriaux (suppression des lignes AN qui chevauchent un terme publié par le Sénat) ? Les 187 lignes n'ont pas été touchées.
+
+Ingestion corrigée (#759) : `upsert/mandate-match.ts` (règle 1 bis, sénateur clos à 10 jours près, rapprochement « tolérant » : la date de début n'est pas réécrite par l'AN) ; `upsert/officials.ts` et `upsert/senators.ts` (un intervalle vide publié par la source n'est pas écrit) ; `upsert/mayors.ts` (#778) : quand la prise de fonction du successeur n'est pas postérieure au début du prédécesseur, le prédécesseur est clos à la date du constat (passe du jour, où il ne figure plus au RNE), avec une ligne de provenance « fin constatée » (`data_provenance`, `source_table` = `mandates`, `rawData.motif` = `fin-constatee`, compteur `summary.endedConstatee`). Le successeur ne crée ainsi jamais deux maires en cours. Seul cas restant : prédécesseur commencé le jour même du constat, non clos, compté en `summary.skippedZeroLength` ; il se clôt à la passe suivante. Le rattrapage des lignes existantes reste la commande ci-dessus.
+
+### `ingest:mandats:repair --rule deces` — mandats ouverts après décès (#760)
+
+```
+DATABASE_URL=<url de dev> yarn --cwd packages/ingest ingest:mandats:repair --rule deces --list <fichier hors dépôt>   # dry-run (défaut)
+DATABASE_URL=<url de dev> yarn --cwd packages/ingest ingest:mandats:repair --rule deces --apply --backup <fichier hors dépôt> --expect <n> --expect-hash <sha256>
+DATABASE_URL=<url de dev> yarn --cwd packages/ingest ingest:mandats:repair --restore <fichier de sauvegarde>
+```
+
+Règle : un mandat sans fin, d'un élu dont la fiche porte une date de décès, commencé avant ce décès, est clôturé à la date de décès. La ligne reste (mise à jour, pas de suppression). Un mandat commencé après le décès n'est pas touché (listé « intact »).
+
+Cas de la base de dev (2027-01-01) : 3 mandats ouverts d'élus décédés, 3 lignes à clôturer (un mandat de chargé de mission commencé en 2002, un mandat de membre d'assemblée à statut particulier et un mandat de conseiller départemental, commencés en 2021). Dates de décès vérifiées dans la source : AN (`etatCivil.dateDeces` du dernier instantané `officials.full`) pour les trois, Sénat (`Date_de_deces`, `ODSEN_GENERAL`) pour le conseiller départemental, qui a aussi un matricule. Le RNE ne publie pas de date de décès. Les dates de décès de la base coïncident avec ces sources.
+
+Ingestion (révisée #779) : `upsert/officials.ts` (`ingest:an`, étape `deputes`) ne clôt plus automatiquement un mandat que l'AN publie en cours pour un élu décédé. Un tel mandat est signalé dans le journal (« non clos automatiquement »). `endDateAfterDeath` ne rouvre jamais un mandat déjà clos d'un élu décédé (clôture par cette commande, ou postérieure au décès) : l'AN le republiant ouvert ne le rouvre pas (le rapprochement par date de début réécrivait `end_date` à vide). `upsert/senators.ts` ne rouvre pas un mandat clos (la fin déjà en base est conservée). Les upserts RNE (conseillers, membres d'assemblée) ne rapprochent que les mandats ouverts : ils ne rouvrent pas un mandat clos, et une même date de début tombe sur la contrainte unique (ligne ignorée, comptée).
+
+Contrôle : `check:coherence`, règle `active_mandate_after_death` (existante), signale un mandat actif après décès (tolérance de 2 jours pour un mandat clos). Aucune fermeture automatique : un nouveau cas se traite par cette commande, après vérification des dates.
+
+Répétition sur la base de dev (2027-01-01, code de la tête de #779) : dry-run 3 ; `--expect` faux (2 au lieu de 3) puis `--expect-hash` faux : refusés, sans écriture ; `--apply` avec sauvegarde : 3 clôtures à la date de décès ; seconde passe : 0 à traiter ; `--restore` : 3 lignes rétablies, empreinte de la table `mandates` identique à l'état de départ ; `--apply` final. `check:coherence`, règle « mandat encore actif après décès » : 7 → 4. Les 4 restants sont des mandats clos plus de 2 jours après le décès (trois mandats de maire, un de conseiller communautaire), hors de ce ticket, non touchés : à traiter à part.
+
+Ordre en production (Mathieu) : 1) dry-run `--rule deces --list <fichier hors dépôt>`, vérifier les trois cas, noter `n` et `sha256` affichés ; 2) `--rule deces --apply --backup <fichier hors dépôt> --expect <n> --expect-hash <sha256>` ; 3) `check:coherence` : plus aucun mandat ouvert après décès (les cas restants sont des mandats clos plus de 2 jours après le décès, voir la répétition ci-dessus) ; 4) garder la sauvegarde hors dépôt. Retour arrière : `--restore <fichier de sauvegarde>`.
 
 ### `ingest:press:maires`, `ingest:press:conseillers-dep` — Presse, tous mandats
 
